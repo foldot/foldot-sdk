@@ -234,3 +234,7 @@ For embedded workspaces set `density="compact"` on Pinraft to use a smaller desk
 ### Follow a collaborator
 
 Editors using Presence can opt into viewport sharing. The Follow a view menu enables broadcasting and following. Presence.shareView accepts a page and a visible world rectangle. Call it with no argument to stop. Manual panning and zooming release the follower. Viewport state does not enter history.
+
+### Shared room checkpoints
+
+`sharedVersions('/versions', room)` returns list(), save(name) and read(id) methods. Save captures the most recent committed server graph. Wait for Live before saving. The read method returns DocumentData suitable for a new Board. Keep the edit key private.
