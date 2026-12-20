@@ -1,15 +1,22 @@
+import type { Voting } from './votes';
 import type { WorkshopTimer } from './timer';
 import type { Presence } from './presence';
 import type { Board } from './model';
 export type SyncStatus = 'Connecting' | 'Live' | 'Saving' | 'Offline' | 'Unavailable';
+export type RoomOptions = { presence?: Presence; timer?: WorkshopTimer; votes?: Voting };
 export function connect(
   board: Board,
   endpoint: string,
   room: string,
   status: (s: SyncStatus) => void,
-  presence?: Presence,
-  workshop?: WorkshopTimer,
+  options?: Presence | RoomOptions,
+  legacyTimer?: WorkshopTimer,
 ) {
+  const settings: RoomOptions =
+    options && 'move' in options
+      ? { presence: options, timer: legacyTimer }
+      : (options ?? { timer: legacyTimer });
+  const { presence, timer: workshop, votes } = settings;
   let stopped = false,
     timer: number,
     ws: WebSocket;
@@ -35,7 +42,9 @@ export function connect(
       try {
         if (ready && typeof data === 'string' && data.startsWith('{')) {
           const message = JSON.parse(data);
-          if (Object.hasOwn(message, 'timer')) workshop?.receive(message.timer);
+          if (Object.hasOwn(message, 'ballot') || message.ballotError)
+            votes?.receive(message.ballot ?? null, message.ballotError);
+          else if (Object.hasOwn(message, 'timer')) workshop?.receive(message.timer);
           else presence?.receive(message);
           return;
         }
@@ -57,6 +66,12 @@ export function connect(
               if (socket.readyState === 1) socket.send(JSON.stringify({ timer }));
             });
           }
+          if (votes) {
+            socket.send('votes:' + votes.participant);
+            votes.attach((ballot) => {
+              if (socket.readyState === 1) socket.send(JSON.stringify({ ballot }));
+            });
+          }
           if (delta) send(delta);
         }
         if (!pending) status('Live');
@@ -69,6 +84,7 @@ export function connect(
       if (stopped) return;
       presence?.attach();
       workshop?.attach();
+      votes?.attach();
       if ([1007, 1008, 1009, 4000].includes(e.code)) {
         status('Unavailable');
         return;
@@ -82,6 +98,7 @@ export function connect(
     stopped = true;
     presence?.attach();
     workshop?.attach();
+    votes?.attach();
     clearTimeout(timer);
     ws.close();
   };

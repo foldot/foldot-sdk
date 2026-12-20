@@ -1,3 +1,5 @@
+import { VotePanel, type Voting } from './votes';
+import { Vote } from 'lucide-react';
 import { WorkshopTimer, TimerPanel } from './timer';
 import { Timer } from 'lucide-react';
 import { canCombine, combineSelection, type BooleanOperation } from './boolean';
@@ -180,6 +182,7 @@ export interface PinraftProps {
   board?: Board;
   presence?: Presence;
   workshop?: WorkshopTimer;
+  votes?: Voting;
   initial?: DocumentData;
   components?: Components;
   extensions?: Record<string, Extension>;
@@ -240,6 +243,7 @@ export function Pinraft({
   onViewportChange,
   presence,
   workshop,
+  votes,
   initial,
   components,
   extensions,
@@ -2553,6 +2557,9 @@ export function Pinraft({
         </Btn>
       </div>
       {renderToolbar?.(ctx)}
+      {votes && !play && (
+        <VotePanel votes={votes} ctx={ctx} open={panel === 'vote'} toggle={toggle('vote')} />
+      )}
       {!play && (
         <TimerPanel timer={workshop ?? deviceTimer} open={panel === 'timer'} toggle={toggle('timer')} />
       )}
@@ -2676,6 +2683,7 @@ export function Pinraft({
             { label: 'Upload image', run: () => file.current?.click() },
             { label: 'Find and replace', run: toggle('find') },
             { label: 'Components', run: toggle('library') },
+            ...(votes ? [{ label: 'Voting', run: toggle('vote') }] : []),
             { label: 'Timer', run: toggle('timer') },
             { label: 'Pages', run: toggle('pages') },
             { label: 'Copy style', disabled: !only, run: copyAppearance },
@@ -2932,6 +2940,12 @@ export function Pinraft({
                 Quick actions
               </Action>
 
+              {votes && (
+                <Action run={toggle('vote')}>
+                  <Vote />
+                  Voting
+                </Action>
+              )}
               <Action run={toggle('timer')}>
                 <Timer />
                 Timer

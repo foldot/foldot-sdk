@@ -258,3 +258,7 @@ combineShapes accepts sibling geometry and union, difference, intersection or xo
 ### Workshop timer
 
 The built-in timer runs locally. For collaborative timing pass the same `new WorkshopTimer(true)` to the workshop prop and the sixth argument of connect. Use command with an integer number of seconds to start, or pause, resume, extend and stop. Timer state stays out of the board and its history.
+
+### Workshop voting
+
+Create a Voting object with an optional stable per-tab UUID. Pass it to the votes prop and to `connect(board, endpoint, room, onStatus, { presence, timer, votes })`. The options object replaces positional presence and timer arguments for new integrations. Existing positional calls remain supported. Each round snapshots the visible note labels from the current page. Only explicitly inserted results tables are added to the document.
