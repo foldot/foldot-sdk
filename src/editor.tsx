@@ -1,3 +1,5 @@
+import { Rows3, Columns3 } from 'lucide-react';
+import { CellEditor, type Cell } from './cell';
 import { connectionEnds } from './scene';
 import { reconnect } from './vertices';
 import { PenTool } from 'lucide-react';
@@ -91,7 +93,14 @@ import { canvasZoom, canvasOverviewBounds, canvasNodeWindow, mouseWheelDetector 
 import { arrangeFlow, readingOrder } from './layout';
 import { arrangeBoxes, noteLines } from './arrange';
 import { linePath, projectScene, copyShapes, connector, download, savePicture } from './scene';
-import { cellKey, normalizeBoardTable, pasteBoardTableRange, tableCSV } from './canvas-table';
+import {
+  copyBoardTableRange,
+  extendTable,
+  cellKey,
+  normalizeBoardTable,
+  pasteBoardTableRange,
+  tableCSV,
+} from './canvas-table';
 
 export type Components = Record<string, ComponentType<{ shape: Shape; playing: boolean }>>;
 export interface PinraftProps {
@@ -256,6 +265,7 @@ export function Pinraft({
   onExportHTML,
   onChange,
 }: PinraftProps) {
+  const [cell, focusCell] = useState<Cell>();
   const [pathId, editPath] = useState<string>();
   const [cropping, crop] = useState<Shape>();
   const [local] = useState(() => provided ?? new Board(initial));
@@ -1386,6 +1396,26 @@ export function Pinraft({
             crop(item);
             return;
           }
+          if (item && item.table && !item.locked && !(item.parent && ids.get(item.parent)?.locked)) {
+            const t = item.table,
+              p = world(pt(e)),
+              x = p.x - item.x - item.width / 2,
+              y = p.y - item.y - item.height / 2;
+            const cos = Math.cos(item.angle),
+              sin = Math.sin(item.angle);
+            const column = Math.min(
+              t.columns.length - 1,
+              Math.max(0, Math.floor(((x * cos + y * sin) / item.width + 0.5) * t.columns.length)),
+            );
+            const row = Math.min(
+              t.rowCount - 1,
+              Math.max(0, Math.floor(((y * cos - x * sin) / item.height + 0.5) * t.rowCount)),
+            );
+            select([]);
+            setTool('select');
+            focusCell({ id: item.id, row, column });
+            return;
+          }
           if (item && editable(item) && !item.locked && !(item.parent && ids.get(item.parent)?.locked)) {
             setTool('select');
             select([]);
@@ -1404,7 +1434,7 @@ export function Pinraft({
           style={{ transform: 'scale(' + z + ') translate(' + cam.scrollX + 'px,' + cam.scrollY + 'px)' }}
         >
           {scene
-            .filter((s) => shown(s) && (visible(s) || s.id === ed))
+            .filter((s) => shown(s) && (visible(s) || s.id === ed || s.id === cell?.id))
             .map((s) => (
               <div
                 key={s.id}
@@ -1414,15 +1444,34 @@ export function Pinraft({
                 className={'pr-item pr-' + s.kind + (selection.has(s.id) ? ' pr-picked' : '')}
                 style={{ ...box(s), outlineOffset: 4 / z + 'px', outlineWidth: 1 / z + 'px' }}
               >
+                {cell?.id === s.id &&
+                  s.table &&
+                  cell.row < s.table.rowCount &&
+                  s.table.columns[cell.column] && (
+                    <CellEditor
+                      key={cell.id + ':' + cell.row + ':' + cell.column}
+                      cell={cell}
+                      table={s.table}
+                      board={board}
+                      notify={tell}
+                      focus={(next) => {
+                        focusCell(next);
+                        if (!next) root.current?.focus({ preventScroll: true });
+                      }}
+                    />
+                  )}
                 {ed === s.id ? (
                   <textarea
                     aria-label="Edit content"
                     autoFocus
                     defaultValue={
                       s.table
-                        ? Array.from({ length: s.table.rowCount }, (_, i) =>
-                            s.table!.columns.map((c) => s.table!.cells[cellKey(i, c.id)] || '').join('\t'),
-                          ).join('\n')
+                        ? copyBoardTableRange(s.table, {
+                            row: 0,
+                            column: 0,
+                            endRow: s.table.rowCount - 1,
+                            endColumn: s.table.columns.length - 1,
+                          })
                         : (textSeed ?? s.text)
                     }
                     onPointerDown={(e) => e.stopPropagation()}
@@ -2241,6 +2290,39 @@ export function Pinraft({
                       run={() => board.edit(makeGroup(picked, !!picked[0].group))}
                     >
                       {picked[0].group ? <Ungroup /> : <Group />}
+                    </Btn>
+                  </>
+                )}
+                {only?.table && (
+                  <>
+                    <Btn
+                      label="Add row"
+                      disabled={only.table.rowCount >= 1000}
+                      run={() => {
+                        const t = only.table!;
+                        set(only, {
+                          table: extendTable(t, t.rowCount + 1),
+                          height: (only.height * (t.rowCount + 1)) / t.rowCount,
+                        });
+                      }}
+                    >
+                      <Rows3 />
+                    </Btn>
+                    <Btn
+                      label="Add column"
+                      disabled={only.table.columns.length >= 100}
+                      run={() => {
+                        const t = only.table!;
+                        set(only, {
+                          table: {
+                            ...t,
+                            columns: [...t.columns, { id: 'column-' + crypto.randomUUID(), title: '' }],
+                          },
+                          width: (only.width * (t.columns.length + 1)) / t.columns.length,
+                        });
+                      }}
+                    >
+                      <Columns3 />
                     </Btn>
                   </>
                 )}

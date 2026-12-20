@@ -98,3 +98,9 @@ if (updates.length) board.edit(updates)
 ```
 
 Vertex indices start at zero. Movement uses board units and accounts for rotation. Split and remove return fresh path shapes. Drag a purple handle on a selected linked object to reassign the source or destination. Reassigning a source requires a free outgoing link. Invalid reconnections return an empty array.
+
+### Tables
+
+Double-click a cell to edit. Tab and Shift+Tab move between cells, Enter moves down, Shift+Enter adds a line and Escape discards the active draft. Paste a spreadsheet range into a cell to expand the table. With the table selected, Enter edits the whole TSV grid. The selection toolbar offers row and column additions and CSV download.
+
+Use `setTableCell(table, row, column, value)` for literal text, or `pasteBoardTableRange` for tabular data. Commit the returned table with `board.edit`. Indices start at zero. New tables store separate cell values in Loro. Legacy snapshots keep their atomic table field. Avoid concurrent structural changes, whole-grid replacements or mixed editor versions.

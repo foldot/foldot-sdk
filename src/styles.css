@@ -1143,3 +1143,14 @@
   cursor: copy;
   opacity: 0.75;
 }
+.pr-cells {
+  grid-auto-rows: minmax(0, 1fr);
+}
+.pr-root .pr-item textarea.pr-cell-input {
+  background: white;
+  padding: 8px 4px;
+  font-size: 14px;
+  box-shadow: inset 0 0 0 2px #2765ed;
+  border-radius: 0;
+  outline: none;
+}

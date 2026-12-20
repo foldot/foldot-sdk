@@ -150,3 +150,21 @@ export function tableCSV({ columns, rowCount, cells }: BoardTable) {
     ...Array.from({ length: rowCount }, (_, i) => csvLine(columns.map((c) => cells[cellKey(i, c.id)] ?? ''))),
   ].join('\r\n');
 }
+
+/** Replace a single literal value without interpreting tabs or quotes. */
+export function setTableCell(table: BoardTable, row: number, column: number, value: string): BoardTable {
+  if (
+    !Number.isInteger(row) ||
+    row < 0 ||
+    row >= table.rowCount ||
+    !Number.isInteger(column) ||
+    !table.columns[column]
+  )
+    throw Error('Cell outside table');
+  const key = cellKey(row, table.columns[column].id);
+  if ((table.cells[key] ?? '') === value) return table;
+  const cells = { ...table.cells };
+  if (value) cells[key] = value;
+  else delete cells[key];
+  return { ...table, cells };
+}

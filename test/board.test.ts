@@ -121,3 +121,20 @@ test('crop preserves pixels and survives synchronization and undo', () => {
   assert.deepEqual(a.get().shapes[0].crop, crop);
   for (const zoom of [0, NaN, Infinity, 1, 11]) assert.throws(() => cropImage(image, { ...crop, zoom }));
 });
+import { setTableCell } from '../src/canvas-table';
+test('offline edits to distinct cells merge and undo independently', () => {
+  const table = normalizeBoardTable({});
+  const s = shape('table', 0, 0, { table });
+  const a = new Board({ version: 1, title: 'grid', shapes: [s] }),
+    b = new Board(a.snapshot());
+  const edit = (board: Board, column: number, value: string) =>
+    board.edit([{ ...s, table: setTableCell(table, 0, column, value) }]);
+  edit(a, 0, 'A');
+  edit(b, 1, 'B');
+  b.merge(a.join(b.snapshot())!);
+  assert.deepEqual(a.get(), b.get());
+  assert.deepEqual(a.get().shapes[0].table!.cells, { '0:column-1': 'A', '0:column-2': 'B' });
+  a.undo();
+  assert.deepEqual(a.get().shapes[0].table!.cells, { '0:column-2': 'B' });
+  assert.throws(() => setTableCell(table, 4, 0, 'invalid'));
+});

@@ -42,6 +42,27 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
       ].includes(name)
     )
       continue;
+    // Nested maps give each cell its own merge and undo history. Retain
+    // legacy atomic tables in existing snapshots until a new board is created.
+    if (name === 'table' && s.table && (!before?.table || map.get('table') instanceof LoroMap)) {
+      const prev = before?.table,
+        next = s.table;
+      if (prev === next) continue;
+      const table = map.ensureMergeableMap('table');
+      for (const key of ['columns', 'rowCount', 'rowIds'] as const) {
+        if (prev && JSON.stringify(prev[key]) === JSON.stringify(next[key])) continue;
+        const value = next[key];
+        if (value === undefined) table.delete(key);
+        else table.set(key, value);
+      }
+      const cells = table.ensureMergeableMap('cells');
+      for (const key of new Set([...Object.keys(prev?.cells ?? {}), ...Object.keys(next.cells)])) {
+        if (prev?.cells[key] === next.cells[key]) continue;
+        if (Object.hasOwn(next.cells, key)) cells.set(key, next.cells[key]);
+        else cells.delete(key);
+      }
+      continue;
+    }
     const value = rest[name as keyof typeof rest];
     if (before && before[name as keyof Shape] === value) continue;
     if (value === undefined) map.delete(name);
