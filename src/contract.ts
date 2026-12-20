@@ -113,7 +113,9 @@ export type Shape = {
   overrides?: string[];
 };
 export type Sheet = { id: string; name: string };
+export type ColorStyle = { id: string; name: string; fill: string };
 export type DocumentData = {
+  styles?: ColorStyle[];
   version: 1;
   title: string;
   shapes: Shape[];
@@ -221,6 +223,23 @@ export function validate(data: DocumentData) {
     (data.paper !== undefined && !color(data.paper))
   )
     throw Error('Invalid paper settings');
+  if (
+    data.styles !== undefined &&
+    (!Array.isArray(data.styles) ||
+      data.styles.length > 1000 ||
+      data.styles.some(
+        (v) =>
+          !v ||
+          !key(v.id) ||
+          typeof v.name !== 'string' ||
+          !v.name.trim() ||
+          v.name.length > 100 ||
+          !color(v.fill) ||
+          Object.keys(v).length !== 3,
+      ) ||
+      new Set(data.styles.map((v) => v.id)).size !== data.styles.length)
+  )
+    throw Error('Invalid color styles');
   if (data.pages !== undefined) {
     if (
       !Array.isArray(data.pages) ||
@@ -402,7 +421,11 @@ export function project(doc: Source): DocumentData {
   const shapes = Object.entries(rows.toJSON())
     .map(([id, obj]) => projectShape(id, obj, () => rows.get(id)))
     .sort(compareShapes);
+  const styles = Object.entries(doc.getMap('styles').toJSON())
+    .map(([id, value]) => ({ ...(value as { name: string; fill: string }), id }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
   const data = validate({
+    ...(styles.length ? { styles } : {}),
     ...readPages(doc),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
     ...(meta.get('paper') ? { paper: meta.get('paper') as string } : {}),
@@ -449,6 +472,13 @@ export function project(doc: Source): DocumentData {
   if (repaired) {
     validate(data);
     projectedConflicts.add(data);
+  }
+  const palette = new Map(styles.map((style) => [style.id, style.fill]));
+  for (const s of data.shapes) {
+    if (s.style && palette.has(s.style)) {
+      if (s.kind === 'text') s.ink = palette.get(s.style)!;
+      else s.fill = palette.get(s.style)!;
+    }
   }
   const sources = new Map(data.shapes.map((s) => [s.id, s]));
   checkRelations(sources, data.pages);
@@ -561,7 +591,7 @@ export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] =
 }
 export function toGraph(data: DocumentData): Graph {
   validate(data);
-  const { shapes, pages, ...root } = data;
+  const { shapes, pages, styles, ...root } = data;
   const entities: Entity[] = [{ id: 'board', type: 'board', properties: root }];
   const relations: Relation[] = [];
   const known = new Set<string>();
@@ -571,6 +601,7 @@ export function toGraph(data: DocumentData): Graph {
     entities.push({ id, type, properties });
   }
   (pages ?? [firstSheet]).forEach(({ id, name }, position) => add('page:' + id, 'page', { name, position }));
+  for (const { id, name, fill } of styles ?? []) add('style:' + id, 'style', { name, fill });
   checkRelations(new Map(shapes.map((s) => [s.id, s])), pages);
   for (const s of shapes) {
     const { id, kind, ...props } = s;
@@ -593,7 +624,8 @@ export function fromGraph(graph: Graph): DocumentData {
     throw Error('Unsupported document contract');
   const ids = new Set<string>(),
     items = new Map<string, Shape>(),
-    pages: Sheet[] = [];
+    pages: Sheet[] = [],
+    styles: ColorStyle[] = [];
   let root: Record<string, unknown> | undefined;
   for (const { id, type, properties: p } of graph.entities) {
     if (ids.has(id) || !p || typeof p !== 'object' || Array.isArray(p)) throw Error('Invalid entity');
@@ -608,6 +640,8 @@ export function fromGraph(graph: Graph): DocumentData {
       const i = Number(p.position);
       if (!Number.isSafeInteger(i) || i < 0 || i >= 1000 || pages[i]) throw Error('Invalid page order');
       pages[i] = { id: k, name: p.name as string };
+    } else if (prefix === 'style' && type === 'style' && Object.keys(p).length) {
+      styles.push({ ...p, id: k } as ColorStyle);
     } else if (prefix === 'shape' && kinds.includes(type as Kind)) {
       if (refs.some((r) => r in p) || 'id' in p || 'kind' in p) throw Error('Duplicate identity');
       items.set(id, { ...p, id: k, kind: type } as Shape);
@@ -638,7 +672,12 @@ export function fromGraph(graph: Graph): DocumentData {
     if (kind !== 'page' || v !== 'first') item[kind] = v;
   }
   for (const id of items.keys()) if (!used.has(id + ':page')) throw Error('Missing page relation');
-  const result = validate({ ...root, pages, shapes: [...items.values()] } as DocumentData);
+  const result = validate({
+    ...root,
+    pages,
+    ...(styles.length ? { styles } : {}),
+    shapes: [...items.values()],
+  } as DocumentData);
   const normalized = toGraph(result);
   if (normalized.entities.length !== ids.size) throw Error('Unreferenced entity');
   return result;

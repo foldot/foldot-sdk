@@ -284,3 +284,7 @@ Use Shift+F10 to open the canvas action menu. Navigate with Up, Down, Home and E
 ### Resize constraints
 
 Set a free-layout child’s horizontal and vertical fields to start, center, end, stretch or scale. Use constrainChild for a single geometry calculation or constrainedEdits for a preview. Board.edit applies frame resize constraints in one undo step. Explicit edits and locked children take precedence. Nested free-layout frames propagate their resized geometry.
+
+### Named color styles
+
+Call `board.saveColor(name, fill, targetIds)` to create a named color, optionally linking existing shapes. The returned ID can be assigned as shape.style. Use the fourth argument to update an existing definition. Use board.removeColor to detach all links and retain the displayed colors. Style definitions appear once in the graph, with style relations from the linked shapes. Text objects use the ink field. Compatible shapes use fill.

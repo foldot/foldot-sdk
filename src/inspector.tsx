@@ -1,3 +1,4 @@
+import { Colors } from './colors';
 import { constraints, type Constraint } from './contract';
 import { ancestors } from './contract';
 import { instantiate } from './library';
@@ -375,6 +376,9 @@ export function Inspector({
                 </button>
               )}
             </>
+          )}
+          {!s.instanceOf && (canPaint(s.kind) || s.kind === 'text') && (
+            <Colors key={s.id} board={board} item={s} />
           )}
           <b>Appearance</b>
           {canPaint(s.kind) && (

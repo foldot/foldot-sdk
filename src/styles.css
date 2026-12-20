@@ -2070,3 +2070,32 @@
 .pr-context .pr-action > svg:last-child {
   margin-left: auto;
 }
+.pr-color-create {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.pr-root .pr-color-create input {
+  min-width: 0;
+  width: 100%;
+  padding: 7px;
+  background: #f1f5f8;
+  border-radius: 6px;
+}
+.pr-root .pr-color-create button {
+  background: #08786b;
+  color: white;
+}
+.pr-root .pr-color-create button:disabled {
+  opacity: 0.55;
+}
+.pr-inspector small {
+  white-space: normal;
+  color: #57687b;
+  line-height: 1.4;
+}
+.pr-shared-color {
+  padding: 6px 8px;
+  color: #08665b;
+  font-weight: 600;
+}

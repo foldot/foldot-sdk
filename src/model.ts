@@ -16,6 +16,8 @@ import {
   fromGraph,
   inherited,
   type Graph,
+  type ColorStyle,
+  uid,
   type Shape,
   type DocumentData,
   type Sheet,
@@ -142,6 +144,8 @@ export class Board {
       if (initial.grid) meta.set('grid', initial.grid);
       if (initial.paper) meta.set('paper', initial.paper);
       meta.set('title', initial.title);
+      for (const { id, name, fill } of initial.styles ?? [])
+        this.doc.getMap('styles').set(id, { name, fill });
       if (initial.pages) writePages(this.doc, initial.pages);
       const shapes = this.doc.getMap('shapes');
       for (const s of initial.shapes) write(shapes.setContainer(s.id, new LoroMap()), s);
@@ -216,7 +220,30 @@ export class Board {
     this.current = project(this.doc);
     this.listeners.forEach((fn) => fn());
   }
-  edit(changes: Shape[], removed: string[] = [], title?: string, pages?: Sheet[]) {
+  saveColor(name: string, fill: string, targets: readonly string[] = [], id: string = uid()) {
+    const styles = [
+      ...(this.current.styles ?? []).filter((v) => v.id !== id),
+      { id, name: name.trim(), fill },
+    ];
+    const selected = new Set(targets);
+    const changes = this.current.shapes
+      .filter((s) => selected.has(s.id))
+      .map((s) => ({ ...s, style: id, outline: false }));
+    this.edit(changes, [], undefined, undefined, styles);
+    return id;
+  }
+  removeColor(id: string) {
+    const current = this.current.styles ?? [];
+    if (!current.some((v) => v.id === id)) throw Error('Unknown color style');
+    this.edit(
+      this.current.shapes.filter((s) => s.style === id).map((s) => ({ ...s, style: undefined })),
+      [],
+      undefined,
+      undefined,
+      current.filter((v) => v.id !== id),
+    );
+  }
+  edit(changes: Shape[], removed: string[] = [], title?: string, pages?: Sheet[], styles?: ColorStyle[]) {
     const before = new Map(this.current.shapes.map((s) => [s.id, s]));
     // Marks carried through a text replacement use the previous coordinate system.
     // Let the CRDT shift those anchors before reading the normalized ranges.
@@ -228,6 +255,18 @@ export class Board {
     validate({ version: 1, title: title ?? this.current.title, shapes: checked, pages });
     if (new Set(changes.map((s) => s.id)).size !== changes.length) throw Error('Duplicate shape');
     changes = constrainedEdits(this.current.shapes, changes, removed);
+    if (!styles && this.current.styles?.length) {
+      const fills = new Map<string, string>();
+      for (const item of changes) {
+        const old = before.get(item.id);
+        if (!old || !item.style || old.style !== item.style) continue;
+        const field = item.kind === 'text' ? 'ink' : 'fill';
+        if (old[field] !== item[field]) fills.set(item.style, item[field]);
+      }
+      if (fills.size)
+        styles = this.current.styles.map((v) => (fills.has(v.id) ? { ...v, fill: fills.get(v.id)! } : v));
+    }
+    if (styles) validate({ version: 1, title: this.current.title, shapes: [], styles });
     const next = new Map(before);
     const gone = new Set(removed);
     if (gone.size) for (const s of before.values()) if (s.replyTo && gone.has(s.replyTo)) gone.add(s.id);
@@ -297,12 +336,26 @@ export class Board {
     if (next.size > 50000) throw Error('Board is full');
     if (this.doc.getMap('meta').get('version') !== 1) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
+    if (styles) {
+      const palette = this.doc.getMap('styles'),
+        prior = new Map(this.current.styles?.map((v) => [v.id, v]));
+      for (const { id, name, fill } of styles) {
+        const previous = prior.get(id);
+        if (!previous || previous.fill !== fill || previous.name !== name) palette.set(id, { name, fill });
+        prior.delete(id);
+      }
+      for (const key of prior.keys()) palette.delete(key);
+    }
     if (pages) writePages(this.doc, pages, this.current.pages);
     if (title !== undefined) this.doc.getMap('meta').set('title', title);
     for (const id of gone) rows.delete(id);
     for (const s of changes) {
       const row = rows.get(s.id) as LoroMap | undefined;
       const prev = before.get(s.id);
+      if (row && prev?.style && prev.style !== s.style) {
+        const field = s.kind === 'text' ? 'ink' : 'fill';
+        row.set(field, s[field]);
+      }
       if (row && prev?.instanceOf) {
         const raw = projectShape(s.id, row.toJSON(), () => row);
         const next = { ...s };
@@ -321,7 +374,13 @@ export class Board {
     this.doc.commit();
     // Re-read committed rows so Loro text and optional-field normalization stay canonical.
     // For history, remote merges and page changes the affected set isn't known here.
-    if (pages || hasProjectedConflicts(this.current) || [...next.values()].some((s) => s.instanceOf)) {
+    if (
+      styles ||
+      this.current.styles?.length ||
+      pages ||
+      hasProjectedConflicts(this.current) ||
+      [...next.values()].some((s) => s.instanceOf)
+    ) {
       this.refresh();
       return;
     }
@@ -350,6 +409,7 @@ export class Board {
     if (!changed) return;
     if (
       changed === true ||
+      this.current.styles?.length ||
       hasProjectedConflicts(this.current) ||
       this.current.shapes.some((s) => s.instanceOf)
     ) {

@@ -3669,6 +3669,13 @@ export function Pinraft({
             top: Math.max(62, Math.min(size.height - 376, (limits.y + cam.scrollY) * z + 10)),
           }}
         >
+          {focused.style &&
+            (!ed || focused.kind === 'text') &&
+            all.styles?.some((v) => v.id === focused.style) && (
+              <small className="pr-shared-color">
+                Shared color · {board.query({ style: focused.style }).length} linked objects
+              </small>
+            )}
           <Swatches
             value={paint}
             choose={(c) => {

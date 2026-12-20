@@ -207,3 +207,28 @@ test('unframing an auto-layout group preserves projected children and undo resto
   board.undo();
   assert.deepEqual(point(), before);
 });
+test('named colors update across pages, detach with current appearance and round-trip through the graph', () => {
+  const a = shape('rect', 10, 20),
+    b = shape('text', 30, 50, { page: 'second' });
+  const board = new Board({
+    version: 1,
+    title: 'colors',
+    shapes: [a, b],
+    pages: [firstSheet, { id: 'second', name: 'Two' }],
+  });
+  const id = board.saveColor('Ocean', '#126699', [a.id, b.id]);
+  assert.equal(board.query({ kind: 'text' })[0].ink, '#126699');
+  board.update(a.id, { fill: '#324588' });
+  assert.equal(board.query({ kind: 'text' })[0].ink, '#324588');
+  assert.equal(board.graph().entities.filter((e) => e.type === 'style').length, 1);
+  assert.deepEqual(new Board(board.graph()).graph(), board.graph());
+  board.update(b.id, { style: undefined });
+  board.saveColor('New ocean', '#44aaee', [], id);
+  assert.equal(board.query({ kind: 'text' })[0].ink, '#324588');
+  board.removeColor(id);
+  assert.equal(board.query({ kind: 'rect' })[0].fill, '#44aaee');
+  assert.equal(board.get().styles, undefined);
+  board.undo();
+  assert.equal(board.get().styles?.[0].name, 'New ocean');
+  assert.throws(() => board.saveColor('bad', 'no color'));
+});
