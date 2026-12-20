@@ -85,3 +85,16 @@ board.edit([cropImage(photo, { x: 0.25, y: 0.25, zoom: 2 })])
 ```
 
 Coordinates are fractions of the fitted image frame from its top left. Zoom ranges from 1 to 10 and each offset from 0 to 1 − 1/zoom. Cropping preserves the frame and original data. Editable boards, shared copies, HTML and SVG retain hidden pixels. Use a flattened PNG when sharing only the visible region.
+
+### Edit lines and paths
+
+Select an arrow or line and drag either endpoint. Double-click a pen stroke to edit points. Drag a small midpoint to insert a new vertex or Alt-click a vertex to remove it. Escape exits. Long strokes display a sample of up to 501 handles to bound DOM work. All points are available through the SDK.
+
+```ts
+import { moveVertex, splitSegment, removeVertex, reconnect } from '@pinraft/react'
+board.edit([moveVertex(stroke, 1, { x: 24, y: -8 })])
+const updates = reconnect(board.get().shapes, sourceId, 'end', destinationId)
+if (updates.length) board.edit(updates)
+```
+
+Vertex indices start at zero. Movement uses board units and accounts for rotation. Split and remove return fresh path shapes. Drag a purple handle on a selected linked object to reassign the source or destination. Reassigning a source requires a free outgoing link. Invalid reconnections return an empty array.

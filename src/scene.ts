@@ -44,12 +44,31 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
     };
   });
 }
-export function connector(a: Shape, b: Shape, ids: Map<string, Shape>) {
+export function connectionEnds(a: Shape, b: Shape, ids: Map<string, Shape>) {
   const frame = a.parent && ids.get(a.parent);
   if (frame && b.kind === 'frame' && b.x < frame.x) {
     const start = a.x + a.width / 2,
       end = b.x + b.width / 2;
-    const below = Math.max(frame.y + frame.height, b.y + b.height) + 30;
+    return {
+      x: start,
+      y: a.y + a.height,
+      tx: end,
+      ty: b.y + b.height,
+      below: Math.max(frame.y + frame.height, b.y + b.height) + 30,
+    };
+  }
+  const forward = a.x + a.width / 2 <= b.x + b.width / 2;
+  const x = a.x + (forward ? a.width : 0),
+    y = a.y + a.height / 2,
+    tx = b.x + (forward ? 0 : b.width),
+    ty = b.y + b.height / 2;
+  return { x, y, tx, ty, forward };
+}
+export function connector(a: Shape, b: Shape, ids: Map<string, Shape>) {
+  const { x, y, tx, ty, below, forward } = connectionEnds(a, b, ids);
+  if (below !== undefined) {
+    const start = x,
+      end = tx;
     return [
       'M',
       start,
@@ -73,11 +92,6 @@ export function connector(a: Shape, b: Shape, ids: Map<string, Shape>) {
     ].join(' ');
   }
 
-  const forward = a.x + a.width / 2 <= b.x + b.width / 2;
-  const x = a.x + (forward ? a.width : 0),
-    y = a.y + a.height / 2,
-    tx = b.x + (forward ? 0 : b.width),
-    ty = b.y + b.height / 2;
   const c = Math.max(36, Math.abs(tx - x) * 0.55) * (forward ? 1 : -1);
   return 'M ' + x + ' ' + y + ' C ' + (x + c) + ' ' + y + ' ' + (tx - c) + ' ' + ty + ' ' + tx + ' ' + ty;
 }

@@ -1125,3 +1125,21 @@
   background: #315bea;
   color: white;
 }
+.pr-picked > i[data-vertex] {
+  translate: -50% -50%;
+  border-radius: 50%;
+  width: 11px;
+  height: 11px;
+  background: white;
+  box-shadow: inset 0 0 0 2px #2765ed;
+  cursor: move;
+}
+.pr-picked > i[data-vertex]:hover {
+  background: #2765ed;
+}
+.pr-picked > i[data-split] {
+  width: 8px;
+  height: 8px;
+  cursor: copy;
+  opacity: 0.75;
+}

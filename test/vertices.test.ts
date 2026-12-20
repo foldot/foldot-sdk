@@ -1,0 +1,71 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { shape, type Shape } from '../src/model';
+import { vertices, moveVertex, splitSegment, removeVertex } from '../src/vertices';
+function world(s: Shape) {
+  const c = Math.cos(s.angle),
+    d = Math.sin(s.angle);
+  return vertices(s).map(([x, y]) => [
+    s.x + s.width / 2 + c * (x - s.width / 2) - d * (y - s.height / 2),
+    s.y + s.height / 2 + d * (x - s.width / 2) + c * (y - s.height / 2),
+  ]);
+}
+for (const kind of ['line', 'arrow', 'path'] as const)
+  test(kind + ' respects rotated coordinates and crossings', () => {
+    for (const angle of [0, 0.8, Math.PI, Math.PI / 2]) {
+      const s = shape(kind, 35, 80, {
+        width: 60,
+        height: 100,
+        angle,
+        ...(kind === 'path'
+          ? {
+              points: [
+                [0, 0],
+                [60, 100],
+                [2, 30],
+              ],
+            }
+          : {}),
+      });
+      const before = world(s),
+        after = world(moveVertex(s, 1, { x: -200, y: 220 }));
+      for (const [i, p] of before.entries()) {
+        assert.ok(Math.abs(after[i][0] - p[0] + (i === 1 ? 200 : 0)) < 1e-7);
+        assert.ok(Math.abs(after[i][1] - p[1] - (i === 1 ? 220 : 0)) < 1e-7);
+      }
+      assert.deepEqual(world(s), before);
+    }
+  });
+test('split and remove preserve endpoints and validate limits', () => {
+  const s = shape('path', 1, 2, {
+    points: [
+      [0, 0],
+      [40, 80],
+    ],
+    width: 40,
+    height: 80,
+  });
+  const mid = splitSegment(s, 0);
+  assert.deepEqual(mid.points?.[1], [20, 40]);
+  assert.deepEqual(removeVertex(mid, 1), s);
+  assert.throws(() => removeVertex(s, 1));
+  assert.throws(() => splitSegment(s, 1));
+  assert.throws(() => moveVertex(s, 0, { x: Infinity, y: 0 }));
+});
+import { reconnect } from '../src/vertices';
+test('rewiring preserves occupied sources and respects parent locks', () => {
+  const a = shape('note', 0, 0, { id: 'a', to: 'b' }),
+    b = shape('note', 0, 0, { id: 'b' }),
+    c = shape('note', 0, 0, { id: 'c' });
+  assert.deepEqual(reconnect([a, b, c], 'a', 'end', 'c'), [{ ...a, to: 'c' }]);
+  assert.deepEqual(reconnect([a, b, c], 'a', 'start', 'c'), [
+    { ...a, to: undefined },
+    { ...c, to: 'b' },
+  ]);
+  for (const candidate of [
+    { ...c, to: 'a' },
+    { ...c, locked: true },
+    { ...c, parent: 'b' },
+  ])
+    assert.deepEqual(reconnect([a, { ...b, locked: true }, candidate], 'a', 'start', 'c'), []);
+});

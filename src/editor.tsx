@@ -1,9 +1,14 @@
+import { connectionEnds } from './scene';
+import { reconnect } from './vertices';
+import { PenTool } from 'lucide-react';
+import { moveVertex, vertices, removeVertex, splitSegment } from './vertices';
 import { CropDialog, Photo } from './crop';
 import { Crop } from 'lucide-react';
 import { Inspector, type Command, type EditorContext, type Extension } from './inspector';
 import { Settings2, Eye, EyeOff } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import {
+  Fragment,
   useState,
   useRef,
   useMemo,
@@ -251,6 +256,7 @@ export function Pinraft({
   onExportHTML,
   onChange,
 }: PinraftProps) {
+  const [pathId, editPath] = useState<string>();
   const [cropping, crop] = useState<Shape>();
   const [local] = useState(() => provided ?? new Board(initial));
   const board = provided ?? local;
@@ -402,6 +408,7 @@ export function Pinraft({
     if (t !== 'connect' && t !== 'pan') select([]);
   };
   const reset = () => {
+    editPath(undefined);
     drag.current = null;
     guide({});
     trail([]);
@@ -634,6 +641,42 @@ export function Pinraft({
     point(undefined);
     seed(undefined);
     const track = (move: Drag['move'], end: Drag['end'] = () => {}) => (drag.current = { at, move, end });
+    const anchor = target.dataset.anchor;
+    if (
+      (anchor === 'start' || anchor === 'end') &&
+      only?.to &&
+      !locked &&
+      e.button === 0 &&
+      !space.current &&
+      currentTool === 'select'
+    ) {
+      let destination: string | undefined;
+      track(
+        (p) => {
+          destination =
+            document
+              .elementsFromPoint(p.x, p.y)
+              .find((el) => el.hasAttribute('data-shape') && root.current?.contains(el))
+              ?.getAttribute('data-shape') ?? undefined;
+          preview(destination ? reconnect(doc.shapes, only.id, anchor, destination) : []);
+        },
+        () => {
+          if (!destination) return;
+          const shapes = board.get().shapes;
+          if (shapes.find((s) => s.id === only.id)?.to !== only.to) {
+            tell('Link changed. Try again.');
+            return;
+          }
+          const changes = reconnect(shapes, only.id, anchor, destination);
+          if (changes.length) {
+            board.edit(changes);
+            select([changes[changes.length - 1].id]);
+          } else if (destination !== only.id && destination !== only.to)
+            tell('Choose an unlocked source without an existing link');
+        },
+      );
+      return;
+    }
     if (
       space.current ||
       e.button === 1 ||
@@ -810,6 +853,39 @@ export function Pinraft({
     const setIds = new Set(next);
     const moving = doc.shapes.filter((s) => setIds.has(s.id) && !(s.parent && setIds.has(s.parent)));
     if (moving.some((s) => s.locked || (s.parent && ids.get(s.parent)?.locked))) return;
+    if (target.dataset.vertex !== undefined && moving.length === 1) {
+      const original = moving[0],
+        index = Number(target.dataset.vertex);
+      const split = target.hasAttribute('data-split');
+      const base = split ? splitSegment(original, index) : original;
+      let change = base;
+      if (e.altKey && !split && original.kind === 'path') {
+        if ((original.points?.length ?? 0) > 2) board.edit([removeVertex(original, index)]);
+        else tell('Keep at least two points');
+        return;
+      }
+      track(
+        (p) => {
+          change = moveVertex(base, index + Number(split), shift(p, at, z));
+          preview([change]);
+        },
+        () => {
+          if (change === original) return;
+          const current = board.get().shapes.find((t) => t.id === original.id);
+          if (
+            !current ||
+            current.locked ||
+            JSON.stringify(current) !== JSON.stringify(original) ||
+            (current.parent && board.get().shapes.find((t) => t.id === current.parent)?.locked)
+          ) {
+            tell('Shape changed. Try again.');
+            return;
+          }
+          board.edit([change]);
+        },
+      );
+      return;
+    }
     const grip = target.dataset.resize as Grip | undefined,
       turn = target.hasAttribute('data-turn');
     const center = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
@@ -1291,6 +1367,17 @@ export function Pinraft({
           const item = id && ids.get(id);
           if (
             item &&
+            item.kind === 'path' &&
+            !item.locked &&
+            !(item.parent && ids.get(item.parent)?.locked)
+          ) {
+            setTool('select');
+            select([item.id]);
+            editPath(item.id);
+            return;
+          }
+          if (
+            item &&
             item.kind === 'image' &&
             item.source &&
             !item.locked &&
@@ -1388,19 +1475,52 @@ export function Pinraft({
                 )}
                 {only?.id === s.id && !ed && !locked && (
                   <>
-                    {directions.map((dir) => (
-                      <i
-                        key={dir}
-                        data-resize={dir}
-                        style={{
-                          scale: 1 / z,
-                          left: dir.endsWith('w') ? -4 / z : 'auto',
-                          right: dir.endsWith('e') ? -4 / z : 'auto',
-                          top: dir.startsWith('n') ? -4 / z : 'auto',
-                          bottom: dir.startsWith('s') ? -4 / z : 'auto',
-                        }}
-                      />
-                    ))}
+                    {s.kind === 'line' || s.kind === 'arrow' || (s.kind === 'path' && pathId === s.id)
+                      ? vertices(s).map(([x, y], index, all) => {
+                          const end = all[index + 1];
+                          const pos = (a: number, b: number) => ({ left: a, top: b, scale: 1 / z });
+                          const stride = Math.max(1, Math.ceil(all.length / 500));
+                          if (index % stride && end) return null;
+                          return (
+                            <Fragment key={index}>
+                              {s.kind === 'path' &&
+                                end &&
+                                all.length < 50000 &&
+                                Math.hypot(end[0] - x, end[1] - y) * z > 34 && (
+                                  <i
+                                    data-vertex={index}
+                                    data-split=""
+                                    title="Insert point"
+                                    style={pos((x + end[0]) / 2, (y + end[1]) / 2)}
+                                  />
+                                )}
+                              <i
+                                data-vertex={index}
+                                title={
+                                  s.kind === 'path'
+                                    ? 'Drag point · Alt-click to remove'
+                                    : index
+                                      ? 'End point'
+                                      : 'Start point'
+                                }
+                                style={pos(x, y)}
+                              />
+                            </Fragment>
+                          );
+                        })
+                      : directions.map((dir) => (
+                          <i
+                            key={dir}
+                            data-resize={dir}
+                            style={{
+                              scale: 1 / z,
+                              left: dir.endsWith('w') ? -4 / z : 'auto',
+                              right: dir.endsWith('e') ? -4 / z : 'auto',
+                              top: dir.startsWith('n') ? -4 / z : 'auto',
+                              bottom: dir.startsWith('s') ? -4 / z : 'auto',
+                            }}
+                          />
+                        ))}
                     {s.kind !== 'frame' && <i data-turn="" style={{ scale: 1 / z, top: -20 / z }} />}
                   </>
                 )}
@@ -1502,6 +1622,31 @@ export function Pinraft({
                 />
               ) : null,
             )}
+            {only?.to &&
+              !locked &&
+              tool === 'select' &&
+              !port &&
+              ids.has(only.to) &&
+              ids.has(only.id) &&
+              shown(ids.get(only.to)!) &&
+              (() => {
+                const { x, y, tx, ty } = connectionEnds(ids.get(only.id)!, ids.get(only.to)!, ids);
+                return (['start', 'end'] as const).map((side) => (
+                  <circle
+                    key={side}
+                    data-anchor={side}
+                    cx={side === 'start' ? x : tx}
+                    cy={side === 'start' ? y : ty}
+                    r={6 / z}
+                    fill="white"
+                    stroke="#6757ea"
+                    strokeWidth={2 / z}
+                    style={{ pointerEvents: 'all', cursor: 'crosshair' }}
+                  >
+                    <title>{side === 'start' ? 'Change source' : 'Change destination'}</title>
+                  </circle>
+                ));
+              })()}
           </svg>
           {picked.length > 1 && (
             <div
@@ -1926,6 +2071,18 @@ export function Pinraft({
             </Btn>
             {!locked && (
               <>
+                {only?.kind === 'path' && (
+                  <Btn
+                    label={pathId === only.id ? 'Finish editing points' : 'Edit points'}
+                    active={pathId === only.id}
+                    run={() => {
+                      editPath(pathId === only.id ? undefined : only.id);
+                      setTool('select');
+                    }}
+                  >
+                    <PenTool />
+                  </Btn>
+                )}
                 {only?.kind === 'image' && only.source && (
                   <Btn label="Crop image" run={() => crop(only)}>
                     <Crop />
