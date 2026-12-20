@@ -1539,7 +1539,7 @@
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.pr-viewer span {
+.pr-viewer header span {
   color: #0a6e60;
   padding: 5px 8px;
   border-radius: 6px;
@@ -1551,7 +1551,7 @@
   background: transparent;
 }
 .pr-viewer select,
-.pr-viewer button {
+.pr-viewer header button {
   font: inherit;
   border: 1px solid #dce2ec;
   padding: 6px 12px;
@@ -1560,7 +1560,7 @@
   border-radius: 8px;
   max-width: 190px;
 }
-.pr-viewer > div {
+.pr-viewer > div:not(.pr-player) {
   flex: 1;
   overflow: auto;
   display: grid;
@@ -1570,7 +1570,7 @@
 .pr-viewer > div:active {
   cursor: grabbing;
 }
-.pr-viewer img {
+.pr-viewer > div:not(.pr-player) img {
   display: block;
 }
 .pr-triangle > span {
@@ -1657,4 +1657,47 @@
   height: 9px;
   background: #3d84eb;
   box-shadow: 0 0 0 1px white;
+}
+.pr-root.pr-player {
+  position: absolute;
+  inset: 0;
+  z-index: 150;
+  min-height: 0;
+  outline: none;
+}
+.pr-player .pr-screen [role='button']:focus-visible,
+.pr-hints [role='button'] {
+  outline: 3px solid #5383ff;
+  outline-offset: 3px;
+}
+.pr-player .pr-play > .pr-bar {
+  max-width: 96%;
+  gap: 2px;
+}
+.pr-player .pr-play > .pr-bar span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  color: inherit;
+  padding: 0 6px;
+}
+.pr-player .pr-screen {
+  animation: pr-enter 0.15s ease-out;
+}
+@keyframes pr-enter {
+  from {
+    opacity: 0.5;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pr-player .pr-screen {
+    animation: none;
+  }
 }

@@ -188,3 +188,7 @@ Use `createPath([[0, 100], [100, 0, -40, 0, 40, 0], [200, 100]], true)` for a cl
 ### Concurrent deletion
 
 A projection omits newly created wires and replies when the target has a deletion record. Undo can bring them back from the collaboration checkpoint. Newly added items on a concurrently deleted page appear on a recovered page. References to unknown IDs remain invalid. Run `node bench/convergence.mjs 200 7919` after building for a three-replica test with mixed updates, page operations and undo. Each round yields to the event loop so the runtime can release temporary objects.
+
+### Standalone prototype playback
+
+Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.

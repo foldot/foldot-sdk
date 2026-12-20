@@ -1,0 +1,158 @@
+import { memo } from 'react';
+import { decoration, textRuns } from './runs';
+import type { Shape } from './contract';
+import type { Components } from './editor';
+import { cellKey } from './canvas-table';
+import { Photo } from './crop';
+import { linePath } from './scene';
+import { pathData } from './curves';
+import { isPolygon, strokeDash, polygonPoints } from './geometry';
+function styled(s: Shape) {
+  if (!s.marks?.length) return s.text;
+  return textRuns(s.text, s.marks).map(({ text, formats }, i) => (
+    <span
+      key={i}
+      style={{
+        fontWeight: formats.includes('bold') ? 700 : undefined,
+        fontStyle: formats.includes('italic') ? 'italic' : undefined,
+        textDecoration: decoration(formats) || undefined,
+      }}
+    >
+      {text}
+    </span>
+  ));
+}
+export const Visual = memo(function Visual({
+  s,
+  components,
+  playing = false,
+}: {
+  s: Shape;
+  components?: Components;
+  playing?: boolean;
+}) {
+  if (s.kind === 'stack')
+    return (
+      <>
+        <span>{styled(s)}</span>
+        <div className="pr-paper" style={{ background: s.fill }} data-peel="" />
+      </>
+    );
+  if (s.kind === 'line' || s.kind === 'arrow') {
+    const w = s.width,
+      h = s.height;
+    const path = linePath(s);
+    return (
+      <svg width={w} height={h}>
+        <path className="pr-hit" stroke="transparent" strokeWidth="14" d={path} />
+        <path
+          stroke={s.fill}
+          strokeDasharray={strokeDash(s)}
+          strokeWidth={s.weight ?? 2}
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d={path}
+        />
+      </svg>
+    );
+  }
+  if (isPolygon(s.kind))
+    return (
+      <>
+        <svg
+          className="pr-diamond-body"
+          viewBox={'0 0 ' + s.width + ' ' + s.height}
+          preserveAspectRatio="none"
+        >
+          <polygon
+            points={polygonPoints(s)
+              .map((p) => p.join(','))
+              .join(' ')}
+            stroke={s.stroke ?? s.ink}
+            fill={s.outline ? 'transparent' : s.fill}
+            strokeWidth={s.weight ?? 2}
+            strokeDasharray={strokeDash(s)}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </svg>
+        <span>{styled(s)}</span>
+      </>
+    );
+  if (s.kind === 'image') return <Photo image={s} />;
+  if (s.kind === 'path' && (s.closed || s.points?.some((p) => p.length === 6)))
+    return (
+      <svg width={s.width} height={s.height}>
+        <path d={pathData(s)} className="pr-hit" stroke="transparent" strokeWidth={14} fill="none" />
+        <path
+          d={pathData(s)}
+          stroke={s.fill}
+          strokeWidth={s.weight ?? 3}
+          strokeDasharray={strokeDash(s)}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          fill={s.closed && s.interior ? s.interior : 'none'}
+          style={{ pointerEvents: s.closed && s.interior ? 'painted' : 'stroke' }}
+        />
+      </svg>
+    );
+  if (s.kind === 'path')
+    return (
+      <svg width="100%" height="100%" viewBox={'0 0 ' + s.width + ' ' + s.height} preserveAspectRatio="none">
+        <polyline
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          fill="none"
+          strokeDasharray={strokeDash(s)}
+          strokeWidth={s.weight ?? 3}
+          stroke={s.fill}
+          points={s.points?.map((p) => p.join(',')).join(' ')}
+        />
+      </svg>
+    );
+  if (s.kind === 'table' && s.table) {
+    const t = s.table;
+    return (
+      <div className="pr-cells" style={{ gridTemplateColumns: 'repeat(' + t.columns.length + ',1fr)' }}>
+        {Array.from({ length: t.rowCount }, (_, i) =>
+          t.columns.map((c, j) => <span key={i + ':' + j}>{t.cells[cellKey(i, c.id)]}</span>),
+        )}
+      </div>
+    );
+  }
+  if (s.kind === 'embed' && s.component && components && Object.hasOwn(components, s.component)) {
+    const C = components[s.component];
+    return <C shape={s} playing={playing} />;
+  }
+  return <span>{styled(s)}</span>;
+});
+export function box(s: Shape) {
+  return {
+    left: s.x,
+    top: s.y,
+    width: s.width,
+    height: s.height,
+    fontSize: s.size,
+    color: s.ink,
+    fontFamily: s.font,
+    fontWeight: s.bold ? 700 : undefined,
+    textAlign: s.align,
+    border:
+      (s.outline || s.stroke) && ['rect', 'ellipse'].includes(s.kind)
+        ? (s.weight ?? 2) + 'px ' + (s.dash ?? 'solid') + ' ' + (s.stroke ?? s.ink)
+        : undefined,
+    opacity: s.opacity,
+    borderRadius:
+      s.radius ?? (s.kind === 'rect' && s.outline ? Math.min(32, s.width / 4, s.height / 4) : undefined),
+    background:
+      s.kind === 'stack'
+        ? 'white'
+        : s.outline ||
+            isPolygon(s.kind) ||
+            ['text', 'line', 'arrow', 'path', 'image', 'diamond'].includes(s.kind)
+          ? 'transparent'
+          : s.fill,
+    transform: 'rotate(' + s.angle + 'rad)',
+  };
+}

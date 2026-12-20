@@ -1,3 +1,4 @@
+import { Player } from './player';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { firstSheet, fromGraph, type DocumentData } from './contract';
 import { projectScene, vector } from './scene';
@@ -46,6 +47,7 @@ export function BoardViewer({ data, status }: { data: DocumentData; status?: Syn
   const pages = data.pages ?? [firstSheet];
   const [id, choose] = useState(pages[0].id);
   const page = pages.find((p) => p.id === id) ?? pages[0];
+  const [playing, play] = useState(false);
   const [scale, zoom] = useState(1);
   const scroller = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
@@ -56,10 +58,11 @@ export function BoardViewer({ data, status }: { data: DocumentData; status?: Syn
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const { svg, w, h } = useMemo(
-    () => vector(projectScene(data.shapes.filter((s) => (s.page ?? firstSheet.id) === page.id))),
+  const scene = useMemo(
+    () => projectScene(data.shapes.filter((s) => (s.page ?? firstSheet.id) === page.id)),
     [data, page.id],
   );
+  const { svg, w, h } = useMemo(() => vector(scene), [scene]);
   const url = useMemo(() => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), [svg]);
   const factor = Math.min(size.width / w, size.height / h) * scale;
   return (
@@ -68,6 +71,9 @@ export function BoardViewer({ data, status }: { data: DocumentData; status?: Syn
         <strong>{data.title}</strong>
         <span>View only</span>
         <span role="status">{status}</span>
+        {scene.some((s) => s.kind === 'frame' && !s.hidden) && (
+          <button onClick={() => play(true)}>Present</button>
+        )}
         <select
           value={page.id}
           aria-label="View page"
@@ -106,6 +112,7 @@ export function BoardViewer({ data, status }: { data: DocumentData; status?: Syn
       >
         <img draggable={false} alt={page.name} src={url} style={{ width: w * factor, height: h * factor }} />
       </div>
+      {playing && <Player scene={scene} onClose={() => play(false)} />}
     </section>
   );
 }

@@ -1,9 +1,11 @@
+import { Player } from './player';
+import { Visual, box } from './visual';
 import { Spline } from 'lucide-react';
 import { createPath, moveControl, toggleSmooth } from './vertices';
 import { pathData, controls, segmentMidpoint } from './curves';
 import { Layers as LayerPanel } from './layers';
 import { Star, Triangle, Hexagon, ChevronRight, MessageSquare } from 'lucide-react';
-import { isPolygon, nearPolygon, polygonPoints, strokeDash } from './geometry';
+import { isPolygon, nearPolygon, polygonPoints } from './geometry';
 import { DenseCards } from './dense';
 import { reorderFrame } from './frame-layout';
 import { duplicatePage, movePage, deletePage } from './pages';
@@ -11,7 +13,7 @@ import { ChevronUp } from 'lucide-react';
 import { transformSelection } from './interaction';
 import { wire } from './contract';
 import { Italic, Underline, Strikethrough } from 'lucide-react';
-import { decoration, textRuns, mergeDraft } from './runs';
+import { mergeDraft } from './runs';
 import { type Format, validRange } from './contract';
 import { TableFocus, resizeTable } from './table-view';
 import { MessageCircle } from 'lucide-react';
@@ -24,7 +26,7 @@ import { connectionEnds } from './scene';
 import { reconnect } from './vertices';
 import { PenTool } from 'lucide-react';
 import { moveVertex, vertices, removeVertex, splitSegment } from './vertices';
-import { CropDialog, Photo } from './crop';
+import { CropDialog } from './crop';
 import { Crop } from 'lucide-react';
 import { Inspector, type Command, type EditorContext, type Extension } from './inspector';
 import { Settings2 } from 'lucide-react';
@@ -40,7 +42,6 @@ import {
   useLayoutEffect,
   useSyncExternalStore,
   useId,
-  memo,
   type ReactNode,
   type ComponentType,
   type PointerEvent as Pointer,
@@ -120,7 +121,7 @@ import {
 } from './viewport';
 import { arrangeFlow, readingOrder } from './layout';
 import { arrangeBoxes, noteLines } from './arrange';
-import { linePath, projectScene, copyShapes, connector, download, savePicture } from './scene';
+import { projectScene, copyShapes, connector, download, savePicture } from './scene';
 import {
   copyBoardTableRange,
   growTable,
@@ -200,155 +201,6 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['image', 'Image', ImagePlus, ''],
 ];
 const colors = ['#ffe893', '#ffb19b', '#dbd5ff', '#9be6d1', '#b0d7ff', '#ffffff', '#5346df', '#152f32'];
-function styled(s: Shape) {
-  if (!s.marks?.length) return s.text;
-  return textRuns(s.text, s.marks).map(({ text, formats }, i) => (
-    <span
-      key={i}
-      style={{
-        fontWeight: formats.includes('bold') ? 700 : undefined,
-        fontStyle: formats.includes('italic') ? 'italic' : undefined,
-        textDecoration: decoration(formats) || undefined,
-      }}
-    >
-      {text}
-    </span>
-  ));
-}
-const Visual = memo(function Visual({
-  s,
-  components,
-  playing = false,
-}: {
-  s: Shape;
-  components?: Components;
-  playing?: boolean;
-}) {
-  if (s.kind === 'stack')
-    return (
-      <>
-        <span>{styled(s)}</span>
-        <div className="pr-paper" style={{ background: s.fill }} data-peel="" />
-      </>
-    );
-  if (s.kind === 'line' || s.kind === 'arrow') {
-    const w = s.width,
-      h = s.height;
-    const path = linePath(s);
-    return (
-      <svg width={w} height={h}>
-        <path className="pr-hit" stroke="transparent" strokeWidth="14" d={path} />
-        <path
-          stroke={s.fill}
-          strokeDasharray={strokeDash(s)}
-          strokeWidth={s.weight ?? 2}
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d={path}
-        />
-      </svg>
-    );
-  }
-  if (isPolygon(s.kind))
-    return (
-      <>
-        <svg
-          className="pr-diamond-body"
-          viewBox={'0 0 ' + s.width + ' ' + s.height}
-          preserveAspectRatio="none"
-        >
-          <polygon
-            points={polygonPoints(s)
-              .map((p) => p.join(','))
-              .join(' ')}
-            stroke={s.stroke ?? s.ink}
-            fill={s.outline ? 'transparent' : s.fill}
-            strokeWidth={s.weight ?? 2}
-            strokeDasharray={strokeDash(s)}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-        </svg>
-        <span>{styled(s)}</span>
-      </>
-    );
-  if (s.kind === 'image') return <Photo image={s} />;
-  if (s.kind === 'path' && (s.closed || s.points?.some((p) => p.length === 6)))
-    return (
-      <svg width={s.width} height={s.height}>
-        <path d={pathData(s)} className="pr-hit" stroke="transparent" strokeWidth={14} fill="none" />
-        <path
-          d={pathData(s)}
-          stroke={s.fill}
-          strokeWidth={s.weight ?? 3}
-          strokeDasharray={strokeDash(s)}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          fill={s.closed && s.interior ? s.interior : 'none'}
-          style={{ pointerEvents: s.closed && s.interior ? 'painted' : 'stroke' }}
-        />
-      </svg>
-    );
-  if (s.kind === 'path')
-    return (
-      <svg width="100%" height="100%" viewBox={'0 0 ' + s.width + ' ' + s.height} preserveAspectRatio="none">
-        <polyline
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          fill="none"
-          strokeDasharray={strokeDash(s)}
-          strokeWidth={s.weight ?? 3}
-          stroke={s.fill}
-          points={s.points?.map((p) => p.join(',')).join(' ')}
-        />
-      </svg>
-    );
-  if (s.kind === 'table' && s.table) {
-    const t = s.table;
-    return (
-      <div className="pr-cells" style={{ gridTemplateColumns: 'repeat(' + t.columns.length + ',1fr)' }}>
-        {Array.from({ length: t.rowCount }, (_, i) =>
-          t.columns.map((c, j) => <span key={i + ':' + j}>{t.cells[cellKey(i, c.id)]}</span>),
-        )}
-      </div>
-    );
-  }
-  if (s.kind === 'embed' && s.component && components && Object.hasOwn(components, s.component)) {
-    const C = components[s.component];
-    return <C shape={s} playing={playing} />;
-  }
-  return <span>{styled(s)}</span>;
-});
-function box(s: Shape) {
-  return {
-    left: s.x,
-    top: s.y,
-    width: s.width,
-    height: s.height,
-    fontSize: s.size,
-    color: s.ink,
-    fontFamily: s.font,
-    fontWeight: s.bold ? 700 : undefined,
-    textAlign: s.align,
-    border:
-      (s.outline || s.stroke) && ['rect', 'ellipse'].includes(s.kind)
-        ? (s.weight ?? 2) + 'px ' + (s.dash ?? 'solid') + ' ' + (s.stroke ?? s.ink)
-        : undefined,
-    opacity: s.opacity,
-    borderRadius:
-      s.radius ?? (s.kind === 'rect' && s.outline ? Math.min(32, s.width / 4, s.height / 4) : undefined),
-    background:
-      s.kind === 'stack'
-        ? 'white'
-        : s.outline ||
-            isPolygon(s.kind) ||
-            ['text', 'line', 'arrow', 'path', 'image', 'diamond'].includes(s.kind)
-          ? 'transparent'
-          : s.fill,
-    transform: 'rotate(' + s.angle + 'rad)',
-  };
-}
 const center = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
 type Point = { x: number; y: number };
 type Drag = { at: Point; move: (p: Point) => void; end: () => void };
@@ -1533,10 +1385,7 @@ export function Pinraft({
         });
         return;
       }
-      if (page) {
-        if (['arrowright', 'arrowleft'].includes(key)) step(key === 'arrowleft' ? -1 : 1);
-        return;
-      }
+      if (play) return;
       if (tool === 'vector' && nodes.length && ['enter', 'delete', 'backspace'].includes(key)) {
         e.preventDefault();
         if (key === 'enter') endVector();
@@ -1680,11 +1529,6 @@ export function Pinraft({
       window.removeEventListener('blur', up);
     };
   }, []);
-  function step(d: number) {
-    const index = frames.findIndex((f) => f.id === play);
-    show(frames[(index + d + frames.length) % frames.length]?.id);
-  }
-  const scale = page ? Math.min((size.width - 50) / page.width, (size.height - 135) / page.height) : 1;
   const ctx: EditorContext = {
     board,
     selection: picked,
@@ -3688,55 +3532,16 @@ export function Pinraft({
           }}
         />
       )}
-      {page && (
-        <div className="pr-play">
-          <div
-            className="pr-screen"
-            style={{ width: page.width * scale, height: page.height * scale, background: page.fill }}
-          >
-            <div className="pr-world" style={{ transform: 'scale(' + scale + ')' }}>
-              {scene
-                .filter((s) => shown(s) && s.parent === page.id)
-                .map((s) => (
-                  <div
-                    key={s.id}
-                    className={'pr-item pr-' + s.kind}
-                    style={{
-                      ...box(s),
-                      left: s.x - page.x,
-                      top: s.y - page.y,
-                      cursor: s.to ? 'pointer' : 'default',
-                    }}
-                    onClick={() => {
-                      const dest = s.to && ids.get(s.to);
-                      if (dest) {
-                        const frame = dest.kind === 'frame' ? dest : dest.parent && ids.get(dest.parent);
-                        if (frame) show(frame.id);
-                        else {
-                          show(undefined);
-                          fit([dest]);
-                        }
-                      }
-                    }}
-                  >
-                    <Visual s={s} components={components} playing />
-                  </div>
-                ))}
-            </div>
-          </div>
-          <div className="pr-bar">
-            <Btn label="Previous" run={() => step(-1)}>
-              <ArrowLeft />
-            </Btn>
-            {page.text} · {frames.indexOf(page) + 1} / {frames.length}
-            <Btn label="Next" run={() => step(1)}>
-              <ArrowRight />
-            </Btn>
-            <Btn label="Exit presentation" run={() => show(undefined)}>
-              <X />
-            </Btn>
-          </div>
-        </div>
+      {play && (
+        <Player
+          scene={scene}
+          initial={play}
+          components={components}
+          onClose={(target) => {
+            show(undefined);
+            if (target) fit([target]);
+          }}
+        />
       )}
     </div>
   );
