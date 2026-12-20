@@ -136,3 +136,9 @@ Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })
 ### Branching diagrams
 
 Use `board.edit([wire(source, target, 'elbow')])` for a diagram edge. Route choices are curve, straight and elbow. Multiple edges may share a source. Each wire is an independent entity with from and to relations, label text and routing. Deleting an endpoint removes its incident wires. Use the original shape.to for a single prototype destination. Upgrade the editor and service together to alpha.13 or newer before using branches.
+
+### Pages and selection transforms
+
+Use `duplicatePage(board, pageId)`, `movePage(board, pageId, position)` and `deletePage(board, pageId)` for undoable page operations. Positions start at zero. Copying a page remaps its internal references. External masters retain their original IDs. The last page cannot be deleted.
+
+`transformSelection(items, origin, scale, radians)` returns transformed unlocked siblings. Pass the result to board.edit once per gesture. The editor exposes these handles for non-frame siblings in free layouts.

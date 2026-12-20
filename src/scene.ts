@@ -41,6 +41,7 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       z: Date.now() + i / 1000,
       x: s.x + (nested ? 0 : dx),
       y: s.y + (nested ? 0 : dy),
+      replyTo: s.replyTo ? (ids.get(s.replyTo) ?? s.replyTo) : undefined,
       from: s.from ? (ids.get(s.from) ?? s.from) : undefined,
       to: s.to ? (ids.get(s.to) ?? s.to) : undefined,
       parent: s.parent ? (ids.get(s.parent) ?? s.parent) : undefined,

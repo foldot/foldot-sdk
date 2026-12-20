@@ -2,7 +2,7 @@ import { type Shape, uid } from './model';
 import { canvasOverviewBounds } from './viewport';
 
 export type Point = { x: number; y: number };
-export type Grip = 'nw' | 'ne' | 'se' | 'sw';
+export type Grip = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'se' | 'sw';
 export const directions: Grip[] = ['nw', 'ne', 'se', 'sw'];
 const rotate = ({ x, y }: Point, a: number) => ({
   x: x * Math.cos(a) - y * Math.sin(a),
@@ -11,14 +11,14 @@ const rotate = ({ x, y }: Point, a: number) => ({
 /** Keep the opposite corner fixed, even when the object has been rotated. */
 export function resizeFrom(s: Shape, grip: Grip, d: Point, uniform = false) {
   const v = rotate(d, -s.angle);
-  const i = grip.endsWith('e') ? 1 : -1,
-    j = grip.startsWith('s') ? 1 : -1;
+  const i = grip.endsWith('e') ? 1 : grip.endsWith('w') ? -1 : 0,
+    j = grip.startsWith('s') ? 1 : grip.startsWith('n') ? -1 : 0;
   let width = Math.max(2, s.width + i * v.x),
     height = Math.max(2, s.height + j * v.y);
   if (uniform) {
     const ratio = Math.max(
       2 / Math.min(s.width, s.height),
-      Math.abs(v.x / s.width) > Math.abs(v.y / s.height) ? width / s.width : height / s.height,
+      !j || (!!i && Math.abs(v.x / s.width) > Math.abs(v.y / s.height)) ? width / s.width : height / s.height,
     );
     width = s.width * ratio;
     height = s.height * ratio;
@@ -111,4 +111,35 @@ export function gridStyle(grid: string, zoom: number, x: number, y: number, cell
       )
       .join(','),
   };
+}
+
+/** Transform siblings together around a fixed point in their parent coordinates. */
+export function transformSelection(items: readonly Shape[], origin: Point, scale: number, angle: number) {
+  if (
+    !Number.isFinite(scale) ||
+    scale <= 0 ||
+    !Number.isFinite(angle) ||
+    !items.every((s) => s.parent === items[0].parent && !s.locked && s.kind !== 'frame')
+  )
+    throw Error('Invalid selection transform');
+  return items.map((s) => {
+    const offset = rotate(
+      { x: (s.x + s.width / 2 - origin.x) * scale, y: (s.y + s.height / 2 - origin.y) * scale },
+      angle,
+    );
+    const width = s.width * scale,
+      height = s.height * scale;
+    return {
+      ...s,
+      width,
+      height,
+      x: origin.x + offset.x - width / 2,
+      y: origin.y + offset.y - height / 2,
+      angle: s.angle + angle,
+      size: Math.min(500, Math.max(1, s.size * scale)),
+      ...(s.points ? { points: s.points.map((p) => p.map((v) => v * scale)) } : {}),
+      ...(s.radius !== undefined ? { radius: Math.min(10000, s.radius * scale) } : {}),
+      ...(s.weight !== undefined ? { weight: Math.min(40, Math.max(1, s.weight * scale)) } : {}),
+    };
+  });
 }

@@ -1,3 +1,6 @@
+import { duplicatePage, movePage, deletePage } from './pages';
+import { ChevronUp } from 'lucide-react';
+import { transformSelection } from './interaction';
 import { wire } from './contract';
 import { Italic, Underline, Strikethrough } from 'lucide-react';
 import { decoration, textRuns, mergeDraft } from './runs';
@@ -365,6 +368,7 @@ export function Pinraft({
     pinching = useRef(false),
     laserTimer = useRef<number>(undefined);
   const cached = useRef<Shape[]>([]);
+  const [confirmPage, askDelete] = useState<string>();
   const [sheetName, rename] = useState<string>();
   const [held, hold] = useState(false);
   const [movingView, panning] = useState(false);
@@ -417,6 +421,12 @@ export function Pinraft({
   const locked = picked.some((s) => s.locked || (s.parent && ids.get(s.parent)?.locked));
   const pickedScene = useMemo(() => picked.flatMap((s) => ids.get(s.id) ?? []), [picked, ids]);
   const limits = canvasOverviewBounds(pickedScene);
+  const container = picked[0]?.parent ? ids.get(picked[0].parent) : undefined;
+  const canTransform =
+    canArrange &&
+    !locked &&
+    !picked.some((s) => s.kind === 'frame') &&
+    (!container?.layout || container.layout === 'free');
   const page = play && ids.get(play);
   const z = cam.zoom.value;
   const visible = canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z });
@@ -645,11 +655,15 @@ export function Pinraft({
   function patch(change: Partial<Shape>) {
     if (!locked) board.edit(picked.map((s) => ({ ...s, ...change })));
   }
+  const pageCameras = useRef(new Map<string, typeof center>());
   function pageTo(id: string) {
+    pageCameras.current.set(current.id, cam);
+    askDelete(undefined);
     reset();
     sheet(id);
-    camera(center);
-    initialized.current = false;
+    const saved = pageCameras.current.get(id);
+    camera(saved ?? center);
+    initialized.current = !!saved;
   }
   function addPage() {
     const id = uid();
@@ -742,6 +756,45 @@ export function Pinraft({
     point(undefined);
     seed(undefined);
     const track = (move: Drag['move'], end: Drag['end'] = () => {}) => (drag.current = { at, move, end });
+    const multi = target.dataset.multi;
+    if (multi && canTransform && !space.current && e.button === 0) {
+      const turn = multi === 'turn';
+      const origin = {
+        x: limits.x + (turn ? limits.width / 2 : multi.endsWith('w') ? limits.width : 0),
+        y: limits.y + (turn ? limits.height / 2 : multi.startsWith('n') ? limits.height : 0),
+      };
+      const vx = a.x - origin.x,
+        vy = a.y - origin.y;
+      const pivot = { x: origin.x - (container?.x ?? 0), y: origin.y - (container?.y ?? 0) };
+      let changes: Shape[] = [];
+      track(
+        (p) => {
+          const d = world(p),
+            x = d.x - origin.x,
+            y = d.y - origin.y;
+          const ratio = turn
+            ? 1
+            : Math.max(0.02, Math.min(100, (x * vx + y * vy) / Math.max(1, vx * vx + vy * vy)));
+          let angle = turn ? Math.atan2(y, x) - Math.atan2(vy, vx) : 0;
+          if (e.shiftKey) angle = (Math.round((angle * 12) / Math.PI) * Math.PI) / 12;
+          changes = transformSelection(picked, pivot, ratio, angle);
+          preview(changes);
+        },
+        () => {
+          if (!changes.length) return;
+          const latest = new Map(board.get().shapes.map((s) => [s.id, s]));
+          if (
+            picked.some((s) => JSON.stringify(latest.get(s.id)) !== JSON.stringify(s)) ||
+            (container && latest.get(container.id)?.locked)
+          ) {
+            tell('Selection changed. Try again.');
+            return;
+          }
+          board.edit(changes);
+        },
+      );
+      return;
+    }
     const anchor = target.dataset.anchor;
     if (activeWire && anchor && !activeWire.locked) {
       let destination: string | undefined;
@@ -1821,6 +1874,25 @@ export function Pinraft({
                             }}
                           />
                         ))}
+                    {!['arrow', 'line', 'image'].includes(s.kind) &&
+                      pathId !== s.id &&
+                      (['n', 'e', 's', 'w'] as const).map((dir) => {
+                        const horizontal = dir === 'e' || dir === 'w';
+                        if ((horizontal ? s.height : s.width) * z < 50) return null;
+                        return (
+                          <i
+                            key={dir}
+                            data-resize={dir}
+                            data-side=""
+                            style={{
+                              scale: 1 / z,
+                              cursor: horizontal ? 'ew-resize' : 'ns-resize',
+                              left: horizontal ? (dir === 'e' ? s.width + 4 / z : -4 / z) : s.width / 2,
+                              top: horizontal ? s.height / 2 : dir === 's' ? s.height + 4 / z : -4 / z,
+                            }}
+                          />
+                        );
+                      })}
                     {s.kind !== 'frame' && <i data-turn="" style={{ scale: 1 / z, top: -20 / z }} />}
                   </>
                 )}
@@ -2025,7 +2097,33 @@ export function Pinraft({
             <div
               className="pr-outline"
               style={{ left: limits.x, top: limits.y, width: limits.width, height: limits.height }}
-            />
+            >
+              {canTransform && !marquee && (
+                <>
+                  {directions.map((dir) => (
+                    <i
+                      key={dir}
+                      data-multi={dir}
+                      data-resize={dir}
+                      title="Scale selection"
+                      style={{
+                        scale: 1 / z,
+                        left: dir.endsWith('w') ? -4 / z : 'auto',
+                        right: dir.endsWith('e') ? -4 / z : 'auto',
+                        top: dir.startsWith('n') ? -4 / z : 'auto',
+                        bottom: dir.startsWith('s') ? -4 / z : 'auto',
+                      }}
+                    />
+                  ))}
+                  <i
+                    data-multi="turn"
+                    data-turn=""
+                    title="Rotate selection"
+                    style={{ scale: 1 / z, top: -24 / z }}
+                  />
+                </>
+              )}
+            </div>
           )}
           {dimensions && picked.length > 0 && (
             <div
@@ -2191,6 +2289,7 @@ export function Pinraft({
               .filter((t) => t[0] !== 'image')
               .map(([id, label, , hint]) => ({ label, hint, run: choice(id) })),
             { label: 'Upload image', run: () => file.current?.click() },
+            { label: 'Pages', run: toggle('pages') },
             { label: 'Fit all', run: () => fit() },
             { label: 'Zoom to selection', disabled: !picked.length, run: () => fit(pickedScene) },
             { label: 'Undo', disabled: !board.canUndo(), run: () => historyStep(false) },
@@ -2381,6 +2480,7 @@ export function Pinraft({
                 <Search />
                 Quick actions
               </Action>
+              <Action run={toggle('pages')}>Manage pages</Action>
               {pluginActions.map((a, i) => (
                 <Action key={i} disabled={a.disabled} run={a.run}>
                   {a.label}
@@ -2420,9 +2520,23 @@ export function Pinraft({
       )}
       {panel === 'pages' && (
         <div className="pr-pop pr-pages">
-          {pages.map((p) => (
+          {pages.map((p, index) => (
             <div key={p.id} className="pr-row">
-              {sheetName === p.id ? (
+              {confirmPage === p.id ? (
+                <>
+                  <span>Delete {p.name}?</span>
+                  <Action run={() => askDelete(undefined)}>Cancel</Action>
+                  <Action
+                    run={() => {
+                      const next = deletePage(board, p.id);
+                      if (current.id === p.id) pageTo(next.id);
+                      askDelete(undefined);
+                    }}
+                  >
+                    Delete page
+                  </Action>
+                </>
+              ) : sheetName === p.id ? (
                 <input
                   aria-label="Page name"
                   autoFocus
@@ -2453,12 +2567,36 @@ export function Pinraft({
                   <Btn label={'Rename ' + p.name} run={() => rename(p.id)}>
                     <Pencil />
                   </Btn>
+                  <Btn
+                    label={'Duplicate ' + p.name}
+                    disabled={pages.length >= 1000}
+                    run={() => pageTo(duplicatePage(board, p.id).id)}
+                  >
+                    <Copy />
+                  </Btn>
+                  <Btn
+                    label={'Move ' + p.name + ' up'}
+                    disabled={!index}
+                    run={() => movePage(board, p.id, index - 1)}
+                  >
+                    <ChevronUp />
+                  </Btn>
+                  <Btn
+                    label={'Move ' + p.name + ' down'}
+                    disabled={index === pages.length - 1}
+                    run={() => movePage(board, p.id, index + 1)}
+                  >
+                    <ChevronDown />
+                  </Btn>
+                  <Btn label={'Delete ' + p.name} disabled={pages.length === 1} run={() => askDelete(p.id)}>
+                    <Trash2 />
+                  </Btn>
                 </>
               )}
             </div>
           ))}
           <hr />
-          <Action run={addPage}>
+          <Action run={addPage} disabled={pages.length >= 1000}>
             <Plus />
             Add page
           </Action>

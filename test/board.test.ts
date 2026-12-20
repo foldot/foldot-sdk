@@ -280,3 +280,30 @@ test('wire entities support branching, duplication and cleanup', () => {
   board.undo();
   assert.equal(board.query({ kind: 'wire' }).length, 2);
 });
+import { duplicatePage, movePage, deletePage } from '../src/pages';
+test('duplicate page isolates diagram and thread references, deleting first page is reversible', () => {
+  const a = shape('note', 40, 0),
+    b = shape('rect', 300, 0),
+    root = comment(2, 3, 'What?');
+  const board = new Board({
+    version: 1,
+    title: 'pages',
+    shapes: [a, b, wire(a, b), root, comment(0, 0, 'answer', undefined, root)],
+  });
+  const page = duplicatePage(board, 'first');
+  const copy = board.query({ page: page.id });
+  const members = new Set(copy.map((s) => s.id));
+  assert.equal(copy.length, 5);
+  for (const item of copy)
+    for (const key of ['from', 'to', 'replyTo'] as const) if (item[key]) assert.ok(members.has(item[key]!));
+  movePage(board, page.id, 0);
+  assert.equal(board.get().pages![0].id, page.id);
+  deletePage(board, 'first');
+  assert.equal(board.get().shapes.length, 5);
+  assert.throws(() => deletePage(board, page.id));
+  assert.deepEqual(new Board(board.graph()).graph(), board.graph());
+  board.undo();
+  assert.equal(board.get().shapes.length, 10);
+  board.redo();
+  assert.equal(board.get().shapes.length, 5);
+});

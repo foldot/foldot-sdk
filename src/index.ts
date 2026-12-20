@@ -11,3 +11,5 @@ export * from './vertices';
 export { Presence, type Cursor } from './presence';
 export { comment } from './comments';
 export { textRuns } from './runs';
+export { transformSelection } from './interaction';
+export { duplicatePage, movePage, deletePage } from './pages';

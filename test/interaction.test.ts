@@ -161,3 +161,37 @@ test('frame viewport omits export padding and preserves visible geometry', () =>
   assert.equal(h, 494);
   assert.ok(svg.includes('viewBox="42 99 320 494"'));
 });
+import { transformSelection } from '../src/interaction';
+test('group scale and rotation preserve pivot, stroke proportions and original data', () => {
+  const a = shape('path', 0, 0, {
+    points: [
+      [0, 0],
+      [10, 20],
+    ],
+    width: 10,
+    height: 20,
+    weight: 2,
+  });
+  const b = shape('note', 100, 0, { width: 20, height: 20 });
+  const [x, y] = transformSelection([a, b], { x: 0, y: 0 }, 2, Math.PI / 2);
+  assert.deepEqual(x.points, [
+    [0, 0],
+    [20, 40],
+  ]);
+  assert.equal(x.weight, 4);
+  assert.ok(Math.abs(y.x + 40) < 1e-7);
+  assert.ok(Math.abs(y.y - 200) < 1e-7);
+  assert.equal(b.width, 20);
+  assert.throws(() => transformSelection([a, { ...b, locked: true }], { x: 0, y: 0 }, 1, 1));
+});
+test('edge handles change one dimension and keep opposite edge anchored after rotation', () => {
+  const s = shape('rect', 60, 50, { angle: Math.PI / 2, width: 100, height: 80 });
+  const east = resizeFrom(s, 'e', { x: 300, y: 20 });
+  assert.equal(Math.round(east.width), 120);
+  assert.equal(east.height, 80);
+  assert.equal(Math.round(east.x), 50);
+  assert.equal(Math.round(east.y), 60);
+  const north = resizeFrom(s, 'n', { x: 20, y: 40 });
+  assert.equal(north.width, 100);
+  assert.equal(Math.round(north.height), 100);
+});
