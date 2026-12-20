@@ -4,7 +4,7 @@ Embed an infinite canvas in a React application. Use local documents, bring your
 
 [Download the React package](https://github.com/pinraft/pinraft-sdk/releases) and install its .tgz attachment with `npm install ./pinraft-react-VERSION.tgz`, replacing VERSION with the downloaded version. Use a React 18.3 or 19 application with a bundler that handles CSS imports.
 
-[Typed widget example](examples/extension.tsx) · [Host controls](#host-controls) · [Document model](#document-contract) · [Collaboration](#live-guest-cursors) · [Playback](#standalone-prototype-playback)
+[Typed widget example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx) · [Host controls](#host-controls) · [Document model](#document-contract) · [Collaboration](#live-guest-cursors) · [Playback](#standalone-prototype-playback)
 
 **Alpha.** The TypeScript source works with modern bundlers. To build a JavaScript package with declarations, run the following in a checkout with Node 22.18+.
 
@@ -28,11 +28,11 @@ export default function App() {
 
 ## Try the release planner
 
-Download **pinraft-workspace** from [SDK releases](https://github.com/pinraft/pinraft-sdk/releases) and open the HTML offline. Pick a task in the sidebar, update its progress and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
+Download **pinraft-workspace** from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.36) and open the HTML offline. Pick a task in the sidebar, update its progress and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
 
-![Release planner built with the React SDK](docs/workspace.png)
+![Release planner built with the React SDK](https://raw.githubusercontent.com/pinraft/pinraft-sdk/main/docs/workspace.png)
 
-Build it from this repository with `npm ci` and `npm run demo`. Open demo/index.html. See [workspace.tsx](examples/workspace.tsx) and [workspace.css](examples/workspace.css) for the complete host.
+Build it from this repository with `npm ci` and `npm run demo`. Open demo/index.html. See [workspace.tsx](https://github.com/pinraft/pinraft-sdk/blob/main/examples/workspace.tsx) and [workspace.css](https://github.com/pinraft/pinraft-sdk/blob/main/examples/workspace.css) for the complete host.
 
 ## Bring a document
 
@@ -56,16 +56,6 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
-## Limits
-
-A frame may contain frames and ordinary objects, with a maximum of 32 ancestors. Inline text supports four formatting marks. New tables merge individual cells. Concurrent structural table changes can conflict. PNG and SVG are static approximations. Custom React code is never serialized. Large image-heavy boards increase snapshot size. No performance guarantee is implied.
-
-## License and attribution
-
-MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/pinraft/pinraft) for a complete integration.
-
-Use Board.replica() for a first connection to an existing room. The editor waits for the server snapshot before accepting edits. A device with cached binary state can start offline from that state. Anyone who knows a room key has edit access.
-
 ## Canvas controls
 
 A new board opens in hand mode. Click an object to inspect it or drag anywhere to pan. Double-click to edit text. Press V to select and move objects. Use N and F for the sticky palette and frame presets, P to draw, E to erase, and L to connect two objects. The view menu controls grid style, snapping and object dimensions. Press M for a minimap.
@@ -76,88 +66,19 @@ The layout, placement, palette and toolbar positioning adaptations are covered b
 
 ## Extending the editor
 
-[Run this extension](examples/extension.tsx) in a TypeScript React host. It inserts a custom metric from More tools, renders it, exposes an inspector action and adds a selection command. The host owns the React implementations. A document carries only a component key, serializable string properties and fallback text. Hosts should treat document values as untrusted.
+[Run this extension](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx) in a TypeScript React host. It inserts a custom metric from More tools, renders it, exposes an inspector action and adds a selection command. The host owns the React implementations. A document carries only a component key, serializable string properties and fallback text. Hosts should treat document values as untrusted.
 
 Use board.query({kind:'button'}) to select records, board.update(id, patch) for a single edit, or board.transaction(draft => { ... }) for an atomic synchronous edit of the shape map. A transaction is one undo step. Use onSelectionChange for selection IDs and renderToolbar for host controls. Command callbacks receive the board, current page, local selection, visible center and insert, select and fit functions.
 
-## Document contract
+### Typed widgets
 
-The SDK owns [pinraft.board/1](src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
+Use [the tested example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
 
-Each board owns pages, shapes, groups and style identifiers. Stable IDs are namespaced by resource. Each shape has one page and at most one relation of each other kind (parent, from, to, replyTo, style, group, instanceOf). Frame parents and links must exist within the same page. Instances refer to a non-instance master of the same kind. Assets stay inline. Server and client use the same contract implementation. No additional service is required.
-
-### Crop an image
-
-Double-click an unlocked photo or select **Crop image**. Zoom and drag within the original frame. Arrow keys reposition the focused preview. Escape cancels. Reset and Apply restore the original.
-
-```ts
-import { cropImage } from '@pinraft/react'
-board.edit([cropImage(photo, { x: 0.25, y: 0.25, zoom: 2 })])
-// Pass the current shape without a crop to reset.
-```
-
-Coordinates are fractions of the fitted image frame from its top left. Zoom ranges from 1 to 10 and each offset from 0 to 1 − 1/zoom. Cropping preserves the frame and original data. Editable boards, shared copies, HTML and SVG retain hidden pixels. Use a flattened PNG when sharing only the visible region.
-
-### Edit lines and paths
-
-Select an arrow or line and drag either endpoint. Double-click a pen stroke to edit points. Drag a small midpoint to insert a new vertex or Alt-click a vertex to remove it. Escape exits. Long strokes display a sample of up to 501 handles to bound DOM work. All points are available through the SDK.
-
-```ts
-import { moveVertex, splitSegment, removeVertex, reconnect } from '@pinraft/react'
-board.edit([moveVertex(stroke, 1, { x: 24, y: -8 })])
-const updates = reconnect(board.get().shapes, sourceId, 'end', destinationId)
-if (updates.length) board.edit(updates)
-```
-
-Vertex indices start at zero. Movement uses board units and accounts for rotation. Split and remove return fresh path shapes. Drag a purple handle on a selected linked object to reassign the source or destination. Reassigning a source requires a free outgoing link. Invalid reconnections return an empty array.
-
-### Tables
-
-Double-click a cell to edit. Tab and Shift+Tab move between cells, Enter moves down, Shift+Enter adds a line and Escape discards the active draft. Paste a spreadsheet range into a cell to expand the table. With the table selected, Enter edits the whole TSV grid. The selection toolbar offers row and column additions and CSV download.
-
-Use `setTableCell(table, row, column, value)` for literal text, or `pasteBoardTableRange` for tabular data. Commit the returned table with `board.edit`. Indices start at zero. New tables store separate cell values in Loro. Legacy snapshots keep their atomic table field. Avoid concurrent structural changes, whole-grid replacements or mixed editor versions.
+The parser receives unknown data both during creation and when opening a document. Return a plain object with JSON-compatible values. Each top-level field is encoded as one JSON string in props. New widgets merge separate fields independently. Nested values are atomic. Older binary snapshots may keep atomic props. Choose a stable fallback label at creation for hosts without the renderer and for review links. A renderer or inspector that fails during rendering shows a local fallback. Extensions run with host privileges. Only load trusted implementations.
 
 ### Custom drawing and quick actions
 
-Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an instance onto the canvas. The default tool uses the drag rectangle. Supply a pure `draw.resize(initial, start, end)` to return a custom shape patch in board units. The editor controls identity, placement and one-step history. Escape cancels an in-progress gesture. Ctrl+K or Cmd+K searches enabled commands, tools and extensions. See [the React host example](examples/extension.tsx). Run `npm run build`, `npx playwright install chromium` and `npm run test:consumer` to test an isolated install of the compiled package.
-
-### Live guest cursors
-
-Create one stable `new Presence()` per editor and pass it both to `connect(board, endpoint, room, status, presence)` and the Pinraft component's `presence` prop. Use server alpha.7 or newer. Omit it to opt out. Coordinates are transient and anonymous. Disconnect by calling the cleanup function returned by connect.
-
-### Measuring edits
-
-Run `npm run build` then `node bench/edit.mjs 2000` for a local data-layer benchmark. It measures movement, batches and undo and compares the result with a fresh checkpoint. Browser layout, network and persistence are excluded. Unchanged rows may retain identity between commits. Never mutate the result of board.get().
-
-### Discussions
-
-Use `const root = comment(x, y, text, pageId)` and `board.edit([root])`. Add an independent reply with `board.edit([comment(0, 0, text, root.page, root)])`. Replies inherit their root location and page. Set `board.update(root.id, { resolved: true })` to resolve. Deleting a thread root removes its replies. Discussion records are page-local comment entities linked by replyTo. Editable files include them. Vector and raster exports omit them.
-
-### Export extensions
-
-Pass an array of `PictureExport` objects to the editor's `exporters` prop. Each provides a label and an asynchronous run function receiving the visible scene in board coordinates, visible frames in reading order and a filename-safe title. `vector(scene, frame)` uses exact frame bounds. Omit the second argument for a padded full-scene image. Use `await raster(svg, w, h)` for a browser PNG blob. The SDK does not depend on a PDF implementation.
-
-### Table views
-
-Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })` to get source indices for a filtered, naturally sorted view. Omit column for global search. Filtering and sorting are local. Apply `growTable`, `deleteBoardTableRows` or `deleteTableColumn` to the original table. Structural edits are shared and undoable.
-
-### Inline formatting
-
-`board.format(shapeId, start, end, 'italic', true)` applies a mark to the half-open UTF-16 range. Set the final argument to false to remove it. Supported formats are bold, italic, underline and strike. The board stores formatting on Loro text. Graph projections expose normalized marks, and `textRuns(text, marks)` produces styled spans for custom renderers. Use compatible editor and server versions starting at alpha.12. Existing plain strings remain supported.
-
-### Branching diagrams
-
-Use `board.edit([wire(source, target, 'elbow')])` for a diagram edge. Route choices are curve, straight and elbow. Multiple edges may share a source. Each wire is an independent entity with from and to relations, label text and routing. Deleting an endpoint removes its incident wires. Use the original shape.to for a single prototype destination. Upgrade the editor and service together to alpha.13 or newer before using branches.
-
-### Pages and selection transforms
-
-Use `duplicatePage(board, pageId)`, `movePage(board, pageId, position)` and `deletePage(board, pageId)` for undoable page operations. Positions start at zero. Copying a page remaps its internal references. External masters retain their original IDs. The last page cannot be deleted.
-
-`transformSelection(items, origin, scale, radians)` returns transformed unlocked siblings. Pass the result to board.edit once per gesture. The editor exposes these handles for non-frame siblings in free layouts.
-
-### Read-only viewer
-
-Render `<BoardViewer data={document} />` for a zoomable scene with page navigation. For live previews use `watchBoard(endpoint, viewToken, receive, status)` and call the returned function on unmount. Use a view token issued by the server for access control. UI restrictions alone do not enforce permissions. Custom React embeds use their plain text fallback.
+Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an instance onto the canvas. The default tool uses the drag rectangle. Supply a pure `draw.resize(initial, start, end)` to return a custom shape patch in board units. The editor controls identity, placement and one-step history. Escape cancels an in-progress gesture. Ctrl+K or Cmd+K searches enabled commands, tools and extensions. See [the React host example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx). Run `npm run build`, `npx playwright install chromium` and `npm run test:consumer` to test an isolated install of the compiled package.
 
 ## Host controls
 
@@ -177,15 +98,51 @@ export default function Canvas() {
 }
 ~~~
 
-The handle exposes the command context, viewport, setViewport, clientToBoard, boardToClient, setPage, reveal, focusSelection, runCommand, startDrawing and cancel. Pass onViewportChange for an external zoom display. Coordinates use CSS client pixels and board units. reveal selects an object across pages. It returns false for missing or hidden objects. Commands can opt into the object menu with contextMenu. See the [working example](examples/extension.tsx). The compiled package is tested in isolated React 18.3 and 19 hosts.
+The handle exposes the command context, viewport, setViewport, clientToBoard, boardToClient, setPage, reveal, focusSelection, runCommand, startDrawing and cancel. Pass onViewportChange for an external zoom display. Coordinates use CSS client pixels and board units. reveal selects an object across pages. It returns false for missing or hidden objects. Commands can opt into the object menu with contextMenu. See the [working example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx). The compiled package is tested in isolated React 18.3 and 19 hosts.
+
+For embedded workspaces set `density="compact"` on Pinraft to use a smaller desktop tool rail. The default uses 32px creation buttons. Compact mode uses 29px controls and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
+
+### Export extensions
+
+Pass an array of `PictureExport` objects to the editor's `exporters` prop. Each provides a label and an asynchronous run function receiving the visible scene in board coordinates, visible frames in reading order and a filename-safe title. `vector(scene, frame)` uses exact frame bounds. Omit the second argument for a padded full-scene image. Use `await raster(svg, w, h)` for a browser PNG blob. The SDK does not depend on a PDF implementation.
+
+### Read-only viewer
+
+Render `<BoardViewer data={document} />` for a zoomable scene with page navigation. For live previews use `watchBoard(endpoint, viewToken, receive, status)` and call the returned function on unmount. Use a view token issued by the server for access control. UI restrictions alone do not enforce permissions. Custom React embeds use their plain text fallback.
+
+### Standalone prototype playback
+
+Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.
+
+## Document contract
+
+The SDK owns [pinraft.board/1](https://github.com/pinraft/pinraft-sdk/blob/main/src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
+
+Each board owns pages, shapes, groups and style identifiers. Stable IDs are namespaced by resource. Each shape has one page and at most one relation of each other kind (parent, from, to, replyTo, style, group, instanceOf). Frame parents and links must exist within the same page. Instances refer to a non-instance master of the same kind. Assets stay inline. Server and client use the same contract implementation. No additional service is required.
+
+## Layout and visual editing
+
+### Nested frames
+
+Parent relations support up to 32 ancestors. ancestors returns parents nearest first. descendants includes the requested roots. projectScene composes nested positions and auto layouts into world geometry. unframe(board, id) removes a container and retains its children. If its parent uses auto layout the surviving children participate in that layout. Frames use axis-aligned geometry. Hidden ancestors suppress their entire subtree.
 
 ### Responsive frame layout
 
 Set a frame's layout to horizontal, vertical or grid. distribute accepts start, center, end and between. crossAlign accepts start, center, end and stretch. Lines, pen paths and images keep their intrinsic proportions. Hidden children are excluded. Use `frameLayout(frame, children)` for its placed map and content bounds. `reorderFrame(frame, shapes, id, point)` returns edits for a drag to a new slot. Apply with board.edit in one step.
 
-### Overview performance
+### Pages and selection transforms
 
-Zoom ranges from 1% to 3000%. The viewport includes rotated bounds when culling or snapping. Large pages of plain, unrotated notes can use a simplified overview below 12% when the text is very small. Selection and editing use full elements. Document state, presentation and exports are unchanged.
+Use `duplicatePage(board, pageId)`, `movePage(board, pageId, position)` and `deletePage(board, pageId)` for undoable page operations. Positions start at zero. Copying a page remaps its internal references. External masters retain their original IDs. The last page cannot be deleted.
+
+`transformSelection(items, origin, scale, radians)` returns transformed unlocked siblings. Pass the result to board.edit once per gesture. The editor exposes these handles for non-frame siblings in free layouts.
+
+### Board-local component library
+
+Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded. Upgrade all editors and the service together for field-level instance overrides.
+
+### Appearance
+
+Use a gradient with type linear or radial, angle in CSS degrees and color for the second stop. Shape fill is the first stop. paintCSS and gradientGeometry expose the corresponding CSS and vector geometry. applyAppearance copies compatible appearance fields without replacing object identity, text, coordinates, size of the box or links.
 
 ### Geometry
 
@@ -193,27 +150,50 @@ Use triangle, polygon, star, chevron or callout as the kind argument of shape. P
 
 Layer names are optional metadata separate from shape text. `alignSelection(items, mode)` returns alignment or distribution edits computed from rotated bounds. Apply with board.edit. Use left, center, right, top, middle or bottom for alignment, horizontal or vertical for equal gaps.
 
+### Boolean geometry
+
+combineShapes accepts sibling geometry and union, difference, intersection or xor. The first shape supplies the base for difference. The operation returns an independent compound path, or undefined for an empty result. combineSelection applies it atomically to an unlocked selection with no label text or dependent links. Curves are approximated with polygons. Normalized closed contours retain holes during resizing and export. Dependency licenses are included in NOTICE.
+
+### Edit lines and paths
+
+Select an arrow or line and drag either endpoint. Double-click a pen stroke to edit points. Drag a small midpoint to insert a new vertex or Alt-click a vertex to remove it. Escape exits. Long strokes display a sample of up to 501 handles to bound DOM work. All points are available through the SDK.
+
+```ts
+import { moveVertex, splitSegment, removeVertex, reconnect } from '@pinraft/react'
+board.edit([moveVertex(stroke, 1, { x: 24, y: -8 })])
+const updates = reconnect(board.get().shapes, sourceId, 'end', destinationId)
+if (updates.length) board.edit(updates)
+```
+
+Vertex indices start at zero. Movement uses board units and accounts for rotation. Split and remove return fresh path shapes. Drag a purple handle on a selected linked object to reassign the source or destination. Reassigning a source requires a free outgoing link. Invalid reconnections return an empty array.
+
 ### Vector paths
 
 Use `createPath([[0, 100], [100, 0, -40, 0, 40, 0], [200, 100]], true)` for a closed contour. Each point is [x, y] for a corner or [x, y, incomingX, incomingY, outgoingX, outgoingY] for a cubic node. Control vectors are offsets from the anchor. Path fill is the optional interior color. Use moveControl, splitSegment, toggleSmooth and removeVertex to edit the shape, and pathData for the SVG path string. Splitting uses de Casteljau subdivision. A closed path needs at least three anchors.
 
-### Concurrent deletion
+### Ink
 
-A projection omits newly created wires and replies when the target has a deletion record. Undo can bring them back from the collaboration checkpoint. Newly added items on a concurrently deleted page appear on a recovered page. References to unknown IDs remain invalid. Run `node bench/convergence.mjs 200 7919` after building for a three-replica test with mixed updates, page operations and undo. Each round yields to the event loop so the runtime can release temporary objects.
+inkStroke(samples, width, color) takes board positions and pressure values from zero to one. It returns an editable closed vector using the existing path format. Very long live previews use a subset of points. The committed contour uses the retained full stroke. The pressure tool accepts up to 24,980 samples per stroke.
 
-### Standalone prototype playback
+### Crop an image
 
-Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.
+Double-click an unlocked photo or select **Crop image**. Zoom and drag within the original frame. Arrow keys reposition the focused preview. Escape cancels. Reset and Apply restore the original.
+
+```ts
+import { cropImage } from '@pinraft/react'
+board.edit([cropImage(photo, { x: 0.25, y: 0.25, zoom: 2 })])
+// Pass the current shape without a crop to reset.
+```
+
+Coordinates are fractions of the fitted image frame from its top left. Zoom ranges from 1 to 10 and each offset from 0 to 1 − 1/zoom. Cropping preserves the frame and original data. Editable boards, shared copies, HTML and SVG retain hidden pixels. Use a flattened PNG when sharing only the visible region.
+
+### Aspect crops
+
+`refocus(photo, sourceAspect, frameRatio, zoom, center)` accepts normalized source coordinates for the focal point. resizeCrop changes the frame around its center while preserving area. imageWindow returns the fitted size and offsets for rendering. Legacy crops without aspect keep their original cover behavior. Editable documents and SVG retain full source pixels.
 
 ### Import simple vector artwork
 
 Use `parsePathData(d, transform)` for a single SVG contour or `importSVG(text, { x, y })` in a browser for primitive shapes, solid paints, groups and paths. Both return native geometry. The second API returns an array centered on the given point. Stroke-only compound paths split into editable paths. The parser uses svgpath (MIT) for command normalization. The imported DOM is never inserted into the document. Unsupported effects, filled compound paths, text nodes, external references and embedded images are outside this subset. Use .pinraft for lossless interchange.
-
-### Typed widgets
-
-Use [the tested example](examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
-
-The parser receives unknown data both during creation and when opening a document. Return a plain object with JSON-compatible values. Each top-level field is encoded as one JSON string in props. New widgets merge separate fields independently. Nested values are atomic. Older binary snapshots may keep atomic props. Choose a stable fallback label at creation for hosts without the renderer and for review links. A renderer or inspector that fails during rendering shows a local fallback. Extensions run with host privileges. Only load trusted implementations.
 
 ### Clipboard and batch imports
 
@@ -221,52 +201,80 @@ Use copyFragment(shapes, ids) to build a portable document with remapped interna
 
 In a browser, importImages(files, center) decodes a batch and returns arranged shapes. The editor accepts up to 50 files and 12 MB per batch, subject to per-file limits. maxImportSnapshotBytes enables a speculative snapshot check before importing files, SVG or structured clipboard items. Concurrent updates can still change the final server size.
 
-### Appearance
+## Text, tables and diagrams
 
-Use a gradient with type linear or radial, angle in CSS degrees and color for the second stop. Shape fill is the first stop. paintCSS and gradientGeometry expose the corresponding CSS and vector geometry. applyAppearance copies compatible appearance fields without replacing object identity, text, coordinates, size of the box or links.
+### Inline formatting
+
+`board.format(shapeId, start, end, 'italic', true)` applies a mark to the half-open UTF-16 range. Set the final argument to false to remove it. Supported formats are bold, italic, underline and strike. The board stores formatting on Loro text. Graph projections expose normalized marks, and `textRuns(text, marks)` produces styled spans for custom renderers. Use compatible editor and server versions starting at alpha.12. Existing plain strings remain supported.
 
 ### Search
 
 Use `searchBoard(board.get().shapes, query, {page, matchCase})` to list matching visible text fields and table cells. Omit page to search all pages. `replaceBoardText(board, query, replacement, options)` treats both inputs literally, skips locked objects and linked components and returns the number of changed objects. Undo once for the full operation.
 
-### Board-local component library
+### Tables
 
-Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded. Upgrade all editors and the service together for field-level instance overrides.
+Double-click a cell to edit. Tab and Shift+Tab move between cells, Enter moves down, Shift+Enter adds a line and Escape discards the active draft. Paste a spreadsheet range into a cell to expand the table. With the table selected, Enter edits the whole TSV grid. The selection toolbar offers row and column additions and CSV download.
 
-### Nested frames
+Use `setTableCell(table, row, column, value)` for literal text, or `pasteBoardTableRange` for tabular data. Commit the returned table with `board.edit`. Indices start at zero. New tables store separate cell values in Loro. Legacy snapshots keep their atomic table field. Avoid concurrent structural changes, whole-grid replacements or mixed editor versions.
 
-Parent relations support up to 32 ancestors. ancestors returns parents nearest first. descendants includes the requested roots. projectScene composes nested positions and auto layouts into world geometry. unframe(board, id) removes a container and retains its children. If its parent uses auto layout the surviving children participate in that layout. Frames use axis-aligned geometry. Hidden ancestors suppress their entire subtree.
+### Table views
 
-For embedded workspaces set `density="compact"` on Pinraft to use a smaller desktop tool rail. The default uses 32px creation buttons. Compact mode uses 29px controls and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
+Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })` to get source indices for a filtered, naturally sorted view. Omit column for global search. Filtering and sorting are local. Apply `growTable`, `deleteBoardTableRows` or `deleteTableColumn` to the original table. Structural edits are shared and undoable.
+
+### Branching diagrams
+
+Use `board.edit([wire(source, target, 'elbow')])` for a diagram edge. Route choices are curve, straight and elbow. Multiple edges may share a source. Each wire is an independent entity with from and to relations, label text and routing. Deleting an endpoint removes its incident wires. Use the original shape.to for a single prototype destination. Upgrade the editor and service together to alpha.13 or newer before using branches.
+
+### Mind maps
+
+Create a root with topic(x, y, label) and attach a child by passing its parent topic as the fourth argument. layoutTopics(items, id) computes a rightward tree rooted at the selected topic's ancestor. branchOf edges must remain on one page and cannot form cycles. A branch can have up to 64 ancestors. Use foldedTopics to exclude collapsed descendants from a visual projection.
+
+## Collaboration
+
+Use Board.replica() for the first connection to an existing room. The editor waits for the server snapshot before accepting edits. A device with cached binary state can start offline from that state. Anyone who knows a room edit key has edit access.
+
+### Live guest cursors
+
+Create one stable `new Presence()` per editor and pass it both to `connect(board, endpoint, room, status, { presence })` and the Pinraft component's `presence` prop. Use server alpha.7 or newer. Omit it to opt out. Coordinates are transient and anonymous. Disconnect by calling the cleanup function returned by connect.
 
 ### Follow a collaborator
 
 Editors using Presence can opt into viewport sharing. The Follow a view menu enables broadcasting and following. Presence.shareView accepts a page and a visible world rectangle. Call it with no argument to stop. Manual panning and zooming release the follower. Viewport state does not enter history.
 
+### Discussions
+
+Use `const root = comment(x, y, text, pageId)` and `board.edit([root])`. Add an independent reply with `board.edit([comment(0, 0, text, root.page, root)])`. Replies inherit their root location and page. Set `board.update(root.id, { resolved: true })` to resolve. Deleting a thread root removes its replies. Discussion records are page-local comment entities linked by replyTo. Editable files include them. Vector and raster exports omit them.
+
 ### Shared room checkpoints
 
 `sharedVersions('/versions', room)` returns list(), save(name) and read(id) methods. Save captures the most recent committed server graph. Wait for Live before saving. The read method returns DocumentData suitable for a new Board. Keep the edit key private.
 
-### Aspect crops
-
-`refocus(photo, sourceAspect, frameRatio, zoom, center)` accepts normalized source coordinates for the focal point. resizeCrop changes the frame around its center while preserving area. imageWindow returns the fitted size and offsets for rendering. Legacy crops without aspect keep their original cover behavior. Editable documents and SVG retain full source pixels.
-
-### Boolean geometry
-
-combineShapes accepts sibling geometry and union, difference, intersection or xor. The first shape supplies the base for difference. The operation returns an independent compound path, or undefined for an empty result. combineSelection applies it atomically to an unlocked selection with no label text or dependent links. Curves are approximated with polygons. Normalized closed contours retain holes during resizing and export. Dependency licenses are included in NOTICE.
-
 ### Workshop timer
 
-The built-in timer runs locally. For collaborative timing pass the same `new WorkshopTimer(true)` to the workshop prop and the sixth argument of connect. Use command with an integer number of seconds to start, or pause, resume, extend and stop. Timer state stays out of the board and its history.
+The built-in timer runs locally. For collaborative timing pass the same `new WorkshopTimer(true)` to the workshop prop and as timer in the room options object. Use command with an integer number of seconds to start, or pause, resume, extend and stop. Timer state stays out of the board and its history.
 
 ### Workshop voting
 
 Create a Voting object with an optional stable per-tab UUID. Pass it to the votes prop and to `connect(board, endpoint, room, onStatus, { presence, timer, votes })`. The options object replaces positional presence and timer arguments for new integrations. Existing positional calls remain supported. Each round snapshots the visible note labels from the current page. Only explicitly inserted results tables are added to the document.
 
-### Ink
+### Concurrent deletion
 
-inkStroke(samples, width, color) takes board positions and pressure values from zero to one. It returns an editable closed vector using the existing path format. Very long live previews use a subset of points. The committed contour uses the retained full stroke. The pressure tool accepts up to 24,980 samples per stroke.
+A projection omits newly created wires and replies when the target has a deletion record. Undo can bring them back from the collaboration checkpoint. Newly added items on a concurrently deleted page appear on a recovered page. References to unknown IDs remain invalid. Run `node bench/convergence.mjs 200 7919` after building for a three-replica test with mixed updates, page operations and undo. Each round yields to the event loop so the runtime can release temporary objects.
 
-### Mind maps
+## Performance
 
-Create a root with topic(x, y, label) and attach a child by passing its parent topic as the fourth argument. layoutTopics(items, id) computes a rightward tree rooted at the selected topic's ancestor. branchOf edges must remain on one page and cannot form cycles. A branch can have up to 64 ancestors. Use foldedTopics to exclude collapsed descendants from a visual projection.
+### Overview performance
+
+Zoom ranges from 1% to 3000%. The viewport includes rotated bounds when culling or snapping. Large pages of plain, unrotated notes can use a simplified overview below 12% when the text is very small. Selection and editing use full elements. Document state, presentation and exports are unchanged.
+
+### Measuring edits
+
+Run `npm run build` then `node bench/edit.mjs 2000` for a local data-layer benchmark. It measures movement, batches and undo and compares the result with a fresh checkpoint. Browser layout, network and persistence are excluded. Unchanged rows may retain identity between commits. Never mutate the result of board.get().
+
+## Limits
+
+A frame may contain frames and ordinary objects, with a maximum of 32 ancestors. Inline text supports four formatting marks. New tables merge individual cells. Concurrent structural table changes can conflict. PNG and SVG are static approximations. Custom React code is never serialized. Large image-heavy boards increase snapshot size. No performance guarantee is implied.
+
+## License and attribution
+
+MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/pinraft/pinraft) for a complete integration.
