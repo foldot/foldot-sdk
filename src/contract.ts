@@ -17,6 +17,7 @@ export const kinds = [
   'table',
   'embed',
   'comment',
+  'wire',
 ] as const;
 export type Kind = (typeof kinds)[number];
 export const formats = ['bold', 'italic', 'underline', 'strike'] as const;
@@ -49,6 +50,8 @@ export type Shape = {
   size: number;
   parent?: string;
   to?: string;
+  from?: string;
+  routing?: 'straight' | 'elbow' | 'curve';
   replyTo?: string;
   resolved?: boolean;
   crop?: ImageCrop;
@@ -139,7 +142,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id kind x y width height angle z fill ink text marks size parent to replyTo resolved crop source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -203,6 +206,11 @@ export function validate(data: DocumentData) {
       (s.kind === 'frame' && s.parent) ||
       (s.layout !== undefined && !['free', 'horizontal', 'vertical', 'grid'].includes(s.layout)) ||
       (s.props !== undefined && !strings(s.props)) ||
+      (s.kind === 'wire'
+        ? !key(s.from) || !key(s.to) || s.from === s.to || !!s.parent || !!s.instanceOf
+        : s.from !== undefined) ||
+      (s.routing !== undefined &&
+        (s.kind !== 'wire' || !['straight', 'elbow', 'curve'].includes(s.routing))) ||
       (s.replyTo !== undefined && (s.kind !== 'comment' || !key(s.replyTo))) ||
       (s.resolved !== undefined &&
         (s.kind !== 'comment' || s.replyTo !== undefined || typeof s.resolved !== 'boolean')) ||
@@ -315,7 +323,7 @@ export const inherited: string[] = [
 export const contract = 'pinraft.board/1' as const;
 export type Relation = {
   from: string;
-  kind: 'page' | 'parent' | 'replyTo' | 'to' | 'group' | 'style' | 'instanceOf';
+  kind: 'page' | 'parent' | 'replyTo' | 'from' | 'to' | 'group' | 'style' | 'instanceOf';
   target: string;
 };
 export type Entity = {
@@ -324,7 +332,7 @@ export type Entity = {
   properties: Record<string, unknown>;
 };
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
-const refs = ['page', 'parent', 'replyTo', 'to', 'group', 'style', 'instanceOf'] as const;
+const refs = ['page', 'parent', 'replyTo', 'from', 'to', 'group', 'style', 'instanceOf'] as const;
 // Validate cross-object invariants without materializing an export graph.
 export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] = [firstSheet]) {
   const known = new Set(pages.map((p) => p.id));
@@ -332,13 +340,14 @@ export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] =
     const page = s.page ?? 'first';
     if (!known.has(page)) throw Error('Missing page');
     if (!s.parent && !s.to && !s.instanceOf && !s.replyTo) continue;
-    for (const field of ['parent', 'replyTo', 'to', 'instanceOf'] as const) {
+    for (const field of ['parent', 'replyTo', 'from', 'to', 'instanceOf'] as const) {
       const value = s[field];
       if (!value) continue;
       const dest = ids.get(value);
       if (
         !dest ||
         dest.id === s.id ||
+        dest.kind === 'wire' ||
         (field === 'replyTo' && (dest.kind !== 'comment' || !!dest.replyTo)) ||
         (field !== 'replyTo' && dest.kind === 'comment') ||
         (field === 'parent' && dest.kind !== 'frame') ||
@@ -457,4 +466,14 @@ export function cropImage(image: Shape, crop?: ImageCrop): Shape {
   if (image.kind !== 'image' || !image.source || (crop !== undefined && !validCrop(crop)))
     throw Error('Invalid image crop');
   return { ...image, crop: crop && crop.zoom > 1 ? { ...crop } : undefined };
+}
+
+export function wire(from: Shape, to: Shape, routing: Shape['routing'] = 'curve') {
+  if (
+    from.id === to.id ||
+    (from.page ?? firstSheet.id) !== (to.page ?? firstSheet.id) ||
+    [from, to].some((s) => s.kind === 'wire' || s.kind === 'comment')
+  )
+    throw Error('Invalid wire endpoints');
+  return shape('wire', 0, 0, { width: 1, height: 1, from: from.id, to: to.id, routing, page: from.page });
 }

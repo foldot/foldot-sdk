@@ -260,3 +260,23 @@ test('separate text changes combine and overlapping drafts remain recoverable', 
   assert.equal(mergeDraft('abc', 'mine', 'theirs'), undefined);
   assert.equal(mergeDraft('a', 'Xa', 'Ya'), undefined);
 });
+import { wire } from '../src/model';
+test('wire entities support branching, duplication and cleanup', () => {
+  const a = shape('note', 10, 20),
+    b = shape('note', 300, 200),
+    c = shape('note', 600, 300);
+  const edges = [wire(a, b), wire(a, c, 'elbow')];
+  const items = [a, b, c, ...edges];
+  const board = new Board({ version: 1, title: 'map', shapes: items });
+  const g = board.graph();
+  assert.equal(g.relations.filter((r) => r.kind === 'from' && r.target === 'shape:' + a.id).length, 2);
+  assert.deepEqual(new Board(g).graph(), g);
+  const copy = copyShapes(items, 20, 20);
+  assert.equal(copy[3].from, copy[0].id);
+  assert.equal(copy[4].to, copy[2].id);
+  assert.throws(() => board.update(edges[0].id, { to: a.id }));
+  board.edit([], [a.id]);
+  assert.equal(board.query({ kind: 'wire' }).length, 0);
+  board.undo();
+  assert.equal(board.query({ kind: 'wire' }).length, 2);
+});

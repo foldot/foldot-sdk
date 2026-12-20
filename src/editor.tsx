@@ -1,3 +1,4 @@
+import { wire } from './contract';
 import { Italic, Underline, Strikethrough } from 'lucide-react';
 import { decoration, textRuns, mergeDraft } from './runs';
 import { type Format, validRange } from './contract';
@@ -326,10 +327,20 @@ export function Pinraft({
     () => all.shapes.filter((s) => s.kind === 'comment' && (s.page ?? firstSheet.id) === current.id),
     [all, current.id],
   );
+  const [wireDrag, dragWire] = useState<{ side: string; point: Point }>();
+  const [wireId, chooseWire] = useState<string>();
+  const wires = useMemo(
+    () =>
+      all.shapes.filter((s) => s.kind === 'wire' && !s.hidden && (s.page ?? firstSheet.id) === current.id),
+    [all, current.id],
+  );
+  const activeWire = wires.find((w) => w.id === wireId);
   const doc = useMemo(
     () => ({
       ...all,
-      shapes: all.shapes.filter((s) => s.kind !== 'comment' && (s.page ?? firstSheet.id) === current.id),
+      shapes: all.shapes.filter(
+        (s) => s.kind !== 'comment' && s.kind !== 'wire' && (s.page ?? firstSheet.id) === current.id,
+      ),
     }),
     [all, current.id],
   );
@@ -443,6 +454,7 @@ export function Pinraft({
     const cancel = () => {
       touch.current.clear();
       pinching.current = false;
+      dragWire(undefined);
       drag.current = null;
       panning(false);
       guide({});
@@ -456,6 +468,7 @@ export function Pinraft({
     };
   }, []);
   const mode = (t: Tool) => {
+    chooseWire(undefined);
     drawWith(undefined);
     setTool(t);
     point(undefined);
@@ -467,6 +480,7 @@ export function Pinraft({
   };
   const reset = () => {
     editPath(undefined);
+    dragWire(undefined);
     drag.current = null;
     guide({});
     trail([]);
@@ -481,7 +495,9 @@ export function Pinraft({
   };
   function group() {
     const roots = new Set(ed ? [ed] : selected);
-    return doc.shapes.filter((s) => roots.has(s.id) || (s.parent && roots.has(s.parent)));
+    const items = doc.shapes.filter((s) => roots.has(s.id) || (s.parent && roots.has(s.parent)));
+    const members = new Set(items.map((s) => s.id));
+    return [...items, ...wires.filter((w) => members.has(w.from!) && members.has(w.to!))];
   }
   function remove() {
     if (locked || !picked.length) return;
@@ -499,7 +515,7 @@ export function Pinraft({
   function insert(items: Shape[]) {
     board.edit(items.map((s) => ({ ...s, page: current.id === firstSheet.id ? undefined : current.id })));
     mode('select');
-    select(items.map((s) => s.id));
+    select(items.filter((s) => s.kind !== 'wire').map((s) => s.id));
   }
   const duplicateSource = useRef(new Map<string, string>());
   function historyStep(redo: boolean) {
@@ -686,6 +702,7 @@ export function Pinraft({
       touch.current.set(e.pointerId, at);
       if (touch.current.size >= 2) {
         pinching.current = true;
+        dragWire(undefined);
         drag.current = null;
         preview([]);
         mark(undefined);
@@ -726,6 +743,47 @@ export function Pinraft({
     seed(undefined);
     const track = (move: Drag['move'], end: Drag['end'] = () => {}) => (drag.current = { at, move, end });
     const anchor = target.dataset.anchor;
+    if (activeWire && anchor && !activeWire.locked) {
+      let destination: string | undefined;
+      track(
+        (p) => {
+          destination =
+            document
+              .elementsFromPoint(p.x, p.y)
+              .find((el) => el.hasAttribute('data-shape') && root.current?.contains(el))
+              ?.getAttribute('data-shape') ?? undefined;
+          dragWire({ side: anchor, point: world(p) });
+        },
+        () => {
+          const current = board.get().shapes.find((s) => s.id === activeWire.id);
+          if (
+            !destination ||
+            !current ||
+            current.locked ||
+            current.from !== activeWire.from ||
+            current.to !== activeWire.to
+          )
+            return;
+          if (destination === current.from || destination === current.to) return;
+          const node = board.get().shapes.find((s) => s.id === destination);
+          if (!node || node.locked || node.page !== current.page) return;
+          board.update(current.id, anchor === 'start' ? { from: destination } : { to: destination });
+        },
+      );
+      return;
+    }
+    chooseWire(undefined);
+    if (
+      target.dataset.wire &&
+      e.button === 0 &&
+      !space.current &&
+      ['select', 'pan'].includes(currentTool) &&
+      !port
+    ) {
+      mode('select');
+      chooseWire(target.dataset.wire);
+      return;
+    }
     if (
       (anchor === 'start' || anchor === 'end') &&
       only?.to &&
@@ -865,6 +923,18 @@ export function Pinraft({
       const destination =
         source?.kind === 'button' && item.parent && item.parent !== source.parent ? item.parent : item.id;
       if (source && !source.locked && destination !== port) {
+        if (currentTool === 'connect' && source.kind !== 'button') {
+          if (!wires.some((w) => w.from === source.id && w.to === item.id)) {
+            const edge = wire(source, item);
+            board.edit([edge]);
+            mode('select');
+            chooseWire(edge.id);
+          } else {
+            mode('select');
+            chooseWire(wires.find((w) => w.from === source.id && w.to === item.id)?.id);
+          }
+          return;
+        }
         set(source, { to: destination });
         mode('select');
         select([source.id]);
@@ -1093,6 +1163,7 @@ export function Pinraft({
     touch.current.delete(e.pointerId);
     if (!pinching.current && e.type === 'pointerup') drag.current?.end();
     if (!touch.current.size) pinching.current = false;
+    dragWire(undefined);
     drag.current = null;
     panning(false);
     preview([]);
@@ -1149,8 +1220,9 @@ export function Pinraft({
     };
   }, [board, board.isReady(), current.id]);
   useEffect(() => (onChange ? board.subscribe(() => onChange(board.get())) : undefined), [board, onChange]);
+  const handleKey = useRef<(e: KeyboardEvent) => void>(() => {});
   useLayoutEffect(() => {
-    const keyboard = (e: KeyboardEvent) => {
+    handleKey.current = (e: KeyboardEvent) => {
       if (
         !board.isReady() ||
         e.isComposing ||
@@ -1247,7 +1319,10 @@ export function Pinraft({
       }
       if (mod && ['z', 'a', 'd', 'y', 'f'].includes(key)) {
         e.preventDefault();
-        if (key === 'a') select(doc.shapes.map((s) => s.id));
+        if (key === 'a') {
+          chooseWire(undefined);
+          select(doc.shapes.map((s) => s.id));
+        }
         if (key === 'f') panelTo('layers');
         if (key === 'd') duplicate();
         if (key === 'z' || key === 'y') historyStep(key === 'y' || e.shiftKey);
@@ -1256,6 +1331,11 @@ export function Pinraft({
       if (mod || e.altKey) return;
       if (key === 'backspace' || key === 'delete') {
         e.preventDefault();
+        if (activeWire && !activeWire.locked) {
+          board.edit([], [activeWire.id]);
+          chooseWire(undefined);
+          return;
+        }
         remove();
       }
       if (key === 'enter' && only && editable(only) && !locked) {
@@ -1300,6 +1380,9 @@ export function Pinraft({
       const t = tools.find((t) => t[3] && t[3].toLowerCase() === key);
       if (t) mode(t[0]);
     };
+  });
+  useLayoutEffect(() => {
+    const keyboard = (e: KeyboardEvent) => handleKey.current(e);
     const up = (e: KeyboardEvent | Event) => {
       if (e.type === 'blur' || (e as KeyboardEvent).code === 'Space') {
         space.current = false;
@@ -1314,7 +1397,7 @@ export function Pinraft({
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', up);
     };
-  });
+  }, []);
   function step(d: number) {
     const index = frames.findIndex((f) => f.id === play);
     show(frames[(index + d + frames.length) % frames.length]?.id);
@@ -1385,7 +1468,7 @@ export function Pinraft({
   const copyPicture = (png: boolean) => {
     context(undefined);
     panelTo('');
-    const items = picked.length ? group().map((s) => ids.get(s.id)!) : scene;
+    const items = picked.length ? group().map((s) => ids.get(s.id) ?? s) : [...scene, ...wires];
     savePicture(items, name, png, true)
       .then(() => tell(png ? 'PNG copied' : 'SVG copied'))
       .catch(() => tell('Clipboard unavailable. Choose Export to download.'));
@@ -1521,6 +1604,7 @@ export function Pinraft({
         }}
         onDoubleClick={(e) => {
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
+          if ((e.target as HTMLElement).dataset.wire) return;
           const id = (e.target as HTMLElement).closest<HTMLElement>('[data-shape]')?.dataset.shape;
           const item = id && ids.get(id);
           if (
@@ -1654,7 +1738,7 @@ export function Pinraft({
                       if (e.key === 'Enter' && !e.shiftKey && !s.table) {
                         e.preventDefault();
                         select([s.id]);
-                        e.currentTarget.blur();
+                        root.current?.focus({ preventScroll: true });
                       }
                     }}
                     onBlur={(e) => {
@@ -1838,6 +1922,79 @@ export function Pinraft({
                 />
               ) : null,
             )}
+            {wires.map((w) => {
+              let a = ids.get(w.from!),
+                b = ids.get(w.to!);
+              if (!a || !b || !shown(a) || !shown(b)) return null;
+              if (activeWire?.id === w.id && wireDrag) {
+                const target = {
+                  ...a,
+                  kind: 'rect' as const,
+                  ...wireDrag.point,
+                  width: 0,
+                  height: 0,
+                  parent: undefined,
+                };
+                if (wireDrag.side === 'start') a = target;
+                else b = target;
+              }
+              const path = connector(a, b, ids, w.routing);
+              const { x, y, tx, ty } = connectionEnds(a, b, ids);
+              const active = activeWire?.id === w.id;
+              return (
+                <g key={w.id}>
+                  <path
+                    d={path}
+                    fill="none"
+                    stroke={active ? '#295be0' : '#6757ea'}
+                    strokeWidth={(active ? 3 : 2) / z}
+                    markerEnd={'url(#' + arrow + ')'}
+                  />
+                  <path
+                    data-wire={w.id}
+                    d={path}
+                    stroke="transparent"
+                    strokeWidth={14 / z}
+                    fill="none"
+                    style={{
+                      pointerEvents:
+                        !port && !drawing && ['pan', 'select'].includes(tool) ? 'stroke' : 'none',
+                      cursor: 'pointer',
+                    }}
+                  />
+                  {w.text && (
+                    <text
+                      x={(x + tx) / 2}
+                      y={(y + ty) / 2}
+                      dominantBaseline="middle"
+                      textAnchor="middle"
+                      fill="#302858"
+                      fontSize="14"
+                      stroke="white"
+                      strokeWidth="6"
+                      paintOrder="stroke"
+                    >
+                      {w.text}
+                    </text>
+                  )}
+                  {active &&
+                    !w.locked &&
+                    (['start', 'end'] as const).map((side) => (
+                      <circle
+                        key={side}
+                        data-anchor={side}
+                        cx={side === 'start' ? x : tx}
+                        cy={side === 'start' ? y : ty}
+                        r={6 / z}
+                        fill="white"
+                        stroke="#295be0"
+                        strokeWidth={2 / z}
+                        style={{ pointerEvents: 'all', cursor: 'crosshair' }}
+                      />
+                    ))}
+                </g>
+              );
+            })}
             {only?.to &&
               !locked &&
               tool === 'select' &&
@@ -1940,6 +2097,53 @@ export function Pinraft({
         </Btn>
       </div>
       {renderToolbar?.(ctx)}
+      {activeWire && !activeWire.locked && !play && (
+        <div className="pr-bar pr-routing" role="toolbar" aria-label="Connector">
+          {(['curve', 'straight', 'elbow'] as const).map((route) => (
+            <button
+              key={route}
+              aria-pressed={activeWire.routing === route}
+              onClick={() => board.update(activeWire.id, { routing: route })}
+            >
+              {route}
+            </button>
+          ))}
+          <input
+            key={activeWire.id + activeWire.text}
+            aria-label="Connector label"
+            placeholder="Label"
+            maxLength={120}
+            defaultValue={activeWire.text}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === 'Escape') e.currentTarget.value = activeWire.text;
+              if (['Enter', 'Escape'].includes(e.key)) root.current?.focus();
+            }}
+            onBlur={(e) => {
+              if (
+                e.target.value !== activeWire.text &&
+                board.get().shapes.some((s) => s.id === activeWire.id && !s.locked)
+              )
+                board.update(activeWire.id, { text: e.target.value });
+            }}
+          />
+          <Btn
+            label="Reverse connector"
+            run={() => board.update(activeWire.id, { from: activeWire.to, to: activeWire.from })}
+          >
+            <ArrowRight />
+          </Btn>
+          <Btn
+            label="Delete connector"
+            run={() => {
+              board.edit([], [activeWire.id]);
+              chooseWire(undefined);
+            }}
+          >
+            <Trash2 />
+          </Btn>
+        </div>
+      )}
       {conflict !== undefined && (
         <div className="pr-recover" role="alert">
           <strong>Another editor changed this text</strong>
@@ -2546,10 +2750,10 @@ export function Pinraft({
                       label="Arrange flow"
                       run={() =>
                         insert(
-                          arrangeFlow(
-                            picked,
-                            picked.flatMap((s) => (s.to ? [{ from: s.id, to: s.to }] : [])),
-                          ),
+                          arrangeFlow(picked, [
+                            ...picked.flatMap((s) => (s.to ? [{ from: s.id, to: s.to }] : [])),
+                            ...wires.map((w) => ({ from: w.from!, to: w.to! })),
+                          ]),
                         )
                       }
                     >
@@ -2860,7 +3064,7 @@ export function Pinraft({
                 onClick={() =>
                   savePicture(
                     group()
-                      .map((s) => ids.get(s.id)!)
+                      .map((s) => ids.get(s.id) ?? s)
                       .filter(shown),
                     name + '-selection',
                     false,
@@ -2873,7 +3077,7 @@ export function Pinraft({
                 onClick={() =>
                   savePicture(
                     group()
-                      .map((s) => ids.get(s.id)!)
+                      .map((s) => ids.get(s.id) ?? s)
                       .filter(shown),
                     name + '-selection',
                     true,
@@ -2884,8 +3088,12 @@ export function Pinraft({
               </button>
             </>
           )}
-          <button onClick={() => savePicture(scene.filter(shown), name, false)}>Export SVG</button>
-          <button onClick={() => savePicture(scene.filter(shown), name, true)}>Export PNG</button>
+          <button onClick={() => savePicture([...scene.filter(shown), ...wires], name, false)}>
+            Export SVG
+          </button>
+          <button onClick={() => savePicture([...scene.filter(shown), ...wires], name, true)}>
+            Export PNG
+          </button>
           {exporters?.map((exporter) => (
             <button
               key={exporter.label}
@@ -2893,7 +3101,7 @@ export function Pinraft({
               onClick={async () => {
                 exportBusy(true);
                 try {
-                  await exporter.run({ scene: scene.filter(shown), frames, title: name });
+                  await exporter.run({ scene: [...scene.filter(shown), ...wires], frames, title: name });
                 } catch {
                   tell('Export failed. Try a smaller board.');
                 } finally {

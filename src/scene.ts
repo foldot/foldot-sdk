@@ -41,6 +41,7 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       z: Date.now() + i / 1000,
       x: s.x + (nested ? 0 : dx),
       y: s.y + (nested ? 0 : dy),
+      from: s.from ? (ids.get(s.from) ?? s.from) : undefined,
       to: s.to ? (ids.get(s.to) ?? s.to) : undefined,
       parent: s.parent ? (ids.get(s.parent) ?? s.parent) : undefined,
     };
@@ -59,6 +60,17 @@ export function connectionEnds(a: Shape, b: Shape, ids: Map<string, Shape>) {
       below: Math.max(frame.y + frame.height, b.y + b.height) + 30,
     };
   }
+  if (Math.abs(a.y + a.height / 2 - b.y - b.height / 2) > Math.abs(a.x + a.width / 2 - b.x - b.width / 2)) {
+    const down = a.y + a.height / 2 < b.y + b.height / 2;
+    return {
+      x: a.x + a.width / 2,
+      y: a.y + (down ? a.height : 0),
+      tx: b.x + b.width / 2,
+      ty: b.y + (down ? 0 : b.height),
+      vertical: true,
+      forward: down,
+    };
+  }
   const forward = a.x + a.width / 2 <= b.x + b.width / 2;
   const x = a.x + (forward ? a.width : 0),
     y = a.y + a.height / 2,
@@ -66,8 +78,16 @@ export function connectionEnds(a: Shape, b: Shape, ids: Map<string, Shape>) {
     ty = b.y + b.height / 2;
   return { x, y, tx, ty, forward };
 }
-export function connector(a: Shape, b: Shape, ids: Map<string, Shape>) {
-  const { x, y, tx, ty, below, forward } = connectionEnds(a, b, ids);
+export function connector(a: Shape, b: Shape, ids: Map<string, Shape>, routing: Shape['routing'] = 'curve') {
+  const { x, y, tx, ty, below, forward, vertical } = connectionEnds(a, b, ids);
+  if (routing === 'straight') return `M ${x} ${y} L ${tx} ${ty}`;
+  if (vertical) {
+    const mid = (y + ty) / 2;
+    return routing === 'elbow'
+      ? `M ${x} ${y} V ${mid} H ${tx} V ${ty}`
+      : `M ${x} ${y} C ${x} ${mid} ${tx} ${mid} ${tx} ${ty}`;
+  }
+  if (routing === 'elbow') return `M ${x} ${y} H ${(x + tx) / 2} V ${ty} H ${tx}`;
   if (below !== undefined) {
     const start = x,
       end = tx;
@@ -136,6 +156,8 @@ export function linePath(s: Shape) {
 export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width' | 'height'>) {
   const hidden = new Set(scene.filter((s) => s.hidden).map((s) => s.id));
   scene = scene.filter((s) => s.kind !== 'comment' && !s.hidden && !(s.parent && hidden.has(s.parent)));
+  const connections = scene;
+  scene = scene.filter((s) => s.kind !== 'wire');
   const b = viewport ?? canvasOverviewBounds(scene),
     w = viewport ? b.width : Math.ceil(b.width + 64),
     h = viewport ? b.height : Math.ceil(b.height + 100);
@@ -327,12 +349,18 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
         );
       })
       .join('') +
-    scene
+    connections
       .map((s) =>
-        s.to && ids.has(s.to)
+        s.to && ids.has(s.to) && (!s.from || ids.has(s.from))
           ? '<path fill="none" stroke="#6757ea" stroke-width="2" marker-end="url(#arrow)" d="' +
-            connector(s, ids.get(s.to)!, ids) +
-            '"/>'
+            connector(s.from ? ids.get(s.from)! : s, ids.get(s.to)!, ids, s.routing) +
+            '"/>' +
+            (s.from && s.text
+              ? (() => {
+                  const { x, y, tx, ty } = connectionEnds(ids.get(s.from!)!, ids.get(s.to!)!, ids);
+                  return `<text x="${(x + tx) / 2}" y="${(y + ty) / 2}" dominant-baseline="middle" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" fill="#302858" stroke="white" stroke-width="6" paint-order="stroke">${esc(s.text)}</text>`;
+                })()
+              : '')
           : '',
       )
       .join('') +

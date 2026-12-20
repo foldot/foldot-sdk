@@ -203,6 +203,9 @@ export class Board {
     const next = new Map(before);
     const gone = new Set(removed);
     if (gone.size) for (const s of before.values()) if (s.replyTo && gone.has(s.replyTo)) gone.add(s.id);
+    if (gone.size)
+      for (const s of before.values())
+        if (s.kind === 'wire' && (gone.has(s.from!) || gone.has(s.to!))) gone.add(s.id);
     for (const id of gone) next.delete(id);
     for (const item of changes) {
       if (gone.has(item.id)) throw Error('Conflicting operation');

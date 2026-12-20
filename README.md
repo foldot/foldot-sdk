@@ -132,3 +132,7 @@ Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })
 ### Inline formatting
 
 `board.format(shapeId, start, end, 'italic', true)` applies a mark to the half-open UTF-16 range. Set the final argument to false to remove it. Supported formats are bold, italic, underline and strike. The board stores formatting on Loro text. Graph projections expose normalized marks, and `textRuns(text, marks)` produces styled spans for custom renderers. Use compatible editor and server versions starting at alpha.12. Existing plain strings remain supported.
+
+### Branching diagrams
+
+Use `board.edit([wire(source, target, 'elbow')])` for a diagram edge. Route choices are curve, straight and elbow. Multiple edges may share a source. Each wire is an independent entity with from and to relations, label text and routing. Deleting an endpoint removes its incident wires. Use the original shape.to for a single prototype destination. Upgrade the editor and service together to alpha.13 or newer before using branches.

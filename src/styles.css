@@ -1158,7 +1158,7 @@
 .pr-stage.pr-tool-draw .pr-item {
   cursor: crosshair;
 }
-.pr-palette {
+.pr-quick-actions {
   margin: min(15dvh, 130px) auto auto;
   padding: 0;
   width: min(480px, 92vw);
@@ -1168,27 +1168,27 @@
   border-radius: 16px;
   box-shadow: 0 16px 52px #11182736;
 }
-.pr-palette::backdrop {
+.pr-quick-actions::backdrop {
   background: #17253944;
 }
-.pr-palette label {
+.pr-quick-actions label {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 16px;
   border-bottom: 1px solid #e4e7eb;
 }
-.pr-palette input {
+.pr-quick-actions input {
   outline: none;
   width: 100%;
   font-size: 16px;
 }
-.pr-palette [role='listbox'] {
+.pr-quick-actions [role='listbox'] {
   max-height: 52dvh;
   overflow: auto;
   padding: 6px;
 }
-.pr-palette button {
+.pr-quick-actions button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1197,18 +1197,18 @@
   padding: 11px 12px;
   border-radius: 8px;
 }
-.pr-palette button:hover {
+.pr-quick-actions button:hover {
   background: #f1f4f8;
 }
-.pr-palette button[aria-selected='true'] {
+.pr-quick-actions button[aria-selected='true'] {
   background: #e3f4f0;
   color: #075e56;
 }
-.pr-palette kbd {
+.pr-quick-actions kbd {
   font-size: 12px;
   opacity: 0.65;
 }
-.pr-palette p {
+.pr-quick-actions p {
   padding: 10px;
   text-align: center;
 }
@@ -1458,4 +1458,25 @@
   border-radius: 8px;
   padding: 9px 12px;
   margin-top: 12px;
+}
+.pr-routing {
+  left: 50%;
+  top: 80px;
+  transform: translateX(-50%);
+  max-width: 92%;
+  overflow: auto;
+}
+.pr-routing button {
+  text-transform: capitalize;
+  padding: 8px;
+}
+.pr-routing button[aria-pressed='true'] {
+  color: #08685f;
+  background: #dcf4ef;
+}
+.pr-root .pr-routing input {
+  width: 106px;
+  padding: 6px;
+  background: #f2f5fa;
+  border-radius: 6px;
 }

@@ -31,7 +31,7 @@ export function Palette({ actions, close }: { actions: QuickAction[]; close: () 
     <dialog
       ref={dialog}
       aria-label="Quick actions"
-      className="pr-palette"
+      className="pr-quick-actions"
       onCancel={close}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
