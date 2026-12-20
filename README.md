@@ -116,3 +116,7 @@ Create one stable `new Presence()` per editor and pass it both to `connect(board
 ### Measuring edits
 
 Run `npm run build` then `node bench/edit.mjs 2000` for a local data-layer benchmark. It measures movement, batches and undo and compares the result with a fresh checkpoint. Browser layout, network and persistence are excluded. Unchanged rows may retain identity between commits. Never mutate the result of board.get().
+
+### Discussions
+
+Use `const root = comment(x, y, text, pageId)` and `board.edit([root])`. Add an independent reply with `board.edit([comment(0, 0, text, root.page, root)])`. Replies inherit their root location and page. Set `board.update(root.id, { resolved: true })` to resolve. Deleting a thread root removes its replies. Discussion records are page-local comment entities linked by replyTo. Editable files include them. Vector and raster exports omit them.

@@ -132,6 +132,7 @@ export function linePath(s: Shape) {
   ].join(' ');
 }
 export function vector(scene: Shape[]) {
+  scene = scene.filter((s) => s.kind !== 'comment');
   const b = canvasOverviewBounds(scene),
     w = Math.ceil(b.width + 64),
     h = Math.ceil(b.height + 100);

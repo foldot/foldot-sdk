@@ -171,6 +171,7 @@ export class Board {
     if (new Set(changes.map((s) => s.id)).size !== changes.length) throw Error('Duplicate shape');
     const next = new Map(before);
     const gone = new Set(removed);
+    if (gone.size) for (const s of before.values()) if (s.replyTo && gone.has(s.replyTo)) gone.add(s.id);
     for (const id of gone) next.delete(id);
     for (const item of changes) {
       if (gone.has(item.id)) throw Error('Conflicting operation');
@@ -219,7 +220,7 @@ export class Board {
     const rows = this.doc.getMap('shapes');
     if (pages) writePages(this.doc, pages, this.current.pages);
     if (title !== undefined) this.doc.getMap('meta').set('title', title);
-    for (const id of removed) rows.delete(id);
+    for (const id of gone) rows.delete(id);
     for (const s of changes) {
       const row = rows.get(s.id) as LoroMap | undefined;
       write(row || rows.setContainer(s.id, new LoroMap()), s, row ? before.get(s.id) : undefined);

@@ -1232,3 +1232,84 @@
   margin: 18px 0 0 -5px;
   box-shadow: 0 2px 4px #1112;
 }
+.pr-stage.pr-tool-comment,
+.pr-stage.pr-tool-comment .pr-item {
+  cursor: crosshair;
+}
+.pr-root .pr-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform-origin: left top;
+  width: 30px;
+  height: 30px;
+  z-index: 9;
+  border-radius: 2px 50% 50%;
+  color: white;
+  background: #5444c6;
+  border: 2px solid white;
+  box-shadow: 0 2px 8px #12173138;
+  font: 600 13px system-ui;
+}
+.pr-discussion {
+  position: absolute;
+  z-index: 22;
+  top: 80px;
+  right: 16px;
+  width: min(315px, 90vw);
+  max-height: 65dvh;
+  overflow: auto;
+  padding: 16px;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 8px 44px #15182924;
+  font: 14px/1.5 system-ui;
+}
+.pr-discussion header,
+.pr-discussion > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.pr-discussion p,
+.pr-root .pr-discussion .pr-thread {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+  padding: 10px;
+  width: 100%;
+  margin: 6px 0;
+  background: #f5f6fa;
+  border-radius: 9px;
+}
+.pr-discussion button {
+  padding: 7px 10px;
+  color: #18685f;
+  border-radius: 8px;
+}
+.pr-discussion button:hover {
+  background: #ebf3f3;
+}
+.pr-discussion form {
+  display: grid;
+  gap: 10px;
+}
+.pr-root .pr-discussion textarea {
+  font: inherit;
+  width: 100%;
+  min-height: 82px;
+  border: 1px solid #c9d2d9;
+  border-radius: 8px;
+  padding: 10px;
+  resize: vertical;
+}
+.pr-discussion form button,
+.pr-discussion > div button:last-child {
+  background: #08796f;
+  color: white;
+}
+.pr-discussion button:disabled {
+  opacity: 0.5;
+}

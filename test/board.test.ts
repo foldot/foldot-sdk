@@ -192,3 +192,23 @@ test('mixed history steps match a fresh projection after each operation', () => 
     check();
   }
 });
+import { comment } from '../src/comments';
+import { vector } from '../src/scene';
+test('discussion replies merge, survive graph export and remain outside rendered pictures', () => {
+  const root = comment(5, 12, 'Question');
+  const a = new Board({ title: 'test', version: 1, shapes: [root] });
+  const b = new Board(a.snapshot());
+  a.edit([comment(0, 0, 'Reply A', undefined, root)]);
+  b.edit([comment(0, 0, 'Reply B', undefined, root)]);
+  b.merge(a.join(b.snapshot())!);
+  assert.deepEqual(a.get(), b.get());
+  const graph = a.graph();
+  assert.equal(graph.relations.filter((r) => r.kind === 'replyTo').length, 2);
+  assert.deepEqual(new Board(graph).graph(), graph);
+  assert.ok(!vector(a.get().shapes).svg.includes('Question'));
+  a.edit([], [root.id]);
+  assert.equal(a.query().length, 0);
+  a.undo();
+  assert.equal(a.query().length, 3);
+  assert.throws(() => a.edit([comment(0, 0, 'bad', 'first', { ...root, id: 'missing' })]));
+});

@@ -16,6 +16,7 @@ export const kinds = [
   'path',
   'table',
   'embed',
+  'comment',
 ] as const;
 export type Kind = (typeof kinds)[number];
 export type Shape = {
@@ -33,6 +34,8 @@ export type Shape = {
   size: number;
   parent?: string;
   to?: string;
+  replyTo?: string;
+  resolved?: boolean;
   crop?: ImageCrop;
   source?: string;
   points?: number[][];
@@ -121,7 +124,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id kind x y width height angle z fill ink text size parent to crop source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id kind x y width height angle z fill ink text size parent to replyTo resolved crop source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -182,6 +185,11 @@ export function validate(data: DocumentData) {
       (s.kind === 'frame' && s.parent) ||
       (s.layout !== undefined && !['free', 'horizontal', 'vertical', 'grid'].includes(s.layout)) ||
       (s.props !== undefined && !strings(s.props)) ||
+      (s.replyTo !== undefined && (s.kind !== 'comment' || !key(s.replyTo))) ||
+      (s.resolved !== undefined &&
+        (s.kind !== 'comment' || s.replyTo !== undefined || typeof s.resolved !== 'boolean')) ||
+      (s.kind === 'comment' &&
+        (!s.text.trim() || s.text.length > 4000 || s.parent || s.to || s.instanceOf)) ||
       (s.crop !== undefined && (s.kind !== 'image' || !s.source || !validCrop(s.crop))) ||
       (s.source !== undefined &&
         (typeof s.source !== 'string' ||
@@ -262,7 +270,7 @@ export const inherited: string[] = [
 export const contract = 'pinraft.board/1' as const;
 export type Relation = {
   from: string;
-  kind: 'page' | 'parent' | 'to' | 'group' | 'style' | 'instanceOf';
+  kind: 'page' | 'parent' | 'replyTo' | 'to' | 'group' | 'style' | 'instanceOf';
   target: string;
 };
 export type Entity = {
@@ -271,21 +279,23 @@ export type Entity = {
   properties: Record<string, unknown>;
 };
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
-const refs = ['page', 'parent', 'to', 'group', 'style', 'instanceOf'] as const;
+const refs = ['page', 'parent', 'replyTo', 'to', 'group', 'style', 'instanceOf'] as const;
 // Validate cross-object invariants without materializing an export graph.
 export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] = [firstSheet]) {
   const known = new Set(pages.map((p) => p.id));
   for (const s of ids.values()) {
     const page = s.page ?? 'first';
     if (!known.has(page)) throw Error('Missing page');
-    if (!s.parent && !s.to && !s.instanceOf) continue;
-    for (const field of ['parent', 'to', 'instanceOf'] as const) {
+    if (!s.parent && !s.to && !s.instanceOf && !s.replyTo) continue;
+    for (const field of ['parent', 'replyTo', 'to', 'instanceOf'] as const) {
       const value = s[field];
       if (!value) continue;
       const dest = ids.get(value);
       if (
         !dest ||
         dest.id === s.id ||
+        (field === 'replyTo' && (dest.kind !== 'comment' || !!dest.replyTo)) ||
+        (field !== 'replyTo' && dest.kind === 'comment') ||
         (field === 'parent' && dest.kind !== 'frame') ||
         (field === 'instanceOf' && (dest.instanceOf || dest.kind !== s.kind)) ||
         (field !== 'instanceOf' && (dest.page ?? 'first') !== page)

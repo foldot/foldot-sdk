@@ -9,3 +9,4 @@ export { vector, copyShapes } from './scene';
 export { canvasOverviewBounds, canvasZoom, canvasNodeWindow } from './viewport';
 export * from './vertices';
 export { Presence, type Cursor } from './presence';
+export { comment } from './comments';

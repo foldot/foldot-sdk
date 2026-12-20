@@ -1,3 +1,5 @@
+import { MessageCircle } from 'lucide-react';
+import { Pins, DiscussionPanel, type Discussion } from './comments';
 import { LiveCursors, type Presence } from './presence';
 import { Palette, type QuickAction } from './palette';
 import { Rows3, Columns3 } from 'lucide-react';
@@ -137,6 +139,7 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['button', 'Button', RectangleHorizontal, 'B'],
   ['connect', 'Connect', MoveUpRight, 'L'],
   ['table', 'Table', Table2, ''],
+  ['comment', 'Add comment', MessageCircle, 'C'],
   ['image', 'Image', ImagePlus, ''],
 ];
 const colors = ['#ffe893', '#ffb19b', '#dbd5ff', '#9be6d1', '#b0d7ff', '#ffffff', '#5346df', '#152f32'];
@@ -269,6 +272,7 @@ export function Pinraft({
   onExportHTML,
   onChange,
 }: PinraftProps) {
+  const [discussion, discuss] = useState<Discussion>();
   const [drawing, drawWith] = useState<string>();
   const [cell, focusCell] = useState<Cell>();
   const [pathId, editPath] = useState<string>();
@@ -291,8 +295,15 @@ export function Pinraft({
     return result;
   }, [all]);
   const current = pages.find((p) => p.id === activeSheet) ?? pages[0] ?? firstSheet;
+  const comments = useMemo(
+    () => all.shapes.filter((s) => s.kind === 'comment' && (s.page ?? firstSheet.id) === current.id),
+    [all, current.id],
+  );
   const doc = useMemo(
-    () => ({ ...all, shapes: all.shapes.filter((s) => (s.page ?? firstSheet.id) === current.id) }),
+    () => ({
+      ...all,
+      shapes: all.shapes.filter((s) => s.kind !== 'comment' && (s.page ?? firstSheet.id) === current.id),
+    }),
     [all, current.id],
   );
   const grid = all.grid ?? 'grid';
@@ -742,6 +753,12 @@ export function Pinraft({
           else if (e.button === 0 && !space.current) select(hit ? pointSelect(hit.id, e.shiftKey) : []);
         },
       );
+      return;
+    }
+    if (currentTool === 'comment') {
+      mode('select');
+      discuss(a);
+      panelTo('comments');
       return;
     }
     if (currentTool === 'erase') {
@@ -1789,6 +1806,18 @@ export function Pinraft({
               {Math.round(limits.width)} × {Math.round(limits.height)}
             </div>
           )}
+          {!play && (
+            <Pins
+              items={comments}
+              zoom={z}
+              active={panel === 'comments' ? discussion : undefined}
+              open={(d) => {
+                mode('select');
+                discuss(d);
+                panelTo('comments');
+              }}
+            />
+          )}
           {presence && !play && <LiveCursors presence={presence} zoom={z} page={current.id} />}
           {marquee && (
             <div
@@ -1835,6 +1864,26 @@ export function Pinraft({
         </Btn>
       </div>
       {renderToolbar?.(ctx)}
+      {panel === 'comments' && (
+        <DiscussionPanel
+          key={discussion?.id ?? (discussion ? 'draft' : 'list')}
+          page={current.id}
+          items={comments}
+          active={discussion}
+          board={board}
+          close={() => panelTo('')}
+          add={() => mode('comment')}
+          open={(s) => {
+            discuss({ id: s.id, x: s.x, y: s.y });
+            if (!discussion) focusAt(s.x, s.y);
+          }}
+        />
+      )}
+      {tool === 'comment' && (
+        <div className="pr-toast" role="status">
+          Click to place a comment · Esc to cancel
+        </div>
+      )}
       {panel === 'palette' && (
         <Palette
           close={() => {
@@ -1868,6 +1917,16 @@ export function Pinraft({
       <div className="pr-bar pr-actions" role="toolbar" aria-label="Collaboration">
         <Btn label="Full screen" run={full}>
           <Expand />
+        </Btn>
+        <Btn
+          label="Comments"
+          active={panel === 'comments'}
+          run={() => {
+            discuss(undefined);
+            openPanel('comments');
+          }}
+        >
+          <MessageCircle />
         </Btn>
         <Btn
           label="Present"
