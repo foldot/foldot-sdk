@@ -49,8 +49,19 @@ export function createHistory(doc: LoroDoc) {
     if (!changed || !range) return changed;
     const after = doc.frontiers();
     const previous = new Map(doc.diff(after, before, true));
+    // Nested edits identify their owning shape. Root changes need full projection.
+    const owners = new Set<string>();
+    for (const id of previous.keys()) {
+      const path = doc.getPathToContainer(id);
+      if (!path || path[0] !== 'shapes' || typeof path[1] !== 'string') {
+        owners.clear();
+        break;
+      }
+      owners.add(path[1]);
+    }
+    const result = owners.size ? owners : true;
     if (![...previous.values()].some((diff) => diff.type === 'map' && record(diff.updated.geometry)))
-      return true;
+      return result;
     const peer = doc.peerIdStr;
     const first = doc.getChangeAt({ peer, counter: range.start });
     const start = first.counter === range.start ? first.deps : [{ peer, counter: range.start - 1 }];
@@ -78,7 +89,7 @@ export function createHistory(doc: LoroDoc) {
       if (!equal(current, result)) map.set('geometry', result);
     }
     doc.commit({ origin: repair });
-    return true;
+    return result;
   }
   return {
     canUndo: () => manager.canUndo(),

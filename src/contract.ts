@@ -223,19 +223,23 @@ function readPages(doc: Source) {
       }
     : {};
 }
+export function projectShape(id: string, obj: unknown) {
+  const { geometry, ...fields } = obj as Record<string, unknown>;
+  return { ...fields, ...(geometry as object), id } as Shape;
+}
+export function compareShapes(a: Shape, b: Shape) {
+  return a.z - b.z || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
 export function project(doc: Source): DocumentData {
   const meta = doc.getMap('meta');
-  const shapes = Object.entries(doc.getMap('shapes').toJSON()).map(([id, obj]) => {
-    const { geometry, ...fields } = obj as Record<string, unknown>;
-    return { ...fields, ...(geometry as object), id } as Shape;
-  });
+  const shapes = Object.entries(doc.getMap('shapes').toJSON()).map(([id, obj]) => projectShape(id, obj));
   return validate({
     ...readPages(doc),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
     ...(meta.get('paper') ? { paper: meta.get('paper') as string } : {}),
     title: (meta.get('title') ?? 'Untitled') as string,
     version: meta.get('version') as 1,
-    shapes: shapes.sort((a, b) => a.z - b.z || (a.id < b.id ? -1 : 1)),
+    shapes: shapes.sort(compareShapes),
   });
 }
 
@@ -268,6 +272,28 @@ export type Entity = {
 };
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
 const refs = ['page', 'parent', 'to', 'group', 'style', 'instanceOf'] as const;
+// Validate cross-object invariants without materializing an export graph.
+export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] = [firstSheet]) {
+  const known = new Set(pages.map((p) => p.id));
+  for (const s of ids.values()) {
+    const page = s.page ?? 'first';
+    if (!known.has(page)) throw Error('Missing page');
+    if (!s.parent && !s.to && !s.instanceOf) continue;
+    for (const field of ['parent', 'to', 'instanceOf'] as const) {
+      const value = s[field];
+      if (!value) continue;
+      const dest = ids.get(value);
+      if (
+        !dest ||
+        dest.id === s.id ||
+        (field === 'parent' && dest.kind !== 'frame') ||
+        (field === 'instanceOf' && (dest.instanceOf || dest.kind !== s.kind)) ||
+        (field !== 'instanceOf' && (dest.page ?? 'first') !== page)
+      )
+        throw Error('Invalid ' + field + ' relation');
+    }
+  }
+}
 export function toGraph(data: DocumentData): Graph {
   validate(data);
   const { shapes, pages, ...root } = data;
@@ -280,7 +306,7 @@ export function toGraph(data: DocumentData): Graph {
     entities.push({ id, type, properties });
   }
   (pages ?? [firstSheet]).forEach(({ id, name }, position) => add('page:' + id, 'page', { name, position }));
-  const ids = new Map(shapes.map((s) => [s.id, s]));
+  checkRelations(new Map(shapes.map((s) => [s.id, s])), pages);
   for (const s of shapes) {
     const { id, kind, ...props } = s;
     const from = 'shape:' + id;
@@ -290,19 +316,7 @@ export function toGraph(data: DocumentData): Graph {
       if (!value) continue;
       const resource = field === 'page' || field === 'group' || field === 'style';
       const target = (resource ? field : 'shape') + ':' + value;
-      if (field === 'page' && !known.has(target)) throw Error('Missing page');
       if (field === 'style' || field === 'group') add(target, field, {});
-      if (!resource) {
-        const dest = ids.get(value);
-        if (
-          !dest ||
-          dest.id === id ||
-          (field === 'parent' && dest.kind !== 'frame') ||
-          (field === 'instanceOf' && (dest.instanceOf || dest.kind !== kind)) ||
-          (field !== 'instanceOf' && (dest.page ?? 'first') !== (s.page ?? 'first'))
-        )
-          throw Error('Invalid ' + field + ' relation');
-      }
       relations.push({ from, kind: field, target });
     }
     add(from, kind, props);

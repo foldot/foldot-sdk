@@ -112,3 +112,7 @@ Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an insta
 ### Live guest cursors
 
 Create one stable `new Presence()` per editor and pass it both to `connect(board, endpoint, room, status, presence)` and the Pinraft component's `presence` prop. Use server alpha.7 or newer. Omit it to opt out. Coordinates are transient and anonymous. Disconnect by calling the cleanup function returned by connect.
+
+### Measuring edits
+
+Run `npm run build` then `node bench/edit.mjs 2000` for a local data-layer benchmark. It measures movement, batches and undo and compares the result with a fresh checkpoint. Browser layout, network and persistence are excluded. Unchanged rows may retain identity between commits. Never mutate the result of board.get().

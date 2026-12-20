@@ -138,3 +138,57 @@ test('offline edits to distinct cells merge and undo independently', () => {
   assert.deepEqual(a.get().shapes[0].table!.cells, { '0:column-2': 'B' });
   assert.throws(() => setTableCell(table, 4, 0, 'invalid'));
 });
+test('local projection preserves unedited identity and matches checkpoint across edits', () => {
+  const a = shape('note', 1, 3),
+    b = shape('frame', 2, 3),
+    c = shape('note', 3, 4, { parent: b.id, to: b.id });
+  const board = new Board({ title: 'local', version: 1, shapes: [a, b, c] });
+  const stable = board.query().find((s) => s.id === a.id);
+  function verify() {
+    const copy = new Board(board.snapshot());
+    assert.deepEqual(board.get(), copy.get());
+    assert.deepEqual(board.graph(), copy.graph());
+    copy.destroy();
+  }
+  board.update(c.id, { z: -1, text: '🧡\n中文' });
+  assert.equal(
+    board.query().find((s) => s.id === a.id),
+    stable,
+  );
+  verify();
+  board.edit([], [b.id], 'changed');
+  verify();
+  board.undo();
+  verify();
+  assert.throws(() => board.update(b.id, { page: 'missing' }));
+  verify();
+  board.redo();
+  verify();
+});
+test('mixed history steps match a fresh projection after each operation', () => {
+  const shapes = Array.from({ length: 8 }, (_, i) => shape('note', i * 12, 0, { id: 's' + i, z: i }));
+  const board = new Board({ version: 1, title: 'test', shapes });
+  const check = () => {
+    const fresh = new Board(board.snapshot());
+    assert.deepEqual(board.get(), fresh.get());
+    assert.deepEqual(board.graph(), fresh.graph());
+    fresh.destroy();
+  };
+  for (let i = 0; i < 8; i++) {
+    const s = shapes[i];
+    board.update(s.id, { x: i + 2, z: 30 - i, text: 'label ' + i });
+    board.update(s.id, { bold: true, fill: '#bbeeff' });
+    board.edit([shape('rect', 0, i, { id: 'r' + i })]);
+    board.edit([], ['r' + i]);
+    board.edit([], [], 'test ' + i);
+    check();
+  }
+  for (let i = 0; i < 40; i++) {
+    board.undo();
+    check();
+  }
+  for (let i = 0; i < 40; i++) {
+    board.redo();
+    check();
+  }
+});

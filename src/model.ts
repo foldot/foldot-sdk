@@ -3,6 +3,9 @@ import { createHistory } from './history';
 import {
   validate,
   project,
+  projectShape,
+  compareShapes,
+  checkRelations,
   toGraph,
   fromGraph,
   inherited,
@@ -209,11 +212,9 @@ export class Board {
       }
     }
     changes = [...edits.values()];
-    toGraph({ ...this.current, pages: pages ?? this.current.pages, shapes: [...next.values()] });
-    const remaining = new Set(before.keys());
-    for (const id of removed) remaining.delete(id);
-    for (const s of changes) remaining.add(s.id);
-    if (remaining.size > 50000) throw Error('Board is full');
+    validate({ version: 1, title: title ?? this.current.title, shapes: changes, pages });
+    checkRelations(next, pages ?? this.current.pages);
+    if (next.size > 50000) throw Error('Board is full');
     if (this.doc.getMap('meta').get('version') !== 1) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
     if (pages) writePages(this.doc, pages, this.current.pages);
@@ -224,7 +225,19 @@ export class Board {
       write(row || rows.setContainer(s.id, new LoroMap()), s, row ? before.get(s.id) : undefined);
     }
     this.doc.commit();
-    this.refresh();
+    // Re-read committed rows so Loro text and optional-field normalization stay canonical.
+    // For history, remote merges and page changes the affected set isn't known here.
+    if (pages) {
+      this.refresh();
+      return;
+    }
+    for (const { id } of changes) next.set(id, projectShape(id, (rows.get(id) as LoroMap).toJSON()));
+    this.current = {
+      ...this.current,
+      title: title ?? this.current.title,
+      shapes: [...next.values()].sort(compareShapes),
+    };
+    this.listeners.forEach((fn) => fn());
   }
   setPaper(change: Pick<DocumentData, 'grid' | 'paper'>) {
     if (!this.isReady()) throw Error('Waiting for initial sync');
@@ -235,11 +248,24 @@ export class Board {
     this.doc.commit();
     this.refresh();
   }
+  private refreshHistory(changed: boolean | Set<string>) {
+    if (!changed) return;
+    if (changed === true) {
+      this.refresh();
+      return;
+    }
+    const rows = this.doc.getMap('shapes');
+    const shapes = this.current.shapes.map((s) =>
+      changed.has(s.id) ? projectShape(s.id, (rows.get(s.id) as LoroMap).toJSON()) : s,
+    );
+    this.current = { ...this.current, shapes: shapes.sort(compareShapes) };
+    this.listeners.forEach((fn) => fn());
+  }
   undo() {
-    if (this.history.undo()) this.refresh();
+    this.refreshHistory(this.history.undo());
   }
   redo() {
-    if (this.history.redo()) this.refresh();
+    this.refreshHistory(this.history.redo());
   }
   canUndo() {
     return this.history.canUndo();
