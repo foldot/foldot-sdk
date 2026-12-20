@@ -1644,3 +1644,17 @@
 .pr-inspect-grid button:disabled {
   opacity: 0.45;
 }
+.pr-root .pr-picked > i.pr-handle-line {
+  pointer-events: none;
+  transform-origin: left center;
+  background: #3981fa;
+  box-shadow: none;
+  border-radius: 0;
+  z-index: 1;
+}
+.pr-root .pr-picked > i[data-control] {
+  width: 9px;
+  height: 9px;
+  background: #3d84eb;
+  box-shadow: 0 0 0 1px white;
+}

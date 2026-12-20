@@ -1,3 +1,6 @@
+import { Spline } from 'lucide-react';
+import { createPath, moveControl, toggleSmooth } from './vertices';
+import { pathData, controls, segmentMidpoint } from './curves';
 import { Layers as LayerPanel } from './layers';
 import { Star, Triangle, Hexagon, ChevronRight, MessageSquare } from 'lucide-react';
 import { isPolygon, nearPolygon, polygonPoints, strokeDash } from './geometry';
@@ -169,7 +172,7 @@ export interface PinraftProps {
   onExportHTML?: (doc: DocumentData) => void;
   onChange?: (doc: DocumentData) => void;
 }
-type Tool = Kind | 'select' | 'pan' | 'connect' | 'erase' | 'laser';
+type Tool = Kind | 'vector' | 'select' | 'pan' | 'connect' | 'erase' | 'laser';
 const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['select', 'Select', MousePointer2, 'V'],
   ['pan', 'Pan', Hand, 'H'],
@@ -178,6 +181,7 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['rect', 'Rectangle', Square, 'R'],
   ['ellipse', 'Ellipse', Circle, 'O'],
   ['path', 'Pen', Pencil, 'P'],
+  ['vector', 'Vector pen', Spline, 'J'],
   ['erase', 'Eraser', Eraser, 'E'],
   ['laser', 'Laser pointer', Laser, 'K'],
   ['diamond', 'Diamond', Diamond, 'D'],
@@ -270,6 +274,22 @@ const Visual = memo(function Visual({
       </>
     );
   if (s.kind === 'image') return <Photo image={s} />;
+  if (s.kind === 'path' && (s.closed || s.points?.some((p) => p.length === 6)))
+    return (
+      <svg width={s.width} height={s.height}>
+        <path d={pathData(s)} className="pr-hit" stroke="transparent" strokeWidth={14} fill="none" />
+        <path
+          d={pathData(s)}
+          stroke={s.fill}
+          strokeWidth={s.weight ?? 3}
+          strokeDasharray={strokeDash(s)}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          fill={s.closed && s.interior ? s.interior : 'none'}
+          style={{ pointerEvents: s.closed && s.interior ? 'painted' : 'stroke' }}
+        />
+      </svg>
+    );
   if (s.kind === 'path')
     return (
       <svg width="100%" height="100%" viewBox={'0 0 ' + s.width + ' ' + s.height} preserveAspectRatio="none">
@@ -363,6 +383,7 @@ export function Pinraft({
   const [tableView, focusTable] = useState<string>();
   const [drawing, drawWith] = useState<string>();
   const [cell, focusCell] = useState<Cell>();
+  const [nodes, setNodes] = useState<number[][]>([]);
   const [pathId, editPath] = useState<string>();
   const [cropping, crop] = useState<Shape>();
   const [local] = useState(() => provided ?? new Board(initial));
@@ -581,7 +602,14 @@ export function Pinraft({
       clearTimeout(laserTimer.current);
     };
   }, []);
+  function endVector(closed = false) {
+    if (nodes.length < (closed ? 3 : 2)) return;
+    const path = { ...createPath(nodes, closed), ...pen };
+    insert([place(path)]);
+    editPath(path.id);
+  }
   const mode = (t: Tool) => {
+    setNodes([]);
     chooseWire(undefined);
     drawWith(undefined);
     setTool(t);
@@ -1108,6 +1136,22 @@ export function Pinraft({
       }
       return;
     }
+    if (currentTool === 'vector') {
+      if (nodes.length >= 3 && Math.hypot(nodes[0][0] - a.x, nodes[0][1] - a.y) * z < 10) {
+        endVector(true);
+        return;
+      }
+      if (nodes.length >= 50000) {
+        tell('Finish this path before adding points');
+        return;
+      }
+      setNodes([...nodes, [a.x, a.y]]);
+      track((p) => {
+        const d = shift(p, at, z);
+        if (Math.hypot(d.x, d.y) * z >= 3) setNodes([...nodes, [a.x, a.y, -d.x, -d.y, d.x, d.y]]);
+      });
+      return;
+    }
     if (currentTool !== 'select') {
       const kind = currentTool;
       const line = kind === 'arrow' || kind === 'line';
@@ -1236,17 +1280,26 @@ export function Pinraft({
     if (target.dataset.vertex !== undefined && moving.length === 1) {
       const original = moving[0],
         index = Number(target.dataset.vertex);
+      const control = target.dataset.control;
       const split = target.hasAttribute('data-split');
       const base = split ? splitSegment(original, index) : original;
       let change = base;
-      if (e.altKey && !split && original.kind === 'path') {
-        if ((original.points?.length ?? 0) > 2) board.edit([removeVertex(original, index)]);
-        else tell('Keep at least two points');
+      if ((e.ctrlKey || e.metaKey) && !split && control === undefined && original.kind === 'path') {
+        if ((original.points?.length ?? 0) >= 2) board.edit([toggleSmooth(original, index)]);
+        return;
+      }
+      if (e.altKey && !split && control === undefined && original.kind === 'path') {
+        if ((original.points?.length ?? 0) > (original.closed ? 3 : 2))
+          board.edit([removeVertex(original, index)]);
+        else tell(original.closed ? 'Keep at least three points' : 'Keep at least two points');
         return;
       }
       track(
         (p) => {
-          change = moveVertex(base, index + Number(split), shift(p, at, z));
+          change =
+            control === undefined
+              ? moveVertex(base, index + Number(split), shift(p, at, z))
+              : moveControl(base, index, Number(control) as 0 | 1, shift(p, at, z), e.shiftKey);
           preview([change]);
         },
         () => {
@@ -1380,7 +1433,7 @@ export function Pinraft({
       }
     }
     if (drag.current) drag.current.move(pt(e));
-    else if (port || ['note', 'frame', 'stack'].includes(tool)) point(world(pt(e)));
+    else if (port || ['note', 'frame', 'stack', 'vector'].includes(tool)) point(world(pt(e)));
   }
   function endPointer(e: Pointer) {
     touch.current.delete(e.pointerId);
@@ -1482,6 +1535,12 @@ export function Pinraft({
       }
       if (page) {
         if (['arrowright', 'arrowleft'].includes(key)) step(key === 'arrowleft' ? -1 : 1);
+        return;
+      }
+      if (tool === 'vector' && nodes.length && ['enter', 'delete', 'backspace'].includes(key)) {
+        e.preventDefault();
+        if (key === 'enter') endVector();
+        else setNodes(nodes.slice(0, -1));
         return;
       }
       if (key === ' ' && !(e.target as HTMLElement).closest('button')) {
@@ -2095,12 +2154,36 @@ export function Pinraft({
                     <>
                       {s.kind === 'line' || s.kind === 'arrow' || (s.kind === 'path' && pathId === s.id)
                         ? vertices(s).map(([x, y], index, all) => {
-                            const end = all[index + 1];
+                            const end = all[index + 1] ?? (s.closed ? all[0] : undefined);
                             const pos = (a: number, b: number) => ({ left: a, top: b, scale: 1 / z });
                             const stride = Math.max(1, Math.ceil(all.length / 500));
                             if (index % stride && end) return null;
                             return (
                               <Fragment key={index}>
+                                {all[index].length === 6 &&
+                                  controls(all[index]).map(([cx, cy], side) =>
+                                    Math.hypot(cx - x, cy - y) * z < 6 ? null : (
+                                      <Fragment key={side}>
+                                        <i
+                                          className="pr-handle-line"
+                                          style={{
+                                            left: x,
+                                            top: y,
+                                            width: Math.hypot(cx - x, cy - y),
+                                            height: 1 / z,
+                                            transform: 'rotate(' + Math.atan2(cy - y, cx - x) + 'rad)',
+                                          }}
+                                        />
+                                        <i
+                                          data-vertex={index}
+                                          data-control={side}
+                                          title="Adjust curve · Shift to mirror"
+                                          style={pos(cx, cy)}
+                                        />
+                                      </Fragment>
+                                    ),
+                                  )}
+
                                 {s.kind === 'path' &&
                                   end &&
                                   all.length < 50000 &&
@@ -2109,14 +2192,14 @@ export function Pinraft({
                                       data-vertex={index}
                                       data-split=""
                                       title="Insert point"
-                                      style={pos((x + end[0]) / 2, (y + end[1]) / 2)}
+                                      style={pos(...(segmentMidpoint(all[index], end) as [number, number]))}
                                     />
                                   )}
                                 <i
                                   data-vertex={index}
                                   title={
                                     s.kind === 'path'
-                                      ? 'Drag point · Alt-click to remove'
+                                      ? 'Drag point · Ctrl/⌘-click to smooth or sharpen · Alt-click to remove'
                                       : index
                                         ? 'End point'
                                         : 'Start point'
@@ -2218,6 +2301,27 @@ export function Pinraft({
                 strokeDasharray="5 4"
                 strokeWidth={2 / z}
               />
+            )}
+            {tool === 'vector' && nodes.length > 0 && (
+              <g>
+                <path
+                  d={pathData({ points: pointer ? [...nodes, [pointer.x, pointer.y]] : nodes })}
+                  stroke={pen.fill}
+                  strokeWidth={pen.weight}
+                  fill="none"
+                />
+                {nodes.map(([x, y], i) => (
+                  <circle
+                    key={i}
+                    cx={x}
+                    cy={y}
+                    r={(i ? 4 : 6) / z}
+                    stroke="#206be3"
+                    strokeWidth={2 / z}
+                    fill="white"
+                  />
+                ))}
+              </g>
             )}
             {laser.length > 0 && (
               <polyline
@@ -2461,6 +2565,19 @@ export function Pinraft({
         </Btn>
       </div>
       {renderToolbar?.(ctx)}
+      {tool === 'vector' && (
+        <div className="pr-bar pr-routing">
+          <Btn label="Finish path" disabled={nodes.length < 2} run={() => endVector()}>
+            Finish
+          </Btn>
+          <Btn label="Close path" disabled={nodes.length < 3} run={() => endVector(true)}>
+            Close path
+          </Btn>
+          <Btn label="Cancel path" run={reset}>
+            <X />
+          </Btn>
+        </div>
+      )}
       {activeWire && !activeWire.locked && !play && (
         <div className="pr-bar pr-routing" role="toolbar" aria-label="Connector">
           {(['curve', 'straight', 'elbow'] as const).map((route) => (
@@ -2648,7 +2765,7 @@ export function Pinraft({
               panelTo('path');
             }
           }}
-          active={tool === 'path'}
+          active={tool === 'path' || tool === 'vector'}
         >
           <Pencil />
         </Btn>
@@ -2731,6 +2848,9 @@ export function Pinraft({
             })}
           {panel === 'path' && (
             <>
+              <Btn label="Vector pen" active={tool === 'vector'} run={choice('vector')}>
+                <Spline />
+              </Btn>
               {[2, 4, 8].map((n) => (
                 <Btn
                   key={n}

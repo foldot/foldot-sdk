@@ -300,6 +300,25 @@ export function Inspector({
               <hr />
             </>
           )}
+          {s.kind === 'path' && (s.points?.length ?? 0) >= 3 && (
+            <>
+              <button onClick={() => update({ closed: !s.closed })}>
+                {s.closed ? 'Open path' : 'Close path'}
+              </button>
+              {s.closed && (
+                <label>
+                  Interior{' '}
+                  <input
+                    type="color"
+                    aria-label="Path fill"
+                    value={s.interior ?? '#ffffff'}
+                    onChange={(e) => update({ interior: e.target.value })}
+                  />
+                </label>
+              )}
+              {s.interior && <button onClick={() => update({ interior: undefined })}>Clear path fill</button>}
+            </>
+          )}
           <b>Appearance</b>
           <div className="pr-inspect-grid">
             {s.kind !== 'text' && (

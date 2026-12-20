@@ -180,3 +180,7 @@ Zoom ranges from 1% to 3000%. The viewport includes rotated bounds when culling 
 Use triangle, polygon, star, chevron or callout as the kind argument of shape. Polygon sides and star points range from 3 to 32. Star innerRadius is a fraction from 0.05 to 0.95. stroke, weight and dash control outline appearance. The editor and SVG exporter use the same polygonPoints and strokeDash helpers.
 
 Layer names are optional metadata separate from shape text. `alignSelection(items, mode)` returns alignment or distribution edits computed from rotated bounds. Apply with board.edit. Use left, center, right, top, middle or bottom for alignment, horizontal or vertical for equal gaps.
+
+### Vector paths
+
+Use `createPath([[0, 100], [100, 0, -40, 0, 40, 0], [200, 100]], true)` for a closed contour. Each point is [x, y] for a corner or [x, y, incomingX, incomingY, outgoingX, outgoingY] for a cubic node. Control vectors are offsets from the anchor. Path fill is the optional interior color. Use moveControl, splitSegment, toggleSmooth and removeVertex to edit the shape, and pathData for the SVG path string. Splitting uses de Casteljau subdivision. A closed path needs at least three anchors.

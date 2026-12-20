@@ -1,3 +1,4 @@
+import { pathData } from './curves';
 import { isPolygon, polygonPoints, strokeDash } from './geometry';
 import { frameLayout } from './frame-layout';
 import { decoration, textRuns } from './runs';
@@ -247,16 +248,7 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
               '/>';
             break;
           case 'path':
-            body =
-              '<polyline points="' +
-              s.points?.map((p) => p.join(',')).join(' ') +
-              '" fill="none" stroke="' +
-              s.fill +
-              '" stroke-width="' +
-              (s.weight ?? 3) +
-              '" stroke-linejoin="round" stroke-linecap="round"' +
-              pattern +
-              '/>';
+            body = `<path d="${pathData(s)}" fill="${s.closed && s.interior ? s.interior : 'none'}" stroke="${s.fill}" stroke-width="${s.weight ?? 3}" stroke-linejoin="round" stroke-linecap="round"${pattern}/>`;
             break;
           case 'image':
             {

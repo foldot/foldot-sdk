@@ -69,3 +69,50 @@ test('rewiring preserves occupied sources and respects parent locks', () => {
   ])
     assert.deepEqual(reconnect([a, { ...b, locked: true }, candidate], 'a', 'start', 'c'), []);
 });
+import { createPath, moveControl } from '../src/vertices';
+import { controls, pathData } from '../src/curves';
+import { resizeFrom } from '../src/interaction';
+test('subdividing a cubic preserves the original curve for every sample', () => {
+  const s = createPath(
+    [
+      [0, 0, 0, 0, 25, -30],
+      [80, 60, -40, 60, 0, 0],
+      [50, 90],
+    ],
+    true,
+  );
+  const split = splitSegment(s, 0);
+  const at = (a: number[], b: number[], t: number) => {
+    const c = controls(a)[1],
+      d = controls(b)[0],
+      v = 1 - t;
+    return [0, 1].map((i) => v ** 3 * a[i] + 3 * v * v * t * c[i] + 3 * v * t * t * d[i] + t ** 3 * b[i]);
+  };
+  for (let i = 0; i <= 100; i++) {
+    const t = i / 100,
+      k = t < 0.5 ? 0 : 1;
+    const before = at(s.points![0], s.points![1], t);
+    const after = at(split.points![k], split.points![k + 1], 2 * t - k);
+    assert.ok(before.every((v, j) => Math.abs(v - after[j]) < 1e-7));
+  }
+  assert.equal(splitSegment(s, 2).points?.length, 4);
+  assert.match(pathData(s), / C .* Z$/);
+  const moved = moveControl(s, 0, 1, { x: 10, y: 5 }, true);
+  assert.deepEqual(moved.points![0].slice(2), [-35, 25, 35, -25]);
+  assert.equal(resizeFrom(s, 'se', { x: s.width, y: s.height }).points![0][4], 50);
+  assert.throws(() => removeVertex(s, 0));
+});
+import { toggleSmooth } from '../src/vertices';
+test('toggle corner handles without moving anchor coordinates', () => {
+  const s = createPath([
+    [0, 0],
+    [45, 100],
+    [100, 0],
+  ]);
+  const smooth = toggleSmooth(s, 1);
+  assert.equal(smooth.points![1].length, 6);
+  assert.match(pathData(smooth), / C /);
+  const sharp = toggleSmooth(smooth, 1);
+  assert.deepEqual(world(sharp), world(s));
+  assert.equal(sharp.points![1].length, 2);
+});

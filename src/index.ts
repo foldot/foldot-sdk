@@ -17,3 +17,4 @@ export { BoardViewer, watchBoard } from './viewer';
 export { frameLayout, reorderFrame } from './frame-layout';
 export { polygonPoints, strokeDash } from './geometry';
 export { alignSelection, type Alignment } from './align';
+export { pathData, segmentMidpoint } from './curves';

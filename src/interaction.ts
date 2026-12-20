@@ -30,7 +30,7 @@ export function resizeFrom(s: Shape, grip: Grip, d: Point, uniform = false) {
     y: s.y + (s.height - height) / 2 + offset.y,
     width,
     height,
-    points: s.points?.map(([x, y]) => [(x * width) / s.width, (y * height) / s.height]),
+    points: s.points?.map((p) => p.map((n, i) => (i % 2 ? (n * height) / s.height : (n * width) / s.width))),
   };
 }
 export const snapStep = (n: number) => Math.round(n / 20) * 20;
