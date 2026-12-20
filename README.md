@@ -278,3 +278,5 @@ A frame may contain frames and ordinary objects, with a maximum of 32 ancestors.
 ## License and attribution
 
 MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/pinraft/pinraft) for a complete integration.
+
+Use Shift+F10 to open the canvas action menu. Navigate with Up, Down, Home and End. Enter activates the focused action, and Escape returns to the editor. Shortcut hints reflect platform modifiers.

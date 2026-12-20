@@ -1,3 +1,5 @@
+import { createContext, useContext } from 'react';
+export const ActionMenu = createContext(false);
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
   Check,
@@ -18,12 +20,14 @@ import { canvasToolbarObstacles, canvasToolbarPosition, noteColors } from './pap
 import { canvasOverviewBounds } from './viewport';
 export function Btn({
   label,
+  description,
   run,
   active,
   disabled,
   children,
 }: {
   label: string;
+  description?: string;
   run: () => void;
   active?: boolean;
   disabled?: boolean;
@@ -34,7 +38,7 @@ export function Btn({
       type="button"
       className={active ? 'pr-active' : ''}
       title={label}
-      aria-label={label}
+      aria-label={description ? label + ' · ' + description : label}
       aria-pressed={active}
       disabled={disabled}
       onClick={run}
@@ -42,6 +46,16 @@ export function Btn({
       {children}
     </button>
   );
+}
+export function shortcutLabel(
+  hint: string,
+  mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform),
+) {
+  const parts = hint.split(' ');
+  if (!mac) return parts.join('+');
+  return parts
+    .map((key) => (({ Ctrl: '⌘', Shift: '⇧', Alt: '⌥', Delete: '⌫' }) as Record<string, string>)[key] ?? key)
+    .join('');
 }
 export function Action({
   children,
@@ -56,10 +70,19 @@ export function Action({
   checked?: boolean;
   disabled?: boolean;
 }) {
+  const menu = useContext(ActionMenu);
   return (
-    <button type="button" className="pr-action" disabled={disabled} aria-pressed={checked} onClick={run}>
+    <button
+      type="button"
+      className="pr-action"
+      role={menu ? (checked === undefined ? 'menuitem' : 'menuitemcheckbox') : undefined}
+      disabled={disabled}
+      aria-pressed={menu ? undefined : checked}
+      aria-checked={menu ? checked : undefined}
+      onClick={run}
+    >
       {children}
-      {hint && <kbd>{hint}</kbd>}
+      {hint && <kbd aria-hidden="true">{shortcutLabel(hint)}</kbd>}
       {checked !== undefined && <span className="pr-check">{checked && <Check />}</span>}
     </button>
   );

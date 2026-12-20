@@ -405,7 +405,7 @@
   text-overflow: ellipsis;
   font-weight: 600;
 }
-.pr-top button[aria-label='Pages'] svg {
+.pr-top button[title='Pages'] svg {
   width: 14px;
 }
 .pr-actions {
@@ -464,7 +464,7 @@
   font-variant-numeric: tabular-nums;
   gap: 2px;
 }
-.pr-zoom button[aria-label='Actual size'] {
+.pr-zoom button[title='Actual size'] {
   width: 53px;
   font-weight: 550;
 }
@@ -876,7 +876,7 @@
   .pr-top input {
     width: 90px;
   }
-  .pr-top button[aria-label='Pages'],
+  .pr-top button[title='Pages'],
   .pr-actions button[aria-label='Full screen'],
   .pr-top em {
     display: none;
@@ -1688,7 +1688,7 @@
 }
 @keyframes pr-enter {
   from {
-    opacity: 0.5;
+    opacity: 1;
     transform: translateY(3px);
   }
   to {
@@ -1844,7 +1844,7 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .pr-root .pr-zoom button[aria-label='Actual size'] {
+  .pr-root .pr-zoom button[title='Actual size'] {
     width: 48px;
   }
 }
@@ -2025,4 +2025,48 @@
   left: 74px;
   background: #096e63;
   color: white;
+}
+.pr-root .pr-context {
+  width: 286px;
+  padding: 6px;
+  border-radius: 12px;
+  gap: 1px;
+}
+.pr-context .pr-action {
+  height: 36px;
+  font-size: 14px;
+}
+.pr-context button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--pr-main);
+  outline: 0;
+}
+.pr-context .pr-check {
+  display: block;
+  position: relative;
+  background: #788596;
+  width: 29px;
+  height: 16px;
+  border-radius: 10px;
+}
+.pr-context [aria-checked='true'] .pr-check {
+  background: #172537;
+}
+.pr-context .pr-check svg {
+  display: none;
+}
+.pr-context .pr-check:after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  background: white;
+  border-radius: 50%;
+}
+.pr-context [aria-checked='true'] .pr-check:after {
+  left: 15px;
+}
+.pr-context .pr-action > svg:last-child {
+  margin-left: auto;
 }

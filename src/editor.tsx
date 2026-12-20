@@ -1,3 +1,4 @@
+import { ActionMenu } from './controls';
 import { topic, layoutTopics } from './topics';
 import { foldedTopics, topicBranch } from './contract';
 import { Network, GitBranch, FoldVertical, UnfoldVertical } from 'lucide-react';
@@ -1586,12 +1587,47 @@ export function Pinraft({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && !play) {
+        e.preventDefault();
+        const r = root.current!.getBoundingClientRect();
+        menuAt(
+          {
+            x: r.left + (picked.length ? (limits.x + limits.width / 2 + cam.scrollX) * z : size.width / 2),
+            y: r.top + (picked.length ? (limits.y + limits.height / 2 + cam.scrollY) * z : size.height / 2),
+          },
+          picked[0]?.id,
+        );
+        return;
+      }
+      if ((menu || panel === 'order') && ['arrowup', 'arrowdown', 'home', 'end'].includes(key)) {
+        const entries = Array.from(
+          root.current!.querySelectorAll<HTMLButtonElement>('.pr-context button:not(:disabled)'),
+        );
+        if (!entries.length) return;
+        e.preventDefault();
+        const index = entries.indexOf(document.activeElement as HTMLButtonElement);
+        const next =
+          key === 'home'
+            ? 0
+            : key === 'end'
+              ? entries.length - 1
+              : key === 'arrowdown'
+                ? (index + 1) % entries.length
+                : index < 0
+                  ? entries.length - 1
+                  : (index + entries.length - 1) % entries.length;
+        entries[next].focus();
+        return;
+      }
+      if ((menu || panel === 'order') && key === 'enter' && (e.target as HTMLElement).closest('button'))
+        return;
       if (key === 'escape') {
         // The next printable key must see the cleared selection, even in a rapid key sequence.
         flushSync(() => {
           if (menu || panel) {
             context(undefined);
             panelTo('');
+            root.current?.focus({ preventScroll: true });
             return;
           }
           if (page) {
@@ -2664,7 +2700,7 @@ export function Pinraft({
         <Btn label="Export" run={toggle('export')}>
           <Download />
         </Btn>
-        <Btn label="Pages" run={toggle('pages')}>
+        <Btn label="Pages" description={current.name} run={toggle('pages')}>
           <span className="pr-page-name">{current.name}</span>
           <ChevronDown />
         </Btn>
@@ -3082,7 +3118,7 @@ export function Pinraft({
           )}
           {panel === 'more' && (
             <>
-              <Action hint="⌘ / Ctrl K" run={() => openPanel('palette')}>
+              <Action hint="Ctrl K" run={() => openPanel('palette')}>
                 <Search />
                 Quick actions
               </Action>
@@ -3252,7 +3288,7 @@ export function Pinraft({
         <Btn label="Zoom out" disabled={z <= 0.01} run={() => zoomStep(-1)}>
           <Minus />
         </Btn>
-        <Btn label="Actual size" run={() => zoom(1 / z)}>
+        <Btn label="Actual size" description={Math.round(z * 100) + '%'} run={() => zoom(1 / z)}>
           {Math.round(z * 100)}%
         </Btn>
         <Btn label="Zoom in" disabled={z >= 30} run={() => zoomStep(1)}>
@@ -3666,6 +3702,7 @@ export function Pinraft({
         <div
           className="pr-pop pr-context"
           role="menu"
+          aria-label="Canvas actions"
           ref={(el) => {
             if (!el) return;
             const y = menu?.y ?? (limits.y + cam.scrollY) * z;
@@ -3679,200 +3716,213 @@ export function Pinraft({
               ) + 'px';
           }}
           style={{
-            left: Math.max(8, Math.min(size.width - 282, menu?.x ?? (limits.x + cam.scrollX) * z)),
+            left: Math.max(8, Math.min(size.width - 294, menu?.x ?? (limits.x + cam.scrollX) * z)),
             top: Math.max(8, Math.min(size.height - 15, menu?.y ?? (limits.y + cam.scrollY) * z)),
           }}
         >
-          {menu && !picked.length && (
-            <>
-              <Action
-                run={async () => {
-                  context(undefined);
-                  if (cached.current.length)
-                    pasteItems(cached.current, { x: menu.x / z - cam.scrollX, y: menu.y / z - cam.scrollY });
-                  else
-                    try {
-                      const text = await navigator.clipboard.readText();
-                      if (text)
-                        insert([shape('text', menu.x / z - cam.scrollX, menu.y / z - cam.scrollY, { text })]);
-                    } catch {
-                      tell('Paste using Ctrl or ⌘ V');
-                    }
-                }}
-                hint="Ctrl V"
-              >
-                <Clipboard />
-                Paste
-              </Action>
-              <Action
-                run={() => {
-                  select(doc.shapes.map((s) => s.id));
-                  context(undefined);
-                }}
-                hint="Ctrl A"
-              >
-                Select all
-              </Action>
-              <hr />
-              <Action run={() => atMenu('text')}>Add text</Action>
-              <Action run={() => atMenu('note')}>Add sticky note</Action>
-              <hr />
-              <Action run={showGrid}>Grid</Action>
-              <Action
-                checked={snap === 'objects'}
-                run={() => changeSnap(snap === 'objects' ? 'off' : 'objects')}
-              >
-                Snap to objects
-              </Action>
-              <Action checked={dimensions} run={() => showSize(!dimensions)}>
-                Object dimensions
-              </Action>
-              <Action run={fitAll} hint="Alt 1">
-                Fit to screen
-              </Action>
-              <hr />
-              <Action run={() => copyPicture(true)}>Copy as image (PNG)</Action>
-              <Action run={() => copyPicture(false)}>Copy as SVG</Action>
-            </>
-          )}
-          {picked.length > 0 && (
-            <>
-              {menu && (
-                <>
-                  <Action
-                    run={() => {
-                      cached.current = fragment();
-                      navigator.clipboard
-                        ?.writeText(cached.current.map((s) => s.text).join('\n'))
-                        .catch(() => {});
-                      context(undefined);
-                    }}
-                    hint="Ctrl C"
-                  >
-                    Copy
-                  </Action>
-                  <Action disabled={!only} run={copyAppearance} hint="Ctrl Alt C">
-                    Copy style
-                  </Action>
-                  <Action disabled={!appearance || locked} run={pasteAppearance} hint="Ctrl Alt V">
-                    Paste style
-                  </Action>
-                  {commands
-                    ?.filter((c) => c.contextMenu)
-                    .map((c) => (
-                      <Action
-                        key={c.id}
-                        disabled={c.enabled ? !c.enabled(ctx) : false}
-                        run={() => runCommand(c.id)}
-                      >
-                        {c.label}
-                      </Action>
-                    ))}
-                  <Action run={() => copyPicture(true)}>Copy as image (PNG)</Action>
-                  <Action run={() => copyPicture(false)}>Copy as SVG</Action>
-                  <Action disabled={locked} run={duplicate} hint="Ctrl D">
-                    Duplicate
-                  </Action>
-                  <Action disabled={locked} run={remove} hint="Delete">
-                    Delete
-                  </Action>
-                  <hr />
-                </>
-              )}
-              {!locked && (
-                <>
-                  {canArrange && (
+          <ActionMenu.Provider value={true}>
+            {menu && !picked.length && (
+              <>
+                <Action
+                  run={async () => {
+                    context(undefined);
+                    if (cached.current.length)
+                      pasteItems(cached.current, {
+                        x: menu.x / z - cam.scrollX,
+                        y: menu.y / z - cam.scrollY,
+                      });
+                    else
+                      try {
+                        const text = await navigator.clipboard.readText();
+                        if (text)
+                          insert([
+                            shape('text', menu.x / z - cam.scrollX, menu.y / z - cam.scrollY, { text }),
+                          ]);
+                      } catch {
+                        tell('Paste using Ctrl or ⌘ V');
+                      }
+                  }}
+                  hint="Ctrl V"
+                >
+                  <Clipboard />
+                  Paste
+                </Action>
+                <Action
+                  run={() => {
+                    select(doc.shapes.map((s) => s.id));
+                    context(undefined);
+                  }}
+                  hint="Ctrl A"
+                >
+                  Select all
+                </Action>
+                <hr />
+                <Action run={() => atMenu('text')}>Add text</Action>
+                <Action run={() => atMenu('note')}>Add sticky note</Action>
+                <hr />
+                <Action run={showGrid}>
+                  Grid <ChevronRight />
+                </Action>
+                <Action
+                  checked={snap === 'objects'}
+                  run={() => changeSnap(snap === 'objects' ? 'off' : 'objects')}
+                >
+                  Snap to objects
+                </Action>
+                <Action checked={dimensions} run={() => showSize(!dimensions)}>
+                  Object dimensions
+                </Action>
+                <Action run={fitAll} hint="Alt 1">
+                  Fit to screen
+                </Action>
+                <hr />
+                <Action run={() => copyPicture(true)} hint="Ctrl Shift C">
+                  Copy as image (PNG)
+                </Action>
+                <Action run={() => copyPicture(false)}>Copy as SVG</Action>
+              </>
+            )}
+            {picked.length > 0 && (
+              <>
+                {menu && (
+                  <>
                     <Action
                       run={() => {
-                        board.edit(makeGroup(picked, !!picked[0].group));
+                        cached.current = fragment();
+                        navigator.clipboard
+                          ?.writeText(cached.current.map((s) => s.text).join('\n'))
+                          .catch(() => {});
                         context(undefined);
-                        panelTo('');
                       }}
-                      hint="Ctrl G"
+                      hint="Ctrl C"
                     >
-                      {picked[0].group ? 'Ungroup' : 'Group selection'}
+                      Copy
                     </Action>
-                  )}
-                  {picked.length > 0 &&
-                    picked.every((s) => s.kind !== 'topic' && s.parent === picked[0].parent) &&
-                    (!container?.layout || container.layout === 'free') && (
+                    <Action disabled={!only} run={copyAppearance} hint="Ctrl Alt C">
+                      Copy style
+                    </Action>
+                    <Action disabled={!appearance || locked} run={pasteAppearance} hint="Ctrl Alt V">
+                      Paste style
+                    </Action>
+                    {commands
+                      ?.filter((c) => c.contextMenu)
+                      .map((c) => (
+                        <Action
+                          key={c.id}
+                          disabled={c.enabled ? !c.enabled(ctx) : false}
+                          run={() => runCommand(c.id)}
+                        >
+                          {c.label}
+                        </Action>
+                      ))}
+                    <Action run={() => copyPicture(true)} hint="Ctrl Shift C">
+                      Copy as image (PNG)
+                    </Action>
+                    <Action run={() => copyPicture(false)}>Copy as SVG</Action>
+                    <Action disabled={locked} run={duplicate} hint="Ctrl D">
+                      Duplicate
+                    </Action>
+                    <Action disabled={locked} run={remove} hint="Delete">
+                      Delete
+                    </Action>
+                    <hr />
+                  </>
+                )}
+                {!locked && (
+                  <>
+                    {canArrange && (
                       <Action
                         run={() => {
-                          const id = uid();
-                          const frame = shape(
-                            'frame',
-                            limits.x - 32 - (container?.x ?? 0),
-                            limits.y - 32 - (container?.y ?? 0),
-                            {
-                              parent: picked[0].parent,
-                              id,
-                              width: limits.width + 64,
-                              height: limits.height + 64,
-                            },
-                          );
-                          try {
-                            insert([
-                              frame,
-                              ...picked.map((s) => ({
-                                ...s,
-                                parent: id,
-                                x: s.x - frame.x,
-                                y: s.y - frame.y,
-                              })),
-                            ]);
-                            select([id]);
-                          } catch {
-                            tell('Unable to nest another frame');
-                          }
+                          board.edit(makeGroup(picked, !!picked[0].group));
+                          context(undefined);
+                          panelTo('');
                         }}
+                        hint="Ctrl G"
                       >
-                        Create frame
+                        {picked[0].group ? 'Ungroup' : 'Group selection'}
                       </Action>
                     )}
-                  {only?.kind === 'frame' && (
-                    <Action
-                      run={() => {
-                        select(unframe(board, only.id));
-                        panelTo('');
-                        context(undefined);
-                      }}
-                    >
-                      Remove frame only
+                    {picked.length > 0 &&
+                      picked.every((s) => s.kind !== 'topic' && s.parent === picked[0].parent) &&
+                      (!container?.layout || container.layout === 'free') && (
+                        <Action
+                          run={() => {
+                            const id = uid();
+                            const frame = shape(
+                              'frame',
+                              limits.x - 32 - (container?.x ?? 0),
+                              limits.y - 32 - (container?.y ?? 0),
+                              {
+                                parent: picked[0].parent,
+                                id,
+                                width: limits.width + 64,
+                                height: limits.height + 64,
+                              },
+                            );
+                            try {
+                              insert([
+                                frame,
+                                ...picked.map((s) => ({
+                                  ...s,
+                                  parent: id,
+                                  x: s.x - frame.x,
+                                  y: s.y - frame.y,
+                                })),
+                              ]);
+                              select([id]);
+                            } catch {
+                              tell('Unable to nest another frame');
+                            }
+                          }}
+                        >
+                          Create frame
+                        </Action>
+                      )}
+                    {only?.kind === 'frame' && (
+                      <Action
+                        run={() => {
+                          select(unframe(board, only.id));
+                          panelTo('');
+                          context(undefined);
+                        }}
+                      >
+                        Remove frame only
+                      </Action>
+                    )}
+                    <Action run={() => order(true, true)}>Bring to front</Action>
+                    <Action run={() => order(true, false)} hint="Ctrl ]">
+                      Bring forward
                     </Action>
-                  )}
-                  <Action run={() => order(true, true)}>Bring to front</Action>
-                  <Action run={() => order(true, false)} hint="Ctrl ]">
-                    Bring forward
-                  </Action>
-                  <Action run={() => order(false, false)} hint="Ctrl [">
-                    Send backward
-                  </Action>
-                  <Action run={() => order(false, true)}>Send to back</Action>
-                  {only && only.kind !== 'frame' && (
-                    <Action
-                      run={() => {
-                        set(only, { angle: only.angle + Math.PI / 12 });
-                        context(undefined);
-                        panelTo('');
-                      }}
-                    >
-                      Rotate 15 degrees
+                    <Action run={() => order(false, false)} hint="Ctrl [">
+                      Send backward
                     </Action>
-                  )}
-                  <hr />
-                </>
-              )}
-              <Action
-                run={() => {
-                  lock();
-                  panelTo('');
-                }}
-                hint="Ctrl Shift L"
-              >
-                {locked ? 'Unlock' : 'Lock'}
-              </Action>
-            </>
-          )}
+                    <Action run={() => order(false, true)}>Send to back</Action>
+                    {only && only.kind !== 'frame' && (
+                      <Action
+                        run={() => {
+                          set(only, { angle: only.angle + Math.PI / 12 });
+                          context(undefined);
+                          panelTo('');
+                        }}
+                      >
+                        Rotate 15 degrees
+                      </Action>
+                    )}
+                    <hr />
+                  </>
+                )}
+                <Action
+                  run={() => {
+                    lock();
+                    panelTo('');
+                  }}
+                  hint="Ctrl Shift L"
+                >
+                  {locked ? 'Unlock' : 'Lock'}
+                </Action>
+              </>
+            )}
+          </ActionMenu.Provider>
         </div>
       )}
       {(port || tool === 'connect' || message) && (

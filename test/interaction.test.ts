@@ -276,3 +276,9 @@ test('gradient endpoints, compatible style transfer and export retain valid refe
     }),
   );
 });
+import { shortcutLabel } from '../src/controls';
+test('action hints use platform conventions', () => {
+  assert.equal(shortcutLabel('Ctrl Shift C', true), '⌘⇧C');
+  assert.equal(shortcutLabel('Ctrl Shift C', false), 'Ctrl+Shift+C');
+  assert.equal(shortcutLabel('Alt 1', true), '⌥1');
+});
