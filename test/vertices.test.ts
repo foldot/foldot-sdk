@@ -116,3 +116,15 @@ test('toggle corner handles without moving anchor coordinates', () => {
   assert.deepEqual(world(sharp), world(s));
   assert.equal(sharp.points![1].length, 2);
 });
+import { parsePathData } from '../src/import-svg';
+test('SVG path parser converts quadratics, transformed arcs and relative commands to editable anchors', () => {
+  const s = parsePathData('M5 10h20v30h-20z', 'translate(12 7)');
+  assert.deepEqual([s.x, s.y, s.width, s.height], [17, 17, 20, 30]);
+  assert.equal(s.closed, true);
+  const curve = parsePathData('M10 20Q40 60 100 20');
+  assert.match(pathData(curve), / C /);
+  const arc = parsePathData('M0 50a50 50 0 1 1 100 0');
+  assert.ok(arc.points!.some((p) => p.length === 6));
+  assert.throws(() => parsePathData('M0 0L1 1M5 5Z'));
+  assert.throws(() => parsePathData('M abc'));
+});

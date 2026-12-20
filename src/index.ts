@@ -19,3 +19,4 @@ export { polygonPoints, strokeDash } from './geometry';
 export { alignSelection, type Alignment } from './align';
 export { pathData, segmentMidpoint } from './curves';
 export { Player, type PlayerProps } from './player';
+export { importSVG, parsePathData } from './import-svg';

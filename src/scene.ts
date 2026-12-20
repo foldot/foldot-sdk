@@ -248,7 +248,7 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
               '/>';
             break;
           case 'path':
-            body = `<path d="${pathData(s)}" fill="${s.closed && s.interior ? s.interior : 'none'}" stroke="${s.fill}" stroke-width="${s.weight ?? 3}" stroke-linejoin="round" stroke-linecap="round"${pattern}/>`;
+            body = `<path d="${pathData(s)}" fill="${s.closed && s.interior ? s.interior : 'none'}" stroke="${s.noStroke ? 'none' : s.fill}" stroke-width="${s.weight ?? 3}" stroke-linejoin="round" stroke-linecap="round"${pattern}/>`;
             break;
           case 'image':
             {

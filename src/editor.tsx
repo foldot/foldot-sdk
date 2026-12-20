@@ -1,3 +1,4 @@
+import { importSVG } from './import-svg';
 import { Player } from './player';
 import { Visual, box } from './visual';
 import { Spline } from 'lucide-react';
@@ -561,7 +562,28 @@ export function Pinraft({
         ),
     );
   }
+  function addSVG(text: string, at?: Point) {
+    try {
+      const pos = at ?? { x: size.width / 2 / z - cam.scrollX, y: size.height / 2 / z - cam.scrollY };
+      const items = importSVG(text, pos);
+      const frame = owner(pos);
+      insert(
+        frame && !frame.locked
+          ? items.map((s) => ({ ...s, parent: frame.id, x: s.x - frame.x, y: s.y - frame.y }))
+          : items,
+      );
+    } catch {
+      tell('Unable to import SVG. Use simple shapes and single paths with solid colors.');
+    }
+  }
   function addImage(f: File, at?: Point) {
+    if (f.type === 'image/svg+xml' || /\.svg$/i.test(f.name)) {
+      if (f.size > 1_000_000) return tell('Choose an SVG under 1 MB');
+      f.text()
+        .then((text) => addSVG(text, at))
+        .catch(() => tell('Could not read SVG'));
+      return;
+    }
     if (f.size > 3500000 || !/^image\/(png|gif|webp|jpeg)$/.test(f.type))
       return tell('Choose a PNG, JPEG, GIF or WebP under 3.5 MB');
     const reader = new FileReader();
@@ -1756,6 +1778,11 @@ export function Pinraft({
         }
         if (e.clipboardData.files[0]) return addImage(e.clipboardData.files[0]);
         const text = e.clipboardData.getData('text/plain');
+        if (/^\s*<svg[\s>]/i.test(text)) {
+          e.preventDefault();
+          addSVG(text);
+          return;
+        }
         if (!text || text.length > 100000) return;
         e.preventDefault();
         const x = size.width / 2 / z - cam.scrollX,
@@ -2850,7 +2877,7 @@ export function Pinraft({
         hidden
         ref={file}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
         onChange={(e) => {
           if (e.target.files?.[0]) addImage(e.target.files[0]);
           e.target.value = '';

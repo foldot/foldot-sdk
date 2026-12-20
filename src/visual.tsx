@@ -46,7 +46,7 @@ export const Visual = memo(function Visual({
       <svg width={w} height={h}>
         <path className="pr-hit" stroke="transparent" strokeWidth="14" d={path} />
         <path
-          stroke={s.fill}
+          stroke={s.noStroke ? 'none' : s.fill}
           strokeDasharray={strokeDash(s)}
           strokeWidth={s.weight ?? 2}
           fill="none"
@@ -87,7 +87,7 @@ export const Visual = memo(function Visual({
         <path d={pathData(s)} className="pr-hit" stroke="transparent" strokeWidth={14} fill="none" />
         <path
           d={pathData(s)}
-          stroke={s.fill}
+          stroke={s.noStroke ? 'none' : s.fill}
           strokeWidth={s.weight ?? 3}
           strokeDasharray={strokeDash(s)}
           strokeLinejoin="round"
@@ -106,7 +106,7 @@ export const Visual = memo(function Visual({
           fill="none"
           strokeDasharray={strokeDash(s)}
           strokeWidth={s.weight ?? 3}
-          stroke={s.fill}
+          stroke={s.noStroke ? 'none' : s.fill}
           points={s.points?.map((p) => p.join(',')).join(' ')}
         />
       </svg>

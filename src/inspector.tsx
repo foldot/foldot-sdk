@@ -228,6 +228,11 @@ export function Inspector({
           {(isPolygon(s.kind) || ['ellipse', 'rect', 'path', 'line', 'arrow'].includes(s.kind)) && (
             <>
               <b>Stroke</b>
+              {s.kind === 'path' && s.closed && (
+                <button onClick={() => update({ noStroke: !s.noStroke })}>
+                  {s.noStroke ? 'Show stroke' : 'Hide stroke'}
+                </button>
+              )}
               <div className="pr-inspect-grid">
                 {numeric('weight', 'Stroke width', 1, 40)}
                 <label>
@@ -302,7 +307,7 @@ export function Inspector({
           )}
           {s.kind === 'path' && (s.points?.length ?? 0) >= 3 && (
             <>
-              <button onClick={() => update({ closed: !s.closed })}>
+              <button onClick={() => update({ closed: !s.closed, noStroke: s.closed ? false : s.noStroke })}>
                 {s.closed ? 'Open path' : 'Close path'}
               </button>
               {s.closed && (
@@ -316,7 +321,11 @@ export function Inspector({
                   />
                 </label>
               )}
-              {s.interior && <button onClick={() => update({ interior: undefined })}>Clear path fill</button>}
+              {s.interior && (
+                <button onClick={() => update({ interior: undefined, noStroke: false })}>
+                  Clear path fill
+                </button>
+              )}
             </>
           )}
           <b>Appearance</b>

@@ -192,3 +192,7 @@ A projection omits newly created wires and replies when the target has a deletio
 ### Standalone prototype playback
 
 Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.
+
+### Import simple vector artwork
+
+Use `parsePathData(d, transform)` for a single SVG contour or `importSVG(text, { x, y })` in a browser for primitive shapes, solid paints, groups and paths. Both return native geometry. The second API returns an array centered on the given point. Stroke-only compound paths split into editable paths. The parser uses svgpath (MIT) for command normalization. The imported DOM is never inserted into the document. Unsupported effects, filled compound paths, text nodes, external references and embedded images are outside this subset. Use .pinraft for lossless interchange.

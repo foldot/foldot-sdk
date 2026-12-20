@@ -70,6 +70,7 @@ export type Shape = {
   source?: string;
   points?: number[][];
   closed?: boolean;
+  noStroke?: boolean;
   interior?: string;
   table?: BoardTable;
   crossAlign?: 'start' | 'center' | 'end' | 'stretch';
@@ -165,7 +166,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points closed interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -257,6 +258,7 @@ export function validate(data: DocumentData) {
       (s.source !== undefined &&
         (typeof s.source !== 'string' ||
           !/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(s.source))) ||
+      (s.noStroke !== undefined && (s.kind !== 'path' || typeof s.noStroke !== 'boolean')) ||
       (s.closed !== undefined &&
         (s.kind !== 'path' ||
           typeof s.closed !== 'boolean' ||
