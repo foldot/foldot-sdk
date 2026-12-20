@@ -57,6 +57,16 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
       ].includes(name)
     )
       continue;
+    if (
+      name === 'overrides' &&
+      s.overrides &&
+      (!before?.overrides || map.get('overrides') instanceof LoroMap)
+    ) {
+      const keys = map.ensureMergeableMap('overrides');
+      for (const key of before?.overrides ?? []) if (!s.overrides.includes(key)) keys.delete(key);
+      for (const key of s.overrides) if (!before?.overrides?.includes(key)) keys.set(key, true);
+      continue;
+    }
     if (name === 'props' && s.props && (!before?.props || map.get('props') instanceof LoroMap)) {
       if (before?.props === s.props) continue;
       const props = map.ensureMergeableMap('props');
@@ -178,7 +188,11 @@ export class Board {
     const s = this.current.shapes.find((v) => v.id === id);
     if (!s || !formats.includes(key) || !validRange(s.text, start, end)) throw Error('Invalid text range');
     if (s.locked || this.current.shapes.some((f) => f.id === s.parent && f.locked)) throw Error('Locked');
-    const row = this.doc.getMap('shapes').get(id) as LoroMap;
+    const row = this.doc.getMap('shapes').get(s.id) as LoroMap;
+    if (s.instanceOf && !s.overrides?.includes('marks')) {
+      const raw = projectShape(id, row.toJSON(), () => row);
+      write(row, { ...s, overrides: [...new Set([...(s.overrides ?? []), 'text', 'marks'])] }, raw);
+    }
     const text = row.ensureMergeableText('text');
     if (enabled) text.mark({ start, end }, key, true);
     else text.unmark({ start, end }, key);
@@ -235,20 +249,17 @@ export class Board {
         else if (master) {
           const old = before.get(s.id);
           const overrides = new Set(s.overrides);
-          if (old?.instanceOf === master.id && edits.has(s.id) && old.overrides === s.overrides) {
+          if (
+            old?.instanceOf === master.id &&
+            edits.has(s.id) &&
+            JSON.stringify(old.overrides) === JSON.stringify(s.overrides)
+          ) {
             for (const k of inherited)
               if (JSON.stringify(old[k as keyof Shape]) !== JSON.stringify(s[k as keyof Shape]))
                 overrides.add(k);
           }
-          const patch: Record<string, unknown> = {};
-          for (const k of inherited)
-            if (
-              !overrides.has(k) &&
-              JSON.stringify(s[k as keyof Shape]) !== JSON.stringify(master[k as keyof Shape])
-            )
-              patch[k] = master[k as keyof Shape];
-          if (Object.keys(patch).length || overrides.size !== (s.overrides?.length ?? 0))
-            s = { ...s, ...patch, overrides: [...overrides] };
+          if (overrides.has('marks')) overrides.add('text');
+          if (overrides.size !== (s.overrides?.length ?? 0)) s = { ...s, overrides: [...overrides] };
         }
       }
       if (s !== item) {
@@ -274,12 +285,26 @@ export class Board {
     for (const id of gone) rows.delete(id);
     for (const s of changes) {
       const row = rows.get(s.id) as LoroMap | undefined;
-      write(row || rows.setContainer(s.id, new LoroMap()), s, row ? before.get(s.id) : undefined);
+      const prev = before.get(s.id);
+      if (row && prev?.instanceOf) {
+        const raw = projectShape(s.id, row.toJSON(), () => row);
+        const next = { ...s };
+        if (s.instanceOf) {
+          for (const field of inherited) {
+            if (s.overrides?.includes(field) || (field === 'marks' && s.overrides?.includes('text')))
+              continue;
+            Object.assign(next, { [field]: raw[field as keyof Shape] });
+          }
+          if (next.text !== prev.text && next.marks === prev.marks && s.overrides?.includes('text'))
+            next.marks = undefined;
+        }
+        write(row, next, raw);
+      } else write(row || rows.setContainer(s.id, new LoroMap()), s, row ? prev : undefined);
     }
     this.doc.commit();
     // Re-read committed rows so Loro text and optional-field normalization stay canonical.
     // For history, remote merges and page changes the affected set isn't known here.
-    if (pages || hasProjectedConflicts(this.current)) {
+    if (pages || hasProjectedConflicts(this.current) || [...next.values()].some((s) => s.instanceOf)) {
       this.refresh();
       return;
     }
@@ -306,7 +331,11 @@ export class Board {
   }
   private refreshHistory(changed: boolean | Set<string>) {
     if (!changed) return;
-    if (changed === true || hasProjectedConflicts(this.current)) {
+    if (
+      changed === true ||
+      hasProjectedConflicts(this.current) ||
+      this.current.shapes.some((s) => s.instanceOf)
+    ) {
       this.refresh();
       return;
     }

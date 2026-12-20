@@ -47,6 +47,7 @@ export function validRange(text: string, start: number, end: number) {
 }
 export type Shape = {
   name?: string;
+  library?: boolean;
   id: string;
   kind: Kind;
   x: number;
@@ -167,7 +168,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo resolved crop source points closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo resolved crop source points closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -203,6 +204,10 @@ export function validate(data: DocumentData) {
       !s ||
       Object.keys(s).some((k) => !fields.has(k)) ||
       !key(s.id) ||
+      (s.library !== undefined &&
+        (typeof s.library !== 'boolean' ||
+          !!s.instanceOf ||
+          ['frame', 'comment', 'wire'].includes(s.kind))) ||
       (s.name !== undefined && (typeof s.name !== 'string' || s.name.length > 160)) ||
       [s.gap, s.padding, s.radius].some((n) => n !== undefined && (!number(n) || n < 0 || n > 10000)) ||
       (s.opacity !== undefined && (!number(s.opacity) || s.opacity < 0 || s.opacity > 1)) ||
@@ -321,6 +326,9 @@ type RichRow = {
 export function projectShape(id: string, obj: unknown, lookup?: () => unknown) {
   const { geometry, rich, ...fields } = obj as Record<string, unknown>;
   const result = { ...fields, ...(geometry as object), id } as Shape;
+  if (fields.overrides && typeof fields.overrides === 'object' && !Array.isArray(fields.overrides)) {
+    result.overrides = Object.keys(fields.overrides).sort();
+  }
   if (rich) {
     const deltas = (lookup?.() as RichRow)?.get('text')?.toDelta?.();
     if (!deltas) throw Error('Missing formatted text');
@@ -401,12 +409,26 @@ export function project(doc: Source): DocumentData {
     validate(data);
     projectedConflicts.add(data);
   }
-  checkRelations(new Map(data.shapes.map((s) => [s.id, s])), data.pages);
+  const sources = new Map(data.shapes.map((s) => [s.id, s]));
+  checkRelations(sources, data.pages);
+  // Resolve inherited values without copying edits into a second CRDT text.
+  // A concurrent local override then remains independent of master updates.
+  for (const s of data.shapes) {
+    if (!s.instanceOf) continue;
+    const master = sources.get(s.instanceOf)!;
+    for (const field of inherited) {
+      if (s.overrides?.includes(field) || (field === 'marks' && s.overrides?.includes('text'))) continue;
+      const value = master[field as keyof Shape];
+      if (value === undefined) delete (s as Record<string, unknown>)[field];
+      else Object.assign(s, { [field]: value });
+    }
+  }
   return data;
 }
 
 export const inherited: string[] = [
   'text',
+  'marks',
   'fill',
   'gradient',
   'ink',

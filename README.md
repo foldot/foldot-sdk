@@ -220,3 +220,7 @@ Use a gradient with type linear or radial, angle in CSS degrees and color for th
 ### Search
 
 Use `searchBoard(board.get().shapes, query, {page, matchCase})` to list matching visible text fields and table cells. Omit page to search all pages. `replaceBoardText(board, query, replacement, options)` treats both inputs literally, skips locked objects and linked components and returns the number of changed objects. Undo once for the full operation.
+
+### Board-local component library
+
+Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded. Upgrade all editors and the service together for field-level instance overrides.

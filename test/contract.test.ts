@@ -107,3 +107,73 @@ test('dragging a card across layout slots previews the committed order', () => {
   const projected = projectScene([f, ...[a, b].map((s) => updates.find((v) => v.id === s.id)!)]);
   assert.ok(projected[2].y < projected[1].y);
 });
+import { instantiate, componentLibrary } from '../src/library';
+test('library instances follow formatting across pages and detach from missing masters', () => {
+  const master = shape('button', 0, 0, { text: 'Continue', library: true });
+  const item = instantiate(master, 100, 100, 'other');
+  const board = new Board({
+    title: 'kit',
+    version: 1,
+    shapes: [master, item],
+    pages: [
+      { id: 'first', name: 'First' },
+      { id: 'other', name: 'Other' },
+    ],
+  });
+  assert.equal(componentLibrary(board).length, 1);
+  board.format(master.id, 0, 4, 'italic');
+  assert.equal(board.query({ instanceOf: master.id })[0].marks![0].format, 'italic');
+  board.update(item.id, { text: 'Go' });
+  board.update(master.id, { text: 'Continue now', fill: '#991177' });
+  const override = board.query({ instanceOf: master.id })[0];
+  assert.equal(override.text, 'Go');
+  assert.equal(override.fill, '#991177');
+  board.update(item.id, { overrides: [] });
+  assert.equal(board.query({ instanceOf: master.id })[0].text, 'Continue now');
+  assert.deepEqual(new Board(board.graph()).graph(), board.graph());
+  board.edit([], [master.id]);
+  assert.equal(board.query()[0].instanceOf, undefined);
+});
+test('offline master edits merge with independent overrides', () => {
+  const s = shape('note', 0, 0, { library: true, text: 'Source' });
+  const item = instantiate(s, 200, 200);
+  const a = new Board({ version: 1, title: 'library', shapes: [s, item] });
+  const b = new Board(a.snapshot());
+  a.update(s.id, { fill: '#aabbcc' });
+  b.update(item.id, { text: 'Variant' });
+  b.merge(a.join(b.snapshot())!);
+  assert.deepEqual(a.graph(), b.graph());
+  const result = a.query({ instanceOf: s.id })[0];
+  assert.equal(result.text, 'Variant');
+  assert.equal(result.fill, '#aabbcc');
+  a.update(s.id, { text: 'New label' });
+  assert.equal(a.query({ instanceOf: s.id })[0].text, 'Variant');
+});
+test('offline changes to the same master field never splice into instance overrides', () => {
+  const s = shape('note', 0, 0, { library: true, text: 'Source' }),
+    i = instantiate(s, 200, 100);
+  const a = new Board({ version: 1, title: 'x', shapes: [s, i] }),
+    b = new Board(a.snapshot()),
+    c = new Board(a.snapshot());
+  a.update(s.id, { text: 'Main', fill: '#001122' });
+  b.update(i.id, { text: 'Override' });
+  c.update(i.id, { fill: '#aabbcc' });
+  const aa = a.snapshot(),
+    bb = b.snapshot(),
+    cc = c.snapshot();
+  a.merge(bb);
+  a.merge(cc);
+  b.merge(cc);
+  b.merge(aa);
+  c.merge(aa);
+  c.merge(bb);
+  assert.deepEqual(a.graph(), b.graph());
+  assert.deepEqual(a.graph(), c.graph());
+  const item = a.query({ instanceOf: s.id })[0];
+  assert.equal(item.text, 'Override');
+  assert.equal(item.fill, '#aabbcc');
+  a.update(i.id, { overrides: [] });
+  assert.equal(a.query({ instanceOf: s.id })[0].text, 'Main');
+  a.update(i.id, { instanceOf: undefined, overrides: undefined });
+  assert.equal(a.query().find((v) => v.id === i.id)?.fill, '#001122');
+});

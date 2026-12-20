@@ -1,9 +1,10 @@
+import { instantiate } from './library';
 import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
 import { alignSelection, type Alignment } from './align';
 import { isPolygon } from './geometry';
 import { frameLayout } from './frame-layout';
-import { type Board, type Shape, uid } from './model';
+import { type Board, type Shape } from './model';
 import { type ReactNode } from 'react';
 import { X, Copy, Unlink, RotateCcw } from 'lucide-react';
 export type Extension = {
@@ -48,10 +49,12 @@ function CustomPanel({
 }
 export function Inspector({
   ctx,
+  reveal,
   close,
   extensions,
 }: {
   ctx: EditorContext;
+  reveal: (id: string) => boolean;
   close: () => void;
   extensions?: Record<string, Extension>;
 }) {
@@ -449,6 +452,7 @@ export function Inspector({
               <b>Component</b>
               {s.instanceOf ? (
                 <>
+                  <button onClick={() => reveal(s.instanceOf!)}>Go to main component</button>
                   <button onClick={() => update({ overrides: [] })}>
                     <RotateCcw />
                     Reset overrides
@@ -459,24 +463,24 @@ export function Inspector({
                   </button>
                 </>
               ) : (
-                <button
-                  onClick={() =>
-                    insert([
-                      {
-                        ...s,
-                        id: uid(),
-                        x: s.x + s.width + 24,
-                        z: Date.now(),
-                        instanceOf: s.id,
-                        overrides: [],
-                        group: undefined,
-                      },
-                    ])
-                  }
-                >
-                  <Copy />
-                  Create instance
-                </button>
+                <>
+                  <button onClick={() => update({ library: s.library ? undefined : true })}>
+                    {s.library ? 'Remove from library' : 'Add to library'}
+                  </button>
+                  <button
+                    onClick={() =>
+                      insert([
+                        {
+                          ...instantiate(s, s.x + s.width * 1.5 + 24, s.y + s.height / 2, ctx.page),
+                          parent: s.parent,
+                        },
+                      ])
+                    }
+                  >
+                    <Copy />
+                    Create instance
+                  </button>
+                </>
               )}
             </>
           )}

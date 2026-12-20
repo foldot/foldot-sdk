@@ -1,3 +1,5 @@
+import { ComponentLibrary, instantiate } from './library';
+import { Boxes } from 'lucide-react';
 import { FindPanel } from './search';
 import { applyAppearance } from './paint';
 import { importImages } from './images';
@@ -2494,6 +2496,17 @@ export function Pinraft({
         </Btn>
       </div>
       {renderToolbar?.(ctx)}
+      {panel === 'library' && (
+        <ComponentLibrary
+          board={board}
+          reveal={reveal}
+          close={() => panelTo('')}
+          insert={(master) => {
+            const s = instantiate(master, ctx.center.x, ctx.center.y, ctx.page);
+            insert([place(s)]);
+          }}
+        />
+      )}
       {tool === 'vector' && (
         <div className="pr-bar pr-routing">
           <Btn label="Finish path" disabled={nodes.length < 2} run={() => endVector()}>
@@ -2602,6 +2615,7 @@ export function Pinraft({
               .map(([id, label, , hint]) => ({ label, hint, run: choice(id) })),
             { label: 'Upload image', run: () => file.current?.click() },
             { label: 'Find and replace', run: toggle('find') },
+            { label: 'Components', run: toggle('library') },
             { label: 'Pages', run: toggle('pages') },
             { label: 'Copy style', disabled: !only, run: copyAppearance },
             { label: 'Paste style', disabled: locked || !appearance || !picked.length, run: pasteAppearance },
@@ -2622,7 +2636,7 @@ export function Pinraft({
         </div>
       )}
       {panel === 'properties' && picked.length > 0 && (
-        <Inspector ctx={ctx} extensions={extensions} close={() => panelTo('')} />
+        <Inspector reveal={reveal} ctx={ctx} extensions={extensions} close={() => panelTo('')} />
       )}
       <div className="pr-bar pr-actions" role="toolbar" aria-label="Collaboration">
         <Btn label="Full screen" run={full}>
@@ -2740,6 +2754,10 @@ export function Pinraft({
           )}
           {panel === 'formats' && (
             <>
+              <Action run={toggle('library')}>
+                <Boxes />
+                Components
+              </Action>
               <Action run={choice('table')}>
                 <Table2 />
                 Table
