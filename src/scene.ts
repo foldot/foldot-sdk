@@ -1,3 +1,4 @@
+import { frameLayout } from './frame-layout';
 import { decoration, textRuns } from './runs';
 import { wrapLines } from './text-layout';
 import { type Shape, uid } from './model';
@@ -5,27 +6,22 @@ import { canvasOverviewBounds } from './viewport';
 
 export function projectScene(shapes: Shape[]) {
   const frames = new Map(shapes.filter((s) => s.kind === 'frame').map((s) => [s.id, s]));
-  const cursor = new Map<string, { x: number; y: number; row: number }>();
+  const groups = new Map<string, Shape[]>();
+  for (const s of shapes) {
+    if (!s.parent) continue;
+    const f = frames.get(s.parent);
+    if (!f?.layout || f.layout === 'free') continue;
+    if (!groups.has(f.id)) groups.set(f.id, []);
+    groups.get(f.id)!.push(s);
+  }
+  const placements = new Map<string, Shape>();
+  for (const [id, children] of groups) {
+    const result = frameLayout(frames.get(id)!, children);
+    for (const [key, value] of result.placed) placements.set(key, value);
+  }
   return shapes.map((s) => {
     const f = s.parent && frames.get(s.parent);
-    if (!f) return s;
-    if (!f.layout || f.layout === 'free') return { ...s, x: f.x + s.x, y: f.y + s.y };
-    const pad = f.padding ?? 16,
-      gap = f.gap ?? 12;
-    const pos = cursor.get(f.id) ?? { x: pad, y: pad, row: 0 };
-    if (f.layout === 'grid' && pos.x > pad && pos.x + s.width > f.width - pad) {
-      pos.x = pad;
-      pos.y += pos.row + gap;
-      pos.row = 0;
-    }
-    const item = { ...s, x: f.x + pos.x, y: f.y + pos.y };
-    if (f.layout === 'vertical') pos.y += s.height + gap;
-    else {
-      pos.x += s.width + gap;
-      pos.row = Math.max(pos.row, s.height);
-    }
-    cursor.set(f.id, pos);
-    return item;
+    return f ? (placements.get(s.id) ?? { ...s, x: f.x + s.x, y: f.y + s.y }) : s;
   });
 }
 export function copyShapes(items: Shape[], dx: number, dy: number) {

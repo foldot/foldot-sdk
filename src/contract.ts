@@ -58,6 +58,8 @@ export type Shape = {
   source?: string;
   points?: number[][];
   table?: BoardTable;
+  crossAlign?: 'start' | 'center' | 'end' | 'stretch';
+  distribute?: 'start' | 'center' | 'end' | 'between';
   layout?: 'free' | 'vertical' | 'horizontal' | 'grid';
   component?: string;
   props?: Record<string, string>;
@@ -142,7 +144,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points table layout crossAlign distribute component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -204,6 +206,10 @@ export function validate(data: DocumentData) {
       (s.weight !== undefined && (!number(s.weight) || s.weight < 1 || s.weight > 40)) ||
       [s.parent, s.to, s.style, s.component, s.page, s.group].some((k) => k !== undefined && !key(k)) ||
       (s.kind === 'frame' && s.parent) ||
+      (s.crossAlign !== undefined &&
+        (s.kind !== 'frame' || !['start', 'center', 'end', 'stretch'].includes(s.crossAlign))) ||
+      (s.distribute !== undefined &&
+        (s.kind !== 'frame' || !['start', 'center', 'end', 'between'].includes(s.distribute))) ||
       (s.layout !== undefined && !['free', 'horizontal', 'vertical', 'grid'].includes(s.layout)) ||
       (s.props !== undefined && !strings(s.props)) ||
       (s.kind === 'wire'

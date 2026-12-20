@@ -1,3 +1,4 @@
+import { frameLayout } from './frame-layout';
 import { type Board, type Shape, uid } from './model';
 import { type ReactNode } from 'react';
 import { X, Copy, Unlink, RotateCcw } from 'lucide-react';
@@ -148,6 +149,44 @@ export function Inspector({
                 {numeric('gap', 'Gap', 0, 10000)}
                 {numeric('padding', 'Padding', 0, 10000)}
               </div>
+              {s.layout && s.layout !== 'free' && (
+                <>
+                  <label>
+                    Distribution
+                    <select
+                      aria-label="Distribution"
+                      value={s.distribute ?? 'start'}
+                      onChange={(e) => update({ distribute: e.target.value as Shape['distribute'] })}
+                    >
+                      {['start', 'center', 'end', 'between'].map((k) => (
+                        <option key={k} value={k}>
+                          {k === 'between' ? 'Space between' : k}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Cross axis
+                    <select
+                      aria-label="Cross axis"
+                      value={s.crossAlign ?? 'start'}
+                      onChange={(e) => update({ crossAlign: e.target.value as Shape['crossAlign'] })}
+                    >
+                      {['start', 'center', 'end', 'stretch'].map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    onClick={() => {
+                      const { width, height, placed } = frameLayout(s, board.query({ parent: s.id }));
+                      if (placed.size) update({ width, height });
+                    }}
+                  >
+                    Fit content
+                  </button>
+                </>
+              )}
             </>
           )}
           <hr />

@@ -1,3 +1,4 @@
+import { reorderFrame } from './frame-layout';
 import { duplicatePage, movePage, deletePage } from './pages';
 import { ChevronUp } from 'lucide-react';
 import { transformSelection } from './interaction';
@@ -1157,11 +1158,28 @@ export function Pinraft({
     const center = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
     const peers = scene.filter((s) => visible(s) && !setIds.has(s.id) && !(s.parent && setIds.has(s.parent)));
     const originals = moving.map((s) => ids.get(s.id)!);
+    const layoutFrame =
+      moving.length === 1 && item.parent && !grip && !turn && !e.altKey ? ids.get(item.parent) : undefined;
+    let reordered: Shape[] | undefined;
     let changes: Shape[] = [];
     track(
       (p) => {
         if (Math.hypot(p.x - at.x, p.y - at.y) < 3 && !changes.length) return;
         const d = shift(p, at, z);
+        if (layoutFrame?.layout && layoutFrame.layout !== 'free') {
+          const pos = world(p),
+            f = layoutFrame;
+          if (pos.x >= f.x && pos.y >= f.y && pos.x <= f.x + f.width && pos.y <= f.y + f.height) {
+            reordered = reorderFrame(f, doc.shapes, moving[0].id, pos);
+            preview(reordered);
+            return;
+          }
+          reordered = undefined;
+          const next = place({ ...originals[0], x: originals[0].x + d.x, y: originals[0].y + d.y });
+          changes = [next];
+          preview(changes);
+          return;
+        }
         if (turn) {
           let angle =
             item.angle +
@@ -1178,6 +1196,17 @@ export function Pinraft({
         preview(changes);
       },
       () => {
+        if (reordered) {
+          if (!reordered.length) return;
+          const latest = new Map(board.get().shapes.map((s) => [s.id, s]));
+          const edits = reordered.flatMap((s) => {
+            const current = latest.get(s.id);
+            return current && current.parent === s.parent && !current.locked ? [{ ...current, z: s.z }] : [];
+          });
+          if (edits.length === reordered.length && !latest.get(layoutFrame!.id)?.locked) board.edit(edits);
+          else tell('Frame changed. Try again.');
+          return;
+        }
         if (!changes.length) return;
         const updates = changes.flatMap<Shape>((s) => {
           const current = board.get().shapes.find((t) => t.id === s.id);

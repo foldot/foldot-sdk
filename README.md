@@ -166,3 +166,7 @@ export default function Canvas() {
 ~~~
 
 The handle exposes the command context, viewport, setViewport, clientToBoard, boardToClient, setPage, reveal, focusSelection, runCommand, startDrawing and cancel. Pass onViewportChange for an external zoom display. Coordinates use CSS client pixels and board units. reveal selects an object across pages. It returns false for missing or hidden objects. Commands can opt into the object menu with contextMenu. See the [working example](examples/extension.tsx). The compiled package is tested in isolated React 18.3 and 19 hosts.
+
+### Responsive frame layout
+
+Set a frame's layout to horizontal, vertical or grid. distribute accepts start, center, end and between. crossAlign accepts start, center, end and stretch. Lines, pen paths and images keep their intrinsic proportions. Hidden children are excluded. Use `frameLayout(frame, children)` for its placed map and content bounds. `reorderFrame(frame, shapes, id, point)` returns edits for a drag to a new slot. Apply with board.edit in one step.

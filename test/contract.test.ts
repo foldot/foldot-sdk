@@ -67,3 +67,43 @@ test('layout and precision values survive file exchange', () => {
   assert.equal(scene[2].y, 15 + 30 + 192 + 9);
   assert.equal(scene[1].x, 40);
 });
+import { frameLayout } from '../src/frame-layout';
+test('auto layout distributes visible siblings, stretches cards and fits wrapped rows', () => {
+  const f = shape('frame', 100, 50, {
+    layout: 'horizontal',
+    width: 300,
+    height: 140,
+    padding: 10,
+    gap: 10,
+    distribute: 'between',
+    crossAlign: 'center',
+  });
+  const a = shape('rect', 0, 0, { parent: f.id, width: 80, height: 40 });
+  const b = { ...a, id: 'b' },
+    hidden = { ...a, id: 'hidden', hidden: true };
+  const items = [a, hidden, b];
+  const row = frameLayout(f, items);
+  assert.equal(row.placed.get(a.id)?.x, 110);
+  assert.equal(row.placed.get(b.id)?.x, 310);
+  assert.equal(row.placed.get(a.id)?.y, 100);
+  assert.equal(row.width, 190);
+  assert.equal(row.height, 60);
+  const col = frameLayout({ ...f, layout: 'vertical', crossAlign: 'stretch' }, items);
+  assert.equal(col.placed.get(b.id)?.width, 280);
+  assert.equal(col.placed.get(b.id)?.y, 140);
+  const grid = frameLayout({ ...f, layout: 'grid', width: 170 }, items);
+  assert.equal(grid.placed.get(b.id)?.y, 110);
+  assert.equal(grid.height, 110);
+  assert.equal(b.width, 80);
+  assert.deepEqual(fromGraph(toGraph({ version: 1, title: 'layout', shapes: [f, ...items] })).shapes[0], f);
+});
+import { reorderFrame } from '../src/frame-layout';
+test('dragging a card across layout slots previews the committed order', () => {
+  const f = shape('frame', 100, 50, { layout: 'vertical' });
+  const a = shape('note', 0, 0, { parent: f.id, z: 1 }),
+    b = shape('note', 0, 0, { parent: f.id, z: 2 });
+  const updates = reorderFrame(f, [a, b], b.id, { x: 140, y: 80 });
+  assert.equal(updates.length, 2);
+  const projected = projectScene([f, ...[a, b].map((s) => updates.find((v) => v.id === s.id)!)]);
+  assert.ok(projected[2].y < projected[1].y);
+});

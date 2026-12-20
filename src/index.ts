@@ -14,3 +14,4 @@ export { textRuns } from './runs';
 export { transformSelection } from './interaction';
 export { duplicatePage, movePage, deletePage } from './pages';
 export { BoardViewer, watchBoard } from './viewer';
+export { frameLayout, reorderFrame } from './frame-layout';
