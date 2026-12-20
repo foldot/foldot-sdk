@@ -1,3 +1,4 @@
+import { gradientGeometry } from './paint';
 import { pathData } from './curves';
 import { isPolygon, polygonPoints, strokeDash } from './geometry';
 import { frameLayout } from './frame-layout';
@@ -193,7 +194,18 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
           }</text>`;
         const clip = (content: string, radius = 0) =>
           `<clipPath id="bounds${index}"><rect width="${x}" height="${y}" rx="${radius}"/></clipPath><g clip-path="url(#bounds${index})">${content}</g>`;
-        const fill = s.outline ? 'none' : s.fill;
+        let fill = s.outline ? 'none' : s.fill;
+        let definitions = '';
+        if (s.gradient && !s.outline) {
+          const { x1, y1, x2, y2, cx, cy, r } = gradientGeometry(s);
+          const linear = s.gradient.type === 'linear';
+          const tag = linear ? 'linearGradient' : 'radialGradient';
+          const coords = linear
+            ? `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`
+            : `cx="${cx}" cy="${cy}" r="${r}"`;
+          definitions = `<defs><${tag} id="paint${index}" gradientUnits="userSpaceOnUse" ${coords}><stop stop-color="${s.fill}"/><stop offset="1" stop-color="${s.gradient.color}"/></${tag}></defs>`;
+          fill = `url(#paint${index})`;
+        }
         const pattern = strokeDash(s) ? ` stroke-dasharray="${strokeDash(s)}"` : '';
         const edge =
           s.outline || s.stroke || isPolygon(s.kind)
@@ -349,6 +361,7 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
           ' ' +
           y / 2 +
           ')">' +
+          definitions +
           body +
           '</g>'
         );

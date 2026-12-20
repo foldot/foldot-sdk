@@ -1,3 +1,4 @@
+import { paintCSS } from './paint';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Undo2, RotateCcw, X, MousePointerClick } from 'lucide-react';
 import { Btn } from './controls';
@@ -106,7 +107,7 @@ export function Player({ scene, initial, components, onNavigate, onClose }: Play
         <div
           key={page.id}
           className={'pr-screen' + (hints ? ' pr-hints' : '')}
-          style={{ width: page.width * scale, height: page.height * scale, background: page.fill }}
+          style={{ width: page.width * scale, height: page.height * scale, background: paintCSS(page) }}
         >
           <div className="pr-world" style={{ transform: 'scale(' + scale + ')' }}>
             {scene

@@ -1,3 +1,5 @@
+import { paintCSS, gradientGeometry } from './paint';
+import { useId } from 'react';
 import { WidgetBoundary } from './widgets';
 import { memo } from 'react';
 import { decoration, textRuns } from './runs';
@@ -32,6 +34,7 @@ export const Visual = memo(function Visual({
   components?: Components;
   playing?: boolean;
 }) {
+  const gradientId = 'paint' + useId().replaceAll(':', '');
   if (s.kind === 'stack')
     return (
       <>
@@ -66,12 +69,42 @@ export const Visual = memo(function Visual({
           viewBox={'0 0 ' + s.width + ' ' + s.height}
           preserveAspectRatio="none"
         >
+          {s.gradient &&
+            (() => {
+              const { x1, y1, x2, y2, cx, cy, r } = gradientGeometry(s);
+              const stops = (
+                <>
+                  <stop stopColor={s.fill} />
+                  <stop offset="1" stopColor={s.gradient.color} />
+                </>
+              );
+              return (
+                <defs>
+                  {s.gradient.type === 'linear' ? (
+                    <linearGradient
+                      id={gradientId}
+                      gradientUnits="userSpaceOnUse"
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                    >
+                      {stops}
+                    </linearGradient>
+                  ) : (
+                    <radialGradient id={gradientId} gradientUnits="userSpaceOnUse" cx={cx} cy={cy} r={r}>
+                      {stops}
+                    </radialGradient>
+                  )}
+                </defs>
+              );
+            })()}
           <polygon
             points={polygonPoints(s)
               .map((p) => p.join(','))
               .join(' ')}
             stroke={s.stroke ?? s.ink}
-            fill={s.outline ? 'transparent' : s.fill}
+            fill={s.outline ? 'transparent' : s.gradient ? 'url(#' + gradientId + ')' : s.fill}
             strokeWidth={s.weight ?? 2}
             strokeDasharray={strokeDash(s)}
             strokeLinejoin="round"
@@ -157,7 +190,7 @@ export function box(s: Shape) {
             isPolygon(s.kind) ||
             ['text', 'line', 'arrow', 'path', 'image', 'diamond'].includes(s.kind)
           ? 'transparent'
-          : s.fill,
+          : paintCSS(s),
     transform: 'rotate(' + s.angle + 'rad)',
   };
 }

@@ -1,3 +1,4 @@
+import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
 import { alignSelection, type Alignment } from './align';
 import { isPolygon } from './geometry';
@@ -341,6 +342,84 @@ export function Inspector({
             </>
           )}
           <b>Appearance</b>
+          {canPaint(s.kind) && (
+            <>
+              <label>
+                Fill style
+                <select
+                  aria-label="Fill style"
+                  value={s.gradient?.type ?? 'solid'}
+                  onChange={(e) => {
+                    const type = e.target.value;
+                    update({
+                      outline: false,
+                      gradient:
+                        type === 'solid'
+                          ? undefined
+                          : {
+                              type: type as 'linear' | 'radial',
+                              color: s.gradient?.color ?? '#56c9bc',
+                              angle: s.gradient?.angle ?? 90,
+                            },
+                    });
+                  }}
+                >
+                  <option value="solid">Solid</option>
+                  <option value="linear">Linear gradient</option>
+                  <option value="radial">Radial gradient</option>
+                </select>
+              </label>
+              {s.gradient && (
+                <>
+                  <div
+                    aria-label="Gradient preview"
+                    style={{ height: 26, borderRadius: 6, background: paintCSS(s) }}
+                  />
+                  <div className="pr-inspect-grid">
+                    <label>
+                      End color
+                      <input
+                        type="color"
+                        aria-label="End color"
+                        value={s.gradient.color}
+                        onChange={(e) => update({ gradient: { ...s.gradient!, color: e.target.value } })}
+                      />
+                    </label>
+                    {s.gradient.type === 'linear' && (
+                      <label>
+                        Direction
+                        <input
+                          aria-label="Gradient angle"
+                          type="number"
+                          min={0}
+                          max={360}
+                          key={'gradient' + s.id + s.gradient.angle}
+                          defaultValue={s.gradient.angle}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          onBlur={(e) => {
+                            const angle = e.target.valueAsNumber;
+                            if (Number.isFinite(angle) && angle >= 0 && angle <= 360)
+                              update({ gradient: { ...s.gradient!, angle } });
+                            else e.target.value = String(s.gradient!.angle);
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <button
+                    onClick={() =>
+                      update({ fill: s.gradient!.color, gradient: { ...s.gradient!, color: s.fill } })
+                    }
+                  >
+                    Swap colors
+                  </button>
+                </>
+              )}
+            </>
+          )}
+
           <div className="pr-inspect-grid">
             {s.kind !== 'text' && (
               <label>

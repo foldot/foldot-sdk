@@ -1,3 +1,4 @@
+import { applyAppearance } from './paint';
 import { importImages } from './images';
 import { copyFragment, pasteFragment } from './fragment';
 import { importSVG } from './import-svg';
@@ -303,6 +304,7 @@ export function Pinraft({
     pinching = useRef(false),
     laserTimer = useRef<number>(undefined);
   const cached = useRef<Shape[]>([]);
+  const [appearance, rememberStyle] = useState<Shape>();
   const [confirmPage, askDelete] = useState<string>();
   const [sheetName, rename] = useState<string>();
   const [held, hold] = useState(false);
@@ -370,7 +372,10 @@ export function Pinraft({
   const batch = useMemo(() => {
     if (
       !compact ||
-      scene.some((s) => s.kind !== 'note' || s.angle || s.size * z > 3 || s.parent || s.radius || s.outline)
+      scene.some(
+        (s) =>
+          s.kind !== 'note' || s.gradient || s.angle || s.size * z > 3 || s.parent || s.radius || s.outline,
+      )
     )
       return;
     const items = scene.filter((s) => !s.hidden && !selection.has(s.id) && s.id !== ed);
@@ -561,6 +566,19 @@ export function Pinraft({
     insert(copy);
     const copiedIds = new Set<string>(copy.map((s) => s.id));
     select(copy.filter((c) => !c.parent || !copiedIds.has(c.parent)).map((c) => c.id));
+  }
+  function copyAppearance() {
+    if (!only) return;
+    rememberStyle(only);
+    tell('Style copied');
+    context(undefined);
+    panelTo('');
+  }
+  function pasteAppearance() {
+    if (!appearance || locked || !picked.length) return;
+    board.edit(picked.map((s) => applyAppearance(appearance, s)));
+    context(undefined);
+    panelTo('');
   }
   function color(fill: string) {
     if (locked) return;
@@ -1492,6 +1510,12 @@ export function Pinraft({
               y: s.y + step * (key === 'arrowup' ? -1 : key === 'arrowdown' ? 1 : 0),
             })),
         );
+        return;
+      }
+      if (mod && e.altKey && ['c', 'v'].includes(key)) {
+        e.preventDefault();
+        if (key === 'c') copyAppearance();
+        else pasteAppearance();
         return;
       }
       if (mod && e.shiftKey && key === 'c') {
@@ -2576,6 +2600,8 @@ export function Pinraft({
               .map(([id, label, , hint]) => ({ label, hint, run: choice(id) })),
             { label: 'Upload image', run: () => file.current?.click() },
             { label: 'Pages', run: toggle('pages') },
+            { label: 'Copy style', disabled: !only, run: copyAppearance },
+            { label: 'Paste style', disabled: locked || !appearance || !picked.length, run: pasteAppearance },
             { label: 'Fit all', run: () => fit() },
             { label: 'Zoom to selection', disabled: !picked.length, run: () => fit(pickedScene) },
             { label: 'Undo', disabled: !board.canUndo(), run: () => historyStep(false) },
@@ -3395,6 +3421,12 @@ export function Pinraft({
                     hint="Ctrl C"
                   >
                     Copy
+                  </Action>
+                  <Action disabled={!only} run={copyAppearance} hint="Ctrl Alt C">
+                    Copy style
+                  </Action>
+                  <Action disabled={!appearance || locked} run={pasteAppearance} hint="Ctrl Alt V">
+                    Paste style
                   </Action>
                   {commands
                     ?.filter((c) => c.contextMenu)

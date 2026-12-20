@@ -247,3 +247,32 @@ test('copy fragments keep internal references and detach missing parents at proj
   assert.equal(copies[4].to, copies[3].id);
   assert.doesNotThrow(() => new Board({ version: 1, title: 'fresh', shapes: copies }));
 });
+import { applyAppearance, gradientGeometry } from '../src/paint';
+test('gradient endpoints, compatible style transfer and export retain valid references', () => {
+  const a = shape('rect', 10, 20, {
+    width: 100,
+    height: 80,
+    fill: '#000000',
+    gradient: { type: 'linear', angle: 90, color: '#ffffff' },
+  });
+  const { x1, x2, y1, y2 } = gradientGeometry(a);
+  assert.ok(
+    Math.abs(x1) < 1e-6 && Math.abs(x2 - 100) < 1e-6 && Math.abs(y1 - 40) < 1e-6 && Math.abs(y2 - 40) < 1e-6,
+  );
+  const b = shape('ellipse', 50, 50, { text: 'Independent' });
+  const c = applyAppearance(a, b);
+  assert.equal(c.id, b.id);
+  assert.equal(c.text, b.text);
+  assert.deepEqual(c.gradient, a.gradient);
+  assert.notEqual(c.gradient, a.gradient);
+  const { svg } = vector([a, c]);
+  assert.match(svg, /url\(#paint1\)/);
+  assert.match(svg, /linearGradient id="paint1"/);
+  assert.throws(() =>
+    validate({
+      title: 'bad',
+      version: 1,
+      shapes: [{ ...a, gradient: { type: 'linear', angle: -10, color: '#ab0000' } }],
+    }),
+  );
+});

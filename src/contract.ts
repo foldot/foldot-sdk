@@ -56,6 +56,7 @@ export type Shape = {
   angle: number;
   z: number;
   fill: string;
+  gradient?: { type: 'linear' | 'radial'; angle: number; color: string };
   ink: string;
   text: string;
   marks?: Mark[];
@@ -166,7 +167,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo resolved crop source points closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -221,6 +222,14 @@ export function validate(data: DocumentData) {
       s.size > 500 ||
       !color(s.fill) ||
       !color(s.ink) ||
+      (s.gradient !== undefined &&
+        (!s.gradient ||
+          !['linear', 'radial'].includes(s.gradient.type) ||
+          !color(s.gradient.color) ||
+          !number(s.gradient.angle) ||
+          s.gradient.angle < 0 ||
+          s.gradient.angle > 360 ||
+          Object.keys(s.gradient).length !== 3)) ||
       (s.font !== undefined && !['Helvetica', 'Georgia', 'monospace'].includes(s.font)) ||
       (s.align !== undefined && !['left', 'center', 'right'].includes(s.align)) ||
       [s.locked, s.bold, s.reverse, s.flip, s.outline].some(
@@ -399,6 +408,7 @@ export function project(doc: Source): DocumentData {
 export const inherited: string[] = [
   'text',
   'fill',
+  'gradient',
   'ink',
   'size',
   'bold',

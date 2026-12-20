@@ -212,3 +212,7 @@ The parser receives unknown data both during creation and when opening a documen
 Use copyFragment(shapes, ids) to build a portable document with remapped internal relationships. pasteFragment(document, center) returns new objects ready to insert. Child objects copied without their frame retain projected coordinates. External references and discussions are omitted.
 
 In a browser, importImages(files, center) decodes a batch and returns arranged shapes. The editor accepts up to 50 files and 12 MB per batch, subject to per-file limits. maxImportSnapshotBytes enables a speculative snapshot check before importing files, SVG or structured clipboard items. Concurrent updates can still change the final server size.
+
+### Appearance
+
+Use a gradient with type linear or radial, angle in CSS degrees and color for the second stop. Shape fill is the first stop. paintCSS and gradientGeometry expose the corresponding CSS and vector geometry. applyAppearance copies compatible appearance fields without replacing object identity, text, coordinates, size of the box or links.
