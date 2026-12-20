@@ -1,3 +1,6 @@
+import { topic, layoutTopics } from './topics';
+import { foldedTopics, topicBranch } from './contract';
+import { Network, GitBranch, FoldVertical, UnfoldVertical } from 'lucide-react';
 import { inkStroke, type InkPoint } from './brush';
 import { Highlighter, PenLine } from 'lucide-react';
 import { VotePanel, type Voting } from './votes';
@@ -221,6 +224,7 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['button', 'Button', RectangleHorizontal, 'B'],
   ['connect', 'Connect', MoveUpRight, 'L'],
   ['table', 'Table', Table2, ''],
+  ['topic', 'Mind map', Network, ''],
   ['comment', 'Add comment', MessageCircle, 'C'],
   ['image', 'Image', ImagePlus, ''],
 ];
@@ -366,7 +370,10 @@ export function Pinraft({
   }, [doc, temp]);
   const linked = useMemo(() => scene.filter((s) => s.to), [scene]);
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
-  const shown = (s: Shape) => !s.hidden && (!s.parent || !ancestors(s, ids).some((f) => f.hidden));
+  const folded = useMemo(() => foldedTopics(doc.shapes), [doc]);
+  const topics = useMemo(() => scene.filter((s) => s.kind === 'topic'), [scene]);
+  const shown = (s: Shape) =>
+    !folded.has(s.id) && !s.hidden && (!s.parent || !ancestors(s, ids).some((f) => f.hidden));
   const lockedBy = (s: Shape) =>
     s.locked ? s.id : s.parent ? ancestors(s, ids).find((f) => f.locked)?.id : undefined;
   const owners = useMemo(() => scene.filter((s) => s.kind === 'frame' && shown(s)), [scene]);
@@ -534,9 +541,38 @@ export function Pinraft({
     mode('select');
     tell('');
   };
+  function topicAction(action: 'child' | 'sibling' | 'layout' | 'fold') {
+    if (only?.kind !== 'topic' || locked) return;
+    try {
+      const parent = action === 'sibling' ? doc.shapes.find((s) => s.id === only.branchOf) : only;
+      if (!parent) return;
+      const fresh = action === 'child' || action === 'sibling' ? topic(0, 0, 'New topic', parent) : undefined;
+      const source =
+        action === 'fold'
+          ? { ...parent, collapsed: !parent.collapsed }
+          : fresh
+            ? { ...parent, collapsed: false }
+            : parent;
+      const items = doc.shapes.map((s) => (s.id === parent.id ? source : s));
+      if (fresh) items.push(fresh);
+      const edits = layoutTopics(items, source.id);
+      board.edit(edits);
+      if (fresh) {
+        const inserted = edits.find((s) => s.id === fresh.id)!;
+        if (!canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z }, -50)(inserted))
+          fit(edits);
+        setTool('select');
+        select([]);
+        seed(undefined);
+        setEd(fresh.id);
+      }
+    } catch {
+      tell('Check branch locks and nesting before editing.');
+    }
+  }
   function group() {
     const roots = new Set(ed ? [ed] : selected);
-    const family = descendants(doc.shapes, roots);
+    const family = topicBranch(doc.shapes, descendants(doc.shapes, roots));
     const items = doc.shapes.filter((s) => family.has(s.id));
     const members = new Set(items.map((s) => s.id));
     return [...items, ...wires.filter((w) => members.has(w.from!) && members.has(w.to!))];
@@ -561,7 +597,12 @@ export function Pinraft({
   }
   function remove() {
     if (locked || !picked.length) return;
-    const gone = new Set(group().map((s) => s.id));
+    const items = group();
+    if (items.some((s) => s.kind === 'topic' && s.locked)) {
+      tell('Unlock the branch before deleting.');
+      return;
+    }
+    const gone = new Set(items.map((s) => s.id));
     board.edit(
       doc.shapes
         .filter((s) => s.to && gone.has(s.to) && !gone.has(s.id))
@@ -705,6 +746,7 @@ export function Pinraft({
       (f) => !lockedBy(f) && p.x > f.x && p.x < f.x + f.width && p.y > f.y && p.y < f.y + f.height,
     );
   function place(s: Shape): Shape {
+    if (s.kind === 'topic') return { ...s, parent: undefined };
     const f = s.kind !== 'frame' && owner({ x: s.x + s.width / 2, y: s.y + s.height / 2 });
     return f ? { ...s, parent: f.id, x: s.x - f.x, y: s.y - f.y } : { ...s, parent: undefined };
   }
@@ -1109,6 +1151,13 @@ export function Pinraft({
       }
       return;
     }
+    if (currentTool === 'topic') {
+      const rootTopic = topic(a.x - 106, a.y - 40, 'Main topic');
+      insert([rootTopic]);
+      select([]);
+      setEd(rootTopic.id);
+      return;
+    }
     if (currentTool === 'vector') {
       if (nodes.length >= 3 && Math.hypot(nodes[0][0] - a.x, nodes[0][1] - a.y) * z < 10) {
         endVector(true);
@@ -1269,6 +1318,9 @@ export function Pinraft({
     );
     select(next);
     const setIds = new Set(next);
+    if (item.kind === 'topic' && !target.dataset.resize && !target.hasAttribute('data-turn')) {
+      for (const key of topicBranch(doc.shapes, setIds)) setIds.add(key);
+    }
     const moving = doc.shapes.filter(
       (s) => setIds.has(s.id) && !ancestors(s, ids).some((f) => setIds.has(f.id)),
     );
@@ -1598,8 +1650,11 @@ export function Pinraft({
       if (!mod && key.startsWith('arrow') && picked.length && !locked) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
+        const branches = topicBranch(doc.shapes, selection);
+        const moving = doc.shapes.filter((s) => branches.has(s.id));
+        if (moving.some((s) => lockedBy(s))) return;
         board.edit(
-          picked
+          moving
             .filter((s) => !s.parent || !ancestors(s, ids).some((f) => selection.has(f.id)))
             .map((s) => ({
               ...s,
@@ -1640,6 +1695,11 @@ export function Pinraft({
           return;
         }
         remove();
+      }
+      if (only?.kind === 'topic' && !locked && !ed && (key === 'tab' || (key === 'enter' && only.branchOf))) {
+        e.preventDefault();
+        topicAction(key === 'tab' ? 'child' : 'sibling');
+        return;
       }
       if (key === 'enter' && only && editable(only) && !locked) {
         e.preventDefault();
@@ -1741,7 +1801,14 @@ export function Pinraft({
   };
   const reveal = (id: string) => {
     const item = all.shapes.find((s) => s.id === id);
-    if (!item || item.hidden || item.kind === 'comment' || item.kind === 'wire') return false;
+    if (
+      !item ||
+      item.hidden ||
+      foldedTopics(all.shapes).has(id) ||
+      item.kind === 'comment' ||
+      item.kind === 'wire'
+    )
+      return false;
     const pageId = item.page ?? firstSheet.id;
     const target = projectScene(all.shapes.filter((s) => (s.page ?? firstSheet.id) === pageId)).find(
       (s) => s.id === id,
@@ -2378,6 +2445,18 @@ export function Pinraft({
                 strokeWidth={1 / z}
               />
             )}
+            {topics.map((s) =>
+              s.branchOf && shown(s) && ids.has(s.branchOf) ? (
+                <path
+                  key={s.id}
+                  data-branch={s.id}
+                  fill="none"
+                  stroke="#54988e"
+                  strokeWidth={2}
+                  d={connector(ids.get(s.branchOf)!, s, ids)}
+                />
+              ) : null,
+            )}
             {linked.map((s) =>
               s.to && shown(s) && ids.has(s.to) && shown(ids.get(s.to)!) ? (
                 <path
@@ -2818,7 +2897,7 @@ export function Pinraft({
         </Btn>
         <Btn
           label="Formats"
-          active={panel === 'formats' || ['table', 'button'].includes(tool)}
+          active={panel === 'formats' || ['table', 'button', 'topic'].includes(tool)}
           run={toggle('formats')}
         >
           <LayoutPanelTop />
@@ -2900,6 +2979,10 @@ export function Pinraft({
               <Action run={toggle('library')}>
                 <Boxes />
                 Components
+              </Action>
+              <Action run={choice('topic')}>
+                <Network />
+                Mind map
               </Action>
               <Action run={choice('table')}>
                 <Table2 />
@@ -3242,6 +3325,29 @@ export function Pinraft({
             </Btn>
             {!locked && (
               <>
+                {only?.kind === 'topic' && !ed && (
+                  <>
+                    <Btn label="Add child topic" run={() => topicAction('child')}>
+                      <GitBranch />
+                    </Btn>
+                    {only.branchOf && (
+                      <Btn label="Add sibling topic" run={() => topicAction('sibling')}>
+                        <Plus />
+                      </Btn>
+                    )}
+                    {topics.some((s) => s.branchOf === only.id) && (
+                      <Btn
+                        label={only.collapsed ? 'Expand branch' : 'Collapse branch'}
+                        run={() => topicAction('fold')}
+                      >
+                        {only.collapsed ? <UnfoldVertical /> : <FoldVertical />}
+                      </Btn>
+                    )}
+                    <Btn label="Arrange mind map" run={() => topicAction('layout')}>
+                      <Network />
+                    </Btn>
+                  </>
+                )}
                 {only?.kind === 'path' && (
                   <Btn
                     label={pathId === only.id ? 'Finish editing points' : 'Edit points'}
@@ -3688,7 +3794,7 @@ export function Pinraft({
                     </Action>
                   )}
                   {picked.length > 0 &&
-                    picked.every((s) => s.parent === picked[0].parent) &&
+                    picked.every((s) => s.kind !== 'topic' && s.parent === picked[0].parent) &&
                     (!container?.layout || container.layout === 'free') && (
                       <Action
                         run={() => {

@@ -1,3 +1,4 @@
+import { foldedTopics } from './contract';
 import { compoundPath } from './boolean';
 import { imageWindow } from './image-window';
 import { ancestors, descendants } from './contract';
@@ -56,6 +57,7 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       z: Date.now() + i / 1000,
       x: s.x + (nested ? 0 : dx),
       y: s.y + (nested ? 0 : dy),
+      branchOf: s.branchOf ? ids.get(s.branchOf) : undefined,
       replyTo: s.replyTo ? (ids.get(s.replyTo) ?? s.replyTo) : undefined,
       from: s.from ? (ids.get(s.from) ?? s.from) : undefined,
       to: s.to ? (ids.get(s.to) ?? s.to) : undefined,
@@ -170,6 +172,8 @@ export function linePath(s: Shape) {
   ].join(' ');
 }
 export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width' | 'height'>) {
+  const folded = foldedTopics(scene);
+  scene = scene.filter((s) => !folded.has(s.id));
   const hidden = descendants(
     scene,
     scene.filter((s) => s.hidden).map((s) => s.id),
@@ -388,6 +392,13 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
           '</g>'
         );
       })
+      .join('') +
+    scene
+      .map((s) =>
+        s.branchOf && ids.has(s.branchOf)
+          ? `<path d="${connector(ids.get(s.branchOf)!, s, ids)}" fill="none" stroke="#54988e" stroke-width="2"/>`
+          : '',
+      )
       .join('') +
     connections
       .map((s) =>

@@ -1,11 +1,11 @@
-import { descendants } from './contract';
+import { descendants, topicBranch } from './contract';
 import { validate, type Shape, type DocumentData } from './contract';
 import { copyShapes, projectScene } from './scene';
 import { canvasOverviewBounds } from './viewport';
 
 // Clipboard fragments are portable between pages and unrelated boards.
 export function copyFragment(shapes: Shape[], ids: readonly string[]): DocumentData {
-  const selected = descendants(shapes, ids);
+  const selected = topicBranch(shapes, descendants(shapes, ids));
   const world = new Map(projectScene(shapes).map((s) => [s.id, s]));
   const inside = (id?: string) => (id && selected.has(id) && world.has(id) ? id : undefined);
   const items = shapes.flatMap((s) => {
@@ -18,6 +18,7 @@ export function copyFragment(shapes: Shape[], ids: readonly string[]): DocumentD
       {
         ...item,
         parent,
+        branchOf: inside(s.branchOf),
         page: undefined,
         to: inside(s.to),
         instanceOf: master,

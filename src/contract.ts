@@ -15,6 +15,7 @@ export const kinds = [
   'star',
   'polygon',
   'compound',
+  'topic',
   'chevron',
   'callout',
   'line',
@@ -68,6 +69,8 @@ export type Shape = {
   from?: string;
   routing?: 'straight' | 'elbow' | 'curve';
   replyTo?: string;
+  branchOf?: string;
+  collapsed?: boolean;
   resolved?: boolean;
   crop?: ImageCrop;
   source?: string;
@@ -170,7 +173,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -288,6 +291,9 @@ export function validate(data: DocumentData) {
         : s.from !== undefined) ||
       (s.routing !== undefined &&
         (s.kind !== 'wire' || !['straight', 'elbow', 'curve'].includes(s.routing))) ||
+      (s.branchOf !== undefined && (s.kind !== 'topic' || !key(s.branchOf))) ||
+      (s.collapsed !== undefined && (s.kind !== 'topic' || typeof s.collapsed !== 'boolean')) ||
+      (s.kind === 'topic' && !!s.parent) ||
       (s.replyTo !== undefined && (s.kind !== 'comment' || !key(s.replyTo))) ||
       (s.resolved !== undefined &&
         (s.kind !== 'comment' || s.replyTo !== undefined || typeof s.resolved !== 'boolean')) ||
@@ -409,6 +415,10 @@ export function project(doc: Source): DocumentData {
       repaired = true;
       return false;
     }
+    if (deleted(s.branchOf)) {
+      delete s.branchOf;
+      repaired = true;
+    }
     if (deleted(s.to)) {
       delete s.to;
       repaired = true;
@@ -477,7 +487,7 @@ export const inherited: string[] = [
 export const contract = 'pinraft.board/1' as const;
 export type Relation = {
   from: string;
-  kind: 'page' | 'parent' | 'replyTo' | 'from' | 'to' | 'group' | 'style' | 'instanceOf';
+  kind: 'page' | 'parent' | 'branchOf' | 'replyTo' | 'from' | 'to' | 'group' | 'style' | 'instanceOf';
   target: string;
 };
 export type Entity = {
@@ -486,7 +496,7 @@ export type Entity = {
   properties: Record<string, unknown>;
 };
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
-const refs = ['page', 'parent', 'replyTo', 'from', 'to', 'group', 'style', 'instanceOf'] as const;
+const refs = ['page', 'parent', 'branchOf', 'replyTo', 'from', 'to', 'group', 'style', 'instanceOf'] as const;
 // Nearest parent first. A missing ancestor is checked by the relation validator.
 export function ancestors(s: Shape, ids: ReadonlyMap<string, Shape>) {
   const result: Shape[] = [];
@@ -517,8 +527,16 @@ export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] =
     const page = s.page ?? 'first';
     if (!known.has(page)) throw Error('Missing page');
     if (s.parent) ancestors(s, ids);
-    if (!s.parent && !s.to && !s.instanceOf && !s.replyTo) continue;
-    for (const field of ['parent', 'replyTo', 'from', 'to', 'instanceOf'] as const) {
+    if (s.branchOf) {
+      let item: Shape | undefined = s;
+      for (let depth = 0; item?.branchOf; depth++) {
+        item = ids.get(item.branchOf);
+        if (!item || item.kind !== 'topic' || item.id === s.id || depth >= 64)
+          throw Error('Invalid topic hierarchy');
+      }
+    }
+    if (!s.parent && !s.branchOf && !s.to && !s.instanceOf && !s.replyTo) continue;
+    for (const field of ['parent', 'branchOf', 'replyTo', 'from', 'to', 'instanceOf'] as const) {
       const value = s[field];
       if (!value) continue;
       const dest = ids.get(value);
@@ -654,4 +672,25 @@ export function wire(from: Shape, to: Shape, routing: Shape['routing'] = 'curve'
   )
     throw Error('Invalid wire endpoints');
   return shape('wire', 0, 0, { width: 1, height: 1, from: from.id, to: to.id, routing, page: from.page });
+}
+
+export function topicBranch(items: readonly Shape[], roots: Iterable<string>) {
+  const selected = new Set(roots);
+  const children = new Map<string, string[]>();
+  for (const item of items)
+    if (item.branchOf) {
+      if (!children.has(item.branchOf)) children.set(item.branchOf, []);
+      children.get(item.branchOf)!.push(item.id);
+    }
+  for (const id of selected) for (const child of children.get(id) ?? []) selected.add(child);
+  return selected;
+}
+export function foldedTopics(items: readonly Shape[]) {
+  const roots = new Set(
+    items.filter((s) => s.kind === 'topic' && (s.collapsed || s.hidden)).map((s) => s.id),
+  );
+  return topicBranch(
+    items,
+    items.filter((s) => s.branchOf && roots.has(s.branchOf)).map((s) => s.id),
+  );
 }

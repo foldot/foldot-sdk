@@ -266,3 +266,7 @@ Create a Voting object with an optional stable per-tab UUID. Pass it to the vote
 ### Ink
 
 inkStroke(samples, width, color) takes board positions and pressure values from zero to one. It returns an editable closed vector using the existing path format. Very long live previews use a subset of points. The committed contour uses the retained full stroke. The pressure tool accepts up to 24,980 samples per stroke.
+
+### Mind maps
+
+Create a root with topic(x, y, label) and attach a child by passing its parent topic as the fourth argument. layoutTopics(items, id) computes a rightward tree rooted at the selected topic's ancestor. branchOf edges must remain on one page and cannot form cycles. A branch can have up to 64 ancestors. Use foldedTopics to exclude collapsed descendants from a visual projection.

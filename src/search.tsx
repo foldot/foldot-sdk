@@ -1,4 +1,4 @@
-import { ancestors } from './contract';
+import { ancestors, foldedTopics } from './contract';
 import { useMemo, useState } from 'react';
 import { firstSheet, type Board, type Shape } from './model';
 import { X, Lock } from 'lucide-react';
@@ -7,6 +7,7 @@ export type SearchOptions = { page?: string; matchCase?: boolean };
 export function searchBoard(items: readonly Shape[], query: string, options: SearchOptions = {}) {
   if (!query) return [];
   const ids = new Map(items.map((s) => [s.id, s]));
+  const folded = foldedTopics(items);
   const masters = new Set(items.map((s) => s.instanceOf).filter(Boolean));
   const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), options.matchCase ? 'gu' : 'giu');
   const output: { item: Shape; cell?: string; text: string; locked: boolean; pattern: RegExp }[] = [];
@@ -14,6 +15,7 @@ export function searchBoard(items: readonly Shape[], query: string, options: Sea
     const parents = ancestors(item, ids);
     if (
       item.hidden ||
+      folded.has(item.id) ||
       parents.some((f) => f.hidden) ||
       (options.page && (item.page ?? firstSheet.id) !== options.page) ||
       ['comment', 'wire', 'embed', 'image', 'line', 'arrow', 'path'].includes(item.kind)

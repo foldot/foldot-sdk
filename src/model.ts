@@ -240,6 +240,7 @@ export class Board {
     const edits = new Map(changes.map((s) => [s.id, s]));
     for (const item of next.values()) {
       let s = item;
+      if (s.branchOf && gone.has(s.branchOf)) s = { ...s, branchOf: undefined };
       if (s.to && gone.has(s.to)) s = { ...s, to: undefined };
       if (s.parent && gone.has(s.parent)) {
         const f = before.get(s.parent);
