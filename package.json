@@ -1,0 +1,37 @@
+{
+  "name": "@pinraft/react",
+  "version": "0.1.0-alpha.1",
+  "type": "module",
+  "license": "MIT",
+  "description": "An embeddable, local-first infinite canvas for React. Connect frames and play your prototype.",
+  "repository": "github:pinraft/pinraft-sdk",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "files": [
+    "src",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "peerDependencies": {
+    "react": ">=18.3.1 <20",
+    "react-dom": ">=18.3.1 <20"
+  },
+  "dependencies": {
+    "loro-crdt": "1.21.2",
+    "lucide-react": "1.94.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}

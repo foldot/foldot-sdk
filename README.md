@@ -1,0 +1,55 @@
+# Pinraft SDK
+
+Embed an infinite canvas in a React application. Use local documents, bring your own persistence, or connect to a [Pinraft server](https://github.com/pinraft/pinraft-server).
+
+**Alpha.** The TypeScript source works with modern bundlers. To build a JavaScript package with declarations, run the following in a checkout with Node 22.18+.
+
+~~~sh
+npm ci
+npm test
+npm run build
+npm pack ./dist
+~~~
+
+Install the resulting tarball in a React 18 or 19 app. No registry release is required.
+
+~~~tsx
+import { Pinraft } from '@pinraft/react'
+import '@pinraft/react/styles.css'
+
+export default function App() {
+  return <div style={{height: '100dvh'}}><Pinraft /></div>
+}
+~~~
+
+## Bring a document
+
+~~~tsx
+import { Board, Pinraft, shape } from '@pinraft/react'
+
+const board = new Board({
+  version: 1, title: 'Launch',
+  shapes: [shape('embed', 0, 0, { component: 'metric', text: '42 orders' })]
+})
+const components = { metric: ({ shape }) => <strong>{shape.text}</strong> }
+const editor = <Pinraft board={board} components={components} />
+~~~
+
+The editor includes tools, selection, history, layout, presentation and export. Use the start and end slots for host actions. Only register trusted React components. In edit mode pointer gestures move objects. In presentation mode the component receives pointer events. Unknown components use their text fallback.
+
+- Call board.get() for the current versioned JSON document. Treat it as immutable.
+- Call board.edit(changedShapes, removedIds, optionalTitle) once per gesture. Use board.undo() and board.redo() for local history.
+- Subscribe with board.subscribe(listener). The return value unsubscribes.
+- Use new Board(board.snapshot()) to preserve collaboration state. Only use binary snapshots from trusted storage or peers. Use new Board(board.get()) for a clean copy without history.
+- Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
+- Coordinates are in world pixels or relative to a parent frame. Angles are radians. A frame can contain non-frame shapes. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
+
+## Limits
+
+The alpha uses a flat frame hierarchy. Text is plain, tables synchronize as whole values and frame layout is intentionally simple. PNG and SVG are static approximations. Custom React code is never serialized. Large image-heavy boards increase snapshot size. No performance guarantee is implied.
+
+## License and attribution
+
+MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/pinraft/pinraft) for a complete integration.
+
+Use Board.replica() for a first connection to an existing room. The editor waits for the server snapshot before accepting edits. A device with cached binary state can start offline from that state. Anyone who knows a room key has edit access.

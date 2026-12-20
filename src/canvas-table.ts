@@ -1,0 +1,152 @@
+export type BoardTable = {
+  columns: Array<{ id: string; title: string }>;
+  rowCount: number;
+  rowIds?: string[];
+  cells: Record<string, string>;
+};
+export type BoardCellRange = { row: number; column: number; endRow: number; endColumn: number };
+export const cellKey = (row: number, columnId: string) => `${row}:${columnId}`;
+
+// Original rows have deterministic keys, so commenting alone never mutates a legacy table.
+export const rowKey = (table: BoardTable, i: number) => table.rowIds?.[i] ?? 'row-' + i;
+export function extendTable(table: BoardTable, rowCount: number) {
+  if (rowCount <= table.rowCount) return table;
+  return {
+    ...table,
+    rowCount,
+    rowIds: Array.from({ length: rowCount }, (_, i) =>
+      i < table.rowCount ? rowKey(table, i) : crypto.randomUUID(),
+    ),
+  };
+}
+
+export function normalizeBoardTable(props: Record<string, unknown>): BoardTable {
+  const columns = Array.isArray(props.columns)
+    ? props.columns
+        .filter((column) => column && typeof column.id === 'string')
+        .map((column) => ({
+          id: String(column.id),
+          title: String(column.title || ''),
+        }))
+    : [];
+  const rowCount = Math.max(1, Math.min(1000, Math.floor(Number(props.rowCount)) || 4));
+  const ids = props.rowIds;
+  return {
+    ...(Array.isArray(ids) &&
+    ids.length === rowCount &&
+    ids.every((id) => typeof id === 'string' && /^[\w.:-]{1,128}$/.test(id)) &&
+    new Set(ids).size === rowCount
+      ? { rowIds: ids }
+      : {}),
+    columns: columns.length
+      ? columns
+      : [
+          { id: 'column-1', title: '' },
+          { id: 'column-2', title: '' },
+        ],
+    rowCount,
+    cells:
+      props.cells && typeof props.cells === 'object' ? { ...(props.cells as Record<string, string>) } : {},
+  };
+}
+
+export const rangeBounds = (range: BoardCellRange) => ({
+  top: Math.min(range.row, range.endRow),
+  bottom: Math.max(range.row, range.endRow),
+  left: Math.min(range.column, range.endColumn),
+  right: Math.max(range.column, range.endColumn),
+});
+
+export function copyBoardTableRange(table: BoardTable, range: BoardCellRange): string {
+  const { top, bottom, left, right } = rangeBounds(range);
+  return Array.from({ length: bottom - top + 1 }, (_, offset) =>
+    table.columns
+      .slice(left, right + 1)
+      .map((column) => {
+        const value = String(table.cells[cellKey(top + offset, column.id)] || '');
+        return /[\t\n"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+      })
+      .join('\t'),
+  ).join('\n');
+}
+
+export function parseBoardClipboard(text: string): string[][] {
+  const rows: string[][] = [[]];
+  let value = '',
+    quoted = false;
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index];
+    if (character === '"' && (quoted || !value)) {
+      if (quoted && text[index + 1] === '"') {
+        value += '"';
+        index++;
+      } else quoted = !quoted;
+    } else if (!quoted && (character === '\t' || character === '\n' || character === '\r')) {
+      rows[rows.length - 1].push(value);
+      value = '';
+      if (character !== '\t') {
+        rows.push([]);
+        if (character === '\r' && text[index + 1] === '\n') index++;
+      }
+    } else value += character;
+  }
+  rows[rows.length - 1].push(value);
+  if (rows.length > 1 && rows.at(-1)?.length === 1 && rows.at(-1)?.[0] === '') rows.pop();
+  return rows;
+}
+
+export function pasteBoardTableRange(table: BoardTable, range: BoardCellRange, text: string): BoardTable {
+  const rows = parseBoardClipboard(text);
+  const { top, left } = rangeBounds(range);
+  const columns = [...table.columns];
+  const width = Math.min(100, left + Math.max(...rows.map((row) => row.length)));
+  while (columns.length < width) columns.push({ id: `column-${crypto.randomUUID()}`, title: '' });
+  const cells = { ...table.cells };
+  rows.slice(0, 1000 - top).forEach((row, y) =>
+    row.slice(0, 100 - left).forEach((value, x) => {
+      cells[cellKey(top + y, columns[left + x].id)] = value;
+    }),
+  );
+  return extendTable({ ...table, columns, cells }, Math.min(1000, top + rows.length));
+}
+
+export function deleteBoardTableRows(table: BoardTable, start: number, end: number): BoardTable {
+  const top = Math.min(start, end),
+    bottom = Math.max(start, end);
+  return reorderTableRows(
+    table,
+    Array.from({ length: table.rowCount }, (_, i) => i).filter((i) => i < top || i > bottom),
+  );
+}
+
+export function reorderTableRows(table: BoardTable, order: number[]): BoardTable {
+  const cells: BoardTable['cells'] = {};
+  order.forEach((source, row) => {
+    for (const { id } of table.columns) {
+      const value = table.cells[cellKey(source, id)];
+      if (value !== undefined) cells[cellKey(row, id)] = value;
+    }
+  });
+  return {
+    ...table,
+    cells,
+    rowIds: order.length ? order.map((i) => rowKey(table, i)) : [crypto.randomUUID()],
+    rowCount: Math.max(1, order.length),
+  };
+}
+
+export function csvLine(values: string[]) {
+  return values
+    .map((raw) => {
+      const safe = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    })
+    .join(',');
+}
+
+export function tableCSV({ columns, rowCount, cells }: BoardTable) {
+  return [
+    csvLine(columns.map((c) => c.title)),
+    ...Array.from({ length: rowCount }, (_, i) => csvLine(columns.map((c) => cells[cellKey(i, c.id)] ?? ''))),
+  ].join('\r\n');
+}

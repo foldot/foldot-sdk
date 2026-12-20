@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Board, shape, validate } from '../src/model';
+import { copyShapes, projectScene } from '../src/scene';
+import { arrangeBoxes, noteLines } from '../src/arrange';
+import { canvasZoom, canvasNodeWindow } from '../src/viewport';
+import {
+  parseBoardClipboard,
+  normalizeBoardTable,
+  pasteBoardTableRange,
+  tableCSV,
+} from '../src/canvas-table';
+import { arrangeFlow, findSpace, readingOrder } from '../src/layout';
+test('undo a move after a concurrent label change, then redo', () => {
+  const s = shape('note', 10, 20, { text: 'one' });
+  const a = new Board({ version: 1, title: 'test', shapes: [s] });
+  const b = new Board(a.snapshot());
+  a.edit([{ ...s, x: 40 }]);
+  b.edit([{ ...s, text: 'two' }]);
+  const delta = a.join(b.snapshot())!;
+  b.merge(delta);
+  assert.deepEqual(a.get(), b.get());
+  a.undo();
+  assert.equal(a.get().shapes[0].x, 10);
+  assert.equal(a.get().shapes[0].text, 'two');
+  a.redo();
+  assert.equal(a.get().shapes[0].x, 40);
+  assert.equal(a.get().shapes[0].text, 'two');
+});
+test('new items, text, table data, and deletes survive reload', () => {
+  const a = new Board(),
+    s = shape('note', 1, 2, { text: '世界' });
+  a.edit([s, shape('table', 10, 10, { table: normalizeBoardTable({}) })]);
+  const b = new Board(a.snapshot());
+  assert.deepEqual(a.get(), b.get());
+  b.edit([], [s.id]);
+  b.undo();
+  assert.deepEqual(a.get(), b.get());
+});
+test('invalid input fails before a transaction', () => {
+  const a = new Board();
+  for (const field of [
+    { x: NaN },
+    { source: 'https://example.org/' },
+    { fill: 'red' },
+    { kind: 'other' },
+    { id: 'constructor' },
+  ])
+    assert.throws(() => a.edit([{ ...shape('note', 0, 0), ...field } as any]));
+  const s = shape('text', 0, 0);
+  assert.throws(() => validate({ version: 1, title: '', shapes: [s, s] }));
+  assert.equal(a.get().shapes.length, 0);
+});
+test('table paste and CSV quoting', () => {
+  assert.deepEqual(parseBoardClipboard('a\t"b\nc"\r\n'), [['a', 'b\nc']]);
+  const t = pasteBoardTableRange(
+    normalizeBoardTable({}),
+    { row: 0, endRow: 0, column: 0, endColumn: 0 },
+    '=2\t12',
+  );
+  assert.ok(tableCSV(t).includes("'=2"));
+});
+test('arrange, flow and containment', () => {
+  const f = shape('frame', 0, 0, { layout: 'vertical' }),
+    b = shape('button', 0, 0, { parent: f.id, to: f.id }),
+    c = shape('text', 10, 0, { parent: f.id });
+  const copies = copyShapes([f, b], 10, 10);
+  assert.equal(copies[1].to, copies[0].id);
+  assert.equal(copies[1].parent, copies[0].id);
+  assert.equal(projectScene([f, b, c])[2].y, 16 + b.height + 12);
+  assert.equal(arrangeBoxes([f, c], 'grid', 1, 20).get(c.id)?.y, f.height + 20);
+  assert.equal(arrangeFlow([f, c], [{ from: f.id, to: c.id }])[1].x, 80 + f.width + 100);
+  assert.equal(readingOrder([c, f])[0].id, f.id);
+  assert.equal(findSpace([], 40, 40, { x: 0, y: 0, width: 400, height: 400, zoom: 1 }).x, 180);
+  assert.deepEqual(noteLines('one\ntwo'), ['one', 'two']);
+});
+test('pointer zoom preserves the world point and culling keeps large spanning objects', () => {
+  const v = canvasZoom({ width: 800, height: 600, scrollX: 10, scrollY: 10, zoom: { value: 1 } }, 2, 200, 40);
+  assert.equal(200 / 2 - v.scrollX, 190);
+  const visible = canvasNodeWindow({ x: 0, y: 0, width: 600, height: 400, zoom: 1 });
+  assert.ok(visible({ x: -500, y: -500, width: 1000, height: 1000 }));
+  assert.ok(!visible({ x: 990, y: 590, width: 20, height: 30 }));
+});
+test('a fresh replica cannot overwrite the room before joining', () => {
+  const board = Board.replica(),
+    source = new Board({ version: 1, title: 'Weekend', shapes: [] });
+  assert.equal(board.isReady(), false);
+  assert.throws(() => board.edit([shape('text', 0, 0)]));
+  assert.equal(board.join(source.snapshot()), undefined);
+  assert.deepEqual(board.get(), source.get());
+  assert.equal(board.isReady(), true);
+});
+test('concurrent edits converge and a bad import leaves the board intact', () => {
+  const a = new Board(),
+    s = shape('note', 1, 1, { text: 'one' });
+  a.edit([s]);
+  const b = new Board(a.snapshot());
+  a.edit([{ ...s, text: 'two' }]);
+  b.edit([{ ...s, text: 'three' }]);
+  const aa = a.snapshot(),
+    bb = b.snapshot();
+  a.merge(bb);
+  b.merge(aa);
+  assert.deepEqual(a.get(), b.get());
+  assert.throws(() => a.merge(new Uint8Array([0, 1, 2])));
+  assert.deepEqual(a.get(), b.get());
+});
