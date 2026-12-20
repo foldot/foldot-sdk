@@ -1,6 +1,13 @@
+import type { Presence } from './presence';
 import type { Board } from './model';
 export type SyncStatus = 'Connecting' | 'Live' | 'Saving' | 'Offline' | 'Unavailable';
-export function connect(board: Board, endpoint: string, room: string, status: (s: SyncStatus) => void) {
+export function connect(
+  board: Board,
+  endpoint: string,
+  room: string,
+  status: (s: SyncStatus) => void,
+  presence?: Presence,
+) {
   let stopped = false,
     timer: number,
     ws: WebSocket;
@@ -24,11 +31,22 @@ export function connect(board: Board, endpoint: string, room: string, status: (s
     socket.onmessage = ({ data }) => {
       if (stopped) return;
       try {
+        if (ready && presence && typeof data === 'string' && data.startsWith('{')) {
+          presence.receive(JSON.parse(data));
+          return;
+        }
         if (data === 'saved') pending = Math.max(0, pending - 1);
         else if (ready) board.merge(new Uint8Array(data));
         else {
           const delta = board.join(new Uint8Array(data));
           ready = true;
+          if (presence) {
+            socket.send('cursors');
+            presence.attach((cursor) => {
+              if (socket.readyState === 1 && socket.bufferedAmount < 65536)
+                socket.send(JSON.stringify(cursor));
+            });
+          }
           if (delta) send(delta);
         }
         if (!pending) status('Live');
@@ -39,6 +57,7 @@ export function connect(board: Board, endpoint: string, room: string, status: (s
     socket.onclose = (e) => {
       off();
       if (stopped) return;
+      presence?.attach();
       if ([1007, 1008, 1009, 4000].includes(e.code)) {
         status('Unavailable');
         return;
@@ -50,6 +69,7 @@ export function connect(board: Board, endpoint: string, room: string, status: (s
   open();
   return () => {
     stopped = true;
+    presence?.attach();
     clearTimeout(timer);
     ws.close();
   };

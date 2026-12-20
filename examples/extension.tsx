@@ -12,6 +12,7 @@ const components: Components = {
 const extensions: Record<string, Extension> = {
   metric: {
     label: 'Insert metric',
+    draw: { label: 'Draw metric' },
     create: (x, y) => shape('embed', x - 90, y - 50, { text: 'Orders', props: { value: '42' } }),
     inspector: (item, update) => (
       <button onClick={() => update({ props: { value: String(Number(item.props?.value) + 1) } })}>

@@ -1,3 +1,5 @@
+import { LiveCursors, type Presence } from './presence';
+import { Palette, type QuickAction } from './palette';
 import { Rows3, Columns3 } from 'lucide-react';
 import { CellEditor, type Cell } from './cell';
 import { connectionEnds } from './scene';
@@ -105,6 +107,7 @@ import {
 export type Components = Record<string, ComponentType<{ shape: Shape; playing: boolean }>>;
 export interface PinraftProps {
   board?: Board;
+  presence?: Presence;
   initial?: DocumentData;
   components?: Components;
   extensions?: Record<string, Extension>;
@@ -254,6 +257,7 @@ const bounds = (a: Point, b: Point) => ({
 const editable = (s: Shape) => !['path', 'image', 'embed', 'line', 'arrow'].includes(s.kind);
 export function Pinraft({
   board: provided,
+  presence,
   initial,
   components,
   extensions,
@@ -265,6 +269,7 @@ export function Pinraft({
   onExportHTML,
   onChange,
 }: PinraftProps) {
+  const [drawing, drawWith] = useState<string>();
   const [cell, focusCell] = useState<Cell>();
   const [pathId, editPath] = useState<string>();
   const [cropping, crop] = useState<Shape>();
@@ -409,6 +414,7 @@ export function Pinraft({
     };
   }, []);
   const mode = (t: Tool) => {
+    drawWith(undefined);
     setTool(t);
     point(undefined);
     context(undefined);
@@ -687,6 +693,33 @@ export function Pinraft({
       );
       return;
     }
+    if (drawing && currentTool === 'select' && !space.current && e.button === 0) {
+      const extension = extensions?.[drawing];
+      if (!extension?.draw) {
+        reset();
+        return;
+      }
+      const initial = { ...extension.create(a.x, a.y), id: uid(), component: drawing };
+      let draft = initial;
+      track(
+        (p) => {
+          const end = world(p),
+            rect = bounds(a, end);
+          const patch = extension.draw?.resize?.(initial, a, end) ?? {
+            ...rect,
+            width: Math.max(1, rect.width),
+            height: Math.max(1, rect.height),
+          };
+          draft =
+            Math.hypot(at.x - p.x, at.y - p.y) < 4
+              ? initial
+              : { ...initial, ...patch, id: initial.id, component: drawing };
+          preview([draft]);
+        },
+        () => insert([place(draft)]),
+      );
+      return;
+    }
     if (
       space.current ||
       e.button === 1 ||
@@ -955,6 +988,7 @@ export function Pinraft({
     );
   }
   function movePointer(e: Pointer) {
+    if (presence && e.pointerType !== 'touch') presence.move({ ...world(pt(e)), page: current.id });
     if (touch.current.has(e.pointerId)) {
       const [a, b] = [...touch.current.values()];
       touch.current.set(e.pointerId, pt(e));
@@ -1085,6 +1119,11 @@ export function Pinraft({
         space.current = true;
         hold(true);
         e.preventDefault();
+        return;
+      }
+      if (mod && key === 'k' && !drag.current) {
+        e.preventDefault();
+        openPanel('palette');
         return;
       }
       if (mod && key === '0') {
@@ -1222,6 +1261,36 @@ export function Pinraft({
     insert,
     fit: () => fit(),
   };
+  const pluginActions: QuickAction[] =
+    panel !== 'more' && panel !== 'palette'
+      ? []
+      : [
+          ...Object.entries(extensions ?? {}).flatMap(([id, ext]) => [
+            {
+              label: ext.label,
+              run: () => insert([{ ...ext.create(ctx.center.x, ctx.center.y), id: uid(), component: id }]),
+            },
+            ...(ext.draw
+              ? [
+                  {
+                    label: ext.draw.label,
+                    run: () => {
+                      mode('select');
+                      drawWith(id);
+                    },
+                  },
+                ]
+              : []),
+          ]),
+          ...(commands ?? []).map((c) => ({
+            label: c.label,
+            disabled: c.enabled ? !c.enabled(ctx) : false,
+            run: () => {
+              panelTo('');
+              c.run(ctx);
+            },
+          })),
+        ];
   const toggle = (id: string) => () => openPanel(id);
   const choice = (t: Tool) => () => mode(t);
   const sticky = only?.kind === 'note';
@@ -1352,7 +1421,9 @@ export function Pinraft({
       }}
     >
       <div
-        className={'pr-stage pr-tool-' + (held ? 'pan' : tool) + (movingView ? ' pr-panning' : '')}
+        className={
+          'pr-stage pr-tool-' + (held ? 'pan' : drawing ? 'draw' : tool) + (movingView ? ' pr-panning' : '')
+        }
         style={{
           backgroundColor: paper,
           ...gridStyle(grid, z, cam.scrollX, cam.scrollY, snap === 'grid' ? 20 * z : paperGridSize(20, z)),
@@ -1370,7 +1441,10 @@ export function Pinraft({
         onPointerMove={movePointer}
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
-        onPointerLeave={() => point(undefined)}
+        onPointerLeave={() => {
+          point(undefined);
+          presence?.move(null);
+        }}
         onDoubleClick={(e) => {
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
           const id = (e.target as HTMLElement).closest<HTMLElement>('[data-shape]')?.dataset.shape;
@@ -1715,6 +1789,7 @@ export function Pinraft({
               {Math.round(limits.width)} × {Math.round(limits.height)}
             </div>
           )}
+          {presence && !play && <LiveCursors presence={presence} zoom={z} page={current.id} />}
           {marquee && (
             <div
               className="pr-marquee"
@@ -1760,6 +1835,33 @@ export function Pinraft({
         </Btn>
       </div>
       {renderToolbar?.(ctx)}
+      {panel === 'palette' && (
+        <Palette
+          close={() => {
+            panelTo('');
+            root.current?.focus();
+          }}
+          actions={[
+            ...tools
+              .filter((t) => t[0] !== 'image')
+              .map(([id, label, , hint]) => ({ label, hint, run: choice(id) })),
+            { label: 'Upload image', run: () => file.current?.click() },
+            { label: 'Fit all', run: () => fit() },
+            { label: 'Zoom to selection', disabled: !picked.length, run: () => fit(pickedScene) },
+            { label: 'Undo', disabled: !board.canUndo(), run: () => historyStep(false) },
+            { label: 'Redo', disabled: !board.canRedo(), run: () => historyStep(true) },
+            { label: 'Duplicate', disabled: !picked.length || locked, run: duplicate },
+            { label: 'Properties', disabled: !picked.length, run: toggle('properties') },
+            { label: 'Export', run: toggle('export') },
+            ...pluginActions,
+          ]}
+        />
+      )}
+      {drawing && (
+        <div className="pr-toast" role="status">
+          {extensions?.[drawing]?.draw?.label} · Drag on canvas · Esc to cancel
+        </div>
+      )}
       {panel === 'properties' && picked.length > 0 && (
         <Inspector ctx={ctx} extensions={extensions} close={() => panelTo('')} />
       )}
@@ -1915,32 +2017,19 @@ export function Pinraft({
               ))}
             </>
           )}
-          {panel === 'more' &&
-            extensions &&
-            Object.entries(extensions).map(([id, ext]) => (
-              <Action
-                key={id}
-                run={() => {
-                  const s = ext.create(ctx.center.x, ctx.center.y);
-                  insert([{ ...s, component: id }]);
-                }}
-              >
-                {ext.label}
+          {panel === 'more' && (
+            <>
+              <Action hint="⌘ / Ctrl K" run={() => openPanel('palette')}>
+                <Search />
+                Quick actions
               </Action>
-            ))}
-          {panel === 'more' &&
-            commands?.map((command) => (
-              <Action
-                key={command.id}
-                disabled={command.enabled ? !command.enabled(ctx) : false}
-                run={() => {
-                  panelTo('');
-                  command.run(ctx);
-                }}
-              >
-                {command.label}
-              </Action>
-            ))}
+              {pluginActions.map((a, i) => (
+                <Action key={i} disabled={a.disabled} run={a.run}>
+                  {a.label}
+                </Action>
+              ))}
+            </>
+          )}
           {panel === 'more' && (
             <>
               <Action run={choice('pan')} hint="H">

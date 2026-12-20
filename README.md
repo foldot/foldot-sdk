@@ -104,3 +104,11 @@ Vertex indices start at zero. Movement uses board units and accounts for rotatio
 Double-click a cell to edit. Tab and Shift+Tab move between cells, Enter moves down, Shift+Enter adds a line and Escape discards the active draft. Paste a spreadsheet range into a cell to expand the table. With the table selected, Enter edits the whole TSV grid. The selection toolbar offers row and column additions and CSV download.
 
 Use `setTableCell(table, row, column, value)` for literal text, or `pasteBoardTableRange` for tabular data. Commit the returned table with `board.edit`. Indices start at zero. New tables store separate cell values in Loro. Legacy snapshots keep their atomic table field. Avoid concurrent structural changes, whole-grid replacements or mixed editor versions.
+
+### Custom drawing and quick actions
+
+Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an instance onto the canvas. The default tool uses the drag rectangle. Supply a pure `draw.resize(initial, start, end)` to return a custom shape patch in board units. The editor controls identity, placement and one-step history. Escape cancels an in-progress gesture. Ctrl+K or Cmd+K searches enabled commands, tools and extensions. See [the React host example](examples/extension.tsx). Run `npm run build`, `npx playwright install chromium` and `npm run test:consumer` to test an isolated install of the compiled package.
+
+### Live guest cursors
+
+Create one stable `new Presence()` per editor and pass it both to `connect(board, endpoint, room, status, presence)` and the Pinraft component's `presence` prop. Use server alpha.7 or newer. Omit it to opt out. Coordinates are transient and anonymous. Disconnect by calling the cleanup function returned by connect.

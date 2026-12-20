@@ -8,3 +8,4 @@ export type { Command, EditorContext, Extension } from './inspector';
 export { vector, copyShapes } from './scene';
 export { canvasOverviewBounds, canvasZoom, canvasNodeWindow } from './viewport';
 export * from './vertices';
+export { Presence, type Cursor } from './presence';

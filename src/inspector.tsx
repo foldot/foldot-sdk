@@ -4,6 +4,14 @@ import { X, Copy, Unlink, RotateCcw } from 'lucide-react';
 export type Extension = {
   label: string;
   create: (x: number, y: number) => Shape;
+  draw?: {
+    label: string;
+    resize?: (
+      initial: Readonly<Shape>,
+      start: Readonly<{ x: number; y: number }>,
+      end: Readonly<{ x: number; y: number }>,
+    ) => Partial<Shape>;
+  };
   inspector?: (s: Shape, update: (patch: Partial<Shape>) => void) => ReactNode;
 };
 export type EditorContext = {
