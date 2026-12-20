@@ -292,12 +292,12 @@
 .pr-item > span {
   width: 100%;
 }
-.pr-item[data-kind='diamond'] .pr-diamond-body {
+.pr-item .pr-diamond-body {
   position: absolute;
   inset: 0;
   overflow: visible;
 }
-.pr-diamond span {
+.pr-item:has(.pr-diamond-body) > span {
   position: relative;
   width: 65%;
 }
@@ -1572,4 +1572,27 @@
 }
 .pr-viewer img {
   display: block;
+}
+.pr-triangle > span {
+  translate: 0 15%;
+  max-width: 50%;
+}
+.pr-callout > span {
+  translate: 0 -12%;
+}
+.pr-star > span {
+  max-width: 48%;
+}
+.pr-root .pr-fly-shapes {
+  top: 50%;
+  transform: translateY(-50%);
+  max-height: calc(100% - 142px);
+}
+@container (max-width:680px) {
+  .pr-root .pr-fly-shapes {
+    top: auto;
+    transform: none;
+    bottom: 124px;
+    max-height: calc(100% - 202px);
+  }
 }

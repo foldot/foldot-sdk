@@ -129,7 +129,7 @@ export function SelectionBar({
     const observer = new ResizeObserver(position);
     observer.observe(bar);
     return () => observer.disconnect();
-  }, [items, cam, size]);
+  });
   return (
     <div ref={ref} className="pr-bar pr-options" role="toolbar" aria-label="Selection">
       {children}

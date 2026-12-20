@@ -50,6 +50,9 @@ export function canvasToolbarPosition(
     ...obstacles
       .filter((box) => box.left + box.width + inset <= cx && box.left + box.width + inset > left)
       .map((box) => ({ left: box.left + box.width + inset, top })),
+    ...obstacles
+      .filter((box) => box.left > cx && box.left < left + width + inset)
+      .map((box) => ({ left: box.left - width - inset, top })),
   ];
   const outside = [
     ...horizontal(cy - dy - handleClearance - height),
@@ -95,10 +98,18 @@ export function canvasToolbarPosition(
 
 export function canvasToolbarObstacles(viewport: HTMLElement) {
   const bounds = viewport.getBoundingClientRect();
-  return Array.from(viewport.querySelectorAll('.pr-top, .pr-actions, .pr-tools, .pr-zoom'), (element) => {
-    const box = element.getBoundingClientRect();
-    return { left: box.left - bounds.left, top: box.top - bounds.top, width: box.width, height: box.height };
-  }).filter((box) => box.width && box.height);
+  return Array.from(
+    viewport.querySelectorAll('.pr-top, .pr-actions, .pr-tools, .pr-zoom, .pr-inspector'),
+    (element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        left: box.left - bounds.left,
+        top: box.top - bounds.top,
+        width: box.width,
+        height: box.height,
+      };
+    },
+  ).filter((box) => box.width && box.height);
 }
 export const framePresets = {
   A4: [794, 1123],

@@ -1,3 +1,5 @@
+import { Star, Triangle, Hexagon, ChevronRight, MessageSquare } from 'lucide-react';
+import { isPolygon, nearPolygon, polygonPoints, strokeDash } from './geometry';
 import { DenseCards } from './dense';
 import { reorderFrame } from './frame-layout';
 import { duplicatePage, movePage, deletePage } from './pages';
@@ -178,6 +180,11 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['erase', 'Eraser', Eraser, 'E'],
   ['laser', 'Laser pointer', Laser, 'K'],
   ['diamond', 'Diamond', Diamond, 'D'],
+  ['triangle', 'Triangle', Triangle, ''],
+  ['polygon', 'Polygon', Hexagon, ''],
+  ['star', 'Star', Star, ''],
+  ['chevron', 'Chevron', ChevronRight, ''],
+  ['callout', 'Callout', MessageSquare, ''],
   ['line', 'Line', Minus, ''],
   ['arrow', 'Arrow', ArrowUpRight, 'A'],
   ['frame', 'Frame', Frame, 'F'],
@@ -228,6 +235,7 @@ const Visual = memo(function Visual({
         <path className="pr-hit" stroke="transparent" strokeWidth="14" d={path} />
         <path
           stroke={s.fill}
+          strokeDasharray={strokeDash(s)}
           strokeWidth={s.weight ?? 2}
           fill="none"
           strokeLinecap="round"
@@ -237,16 +245,24 @@ const Visual = memo(function Visual({
       </svg>
     );
   }
-  if (s.kind === 'diamond')
+  if (isPolygon(s.kind))
     return (
       <>
-        <svg className="pr-diamond-body" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <svg
+          className="pr-diamond-body"
+          viewBox={'0 0 ' + s.width + ' ' + s.height}
+          preserveAspectRatio="none"
+        >
           <polygon
-            points="50,0 100,50 50,100 0,50"
-            stroke={s.ink}
+            points={polygonPoints(s)
+              .map((p) => p.join(','))
+              .join(' ')}
+            stroke={s.stroke ?? s.ink}
             fill={s.outline ? 'transparent' : s.fill}
-            strokeWidth="2"
-            vectorEffect="non-scaling-stroke"
+            strokeWidth={s.weight ?? 2}
+            strokeDasharray={strokeDash(s)}
+            strokeLinejoin="round"
+            strokeLinecap="round"
           />
         </svg>
         <span>{styled(s)}</span>
@@ -260,6 +276,7 @@ const Visual = memo(function Visual({
           strokeLinejoin="round"
           strokeLinecap="round"
           fill="none"
+          strokeDasharray={strokeDash(s)}
           strokeWidth={s.weight ?? 3}
           stroke={s.fill}
           points={s.points?.map((p) => p.join(',')).join(' ')}
@@ -293,14 +310,19 @@ function box(s: Shape) {
     fontFamily: s.font,
     fontWeight: s.bold ? 700 : undefined,
     textAlign: s.align,
-    border: s.outline && ['rect', 'ellipse'].includes(s.kind) ? '2px solid ' + s.ink : undefined,
+    border:
+      (s.outline || s.stroke) && ['rect', 'ellipse'].includes(s.kind)
+        ? (s.weight ?? 2) + 'px ' + (s.dash ?? 'solid') + ' ' + (s.stroke ?? s.ink)
+        : undefined,
     opacity: s.opacity,
     borderRadius:
       s.radius ?? (s.kind === 'rect' && s.outline ? Math.min(32, s.width / 4, s.height / 4) : undefined),
     background:
       s.kind === 'stack'
         ? 'white'
-        : s.outline || ['text', 'line', 'arrow', 'path', 'image', 'diamond'].includes(s.kind)
+        : s.outline ||
+            isPolygon(s.kind) ||
+            ['text', 'line', 'arrow', 'path', 'image', 'diamond'].includes(s.kind)
           ? 'transparent'
           : s.fill,
     transform: 'rotate(' + s.angle + 'rad)',
@@ -828,7 +850,17 @@ export function Pinraft({
       const y = Math.abs(dy * Math.cos(item.angle) - dx * Math.sin(item.angle)) / (item.height / 2);
       const distance =
         item.kind === 'ellipse' ? Math.hypot(x, y) : item.kind === 'diamond' ? x + y : Math.max(x, y);
-      if (Math.abs(distance - 1) * Math.min(item.width, item.height) * z > 18) item = undefined;
+      if (isPolygon(item.kind)) {
+        if (
+          !nearPolygon(
+            item,
+            dx * Math.cos(item.angle) + dy * Math.sin(item.angle) + item.width / 2,
+            dy * Math.cos(item.angle) - dx * Math.sin(item.angle) + item.height / 2,
+            9 / z + (item.weight ?? 2) / 2,
+          )
+        )
+          item = undefined;
+      } else if (Math.abs(distance - 1) * Math.min(item.width, item.height) * z > 18) item = undefined;
     }
     const hit = item;
     const currentTool: Tool = panel === 'note' ? 'note' : panel === 'frame' ? 'frame' : tool;
@@ -1089,7 +1121,16 @@ export function Pinraft({
               ? { fill: colorNote, ink: colorNote === '#171717' ? '#ffffff' : '#171717' }
               : fixed
                 ? { width: fixed[0], height: fixed[1] }
-                : ['rect', 'ellipse', 'diamond'].includes(kind)
+                : [
+                      'rect',
+                      'ellipse',
+                      'diamond',
+                      'triangle',
+                      'polygon',
+                      'star',
+                      'chevron',
+                      'callout',
+                    ].includes(kind)
                   ? { outline: true, ink: '#1e1e1e', size: 20 }
                   : {};
       let s = shape(kind, a.x, a.y, opts);
@@ -1097,7 +1138,21 @@ export function Pinraft({
       let drawn = false;
       track(
         (p) => {
-          const b = world(p);
+          let b = world(p);
+          if (e.shiftKey && kind !== 'path') {
+            const dx = b.x - a.x,
+              dy = b.y - a.y;
+            if (line) {
+              const angle = (Math.round((Math.atan2(dy, dx) * 4) / Math.PI) * Math.PI) / 4;
+              b = {
+                x: a.x + Math.cos(angle) * Math.hypot(dx, dy),
+                y: a.y + Math.sin(angle) * Math.hypot(dx, dy),
+              };
+            } else {
+              const edge = Math.max(Math.abs(dx), Math.abs(dy));
+              b = { x: a.x + (dx < 0 ? -edge : edge), y: a.y + (dy < 0 ? -edge : edge) };
+            }
+          }
           if (kind === 'path') {
             if (points.length >= 50000) return;
             points.push(b);
@@ -1726,7 +1781,20 @@ export function Pinraft({
     else mode(t);
   };
   const pickShape = tools.find(
-    (t) => t[0] === tool && ['rect', 'ellipse', 'diamond', 'arrow', 'line'].includes(t[0]),
+    (t) =>
+      t[0] === tool &&
+      [
+        'rect',
+        'ellipse',
+        'diamond',
+        'triangle',
+        'polygon',
+        'star',
+        'chevron',
+        'callout',
+        'arrow',
+        'line',
+      ].includes(t[0]),
   );
   const Glyph = pickShape?.[2] ?? Square;
   const sizeText = (delta: number) => {
@@ -2638,7 +2706,21 @@ export function Pinraft({
             </>
           )}
           {panel === 'shapes' &&
-            (['rect', 'ellipse', 'diamond', 'line', 'arrow', 'connect'] as const).map((kind) => {
+            (
+              [
+                'rect',
+                'ellipse',
+                'diamond',
+                'triangle',
+                'polygon',
+                'star',
+                'chevron',
+                'callout',
+                'line',
+                'arrow',
+                'connect',
+              ] as const
+            ).map((kind) => {
               const [t, label, Icon, k] = tools.find((v) => v[0] === kind)!;
               return (
                 <Action key={t} run={choice(t)} hint={k}>
@@ -3054,26 +3136,37 @@ export function Pinraft({
                     />
                   </Btn>
                 )}
-                {only && !ed && ['rect', 'ellipse', 'diamond'].includes(only.kind) && (
-                  <>
-                    <label className="pr-color" title="Stroke color">
-                      <input
-                        type="color"
-                        aria-label="Stroke color"
-                        value={only.ink}
-                        onChange={(e) => patch({ ink: e.target.value })}
-                      />
-                      <span className="pr-dot" style={{ background: only.ink }} />
-                    </label>
-                    <Btn
-                      label="Toggle fill"
-                      active={!only.outline}
-                      run={() => patch({ outline: !only.outline })}
-                    >
-                      <SlidersHorizontal />
-                    </Btn>
-                  </>
-                )}
+                {only &&
+                  !ed &&
+                  [
+                    'rect',
+                    'ellipse',
+                    'diamond',
+                    'triangle',
+                    'polygon',
+                    'star',
+                    'chevron',
+                    'callout',
+                  ].includes(only.kind) && (
+                    <>
+                      <label className="pr-color" title="Stroke color">
+                        <input
+                          type="color"
+                          aria-label="Stroke color"
+                          value={only.ink}
+                          onChange={(e) => patch({ ink: e.target.value })}
+                        />
+                        <span className="pr-dot" style={{ background: only.ink }} />
+                      </label>
+                      <Btn
+                        label="Toggle fill"
+                        active={!only.outline}
+                        run={() => patch({ outline: !only.outline })}
+                      >
+                        <SlidersHorizontal />
+                      </Btn>
+                    </>
+                  )}
                 {canArrange && (
                   <>
                     <Btn

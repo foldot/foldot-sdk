@@ -5,6 +5,11 @@ export const kinds = [
   'frame',
   'rect',
   'diamond',
+  'triangle',
+  'star',
+  'polygon',
+  'chevron',
+  'callout',
   'line',
   'arrow',
   'stack',
@@ -71,6 +76,10 @@ export type Shape = {
   bold?: boolean;
   font?: 'Helvetica' | 'Georgia' | 'monospace';
   weight?: number;
+  sides?: number;
+  innerRadius?: number;
+  stroke?: string;
+  dash?: 'solid' | 'dashed' | 'dotted';
   reverse?: boolean;
   flip?: boolean;
   outline?: boolean;
@@ -104,6 +113,9 @@ export function shape(kind: Kind, x: number, y: number, options: Partial<Shape> 
       text: [220, 42],
       button: [184, 48],
       ellipse: [140, 140],
+      star: [150, 150],
+      polygon: [150, 150],
+      triangle: [160, 140],
       table: [360, 180],
     } as Partial<Record<Kind, number[]>>
   )[kind] || [188, 116];
@@ -144,7 +156,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points table layout crossAlign distribute component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -203,6 +215,15 @@ export function validate(data: DocumentData) {
       [s.locked, s.bold, s.reverse, s.flip, s.outline].some(
         (v) => v !== undefined && typeof v !== 'boolean',
       ) ||
+      (s.sides !== undefined &&
+        (!['star', 'polygon'].includes(s.kind) ||
+          !Number.isInteger(s.sides) ||
+          s.sides < 3 ||
+          s.sides > 32)) ||
+      (s.innerRadius !== undefined &&
+        (s.kind !== 'star' || !number(s.innerRadius) || s.innerRadius < 0.05 || s.innerRadius > 0.95)) ||
+      (s.stroke !== undefined && !color(s.stroke)) ||
+      (s.dash !== undefined && !['solid', 'dashed', 'dotted'].includes(s.dash)) ||
       (s.weight !== undefined && (!number(s.weight) || s.weight < 1 || s.weight > 40)) ||
       [s.parent, s.to, s.style, s.component, s.page, s.group].some((k) => k !== undefined && !key(k)) ||
       (s.kind === 'frame' && s.parent) ||
@@ -322,6 +343,10 @@ export const inherited: string[] = [
   'opacity',
   'outline',
   'weight',
+  'sides',
+  'innerRadius',
+  'stroke',
+  'dash',
   'crop',
   'source',
   'props',

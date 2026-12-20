@@ -174,3 +174,7 @@ Set a frame's layout to horizontal, vertical or grid. distribute accepts start, 
 ### Overview performance
 
 Zoom ranges from 1% to 3000%. The viewport includes rotated bounds when culling or snapping. Large pages of plain, unrotated notes can use a simplified overview below 12% when the text is very small. Selection and editing use full elements. Document state, presentation and exports are unchanged.
+
+### Geometry
+
+Use triangle, polygon, star, chevron or callout as the kind argument of shape. Polygon sides and star points range from 3 to 32. Star innerRadius is a fraction from 0.05 to 0.95. stroke, weight and dash control outline appearance. The editor and SVG exporter use the same polygonPoints and strokeDash helpers.

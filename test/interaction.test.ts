@@ -195,3 +195,18 @@ test('edge handles change one dimension and keep opposite edge anchored after ro
   assert.equal(north.width, 100);
   assert.equal(Math.round(north.height), 100);
 });
+import { polygonPoints, nearPolygon } from '../src/geometry';
+test('polygon geometry fits exact bounds and exports independent stroke properties', () => {
+  for (const kind of ['triangle', 'star', 'polygon', 'chevron', 'diamond', 'callout'] as const) {
+    const s = shape(kind, 0, 0, { width: 200, height: 170, stroke: '#654321', weight: 5, dash: 'dashed' });
+    const points = polygonPoints(s);
+    assert.equal(Math.max(...points.map((p) => p[0])), 200);
+    assert.equal(Math.max(...points.map((p) => p[1])), 170);
+    assert.ok(nearPolygon(s, points[0][0], points[0][1], 1));
+    const { svg } = vector([s]);
+    assert.ok(svg.includes('stroke="#654321"'));
+    assert.ok(svg.includes('stroke-dasharray="20 15"'));
+  }
+  for (const sides of [1, 2.5, 33])
+    assert.throws(() => validate({ version: 1, title: 'bad', shapes: [shape('star', 0, 0, { sides })] }));
+});

@@ -1,3 +1,4 @@
+import { isPolygon } from './geometry';
 import { frameLayout } from './frame-layout';
 import { type Board, type Shape, uid } from './model';
 import { type ReactNode } from 'react';
@@ -45,7 +46,8 @@ export function Inspector({
   if (!s) return null;
   const update = (patch: Partial<Shape>) => board.update(s.id, patch);
   const numeric = (
-    key: 'x' | 'y' | 'width' | 'height' | 'size' | 'angle' | 'gap' | 'padding' | 'radius' | 'opacity',
+    key:
+      'x' | 'y' | 'width' | 'height' | 'size' | 'angle' | 'weight' | 'gap' | 'padding' | 'radius' | 'opacity',
     label: string,
     min = -999999,
     max = 999999,
@@ -55,7 +57,16 @@ export function Inspector({
         ? (s.angle * 180) / Math.PI
         : key === 'opacity'
           ? (s.opacity ?? 1) * 100
-          : (s[key] ?? (key === 'gap' ? 12 : key === 'padding' ? 16 : 0));
+          : (s[key] ??
+            (key === 'weight'
+              ? s.kind === 'path'
+                ? 3
+                : 2
+              : key === 'gap'
+                ? 12
+                : key === 'padding'
+                  ? 16
+                  : 0));
     const val = Math.round(v * 100) / 100;
     return (
       <label>
@@ -78,7 +89,12 @@ export function Inspector({
               return;
             }
             if (n !== val)
-              update({ [key]: key === 'angle' ? (n * Math.PI) / 180 : key === 'opacity' ? n / 100 : n });
+              update({
+                ...(key === 'weight' && ['rect', 'ellipse'].includes(s.kind)
+                  ? { stroke: s.stroke ?? s.ink }
+                  : {}),
+                [key]: key === 'angle' ? (n * Math.PI) / 180 : key === 'opacity' ? n / 100 : n,
+              });
           }}
         />
       </label>
@@ -190,6 +206,81 @@ export function Inspector({
             </>
           )}
           <hr />
+          {(isPolygon(s.kind) || ['ellipse', 'rect', 'path', 'line', 'arrow'].includes(s.kind)) && (
+            <>
+              <b>Stroke</b>
+              <div className="pr-inspect-grid">
+                {numeric('weight', 'Stroke width', 1, 40)}
+                <label>
+                  Stroke color
+                  <input
+                    aria-label="Stroke color"
+                    type="color"
+                    value={['path', 'line', 'arrow'].includes(s.kind) ? s.fill : (s.stroke ?? s.ink)}
+                    onChange={(e) =>
+                      update(
+                        ['path', 'line', 'arrow'].includes(s.kind)
+                          ? { fill: e.target.value }
+                          : { stroke: e.target.value },
+                      )
+                    }
+                  />
+                </label>
+                <label>
+                  Pattern
+                  <select
+                    aria-label="Stroke pattern"
+                    value={s.dash ?? 'solid'}
+                    onChange={(e) =>
+                      update({
+                        dash: e.target.value as Shape['dash'],
+                        ...(['rect', 'ellipse'].includes(s.kind) ? { stroke: s.stroke ?? s.ink } : {}),
+                      })
+                    }
+                  >
+                    {['solid', 'dashed', 'dotted'].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                {['star', 'polygon'].includes(s.kind) && (
+                  <label>
+                    {s.kind === 'star' ? 'Points' : 'Sides'}
+                    <input
+                      type="number"
+                      aria-label="Vertex count"
+                      min={3}
+                      max={32}
+                      key={s.id + '-' + s.sides}
+                      defaultValue={s.sides ?? (s.kind === 'star' ? 5 : 6)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.currentTarget.blur();
+                      }}
+                      onBlur={(e) => {
+                        const value = e.target.valueAsNumber;
+                        if (Number.isInteger(value) && value >= 3 && value <= 32) update({ sides: value });
+                        else e.target.value = String(s.sides ?? (s.kind === 'star' ? 5 : 6));
+                      }}
+                    />
+                  </label>
+                )}
+                {s.kind === 'star' && (
+                  <label>
+                    Inner radius
+                    <input
+                      aria-label="Inner radius"
+                      type="range"
+                      min={5}
+                      max={95}
+                      value={Math.round((s.innerRadius ?? 0.45) * 100)}
+                      onChange={(e) => update({ innerRadius: Number(e.target.value) / 100 })}
+                    />
+                  </label>
+                )}
+              </div>
+              <hr />
+            </>
+          )}
           <b>Appearance</b>
           <div className="pr-inspect-grid">
             {s.kind !== 'text' && (

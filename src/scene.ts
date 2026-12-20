@@ -1,3 +1,4 @@
+import { isPolygon, polygonPoints, strokeDash } from './geometry';
 import { frameLayout } from './frame-layout';
 import { decoration, textRuns } from './runs';
 import { wrapLines } from './text-layout';
@@ -192,7 +193,11 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
         const clip = (content: string, radius = 0) =>
           `<clipPath id="bounds${index}"><rect width="${x}" height="${y}" rx="${radius}"/></clipPath><g clip-path="url(#bounds${index})">${content}</g>`;
         const fill = s.outline ? 'none' : s.fill;
-        const edge = s.outline || s.kind === 'diamond' ? ' stroke="' + s.ink + '" stroke-width="2"' : '';
+        const pattern = strokeDash(s) ? ` stroke-dasharray="${strokeDash(s)}"` : '';
+        const edge =
+          s.outline || s.stroke || isPolygon(s.kind)
+            ? ` stroke="${s.stroke ?? s.ink}" stroke-width="${s.weight ?? 2}" stroke-linejoin="round" stroke-linecap="round"${pattern}`
+            : '';
         let body = '';
         switch (s.kind) {
           case 'ellipse':
@@ -211,10 +216,17 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
               edge +
               '/>';
             break;
+          case 'triangle':
+          case 'polygon':
+          case 'star':
+          case 'chevron':
+          case 'callout':
           case 'diamond':
             body =
               '<polygon points="' +
-              [x / 2, 0, x, y / 2, x / 2, y, 0, y / 2].join(' ') +
+              polygonPoints(s)
+                .map((p) => p.join(','))
+                .join(' ') +
               '" fill="' +
               fill +
               '"' +
@@ -230,7 +242,9 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
               s.fill +
               '" stroke-width="' +
               (s.weight ?? 2) +
-              '" stroke-linecap="round" stroke-linejoin="round"/>';
+              '" stroke-linecap="round" stroke-linejoin="round"' +
+              pattern +
+              '/>';
             break;
           case 'path':
             body =
@@ -240,7 +254,9 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
               s.fill +
               '" stroke-width="' +
               (s.weight ?? 3) +
-              '"/>';
+              '" stroke-linejoin="round" stroke-linecap="round"' +
+              pattern +
+              '/>';
             break;
           case 'image':
             {
