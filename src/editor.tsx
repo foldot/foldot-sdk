@@ -1,3 +1,4 @@
+import { Layers as LayerPanel } from './layers';
 import { Star, Triangle, Hexagon, ChevronRight, MessageSquare } from 'lucide-react';
 import { isPolygon, nearPolygon, polygonPoints, strokeDash } from './geometry';
 import { DenseCards } from './dense';
@@ -23,7 +24,7 @@ import { moveVertex, vertices, removeVertex, splitSegment } from './vertices';
 import { CropDialog, Photo } from './crop';
 import { Crop } from 'lucide-react';
 import { Inspector, type Command, type EditorContext, type Extension } from './inspector';
-import { Settings2, Eye, EyeOff } from 'lucide-react';
+import { Settings2 } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import {
   Fragment,
@@ -443,8 +444,7 @@ export function Pinraft({
     [temp, preview] = useState<Shape[]>([]);
   const [port, link] = useState<string>(),
     [play, show] = useState<string>(),
-    [panel, panelTo] = useState(''),
-    [query, search] = useState('');
+    [panel, panelTo] = useState('');
   const [marquee, mark] = useState<ReturnType<typeof bounds>>(),
     [message, tell] = useState('');
   const arrow = useId().replaceAll(':', '');
@@ -3555,44 +3555,18 @@ export function Pinraft({
         </div>
       )}
       {(panel === 'layers' || panel === 'frames') && (
-        <div className="pr-pop pr-layers">
-          <header>
-            <b>{panel === 'frames' ? 'Frames' : 'Layers'}</b>
-            <Btn label="Close panel" run={() => panelTo('')}>
-              <X />
-            </Btn>
-          </header>
-          <label>
-            <Search />
-            <input placeholder="Find on board" value={query} onChange={(e) => search(e.target.value)} />
-          </label>
-          {(panel === 'frames' ? frames : scene.slice().reverse())
-            .filter((s) => (s.kind + ' ' + s.text).toLowerCase().includes(query.toLowerCase()))
-            .map((s) => (
-              <div className="pr-row" key={s.id}>
-                <button
-                  className="pr-action"
-                  onClick={() => {
-                    fit([s]);
-                    select([s.id]);
-                    panelTo('');
-                  }}
-                >
-                  {s.text || s.kind}
-                  {s.locked && <Lock />}
-                </button>
-                <Btn
-                  label={(s.hidden ? 'Show ' : 'Hide ') + (s.text || s.kind)}
-                  run={() => {
-                    board.update(s.id, { hidden: !s.hidden });
-                    select([]);
-                  }}
-                >
-                  {s.hidden ? <EyeOff /> : <Eye />}
-                </Btn>
-              </div>
-            ))}
-        </div>
+        <LayerPanel
+          frames={panel === 'frames'}
+          items={panel === 'frames' ? frames : scene}
+          board={board}
+          close={() => panelTo('')}
+          clear={() => select([])}
+          focus={(s) => {
+            fit([s]);
+            select([s.id]);
+            panelTo('');
+          }}
+        />
       )}
       {page && (
         <div className="pr-play">

@@ -210,3 +210,18 @@ test('polygon geometry fits exact bounds and exports independent stroke properti
   for (const sides of [1, 2.5, 33])
     assert.throws(() => validate({ version: 1, title: 'bad', shapes: [shape('star', 0, 0, { sides })] }));
 });
+import { alignSelection } from '../src/align';
+import { rotatedBounds } from '../src/viewport';
+test('align and distribute by rotated edges while preserving endpoints', () => {
+  const a = shape('rect', 100, 5, { width: 60, height: 100, angle: Math.PI / 2 }),
+    b = shape('rect', 220, 65, { width: 20, height: 20 }),
+    c = shape('rect', 400, 30, { width: 40, height: 80 });
+  const group = [a, b, c];
+  const left = alignSelection(group, 'left');
+  for (const item of left) assert.ok(Math.abs(rotatedBounds(item).x - 80) < 0.001);
+  const edits = alignSelection(group, 'horizontal');
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].x, 280);
+  assert.equal(edits[0].id, b.id);
+  assert.deepEqual(alignSelection([a, { ...c, locked: true }], 'left'), []);
+});

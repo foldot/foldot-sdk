@@ -40,6 +40,7 @@ export function validRange(text: string, start: number, end: number) {
   );
 }
 export type Shape = {
+  name?: string;
   id: string;
   kind: Kind;
   x: number;
@@ -156,7 +157,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name kind x y width height angle z fill ink text marks size parent to from routing replyTo resolved crop source points table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -192,6 +193,7 @@ export function validate(data: DocumentData) {
       !s ||
       Object.keys(s).some((k) => !fields.has(k)) ||
       !key(s.id) ||
+      (s.name !== undefined && (typeof s.name !== 'string' || s.name.length > 160)) ||
       [s.gap, s.padding, s.radius].some((n) => n !== undefined && (!number(n) || n < 0 || n > 10000)) ||
       (s.opacity !== undefined && (!number(s.opacity) || s.opacity < 0 || s.opacity > 1)) ||
       (s.hidden !== undefined && typeof s.hidden !== 'boolean') ||

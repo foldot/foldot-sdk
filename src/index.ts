@@ -16,3 +16,4 @@ export { duplicatePage, movePage, deletePage } from './pages';
 export { BoardViewer, watchBoard } from './viewer';
 export { frameLayout, reorderFrame } from './frame-layout';
 export { polygonPoints, strokeDash } from './geometry';
+export { alignSelection, type Alignment } from './align';

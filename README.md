@@ -178,3 +178,5 @@ Zoom ranges from 1% to 3000%. The viewport includes rotated bounds when culling 
 ### Geometry
 
 Use triangle, polygon, star, chevron or callout as the kind argument of shape. Polygon sides and star points range from 3 to 32. Star innerRadius is a fraction from 0.05 to 0.95. stroke, weight and dash control outline appearance. The editor and SVG exporter use the same polygonPoints and strokeDash helpers.
+
+Layer names are optional metadata separate from shape text. `alignSelection(items, mode)` returns alignment or distribution edits computed from rotated bounds. Apply with board.edit. Use left, center, right, top, middle or bottom for alignment, horizontal or vertical for equal gaps.

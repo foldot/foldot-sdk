@@ -1,3 +1,4 @@
+import { alignSelection, type Alignment } from './align';
 import { isPolygon } from './geometry';
 import { frameLayout } from './frame-layout';
 import { type Board, type Shape, uid } from './model';
@@ -103,6 +104,8 @@ export function Inspector({
   const locked = selection.some(
     (v) => v.locked || board.get().shapes.some((f) => f.id === v.parent && f.locked),
   );
+  const parent = s.parent ? board.get().shapes.find((v) => v.id === s.parent) : undefined;
+  const free = (!parent?.layout || parent.layout === 'free') && selection.every((v) => v.parent === s.parent);
   const custom =
     s.component && extensions && Object.hasOwn(extensions, s.component) ? extensions[s.component] : undefined;
   return (
@@ -116,25 +119,41 @@ export function Inspector({
       {locked ? (
         <p>Unlock to edit</p>
       ) : selection.length > 1 ? (
-        <div className="pr-inspect-grid">
-          {(['Left', 'Center', 'Right', 'Top', 'Middle', 'Bottom'] as const).map((title, i) => (
-            <button
-              key={title}
-              onClick={() => {
-                const axis = i < 3 ? 'x' : 'y',
-                  size = i < 3 ? 'width' : 'height';
-                const lo = Math.min(...selection.map((s) => s[axis])),
-                  hi = Math.max(...selection.map((s) => s[axis] + s[size]));
-                board.edit(
-                  selection.map((s) => ({ ...s, [axis]: lo + ((hi - lo - s[size]) * (i % 3)) / 2 })),
-                );
-              }}
-              disabled={!selection.every((v) => v.parent === s.parent)}
-            >
-              {title}
-            </button>
-          ))}
-        </div>
+        <>
+          <b>Align</b>
+          {!free && <p>Select siblings in a free layout.</p>}
+          <div className="pr-inspect-grid">
+            {(['Left', 'Right', 'Center', 'Middle', 'Top', 'Bottom'] as const).map((title) => (
+              <button
+                key={title}
+                disabled={!free}
+                onClick={() => board.edit(alignSelection(selection, title.toLowerCase() as Alignment))}
+              >
+                {title}
+              </button>
+            ))}
+          </div>
+          <b>Distribute spacing</b>
+          <div className="pr-inspect-grid">
+            {(['horizontal', 'vertical'] as const).map((axis) => {
+              const changes = free ? alignSelection(selection, axis) : [];
+              return (
+                <button
+                  key={axis}
+                  disabled={!changes.length}
+                  title={
+                    changes.length
+                      ? 'Keep the outer edges fixed'
+                      : 'Choose three or more objects with room between them'
+                  }
+                  onClick={() => board.edit(changes)}
+                >
+                  {axis === 'horizontal' ? 'Horizontal' : 'Vertical'}
+                </button>
+              );
+            })}
+          </div>
+        </>
       ) : (
         <>
           <hr />
