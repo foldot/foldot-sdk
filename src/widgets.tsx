@@ -1,3 +1,4 @@
+import { ancestors } from './contract';
 import { Component, type ComponentType, type ReactNode } from 'react';
 import { shape, type Shape, type Board } from './model';
 import type { Extension } from './inspector';
@@ -58,7 +59,11 @@ export function defineWidget<T extends object>(spec: WidgetSpec<T>) {
   }
   function update(board: Board, id: string, change: Partial<T>) {
     const item = board.get().shapes.find((s) => s.id === id);
-    if (!item || item.locked || board.get().shapes.some((s) => s.id === item.parent && s.locked))
+    if (
+      !item ||
+      item.locked ||
+      ancestors(item, new Map(board.get().shapes.map((s) => [s.id, s]))).some((f) => f.locked)
+    )
       throw Error('Widget unavailable');
     board.update(id, patch(item, change));
   }

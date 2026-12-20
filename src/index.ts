@@ -26,3 +26,4 @@ export { importImages } from './images';
 export { applyAppearance, gradientGeometry, paintCSS } from './paint';
 export { searchBoard, replaceBoardText, type SearchOptions } from './search';
 export { componentLibrary, instantiate } from './library';
+export { unframe } from './scene';

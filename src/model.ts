@@ -1,3 +1,4 @@
+import { ancestors } from './contract';
 import { LoroDoc, LoroMap } from 'loro-crdt/base64';
 import { createHistory } from './history';
 import {
@@ -187,7 +188,8 @@ export class Board {
   format(id: string, start: number, end: number, key: Format, enabled = true) {
     const s = this.current.shapes.find((v) => v.id === id);
     if (!s || !formats.includes(key) || !validRange(s.text, start, end)) throw Error('Invalid text range');
-    if (s.locked || this.current.shapes.some((f) => f.id === s.parent && f.locked)) throw Error('Locked');
+    if (s.locked || ancestors(s, new Map(this.current.shapes.map((v) => [v.id, v]))).some((f) => f.locked))
+      throw Error('Locked');
     const row = this.doc.getMap('shapes').get(s.id) as LoroMap;
     if (s.instanceOf && !s.overrides?.includes('marks')) {
       const raw = projectShape(id, row.toJSON(), () => row);
@@ -241,7 +243,19 @@ export class Board {
       if (s.to && gone.has(s.to)) s = { ...s, to: undefined };
       if (s.parent && gone.has(s.parent)) {
         const f = before.get(s.parent);
-        s = { ...s, x: s.x + (f?.x ?? 0), y: s.y + (f?.y ?? 0), parent: undefined };
+        const outer = f ? [f, ...ancestors(f, before)] : [];
+        let x = s.x,
+          y = s.y,
+          parent: string | undefined;
+        for (const frame of outer) {
+          if (!gone.has(frame.id)) {
+            parent = frame.id;
+            break;
+          }
+          x += frame.x;
+          y += frame.y;
+        }
+        s = { ...s, x, y, parent };
       }
       if (s.instanceOf) {
         const master = next.get(s.instanceOf);

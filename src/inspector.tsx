@@ -1,3 +1,4 @@
+import { ancestors } from './contract';
 import { instantiate } from './library';
 import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
@@ -117,9 +118,8 @@ export function Inspector({
       </label>
     );
   };
-  const locked = selection.some(
-    (v) => v.locked || board.get().shapes.some((f) => f.id === v.parent && f.locked),
-  );
+  const index = new Map(board.get().shapes.map((v) => [v.id, v]));
+  const locked = selection.some((v) => v.locked || ancestors(v, index).some((f) => f.locked));
   const parent = s.parent ? board.get().shapes.find((v) => v.id === s.parent) : undefined;
   const free = (!parent?.layout || parent.layout === 'free') && selection.every((v) => v.parent === s.parent);
   const custom =

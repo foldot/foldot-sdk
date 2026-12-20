@@ -1,3 +1,4 @@
+import { ancestors } from './contract';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Trash2, Undo2, Redo2, ArrowDown, ArrowUp, ArrowUpDown, X } from 'lucide-react';
 import {
@@ -45,7 +46,7 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
   function update(run: (t: BoardTable) => BoardTable) {
     const shapes = board.get().shapes;
     const s = shapes.find((item) => item.id === shape.id);
-    if (!s?.table || s.locked || shapes.some((item) => s.parent === item.id && item.locked)) {
+    if (!s?.table || s.locked || ancestors(s, new Map(shapes.map((v) => [v.id, v]))).some((f) => f.locked)) {
       warn('Table is locked or unavailable.');
       return;
     }

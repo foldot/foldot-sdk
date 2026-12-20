@@ -251,7 +251,6 @@ export function validate(data: DocumentData) {
       (s.dash !== undefined && !['solid', 'dashed', 'dotted'].includes(s.dash)) ||
       (s.weight !== undefined && (!number(s.weight) || s.weight < 1 || s.weight > 40)) ||
       [s.parent, s.to, s.style, s.component, s.page, s.group].some((k) => k !== undefined && !key(k)) ||
-      (s.kind === 'frame' && s.parent) ||
       (s.crossAlign !== undefined &&
         (s.kind !== 'frame' || !['start', 'center', 'end', 'stretch'].includes(s.crossAlign))) ||
       (s.distribute !== undefined &&
@@ -461,12 +460,36 @@ export type Entity = {
 };
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
 const refs = ['page', 'parent', 'replyTo', 'from', 'to', 'group', 'style', 'instanceOf'] as const;
+// Nearest parent first. A missing ancestor is checked by the relation validator.
+export function ancestors(s: Shape, ids: ReadonlyMap<string, Shape>) {
+  const result: Shape[] = [];
+  let parent = s.parent ? ids.get(s.parent) : undefined;
+  while (parent) {
+    if (parent.id === s.id || result.includes(parent)) throw Error('Frame cycle');
+    if (result.length >= 32) throw Error('Too many nested frames');
+    result.push(parent);
+    parent = parent.parent ? ids.get(parent.parent) : undefined;
+  }
+  return result;
+}
+export function descendants(items: readonly Shape[], roots: Iterable<string>) {
+  const selected = new Set(roots);
+  const children = new Map<string, string[]>();
+  for (const item of items)
+    if (item.parent) {
+      if (!children.has(item.parent)) children.set(item.parent, []);
+      children.get(item.parent)!.push(item.id);
+    }
+  for (const id of selected) for (const child of children.get(id) ?? []) selected.add(child);
+  return selected;
+}
 // Validate cross-object invariants without materializing an export graph.
 export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] = [firstSheet]) {
   const known = new Set(pages.map((p) => p.id));
   for (const s of ids.values()) {
     const page = s.page ?? 'first';
     if (!known.has(page)) throw Error('Missing page');
+    if (s.parent) ancestors(s, ids);
     if (!s.parent && !s.to && !s.instanceOf && !s.replyTo) continue;
     for (const field of ['parent', 'replyTo', 'from', 'to', 'instanceOf'] as const) {
       const value = s[field];

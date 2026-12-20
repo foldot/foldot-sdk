@@ -177,3 +177,33 @@ test('offline changes to the same master field never splice into instance overri
   a.update(i.id, { instanceOf: undefined, overrides: undefined });
   assert.equal(a.query().find((v) => v.id === i.id)?.fill, '#001122');
 });
+import { ancestors, descendants } from '../src/contract';
+import { copyFragment } from '../src/fragment';
+test('nested frames compose free and automatic coordinates and reject cycles', () => {
+  const root = shape('frame', 100, 200, { layout: 'vertical', padding: 25, id: 'root' });
+  const inner = shape('frame', 5, 10, { parent: root.id, layout: 'horizontal', padding: 10, id: 'inner' });
+  const text = shape('text', 30, 10, { text: 'Child', parent: inner.id });
+  const shapes = [text, inner, root];
+  const scene = projectScene(shapes);
+  assert.deepEqual([scene[0].x, scene[0].y], [135, 235]);
+  assert.equal(ancestors(text, new Map(shapes.map((s) => [s.id, s]))).length, 2);
+  assert.equal(descendants(shapes, [root.id]).size, 3);
+  assert.equal(copyFragment(shapes, [root.id]).shapes.length, 3);
+  const board = new Board({ version: 1, title: 'nest', shapes });
+  assert.throws(() => board.update('root', { parent: 'inner' }), /cycle/);
+  assert.deepEqual(new Board(board.graph()).graph(), board.graph());
+});
+import { unframe } from '../src/scene';
+test('unframing an auto-layout group preserves projected children and undo restores nesting', () => {
+  const root = shape('frame', 80, 55);
+  const f = shape('frame', 50, 70, { parent: root.id, layout: 'vertical', padding: 20 });
+  const child = shape('note', 700, 800, { parent: f.id });
+  const board = new Board({ version: 1, title: 'group', shapes: [root, f, child] });
+  const point = () => projectScene(board.get().shapes).find((s) => s.id === child.id)!;
+  const before = point();
+  assert.deepEqual(unframe(board, f.id), [child.id]);
+  assert.equal(point().parent, root.id);
+  assert.deepEqual([point().x, point().y], [before.x, before.y]);
+  board.undo();
+  assert.deepEqual(point(), before);
+});

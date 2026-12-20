@@ -1,3 +1,4 @@
+import { ancestors } from './contract';
 import { useRef } from 'react';
 import { cellKey, rowKey, setTableCell, pasteBoardTableRange, type BoardTable } from './canvas-table';
 import type { Board } from './model';
@@ -29,7 +30,7 @@ export function CellEditor({
       !s ||
       !t ||
       s.locked ||
-      (s.parent && shapes.find((item) => item.id === s.parent)?.locked) ||
+      ancestors(s, new Map(shapes.map((v) => [v.id, v]))).some((f) => f.locked) ||
       row >= t.rowCount ||
       rowKey(start, row) !== rowKey(t, row) ||
       t.columns[column]?.id !== start.columns[column].id

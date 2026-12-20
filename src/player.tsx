@@ -1,3 +1,5 @@
+import { ancestors } from './contract';
+import { paintOrder } from './scene';
 import { paintCSS } from './paint';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Undo2, RotateCcw, X, MousePointerClick } from 'lucide-react';
@@ -14,7 +16,10 @@ export interface PlayerProps {
   onClose: (target?: Shape) => void;
 }
 export function Player({ scene, initial, components, onNavigate, onClose }: PlayerProps) {
-  const frames = useMemo(() => readingOrder(scene.filter((s) => s.kind === 'frame' && !s.hidden)), [scene]);
+  const frames = useMemo(
+    () => readingOrder(scene.filter((s) => s.kind === 'frame' && !s.parent && !s.hidden)),
+    [scene],
+  );
   const [trail, set] = useState([initial ?? frames[0]?.id]);
   const [hints, toggle] = useState(false);
   const screen = useRef<HTMLDivElement>(null);
@@ -110,11 +115,14 @@ export function Player({ scene, initial, components, onNavigate, onClose }: Play
           style={{ width: page.width * scale, height: page.height * scale, background: paintCSS(page) }}
         >
           <div className="pr-world" style={{ transform: 'scale(' + scale + ')' }}>
-            {scene
-              .filter((s) => !s.hidden && s.parent === page.id)
+            {paintOrder(scene)
+              .filter((s) => {
+                const parents = ancestors(s, ids);
+                return !s.hidden && parents.at(-1)?.id === page.id && !parents.some((f) => f.hidden);
+              })
               .map((s) => {
                 const dest = s.to ? ids.get(s.to) : undefined;
-                const target = dest?.parent ? ids.get(dest.parent) : dest;
+                const target = dest ? (ancestors(dest, ids).at(-1) ?? dest) : undefined;
                 const enabled = target && !target.hidden && !dest?.hidden;
                 const activate = () => {
                   if (enabled) target.kind === 'frame' ? jump(target.id) : onClose(target);
@@ -139,7 +147,7 @@ export function Player({ scene, initial, components, onNavigate, onClose }: Play
                       }
                     }}
                   >
-                    <Visual s={s} components={components} playing />
+                    {s.kind !== 'frame' && <Visual s={s} components={components} playing />}
                   </div>
                 );
               })}

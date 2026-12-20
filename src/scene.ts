@@ -1,3 +1,4 @@
+import { ancestors, descendants } from './contract';
 import { gradientGeometry } from './paint';
 import { pathData } from './curves';
 import { isPolygon, polygonPoints, strokeDash } from './geometry';
@@ -13,19 +14,31 @@ export function projectScene(shapes: Shape[]) {
   for (const s of shapes) {
     if (!s.parent) continue;
     const f = frames.get(s.parent);
-    if (!f?.layout || f.layout === 'free') continue;
+    if (!f) continue;
     if (!groups.has(f.id)) groups.set(f.id, []);
     groups.get(f.id)!.push(s);
   }
   const placements = new Map<string, Shape>();
-  for (const [id, children] of groups) {
-    const result = frameLayout(frames.get(id)!, children);
-    for (const [key, value] of result.placed) placements.set(key, value);
+  const ordered = [...frames.values()].sort(
+    (a, b) => ancestors(a, frames).length - ancestors(b, frames).length,
+  );
+  for (const raw of ordered) {
+    const f = placements.get(raw.id) ?? raw;
+    const children = groups.get(raw.id);
+    if (!children) continue;
+    if (!f.layout || f.layout === 'free') {
+      for (const s of children) placements.set(s.id, { ...s, x: f.x + s.x, y: f.y + s.y });
+    } else {
+      const result = frameLayout(f, children);
+      for (const [key, value] of result.placed) placements.set(key, value);
+    }
   }
-  return shapes.map((s) => {
-    const f = s.parent && frames.get(s.parent);
-    return f ? (placements.get(s.id) ?? { ...s, x: f.x + s.x, y: f.y + s.y }) : s;
-  });
+  return shapes.map((s) => placements.get(s.id) ?? s);
+}
+export function paintOrder(scene: Shape[]) {
+  const ids = new Map(scene.map((s) => [s.id, s]));
+  const depth = new Map(scene.filter((s) => s.kind === 'frame').map((s) => [s.id, ancestors(s, ids).length]));
+  return [...scene].sort((a, b) => (depth.get(a.id) ?? Infinity) - (depth.get(b.id) ?? Infinity));
 }
 export function copyShapes(items: Shape[], dx: number, dy: number) {
   const ids = new Map(items.map((s) => [s.id, uid()]));
@@ -155,8 +168,11 @@ export function linePath(s: Shape) {
   ].join(' ');
 }
 export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width' | 'height'>) {
-  const hidden = new Set(scene.filter((s) => s.hidden).map((s) => s.id));
-  scene = scene.filter((s) => s.kind !== 'comment' && !s.hidden && !(s.parent && hidden.has(s.parent)));
+  const hidden = descendants(
+    scene,
+    scene.filter((s) => s.hidden).map((s) => s.id),
+  );
+  scene = paintOrder(scene.filter((s) => s.kind !== 'comment' && !hidden.has(s.id)));
   const connections = scene;
   scene = scene.filter((s) => s.kind !== 'wire');
   const b = viewport ?? canvasOverviewBounds(scene),
@@ -414,4 +430,21 @@ export async function savePicture(scene: Shape[], title: string, png: boolean, c
     png ? await raster(svg, w, h) : new Blob([svg], { type: 'image/svg+xml' }),
     title + (png ? '.png' : '.svg'),
   );
+}
+
+// Dissolve a container without deleting its descendants. Keep projected child
+// dimensions when the removed frame was using a layout.
+export function unframe(board: import('./model').Board, id: string) {
+  const shapes = board.get().shapes,
+    scene = projectScene(shapes);
+  const ids = new Map(scene.map((s) => [s.id, s]));
+  const frame = ids.get(id);
+  if (!frame || frame.kind !== 'frame' || frame.locked || ancestors(frame, ids).some((f) => f.locked))
+    throw Error('Choose an unlocked frame');
+  const outer = frame.parent ? ids.get(frame.parent) : undefined;
+  const children = scene
+    .filter((s) => s.parent === id)
+    .map((s) => ({ ...s, parent: frame.parent, x: s.x - (outer?.x ?? 0), y: s.y - (outer?.y ?? 0) }));
+  board.edit(children, [id]);
+  return children.map((s) => s.id);
 }

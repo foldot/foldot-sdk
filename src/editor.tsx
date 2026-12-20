@@ -1,3 +1,5 @@
+import { ancestors, descendants } from './contract';
+import { paintOrder, unframe } from './scene';
 import { ComponentLibrary, instantiate } from './library';
 import { Boxes } from 'lucide-react';
 import { FindPanel } from './search';
@@ -338,14 +340,15 @@ export function Pinraft({
       draft.delete(s.id);
       return next || s;
     });
-    return projectScene([...merged, ...draft.values()]).sort(
-      (a, b) => Number(b.kind === 'frame') - Number(a.kind === 'frame'),
-    );
+    return paintOrder(projectScene([...merged, ...draft.values()]));
   }, [doc, temp]);
   const linked = useMemo(() => scene.filter((s) => s.to), [scene]);
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
-  const shown = (s: Shape) => !s.hidden && !(s.parent && ids.get(s.parent)?.hidden);
-  const frames = useMemo(() => readingOrder(scene.filter((s) => s.kind === 'frame' && !s.hidden)), [scene]);
+  const shown = (s: Shape) => !s.hidden && (!s.parent || !ancestors(s, ids).some((f) => f.hidden));
+  const lockedBy = (s: Shape) =>
+    s.locked ? s.id : s.parent ? ancestors(s, ids).find((f) => f.locked)?.id : undefined;
+  const owners = useMemo(() => scene.filter((s) => s.kind === 'frame' && shown(s)), [scene]);
+  const frames = useMemo(() => readingOrder(owners.filter((s) => !s.parent)), [owners]);
   const notifySelection = useRef(onSelectionChange);
   notifySelection.current = onSelectionChange;
   useEffect(() => {
@@ -358,7 +361,7 @@ export function Pinraft({
   );
   const only = picked.length === 1 ? picked[0] : undefined;
   const canArrange = picked.length > 1 && picked.every((s) => s.parent === picked[0].parent);
-  const locked = picked.some((s) => s.locked || (s.parent && ids.get(s.parent)?.locked));
+  const locked = picked.some((s) => !!lockedBy(s));
   const pickedScene = useMemo(() => picked.flatMap((s) => ids.get(s.id) ?? []), [picked, ids]);
   const limits = canvasOverviewBounds(pickedScene);
   const container = picked[0]?.parent ? ids.get(picked[0].parent) : undefined;
@@ -502,7 +505,8 @@ export function Pinraft({
   };
   function group() {
     const roots = new Set(ed ? [ed] : selected);
-    const items = doc.shapes.filter((s) => roots.has(s.id) || (s.parent && roots.has(s.parent)));
+    const family = descendants(doc.shapes, roots);
+    const items = doc.shapes.filter((s) => family.has(s.id));
     const members = new Set(items.map((s) => s.id));
     return [...items, ...wires.filter((w) => members.has(w.from!) && members.has(w.to!))];
   }
@@ -647,7 +651,12 @@ export function Pinraft({
         tell('Page changed. Import again on the desired page.');
         return;
       }
-      const parent = frame && board.get().shapes.find((s) => s.id === frame.id && !s.locked && !s.hidden);
+      const objectIndex = new Map(board.get().shapes.map((s) => [s.id, s]));
+      const candidate = frame && objectIndex.get(frame.id);
+      const parent =
+        candidate && ![candidate, ...ancestors(candidate, objectIndex)].some((s) => s.hidden || s.locked)
+          ? frame
+          : undefined;
       const added = importItems(
         parent
           ? results.map((s) => ({ ...s, x: s.x - parent.x, y: s.y - parent.y, parent: parent.id }))
@@ -659,7 +668,9 @@ export function Pinraft({
     }
   }
   const owner = (p: Point) =>
-    frames.findLast((f) => p.x > f.x && p.x < f.x + f.width && p.y > f.y && p.y < f.y + f.height);
+    owners.findLast(
+      (f) => !lockedBy(f) && p.x > f.x && p.x < f.x + f.width && p.y > f.y && p.y < f.y + f.height,
+    );
   function place(s: Shape): Shape {
     const f = s.kind !== 'frame' && owner({ x: s.x + s.width / 2, y: s.y + s.height / 2 });
     return f ? { ...s, parent: f.id, x: s.x - f.x, y: s.y - f.y } : { ...s, parent: undefined };
@@ -672,7 +683,7 @@ export function Pinraft({
     panelTo(panel === id ? '' : id);
   }
   function lock() {
-    const targets = new Set(picked.map((s) => (s.parent && ids.get(s.parent)?.locked ? s.parent : s.id)));
+    const targets = new Set(picked.map((s) => lockedBy(s) ?? s.id));
     if (targets.size)
       board.edit(doc.shapes.filter((s) => targets.has(s.id)).map((s) => ({ ...s, locked: !locked })));
     context(undefined);
@@ -1000,7 +1011,7 @@ export function Pinraft({
       const erase = (p: Point) => {
         const elem = document.elementFromPoint(p.x, p.y)?.closest<HTMLElement>('[data-shape]');
         const s = elem ? ids.get(elem.dataset.shape!) : cardAt(world(p));
-        if (s && !s.locked && !(s.parent && ids.get(s.parent)?.locked) && s.kind !== 'frame') {
+        if (s && !lockedBy(s) && s.kind !== 'frame') {
           gone.add(s.id);
           select([...gone]);
         }
@@ -1199,8 +1210,10 @@ export function Pinraft({
     );
     select(next);
     const setIds = new Set(next);
-    const moving = doc.shapes.filter((s) => setIds.has(s.id) && !(s.parent && setIds.has(s.parent)));
-    if (moving.some((s) => s.locked || (s.parent && ids.get(s.parent)?.locked))) return;
+    const moving = doc.shapes.filter(
+      (s) => setIds.has(s.id) && !ancestors(s, ids).some((f) => setIds.has(f.id)),
+    );
+    if (moving.some((s) => !!lockedBy(s))) return;
     if (target.dataset.vertex !== undefined && moving.length === 1) {
       const original = moving[0],
         index = Number(target.dataset.vertex);
@@ -1247,7 +1260,7 @@ export function Pinraft({
       turn = target.hasAttribute('data-turn');
     const center = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
     const peers = scene.filter(
-      (s) => shown(s) && visible(s) && !setIds.has(s.id) && !(s.parent && setIds.has(s.parent)),
+      (s) => shown(s) && visible(s) && !setIds.has(s.id) && !ancestors(s, ids).some((f) => setIds.has(f.id)),
     );
     const originals = moving.map((s) => ids.get(s.id)!);
     const layoutFrame =
@@ -1302,7 +1315,7 @@ export function Pinraft({
         if (!changes.length) return;
         const updates = changes.flatMap<Shape>((s) => {
           const current = board.get().shapes.find((t) => t.id === s.id);
-          if (!current || current.locked) return [];
+          if (!current || current.locked || lockedBy(current)) return [];
           const next = {
             ...current,
             x: s.x,
@@ -1319,9 +1332,7 @@ export function Pinraft({
         if (e.altKey && !grip && !turn) {
           const moved = new Map(updates.map((s) => [s.id, s]));
           const clones = copyShapes(
-            doc.shapes
-              .filter((s) => moved.has(s.id) || (s.parent && moved.has(s.parent)))
-              .map((s) => moved.get(s.id) ?? s),
+            group().map((s) => moved.get(s.id) ?? s),
             0,
             0,
           );
@@ -1506,7 +1517,7 @@ export function Pinraft({
         const step = e.shiftKey ? 10 : 1;
         board.edit(
           picked
-            .filter((s) => !s.parent || !selection.has(s.parent))
+            .filter((s) => !s.parent || !ancestors(s, ids).some((f) => selection.has(f.id)))
             .map((s) => ({
               ...s,
               x: s.x + step * (key === 'arrowleft' ? -1 : key === 'arrowright' ? 1 : 0),
@@ -1652,7 +1663,8 @@ export function Pinraft({
     const target = projectScene(all.shapes.filter((s) => (s.page ?? firstSheet.id) === pageId)).find(
       (s) => s.id === id,
     )!;
-    if (item.parent && all.shapes.some((s) => s.id === item.parent && s.hidden)) return false;
+    if (item.parent && ancestors(item, new Map(all.shapes.map((s) => [s.id, s]))).some((f) => f.hidden))
+      return false;
     pageTo(pageId);
     initialized.current = true;
     select([id]);
@@ -1909,28 +1921,17 @@ export function Pinraft({
           if ((e.target as HTMLElement).dataset.wire) return;
           const id = (e.target as HTMLElement).closest<HTMLElement>('[data-shape]')?.dataset.shape;
           const item = id ? ids.get(id) : cardAt(world(pt(e)));
-          if (
-            item &&
-            item.kind === 'path' &&
-            !item.locked &&
-            !(item.parent && ids.get(item.parent)?.locked)
-          ) {
+          if (item && item.kind === 'path' && !item.locked && !lockedBy(item)) {
             setTool('select');
             select([item.id]);
             editPath(item.id);
             return;
           }
-          if (
-            item &&
-            item.kind === 'image' &&
-            item.source &&
-            !item.locked &&
-            !(item.parent && ids.get(item.parent)?.locked)
-          ) {
+          if (item && item.kind === 'image' && item.source && !item.locked && !lockedBy(item)) {
             crop(item);
             return;
           }
-          if (item && item.table && !item.locked && !(item.parent && ids.get(item.parent)?.locked)) {
+          if (item && item.table && !item.locked && !lockedBy(item)) {
             const t = item.table,
               p = world(pt(e)),
               x = p.x - item.x - item.width / 2,
@@ -1950,7 +1951,7 @@ export function Pinraft({
             focusCell({ id: item.id, row, column });
             return;
           }
-          if (item && editable(item) && !item.locked && !(item.parent && ids.get(item.parent)?.locked)) {
+          if (item && editable(item) && !item.locked && !lockedBy(item)) {
             setTool('select');
             select([]);
             seed(undefined);
@@ -2056,7 +2057,7 @@ export function Pinraft({
                         const value = s.table
                           ? e.target.value
                           : mergeDraft(originalText.current, e.target.value, s.text);
-                        if (value === undefined || s.locked || (s.parent && ids.get(s.parent)?.locked)) {
+                        if (value === undefined || !!lockedBy(s)) {
                           if (e.target.value !== originalText.current) recover(e.target.value);
                           return;
                         }
@@ -2657,7 +2658,7 @@ export function Pinraft({
           disabled={!frames.length}
           run={() => {
             panelTo('');
-            show(only?.kind === 'frame' ? only.id : frames[0].id);
+            show(only?.kind === 'frame' ? (ancestors(only, ids).at(-1)?.id ?? only.id) : frames[0].id);
           }}
         >
           <Play />
@@ -3488,23 +3489,51 @@ export function Pinraft({
                       {picked[0].group ? 'Ungroup' : 'Group selection'}
                     </Action>
                   )}
-                  {picked.length > 0 && picked.every((s) => !s.parent && s.kind !== 'frame') && (
+                  {picked.length > 0 &&
+                    picked.every((s) => s.parent === picked[0].parent) &&
+                    (!container?.layout || container.layout === 'free') && (
+                      <Action
+                        run={() => {
+                          const id = uid();
+                          const frame = shape(
+                            'frame',
+                            limits.x - 32 - (container?.x ?? 0),
+                            limits.y - 32 - (container?.y ?? 0),
+                            {
+                              parent: picked[0].parent,
+                              id,
+                              width: limits.width + 64,
+                              height: limits.height + 64,
+                            },
+                          );
+                          try {
+                            insert([
+                              frame,
+                              ...picked.map((s) => ({
+                                ...s,
+                                parent: id,
+                                x: s.x - frame.x,
+                                y: s.y - frame.y,
+                              })),
+                            ]);
+                            select([id]);
+                          } catch {
+                            tell('Unable to nest another frame');
+                          }
+                        }}
+                      >
+                        Create frame
+                      </Action>
+                    )}
+                  {only?.kind === 'frame' && (
                     <Action
                       run={() => {
-                        const id = uid();
-                        const frame = shape('frame', limits.x - 32, limits.y - 32, {
-                          id,
-                          width: limits.width + 64,
-                          height: limits.height + 64,
-                        });
-                        insert([
-                          frame,
-                          ...picked.map((s) => ({ ...s, parent: id, x: s.x - frame.x, y: s.y - frame.y })),
-                        ]);
-                        select([id]);
+                        select(unframe(board, only.id));
+                        panelTo('');
+                        context(undefined);
                       }}
                     >
-                      Create frame
+                      Remove frame only
                     </Action>
                   )}
                   <Action run={() => order(true, true)}>Bring to front</Action>
@@ -3556,7 +3585,7 @@ export function Pinraft({
             if (
               !current ||
               current.locked ||
-              (current.parent && ids.get(current.parent)?.locked) ||
+              lockedBy(current) ||
               current.source !== cropping.source ||
               JSON.stringify(current.crop) !== JSON.stringify(cropping.crop)
             )

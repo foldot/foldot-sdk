@@ -1,3 +1,4 @@
+import { ancestors } from './contract';
 import { useState } from 'react';
 import { X, LocateFixed } from 'lucide-react';
 import { uid, type Shape, type Board, firstSheet } from './model';
@@ -28,7 +29,7 @@ export function componentLibrary(board: Board) {
   const shapes = board.get().shapes;
   const ids = new Map(shapes.map((s) => [s.id, s]));
   return shapes.filter(
-    (s) => s.library && !s.hidden && !s.instanceOf && !(s.parent && ids.get(s.parent)?.hidden),
+    (s) => s.library && !s.hidden && !s.instanceOf && !ancestors(s, ids).some((f) => f.hidden),
   );
 }
 export function ComponentLibrary({

@@ -1,3 +1,4 @@
+import { ancestors } from './contract';
 import { useState } from 'react';
 import {
   ChevronDown,
@@ -46,13 +47,11 @@ export function Layers({
     [s.name, s.text, s.kind, ...(term && s.table ? Object.values(s.table.cells) : [])].some((v) =>
       v?.toLowerCase().includes(term),
     );
-  const rows = ordered
-    .filter((s) => !s.parent)
-    .flatMap((s) => {
-      const nested = children.get(s.id) ?? [];
-      const found = term ? nested.filter(matches) : collapsed.has(s.id) ? [] : nested;
-      return matches(s) || found.length ? [s, ...found] : [];
-    });
+  function visit(s: Shape): Shape[] {
+    const nested = term || !collapsed.has(s.id) ? (children.get(s.id) ?? []).flatMap(visit) : [];
+    return matches(s) || nested.length ? [s, ...nested] : [];
+  }
+  const rows = ordered.filter((s) => !s.parent).flatMap(visit);
   const names = new Map(items.map((item) => [item.id, item]));
   const originals = board.get().shapes.filter((s) => names.has(s.id));
   const neighbors = new Map<string, { up?: Shape; down?: Shape }>();
@@ -110,14 +109,15 @@ export function Layers({
       {!rows.length && <p>No matches</p>}
       {rows.slice(0, limit).map((s) => {
         const title = s.name || s.text || s.kind;
-        const parentLocked = !!(s.parent && names.get(s.parent)?.locked);
-        const hidden = s.hidden || !!(s.parent && names.get(s.parent)?.hidden);
+        const parentLocked = ancestors(s, names).some((v) => v.locked);
+        const hidden = s.hidden || ancestors(s, names).some((v) => v.hidden);
         const disabled = parentLocked || s.locked;
         return (
           <div
             key={s.id}
             className={'pr-layer' + (s.parent ? ' pr-child' : '')}
             data-hidden={hidden || undefined}
+            style={{ paddingLeft: Math.min(85, ancestors(s, names).length * 16) }}
           >
             {children.has(s.id) && !term && (
               <Btn

@@ -1,3 +1,4 @@
+import { ancestors } from './contract';
 import { useMemo, useState } from 'react';
 import { firstSheet, type Board, type Shape } from './model';
 import { X, Lock } from 'lucide-react';
@@ -10,15 +11,20 @@ export function searchBoard(items: readonly Shape[], query: string, options: Sea
   const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), options.matchCase ? 'gu' : 'giu');
   const output: { item: Shape; cell?: string; text: string; locked: boolean; pattern: RegExp }[] = [];
   for (const item of items) {
-    const frame = item.parent ? ids.get(item.parent) : undefined;
+    const parents = ancestors(item, ids);
     if (
       item.hidden ||
-      frame?.hidden ||
+      parents.some((f) => f.hidden) ||
       (options.page && (item.page ?? firstSheet.id) !== options.page) ||
       ['comment', 'wire', 'embed', 'image', 'line', 'arrow', 'path'].includes(item.kind)
     )
       continue;
-    const locked = !!(item.locked || frame?.locked || item.instanceOf || masters.has(item.id));
+    const locked = !!(
+      item.locked ||
+      parents.some((f) => f.locked) ||
+      item.instanceOf ||
+      masters.has(item.id)
+    );
     function add(text: string, cell?: string) {
       pattern.lastIndex = 0;
       if (pattern.test(text)) output.push({ item, text, locked, cell, pattern });

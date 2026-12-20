@@ -46,11 +46,11 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Subscribe with board.subscribe(listener). The return value unsubscribes.
 - Use new Board(board.snapshot()) to preserve collaboration state. Only use binary snapshots from trusted storage or peers. Use new Board(board.get()) for a clean copy without history.
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
-- Coordinates are in world pixels or relative to a parent frame. Angles are radians. A frame can contain non-frame shapes. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
+- Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
 ## Limits
 
-The alpha uses a flat frame hierarchy. Inline text supports four formatting marks. New tables merge individual cells. Concurrent structural table changes can conflict. PNG and SVG are static approximations. Custom React code is never serialized. Large image-heavy boards increase snapshot size. No performance guarantee is implied.
+A frame may contain frames and ordinary objects, with a maximum of 32 ancestors. Inline text supports four formatting marks. New tables merge individual cells. Concurrent structural table changes can conflict. PNG and SVG are static approximations. Custom React code is never serialized. Large image-heavy boards increase snapshot size. No performance guarantee is implied.
 
 ## License and attribution
 
@@ -224,3 +224,7 @@ Use `searchBoard(board.get().shapes, query, {page, matchCase})` to list matching
 ### Board-local component library
 
 Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded. Upgrade all editors and the service together for field-level instance overrides.
+
+### Nested frames
+
+Parent relations support up to 32 ancestors. ancestors returns parents nearest first. descendants includes the requested roots. projectScene composes nested positions and auto layouts into world geometry. unframe(board, id) removes a container and retains its children. If its parent uses auto layout the surviving children participate in that layout. Frames use axis-aligned geometry. Hidden ancestors suppress their entire subtree.

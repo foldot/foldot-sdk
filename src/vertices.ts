@@ -1,3 +1,4 @@
+import { ancestors } from './contract';
 import { bisect, controls } from './curves';
 import { shape } from './contract';
 import type { Shape } from './contract';
@@ -118,7 +119,7 @@ export function reconnect(
   const items = new Map(shapes.map((s) => [s.id, s]));
   const a = items.get(id),
     b = items.get(target);
-  const locked = (s: Shape) => s.locked || (s.parent && items.get(s.parent)?.locked);
+  const locked = (s: Shape) => s.locked || ancestors(s, items).some((f) => f.locked);
   if (!a?.to || !b || locked(a) || a.id === target || a.to === target || a.page !== b.page) return [];
   if (end === 'end')
     return [
