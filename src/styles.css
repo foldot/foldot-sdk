@@ -1514,3 +1514,62 @@
     gap: 1px;
   }
 }
+.pr-viewer {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: #f4f6f9;
+  color: #192939;
+  font: 14px/1.4 system-ui;
+}
+.pr-viewer header {
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  flex-wrap: wrap;
+  z-index: 1;
+  box-shadow: 0 2px 5px #1625370a;
+}
+.pr-viewer strong {
+  max-width: 45vw;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.pr-viewer span {
+  color: #0a6e60;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #e4f4ed;
+}
+.pr-viewer [role='status'] {
+  margin-right: auto;
+  color: #526377;
+  background: transparent;
+}
+.pr-viewer select,
+.pr-viewer button {
+  font: inherit;
+  border: 1px solid #dce2ec;
+  padding: 6px 12px;
+  background: white;
+  cursor: pointer;
+  border-radius: 8px;
+  max-width: 190px;
+}
+.pr-viewer > div {
+  flex: 1;
+  overflow: auto;
+  display: grid;
+  place-items: safe center;
+  cursor: grab;
+}
+.pr-viewer > div:active {
+  cursor: grabbing;
+}
+.pr-viewer img {
+  display: block;
+}

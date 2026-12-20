@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { firstSheet, fromGraph, type DocumentData } from './contract';
+import { projectScene, vector } from './scene';
+import type { SyncStatus } from './sync';
+export function watchBoard(
+  endpoint: string,
+  token: string,
+  receive: (data: DocumentData) => void,
+  status: (value: SyncStatus) => void,
+) {
+  let stopped = false,
+    timer: number,
+    socket: WebSocket;
+  function open() {
+    status('Connecting');
+    const ws = (socket = new WebSocket(endpoint));
+    ws.onopen = () => ws.send('view:' + token);
+    ws.onmessage = (e) => {
+      if (stopped) return;
+      try {
+        receive(fromGraph(JSON.parse(e.data)));
+        status('Live');
+      } catch {
+        ws.close(4000);
+      }
+    };
+    ws.onclose = (e) => {
+      if (stopped) return;
+      if ([1008, 4000].includes(e.code)) {
+        status('Unavailable');
+        return;
+      }
+      status('Offline');
+      timer = window.setTimeout(open, 1800);
+    };
+  }
+  open();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    socket.close();
+  };
+}
+
+export function BoardViewer({ data, status }: { data: DocumentData; status?: SyncStatus }) {
+  const pages = data.pages ?? [firstSheet];
+  const [id, choose] = useState(pages[0].id);
+  const page = pages.find((p) => p.id === id) ?? pages[0];
+  const [scale, zoom] = useState(1);
+  const scroller = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const [size, resize] = useState({ width: 1, height: 1 });
+  useEffect(() => {
+    const el = scroller.current!;
+    const observer = new ResizeObserver(() => resize({ width: el.clientWidth, height: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const { svg, w, h } = useMemo(
+    () => vector(projectScene(data.shapes.filter((s) => (s.page ?? firstSheet.id) === page.id))),
+    [data, page.id],
+  );
+  const url = useMemo(() => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), [svg]);
+  const factor = Math.min(size.width / w, size.height / h) * scale;
+  return (
+    <section className="pr-viewer">
+      <header>
+        <strong>{data.title}</strong>
+        <span>View only</span>
+        <span role="status">{status}</span>
+        <select
+          value={page.id}
+          aria-label="View page"
+          onChange={(e) => {
+            choose(e.target.value);
+            zoom(1);
+          }}
+        >
+          {pages.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <button aria-label="Zoom out" disabled={scale <= 1} onClick={() => zoom(Math.max(1, scale / 1.5))}>
+          −
+        </button>
+        <button onClick={() => zoom(1)}>Fit</button>
+        <button aria-label="Zoom in" disabled={scale >= 20} onClick={() => zoom(Math.min(20, scale * 1.5))}>
+          +
+        </button>
+      </header>
+      <div
+        ref={scroller}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'touch') return;
+          const el = e.currentTarget;
+          el.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (d) e.currentTarget.scrollTo(d.left + d.x - e.clientX, d.top + d.y - e.clientY);
+        }}
+        onLostPointerCapture={() => (drag.current = null)}
+      >
+        <img draggable={false} alt={page.name} src={url} style={{ width: w * factor, height: h * factor }} />
+      </div>
+    </section>
+  );
+}

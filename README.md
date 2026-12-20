@@ -142,3 +142,7 @@ Use `board.edit([wire(source, target, 'elbow')])` for a diagram edge. Route choi
 Use `duplicatePage(board, pageId)`, `movePage(board, pageId, position)` and `deletePage(board, pageId)` for undoable page operations. Positions start at zero. Copying a page remaps its internal references. External masters retain their original IDs. The last page cannot be deleted.
 
 `transformSelection(items, origin, scale, radians)` returns transformed unlocked siblings. Pass the result to board.edit once per gesture. The editor exposes these handles for non-frame siblings in free layouts.
+
+### Read-only viewer
+
+Render `<BoardViewer data={document} />` for a zoomable scene with page navigation. For live previews use `watchBoard(endpoint, viewToken, receive, status)` and call the returned function on unmount. Use a view token issued by the server for access control. UI restrictions alone do not enforce permissions. Custom React embeds use their plain text fallback.
