@@ -254,3 +254,7 @@ Editors using Presence can opt into viewport sharing. The Follow a view menu ena
 ### Boolean geometry
 
 combineShapes accepts sibling geometry and union, difference, intersection or xor. The first shape supplies the base for difference. The operation returns an independent compound path, or undefined for an empty result. combineSelection applies it atomically to an unlocked selection with no label text or dependent links. Curves are approximated with polygons. Normalized closed contours retain holes during resizing and export. Dependency licenses are included in NOTICE.
+
+### Workshop timer
+
+The built-in timer runs locally. For collaborative timing pass the same `new WorkshopTimer(true)` to the workshop prop and the sixth argument of connect. Use command with an integer number of seconds to start, or pause, resume, extend and stop. Timer state stays out of the board and its history.

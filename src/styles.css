@@ -1915,3 +1915,56 @@
 .pr-stage .pr-compound {
   pointer-events: none;
 }
+.pr-root .pr-timer {
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 14px;
+  width: min(310px, 92cqw);
+  gap: 10px;
+  z-index: 6;
+}
+.pr-timer output {
+  font: 600 36px/1.4 system-ui;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.pr-timer label,
+.pr-timer .pr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pr-timer label input {
+  width: 100px;
+  padding: 6px 10px;
+  border: 1px solid #ced8df;
+  border-radius: 6px;
+}
+.pr-root .pr-timer .pr-row button {
+  flex: 1;
+  justify-content: center;
+  background: #f1f4f7;
+}
+.pr-root .pr-timer .pr-start-timer {
+  background: #08796f;
+  color: white;
+  justify-content: center;
+}
+.pr-timer small {
+  color: #53647a;
+  white-space: normal;
+}
+.pr-root .pr-countdown {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 24px;
+  background: #122e39;
+  color: white;
+  font-weight: 650;
+  padding: 0 15px;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}

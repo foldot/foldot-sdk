@@ -30,3 +30,4 @@ export { unframe } from './scene';
 export { sharedVersions, type SavedVersion } from './versions';
 export { resizeCrop, refocus, imageWindow } from './image-window';
 export { combineShapes, combineSelection, compoundPath, canCombine, type BooleanOperation } from './boolean';
+export { WorkshopTimer, type ClockState, type TimerCommand } from './timer';

@@ -1,3 +1,4 @@
+import type { WorkshopTimer } from './timer';
 import type { Presence } from './presence';
 import type { Board } from './model';
 export type SyncStatus = 'Connecting' | 'Live' | 'Saving' | 'Offline' | 'Unavailable';
@@ -7,6 +8,7 @@ export function connect(
   room: string,
   status: (s: SyncStatus) => void,
   presence?: Presence,
+  workshop?: WorkshopTimer,
 ) {
   let stopped = false,
     timer: number,
@@ -31,8 +33,10 @@ export function connect(
     socket.onmessage = ({ data }) => {
       if (stopped) return;
       try {
-        if (ready && presence && typeof data === 'string' && data.startsWith('{')) {
-          presence.receive(JSON.parse(data));
+        if (ready && typeof data === 'string' && data.startsWith('{')) {
+          const message = JSON.parse(data);
+          if (Object.hasOwn(message, 'timer')) workshop?.receive(message.timer);
+          else presence?.receive(message);
           return;
         }
         if (data === 'saved') pending = Math.max(0, pending - 1);
@@ -47,6 +51,12 @@ export function connect(
                 socket.send(JSON.stringify(cursor));
             });
           }
+          if (workshop?.shared) {
+            socket.send('timers');
+            workshop.attach((timer) => {
+              if (socket.readyState === 1) socket.send(JSON.stringify({ timer }));
+            });
+          }
           if (delta) send(delta);
         }
         if (!pending) status('Live');
@@ -58,6 +68,7 @@ export function connect(
       off();
       if (stopped) return;
       presence?.attach();
+      workshop?.attach();
       if ([1007, 1008, 1009, 4000].includes(e.code)) {
         status('Unavailable');
         return;
@@ -70,6 +81,7 @@ export function connect(
   return () => {
     stopped = true;
     presence?.attach();
+    workshop?.attach();
     clearTimeout(timer);
     ws.close();
   };

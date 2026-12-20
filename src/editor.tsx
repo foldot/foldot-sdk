@@ -1,3 +1,5 @@
+import { WorkshopTimer, TimerPanel } from './timer';
+import { Timer } from 'lucide-react';
 import { canCombine, combineSelection, type BooleanOperation } from './boolean';
 import { Combine } from 'lucide-react';
 import { FollowControls } from './presence';
@@ -177,6 +179,7 @@ export interface PinraftProps {
 
   board?: Board;
   presence?: Presence;
+  workshop?: WorkshopTimer;
   initial?: DocumentData;
   components?: Components;
   extensions?: Record<string, Extension>;
@@ -236,6 +239,7 @@ export function Pinraft({
   editorRef,
   onViewportChange,
   presence,
+  workshop,
   initial,
   components,
   extensions,
@@ -279,6 +283,7 @@ export function Pinraft({
     [all, current.id],
   );
   const [wireDrag, dragWire] = useState<{ side: string; point: Point }>();
+  const [deviceTimer] = useState(() => new WorkshopTimer());
   const [sharing, shareView] = useState(false);
   const [following, follow] = useState<string>();
   const [wireId, chooseWire] = useState<string>();
@@ -2548,6 +2553,9 @@ export function Pinraft({
         </Btn>
       </div>
       {renderToolbar?.(ctx)}
+      {!play && (
+        <TimerPanel timer={workshop ?? deviceTimer} open={panel === 'timer'} toggle={toggle('timer')} />
+      )}
       {panel === 'library' && (
         <ComponentLibrary
           board={board}
@@ -2668,6 +2676,7 @@ export function Pinraft({
             { label: 'Upload image', run: () => file.current?.click() },
             { label: 'Find and replace', run: toggle('find') },
             { label: 'Components', run: toggle('library') },
+            { label: 'Timer', run: toggle('timer') },
             { label: 'Pages', run: toggle('pages') },
             { label: 'Copy style', disabled: !only, run: copyAppearance },
             { label: 'Paste style', disabled: locked || !appearance || !picked.length, run: pasteAppearance },
@@ -2923,6 +2932,10 @@ export function Pinraft({
                 Quick actions
               </Action>
 
+              <Action run={toggle('timer')}>
+                <Timer />
+                Timer
+              </Action>
               {pluginActions.map((a, i) => (
                 <Action key={i} disabled={a.disabled} run={a.run}>
                   {a.label}
