@@ -21,3 +21,5 @@ export { pathData, segmentMidpoint } from './curves';
 export { Player, type PlayerProps } from './player';
 export { importSVG, parsePathData } from './import-svg';
 export { defineWidget, type WidgetSpec } from './widgets';
+export { copyFragment, pasteFragment } from './fragment';
+export { importImages } from './images';

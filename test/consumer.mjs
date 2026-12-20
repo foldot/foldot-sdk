@@ -57,7 +57,7 @@ try {
   })
   const broken=location.hash==='#invalid'
   const app=broken?<div style={{height:'100dvh'}}><Pinraft
-    components={example.components} extensions={example.extensions}
+    components={example.components} extensions={example.extensions} maxImportSnapshotBytes={1}
     initial={{version:1,title:'Invalid widget',shapes:[
       shape('embed',0,0,{component:'metric',props:{count:'null'}}),
       shape('note',300,0,{text:'Working note'})
@@ -159,6 +159,15 @@ try {
     await invalid.getByLabel('Edit content').fill('Still working');
     await invalid.keyboard.press('Enter');
     await invalid.getByText('Still working').waitFor();
+    await invalid
+      .locator('input[accept^="image/"]')
+      .setInputFiles({
+        name: 'small.svg',
+        mimeType: 'image/svg+xml',
+        buffer: Buffer.from('<svg><circle cx="20" cy="20" r="15"/></svg>'),
+      });
+    await invalid.getByText(/exceeds the shared board limit/).waitFor();
+    assert.equal(await invalid.locator('.pr-ellipse').count(), 0);
     console.log('independent SDK extension passed');
   } finally {
     await b.close();

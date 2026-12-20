@@ -1,3 +1,5 @@
+import { importImages } from './images';
+import { copyFragment, pasteFragment } from './fragment';
 import { importSVG } from './import-svg';
 import { Player } from './player';
 import { Visual, box } from './visual';
@@ -157,6 +159,7 @@ export interface EditorHandle extends EditorContext {
   cancel: () => void;
 }
 export interface PinraftProps {
+  maxImportSnapshotBytes?: number;
   editorRef?: Ref<EditorHandle | null>;
   onViewportChange?: (view: CanvasViewport) => void;
 
@@ -216,6 +219,7 @@ const bounds = (a: Point, b: Point) => ({
 const editable = (s: Shape) => !['path', 'image', 'embed', 'line', 'arrow'].includes(s.kind);
 export function Pinraft({
   board: provided,
+  maxImportSnapshotBytes,
   editorRef,
   onViewportChange,
   presence,
@@ -494,6 +498,24 @@ export function Pinraft({
     const members = new Set(items.map((s) => s.id));
     return [...items, ...wires.filter((w) => members.has(w.from!) && members.has(w.to!))];
   }
+  function fragment() {
+    return copyFragment(
+      [...doc.shapes, ...wires],
+      group().map((s) => s.id),
+    ).shapes;
+  }
+  function pasteItems(items: Shape[], at?: Point) {
+    const pasted = pasteFragment({ version: 1, title: 'Clipboard', shapes: items }, at);
+    if (!pasted.length) return;
+    const bounds = canvasOverviewBounds(projectScene(pasted).filter((s) => s.kind !== 'wire'));
+    const inside = canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z }, 0);
+    const results =
+      !at && !inside(bounds)
+        ? pasteFragment({ version: 1, title: 'Clipboard', shapes: items }, ctx.center)
+        : pasted;
+    if (!importItems(results)) return;
+    select(results.filter((s) => !s.parent && s.kind !== 'wire').map((s) => s.id));
+  }
   function remove() {
     if (locked || !picked.length) return;
     const gone = new Set(group().map((s) => s.id));
@@ -562,12 +584,28 @@ export function Pinraft({
         ),
     );
   }
+  function importItems(items: Shape[]) {
+    if (maxImportSnapshotBytes !== undefined) {
+      const trial = new Board(board.snapshot());
+      try {
+        trial.edit(items.map((s) => ({ ...s, page: current.id === firstSheet.id ? undefined : current.id })));
+        if (trial.snapshot().byteLength > maxImportSnapshotBytes) {
+          tell('This import exceeds the shared board limit. Try smaller files or a local board.');
+          return false;
+        }
+      } finally {
+        trial.destroy();
+      }
+    }
+    insert(items);
+    return true;
+  }
   function addSVG(text: string, at?: Point) {
     try {
       const pos = at ?? { x: size.width / 2 / z - cam.scrollX, y: size.height / 2 / z - cam.scrollY };
       const items = importSVG(text, pos);
       const frame = owner(pos);
-      insert(
+      importItems(
         frame && !frame.locked
           ? items.map((s) => ({ ...s, parent: frame.id, x: s.x - frame.x, y: s.y - frame.y }))
           : items,
@@ -576,37 +614,28 @@ export function Pinraft({
       tell('Unable to import SVG. Use simple shapes and single paths with solid colors.');
     }
   }
-  function addImage(f: File, at?: Point) {
-    if (f.type === 'image/svg+xml' || /\.svg$/i.test(f.name)) {
-      if (f.size > 1_000_000) return tell('Choose an SVG under 1 MB');
-      f.text()
-        .then((text) => addSVG(text, at))
-        .catch(() => tell('Could not read SVG'));
-      return;
+  const sheetRef = useRef(current.id);
+  sheetRef.current = current.id;
+  async function addImages(files: File[], at?: Point) {
+    const center = at ?? { x: size.width / 2 / z - cam.scrollX, y: size.height / 2 / z - cam.scrollY };
+    const frame = owner(center);
+    try {
+      const results = await importImages(files, center);
+      if (!root.current || !results.length) return;
+      if (sheetRef.current !== current.id) {
+        tell('Page changed. Import again on the desired page.');
+        return;
+      }
+      const parent = frame && board.get().shapes.find((s) => s.id === frame.id && !s.locked && !s.hidden);
+      const added = importItems(
+        parent
+          ? results.map((s) => ({ ...s, x: s.x - parent.x, y: s.y - parent.y, parent: parent.id }))
+          : results,
+      );
+      if (added && files.length > 1) fit(results);
+    } catch (err) {
+      tell(err instanceof Error ? err.message : 'Unable to import images');
     }
-    if (f.size > 3500000 || !/^image\/(png|gif|webp|jpeg)$/.test(f.type))
-      return tell('Choose a PNG, JPEG, GIF or WebP under 3.5 MB');
-    const reader = new FileReader();
-    reader.onload = () => {
-      const image = new Image();
-      image.onload = () => {
-        const width = Math.min(440, image.naturalWidth),
-          height = (width * image.naturalHeight) / image.naturalWidth;
-        insert([
-          place(
-            shape(
-              'image',
-              (at?.x ?? size.width / 2 / z - cam.scrollX) - width / 2,
-              (at?.y ?? size.height / 2 / z - cam.scrollY) - height / 2,
-              { source: image.src, width, height },
-            ),
-          ),
-        ]);
-      };
-      image.onerror = () => tell('Unable to read image');
-      image.src = String(reader.result);
-    };
-    reader.readAsDataURL(f);
   }
   const owner = (p: Point) =>
     frames.findLast((f) => p.x > f.x && p.x < f.x + f.width && p.y > f.y && p.y < f.y + f.height);
@@ -1742,7 +1771,7 @@ export function Pinraft({
           !picked.length
         )
           return;
-        const items = group();
+        const items = fragment();
         e.clipboardData.setData('text/plain', items.map((s) => s.text).join('\n'));
         e.clipboardData.setData(
           'application/x-pinraft',
@@ -1754,7 +1783,7 @@ export function Pinraft({
       }}
       onCopy={(e) => {
         if (!picked.length || (e.target as Element).matches('textarea,input')) return;
-        const copied = group();
+        const copied = fragment();
         cached.current = copied;
         e.clipboardData.setData('text/plain', copied.map((s) => s.text).join('\n'));
         e.clipboardData.setData(
@@ -1770,13 +1799,17 @@ export function Pinraft({
           e.preventDefault();
           try {
             const items = validate(JSON.parse(clip)).shapes;
-            insert(copyShapes(items, 28, 28));
+            pasteItems(items);
           } catch {
             tell('Invalid clipboard contents');
           }
           return;
         }
-        if (e.clipboardData.files[0]) return addImage(e.clipboardData.files[0]);
+        if (e.clipboardData.files.length) {
+          e.preventDefault();
+          void addImages([...e.clipboardData.files]);
+          return;
+        }
         const text = e.clipboardData.getData('text/plain');
         if (/^\s*<svg[\s>]/i.test(text)) {
           e.preventDefault();
@@ -1803,7 +1836,7 @@ export function Pinraft({
           return;
         }
         if (cached.current.length && text === cached.current.map((s) => s.text).join('\n')) {
-          insert(copyShapes(cached.current, 28, 28));
+          pasteItems(cached.current);
           return;
         }
         const lines = noteLines(text),
@@ -1832,8 +1865,7 @@ export function Pinraft({
         }}
         onDrop={(e) => {
           e.preventDefault();
-          const f = e.dataTransfer.files[0];
-          if (f) addImage(f, world(pt(e)));
+          void addImages([...e.dataTransfer.files], world(pt(e)));
         }}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={begin}
@@ -2877,9 +2909,10 @@ export function Pinraft({
         hidden
         ref={file}
         type="file"
+        multiple
         accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
         onChange={(e) => {
-          if (e.target.files?.[0]) addImage(e.target.files[0]);
+          if (e.target.files?.length) void addImages([...e.target.files]);
           e.target.value = '';
         }}
       />
@@ -3300,7 +3333,8 @@ export function Pinraft({
               <Action
                 run={async () => {
                   context(undefined);
-                  if (cached.current.length) insert(copyShapes(cached.current, 28, 28));
+                  if (cached.current.length)
+                    pasteItems(cached.current, { x: menu.x / z - cam.scrollX, y: menu.y / z - cam.scrollY });
                   else
                     try {
                       const text = await navigator.clipboard.readText();
@@ -3352,7 +3386,7 @@ export function Pinraft({
                 <>
                   <Action
                     run={() => {
-                      cached.current = group();
+                      cached.current = fragment();
                       navigator.clipboard
                         ?.writeText(cached.current.map((s) => s.text).join('\n'))
                         .catch(() => {});

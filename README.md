@@ -206,3 +206,9 @@ Use `parsePathData(d, transform)` for a single SVG contour or `importSVG(text, {
 Use [the tested example](examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
 
 The parser receives unknown data both during creation and when opening a document. Return a plain object with JSON-compatible values. Each top-level field is encoded as one JSON string in props. New widgets merge separate fields independently. Nested values are atomic. Older binary snapshots may keep atomic props. Choose a stable fallback label at creation for hosts without the renderer and for review links. A renderer or inspector that fails during rendering shows a local fallback. Extensions run with host privileges. Only load trusted implementations.
+
+### Clipboard and batch imports
+
+Use copyFragment(shapes, ids) to build a portable document with remapped internal relationships. pasteFragment(document, center) returns new objects ready to insert. Child objects copied without their frame retain projected coordinates. External references and discussions are omitted.
+
+In a browser, importImages(files, center) decodes a batch and returns arranged shapes. The editor accepts up to 50 files and 12 MB per batch, subject to per-file limits. maxImportSnapshotBytes enables a speculative snapshot check before importing files, SVG or structured clipboard items. Concurrent updates can still change the final server size.

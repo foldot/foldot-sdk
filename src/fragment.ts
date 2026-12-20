@@ -1,0 +1,41 @@
+import { validate, type Shape, type DocumentData } from './contract';
+import { copyShapes, projectScene } from './scene';
+import { canvasOverviewBounds } from './viewport';
+
+// Clipboard fragments are portable between pages and unrelated boards.
+export function copyFragment(shapes: Shape[], ids: readonly string[]): DocumentData {
+  const selected = new Set(ids);
+  for (const s of shapes) if (s.parent && selected.has(s.parent)) selected.add(s.id);
+  const world = new Map(projectScene(shapes).map((s) => [s.id, s]));
+  const inside = (id?: string) => (id && selected.has(id) && world.has(id) ? id : undefined);
+  const items = shapes.flatMap((s) => {
+    if (s.kind === 'wire') return inside(s.from) && inside(s.to) ? [{ ...s, page: undefined }] : [];
+    if (s.kind === 'comment' || !selected.has(s.id)) return [];
+    const parent = inside(s.parent);
+    const item = s.parent && !parent ? world.get(s.id)! : s;
+    const master = inside(s.instanceOf);
+    return [
+      {
+        ...item,
+        parent,
+        page: undefined,
+        to: inside(s.to),
+        instanceOf: master,
+        overrides: master ? s.overrides : undefined,
+      },
+    ];
+  });
+  return validate({ version: 1, title: 'Clipboard', shapes: items });
+}
+export function pasteFragment(data: DocumentData, center?: { x: number; y: number }) {
+  const items = copyFragment(
+    validate(data).shapes,
+    data.shapes.map((s) => s.id),
+  ).shapes;
+  const bounds = canvasOverviewBounds(projectScene(items).filter((s) => s.kind !== 'wire'));
+  return copyShapes(
+    items,
+    center ? center.x - bounds.x - bounds.width / 2 : 28,
+    center ? center.y - bounds.y - bounds.height / 2 : 28,
+  );
+}

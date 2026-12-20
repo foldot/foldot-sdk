@@ -225,3 +225,25 @@ test('align and distribute by rotated edges while preserving endpoints', () => {
   assert.equal(edits[0].id, b.id);
   assert.deepEqual(alignSelection([a, { ...c, locked: true }], 'left'), []);
 });
+import { copyFragment, pasteFragment } from '../src/fragment';
+import { wire } from '../src/model';
+test('copy fragments keep internal references and detach missing parents at projected coordinates', () => {
+  const f = shape('frame', 123, 340, { layout: 'vertical', padding: 24 });
+  const target = shape('frame', 600, 300);
+  const child = shape('button', 1, 2, { parent: f.id, to: target.id });
+  const other = shape('note', 2, 8, { parent: f.id });
+  const items = [f, target, child, other, wire(child, other)];
+  const fragment = copyFragment(items, [child.id]);
+  assert.equal(fragment.shapes.length, 1);
+  assert.equal(fragment.shapes[0].parent, undefined);
+  assert.equal(fragment.shapes[0].to, undefined);
+  assert.equal(fragment.shapes[0].x, 147);
+  assert.equal(fragment.shapes[0].y, 364);
+  const copies = pasteFragment(copyFragment(items, [f.id, target.id]), { x: 0, y: 0 });
+  assert.equal(copies.length, 5);
+  assert.equal(copies[2].parent, copies[0].id);
+  assert.equal(copies[2].to, copies[1].id);
+  assert.equal(copies[4].from, copies[2].id);
+  assert.equal(copies[4].to, copies[3].id);
+  assert.doesNotThrow(() => new Board({ version: 1, title: 'fresh', shapes: copies }));
+});
