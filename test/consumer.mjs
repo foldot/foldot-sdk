@@ -30,9 +30,41 @@ try {
     join(cwd, tar),
   );
   copyFileSync('examples/extension.tsx', join(cwd, 'extension.tsx'));
+  const snippets = [...readFileSync('README.md', 'utf8').matchAll(/~~~tsx\n([\s\S]*?)~~~(?!tsx)/g)].map(
+    (match, index) => {
+      const file = 'guide' + index + '.tsx';
+      writeFileSync(join(cwd, file), match[1]);
+      return file;
+    },
+  );
+  assert.ok(snippets.length >= 3);
+
   writeFileSync(
     join(cwd, 'main.tsx'),
-    "import {createRoot} from 'react-dom/client';import App from './extension';createRoot(document.querySelector('main')!).render(<App/>)",
+    `
+  import {createRoot} from 'react-dom/client'
+  import App from './extension'
+  import {Pinraft,Board,shape,defineWidget} from '@pinraft/react'
+  const example=defineWidget<{count:number}>({
+    id:'metric',label:'Metric',
+    parse(value){
+      if(!value||typeof value!=='object'||!('count' in value)||typeof value.count!=='number')throw Error('Invalid metric')
+      return {count:value.count}
+    },
+    initial:()=>({count:1}),fallback:()=>'Metric',
+    render:({value})=><strong>{value.count}</strong>,
+    inspector:({value})=><output>{value.count}</output>
+  })
+  const broken=location.hash==='#invalid'
+  const app=broken?<div style={{height:'100dvh'}}><Pinraft
+    components={example.components} extensions={example.extensions}
+    initial={{version:1,title:'Invalid widget',shapes:[
+      shape('embed',0,0,{component:'metric',props:{count:'null'}}),
+      shape('note',300,0,{text:'Working note'})
+    ]}}
+  /></div>:<App/>
+  createRoot(document.querySelector('main')!).render(app)
+  `,
   );
   run(
     resolve('node_modules/.bin/tsc'),
@@ -48,6 +80,7 @@ try {
     'react-jsx',
     '--noEmit',
     'main.tsx',
+    ...snippets,
   );
   run(resolve('node_modules/.bin/esbuild'), 'main.tsx', '--bundle', '--jsx=automatic', '--outfile=app.js');
   writeFileSync(
@@ -114,6 +147,18 @@ try {
     await click('Place metric');
     await p.mouse.click(450, 300);
     assert.equal(await p.locator('.pr-embed').count(), 3);
+    const invalid = await b.newPage({ offline: true });
+    invalid.setDefaultTimeout(5000);
+    await invalid.goto(pathToFileURL(join(cwd, 'index.html')).href + '#invalid');
+    await invalid.getByText('Widget unavailable', { exact: true }).waitFor();
+    await invalid.locator('.pr-embed').click();
+    await invalid.getByRole('button', { name: 'Properties' }).click();
+    await invalid.locator('.pr-inspector').getByText('Widget unavailable', { exact: true }).waitFor();
+    await invalid.getByRole('button', { name: 'Close properties' }).click();
+    await invalid.locator('.pr-note').dblclick();
+    await invalid.getByLabel('Edit content').fill('Still working');
+    await invalid.keyboard.press('Enter');
+    await invalid.getByText('Still working').waitFor();
     console.log('independent SDK extension passed');
   } finally {
     await b.close();

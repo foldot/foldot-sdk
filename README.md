@@ -2,6 +2,10 @@
 
 Embed an infinite canvas in a React application. Use local documents, bring your own persistence, or connect to a [Pinraft server](https://github.com/pinraft/pinraft-server).
 
+[Download the React package](https://github.com/pinraft/pinraft-sdk/releases) and install its .tgz attachment with `npm install ./pinraft-react-VERSION.tgz`, replacing VERSION with the downloaded version. Use a React 18.3 or 19 application with a bundler that handles CSS imports.
+
+[Typed widget example](examples/extension.tsx) · [Host controls](#host-controls) · [Document model](#document-contract) · [Collaboration](#live-guest-cursors) · [Playback](#standalone-prototype-playback)
+
 **Alpha.** The TypeScript source works with modern bundlers. To build a JavaScript package with declarations, run the following in a checkout with Node 22.18+.
 
 ~~~sh
@@ -25,13 +29,13 @@ export default function App() {
 ## Bring a document
 
 ~~~tsx
-import { Board, Pinraft, shape } from '@pinraft/react'
+import { Board, Pinraft, shape, type Components } from '@pinraft/react'
 
 const board = new Board({
   version: 1, title: 'Launch',
   shapes: [shape('embed', 0, 0, { component: 'metric', text: '42 orders' })]
 })
-const components = { metric: ({ shape }) => <strong>{shape.text}</strong> }
+const components: Components = { metric: ({ shape }) => <strong>{shape.text}</strong> }
 const editor = <Pinraft board={board} components={components} />
 ~~~
 
@@ -46,7 +50,7 @@ The editor includes tools, selection, history, layout, presentation and export. 
 
 ## Limits
 
-The alpha uses a flat frame hierarchy. Text is plain, tables synchronize as whole values and frame layout is intentionally simple. PNG and SVG are static approximations. Custom React code is never serialized. Large image-heavy boards increase snapshot size. No performance guarantee is implied.
+The alpha uses a flat frame hierarchy. Inline text supports four formatting marks. New tables merge individual cells. Concurrent structural table changes can conflict. PNG and SVG are static approximations. Custom React code is never serialized. Large image-heavy boards increase snapshot size. No performance guarantee is implied.
 
 ## License and attribution
 
@@ -72,7 +76,7 @@ Use board.query({kind:'button'}) to select records, board.update(id, patch) for 
 
 The SDK owns [pinraft.board/1](src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
 
-Each board owns pages, shapes, groups and style identifiers. Stable IDs are namespaced by resource. Each shape has one page and at most one relation of each other kind (parent, to, style, group, instanceOf). Frame parents and links must exist within the same page. Instances refer to a non-instance master of the same kind. Assets stay inline. Server and client use the same contract implementation. No additional service is required.
+Each board owns pages, shapes, groups and style identifiers. Stable IDs are namespaced by resource. Each shape has one page and at most one relation of each other kind (parent, from, to, replyTo, style, group, instanceOf). Frame parents and links must exist within the same page. Instances refer to a non-instance master of the same kind. Assets stay inline. Server and client use the same contract implementation. No additional service is required.
 
 ### Crop an image
 
@@ -196,3 +200,9 @@ Render Player with a projected single-page scene, an optional initial frame ID, 
 ### Import simple vector artwork
 
 Use `parsePathData(d, transform)` for a single SVG contour or `importSVG(text, { x, y })` in a browser for primitive shapes, solid paints, groups and paths. Both return native geometry. The second API returns an array centered on the given point. Stroke-only compound paths split into editable paths. The parser uses svgpath (MIT) for command normalization. The imported DOM is never inserted into the document. Unsupported effects, filled compound paths, text nodes, external references and embedded images are outside this subset. Use .pinraft for lossless interchange.
+
+### Typed widgets
+
+Use [the tested example](examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
+
+The parser receives unknown data both during creation and when opening a document. Return a plain object with JSON-compatible values. Each top-level field is encoded as one JSON string in props. New widgets merge separate fields independently. Nested values are atomic. Older binary snapshots may keep atomic props. Choose a stable fallback label at creation for hosts without the renderer and for review links. A renderer or inspector that fails during rendering shows a local fallback. Extensions run with host privileges. Only load trusted implementations.

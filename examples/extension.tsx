@@ -1,35 +1,27 @@
 import { useRef, useState } from 'react';
-import {
-  Board,
-  Pinraft,
-  shape,
-  type Extension,
-  type Command,
-  type Components,
-  type EditorHandle,
-} from '@pinraft/react';
+import { Board, Pinraft, shape, defineWidget, type Command, type EditorHandle } from '@pinraft/react';
 import '@pinraft/react/styles.css';
 
 const board = new Board();
-const components: Components = {
-  metric: ({ shape }) => (
+const metric = defineWidget<{ count: number; label: string }>({
+  id: 'metric',
+  label: 'Insert metric',
+  drawLabel: 'Draw metric',
+  initial: () => ({ count: 42, label: 'Orders' }),
+  parse(input) {
+    const v = input as { count: number; label: string };
+    if (!Number.isSafeInteger(v?.count) || typeof v.label !== 'string') throw Error('Invalid metric');
+    return v;
+  },
+  fallback: () => 'Order metric',
+  render: ({ value }) => (
     <strong>
-      {shape.text} · {shape.props?.value}
+      {value.label} · {value.count}
     </strong>
   ),
-};
-const extensions: Record<string, Extension> = {
-  metric: {
-    label: 'Insert metric',
-    draw: { label: 'Draw metric' },
-    create: (x, y) => shape('embed', x - 90, y - 50, { text: 'Orders', props: { value: '42' } }),
-    inspector: (item, update) => (
-      <button onClick={() => update({ props: { value: String(Number(item.props?.value) + 1) } })}>
-        Increment
-      </button>
-    ),
-  },
-};
+  inspector: ({ value, set }) => <button onClick={() => set({ count: value.count + 1 })}>Increment</button>,
+});
+const { components, extensions } = metric;
 const commands: Command[] = [
   {
     id: 'highlight',

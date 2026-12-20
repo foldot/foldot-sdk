@@ -1,3 +1,4 @@
+import { WidgetBoundary } from './widgets';
 import { alignSelection, type Alignment } from './align';
 import { isPolygon } from './geometry';
 import { frameLayout } from './frame-layout';
@@ -33,6 +34,17 @@ export type Command = {
   enabled?: (ctx: EditorContext) => boolean;
   run: (ctx: EditorContext) => void;
 };
+function CustomPanel({
+  render,
+  item,
+  update,
+}: {
+  render: NonNullable<Extension['inspector']>;
+  item: Shape;
+  update: (p: Partial<Shape>) => void;
+}) {
+  return <>{render(item, update)}</>;
+}
 export function Inspector({
   ctx,
   close,
@@ -389,7 +401,11 @@ export function Inspector({
               )}
             </>
           )}
-          {custom?.inspector?.(s, update)}
+          {custom?.inspector && (
+            <WidgetBoundary item={s}>
+              <CustomPanel render={custom.inspector} item={s} update={update} />
+            </WidgetBoundary>
+          )}
         </>
       )}
     </div>

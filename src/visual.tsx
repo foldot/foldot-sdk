@@ -1,3 +1,4 @@
+import { WidgetBoundary } from './widgets';
 import { memo } from 'react';
 import { decoration, textRuns } from './runs';
 import type { Shape } from './contract';
@@ -123,7 +124,11 @@ export const Visual = memo(function Visual({
   }
   if (s.kind === 'embed' && s.component && components && Object.hasOwn(components, s.component)) {
     const C = components[s.component];
-    return <C shape={s} playing={playing} />;
+    return (
+      <WidgetBoundary item={s}>
+        <C shape={s} playing={playing} />
+      </WidgetBoundary>
+    );
   }
   return <span>{styled(s)}</span>;
 });
