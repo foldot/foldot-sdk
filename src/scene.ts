@@ -1,3 +1,5 @@
+import { exportWidgets } from './export-widgets';
+import type { Extension } from './inspector';
 import { foldedTopics } from './contract';
 import { compoundPath } from './boolean';
 import { imageWindow } from './image-window';
@@ -171,7 +173,29 @@ export function linePath(s: Shape) {
       : []),
   ].join(' ');
 }
-export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width' | 'height'>) {
+// A diagram edge belongs to a slide only when both endpoints are visible on it.
+export function frameScene(scene: Shape[], frame: Shape) {
+  const members = descendants(scene, [frame.id]);
+  const hidden = descendants(
+    scene,
+    scene.filter((s) => s.hidden).map((s) => s.id),
+  );
+  const folded = foldedTopics(scene);
+  const visible = (id: string) => members.has(id) && !hidden.has(id) && !folded.has(id);
+  return scene.filter((s) =>
+    s.kind === 'wire'
+      ? !!s.from && !!s.to && !hidden.has(s.id) && visible(s.from) && visible(s.to)
+      : s.kind !== 'comment' && visible(s.id),
+  );
+}
+
+export function vector(
+  scene: Shape[],
+  viewport?: Pick<Shape, 'x' | 'y' | 'width' | 'height'>,
+  extensions?: Record<string, Extension>,
+  background?: string,
+) {
+  scene = exportWidgets(scene, extensions);
   const folded = foldedTopics(scene);
   scene = scene.filter((s) => !folded.has(s.id));
   const hidden = descendants(
@@ -195,6 +219,9 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
     '" viewBox="' +
     [b.x - (viewport ? 0 : 32), b.y - (viewport ? 0 : 32), w, h].join(' ') +
     '"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#6757ea" d="M0 0L8 4 0 8Z"/></marker></defs>' +
+    (background && /^#[0-9a-f]{6}$/i.test(background)
+      ? `<rect x="${b.x - (viewport ? 0 : 32)}" y="${b.y - (viewport ? 0 : 32)}" width="${w}" height="${h}" fill="${background}"/>`
+      : '') +
     scene
       .map((s, index) => {
         const { width: x, height: y } = s;
@@ -418,14 +445,15 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
     '</svg>';
   return { svg, w, h };
 }
-export async function raster(svg: string, w: number, h: number) {
+export async function raster(svg: string, w: number, h: number, multiplier = 2) {
+  if (!Number.isFinite(multiplier) || multiplier <= 0) throw Error('Invalid export scale');
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
     const canvas = document.createElement('canvas'),
-      scale = Math.min(2, 4096 / Math.max(w, h));
+      scale = Math.min(multiplier, 4096 / Math.max(w, h));
     canvas.width = Math.max(1, w * scale);
     canvas.height = Math.max(1, h * scale);
     canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -436,14 +464,21 @@ export async function raster(svg: string, w: number, h: number) {
     URL.revokeObjectURL(url);
   }
 }
-export async function savePicture(scene: Shape[], title: string, png: boolean, clipboard = false) {
-  const { svg, w, h } = vector(scene);
+export async function savePicture(
+  scene: Shape[],
+  title: string,
+  png: boolean,
+  clipboard = false,
+  extensions?: Record<string, Extension>,
+  options: { scale?: number; background?: string } = {},
+) {
+  const { svg, w, h } = vector(scene, undefined, extensions, options.background);
   if (clipboard) {
     if (!png) return navigator.clipboard.writeText(svg);
-    return navigator.clipboard.write([new ClipboardItem({ 'image/png': raster(svg, w, h) })]);
+    return navigator.clipboard.write([new ClipboardItem({ 'image/png': raster(svg, w, h, options.scale) })]);
   }
   download(
-    png ? await raster(svg, w, h) : new Blob([svg], { type: 'image/svg+xml' }),
+    png ? await raster(svg, w, h, options.scale) : new Blob([svg], { type: 'image/svg+xml' }),
     title + (png ? '.png' : '.svg'),
   );
 }

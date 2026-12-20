@@ -36,6 +36,39 @@ const task = defineWidget<Task>({
     return v;
   },
   fallback: (t) => t.title,
+  picture: (value, item) => {
+    const w = Math.max(item.width - 40, 1);
+    return [
+      shape('text', 20, 12, {
+        width: w,
+        height: 24,
+        text: value.team,
+        ink: value.tint,
+        align: 'left',
+        bold: true,
+        size: 15,
+      }),
+      shape('text', 20, 44, { width: w, height: 48, text: value.title, align: 'left', bold: true, size: 21 }),
+      shape('rect', 20, 111, { width: w * 0.72, height: 6, fill: '#d9e6eb', radius: 3 }),
+      ...(value.percent
+        ? [
+            shape('rect', 20, 111, {
+              width: (w * 0.72 * value.percent) / 100,
+              height: 6,
+              fill: value.tint,
+              radius: 3,
+            }),
+          ]
+        : []),
+      shape('text', item.width - 77, 101, {
+        width: 58,
+        height: 26,
+        text: value.percent + '%',
+        align: 'right',
+        size: 15,
+      }),
+    ];
+  },
   render: ({ value: v }) => (
     <div className="task-card">
       <div>

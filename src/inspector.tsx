@@ -11,6 +11,7 @@ import { type Board, type Shape } from './model';
 import { type ReactNode } from 'react';
 import { X, Copy, Unlink, RotateCcw } from 'lucide-react';
 export type Extension = {
+  picture?: (item: Shape) => Shape[];
   label: string;
   create: (x: number, y: number) => Shape;
   draw?: {

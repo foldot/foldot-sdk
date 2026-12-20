@@ -32,3 +32,37 @@ test('typed widget fields merge and undo independently and survive graph exchang
   assert.throws(() => widget.update(a, s.id, { score: NaN }));
   assert.deepEqual(before, a.graph());
 });
+import { shape } from '../src/model';
+import { exportWidgets } from '../src/export-widgets';
+import { vector } from '../src/scene';
+test('custom export keeps rotation, links and fallback isolated', () => {
+  const s = shape('embed', 200, 200, {
+    width: 100,
+    height: 100,
+    component: 'test',
+    text: 'Fallback',
+    angle: Math.PI / 2,
+    opacity: 0.5,
+  });
+  const part = shape('text', 0, 0, { width: 20, height: 20, text: 'Printed & safe', size: 2, opacity: 0.8 });
+  const extensions = { test: { label: 'test', create: () => s, picture: () => [part] } };
+  const flat = exportWidgets([s], extensions);
+  assert.equal(flat[0].id, s.id);
+  assert.equal(flat[1].x, 280);
+  assert.equal(flat[1].y, 200);
+  assert.equal(flat[1].opacity, 0.4);
+  assert.match(vector([s], undefined, extensions).svg, /Printed &amp; safe/);
+  assert.equal(
+    exportWidgets([s], {
+      test: {
+        ...extensions.test,
+        picture: () => {
+          throw Error('render');
+        },
+      },
+    })[0],
+    s,
+  );
+  assert.equal(exportWidgets([s], { test: { ...extensions.test, picture: () => [s] } })[0], s);
+  assert.equal(s.text, 'Fallback');
+});

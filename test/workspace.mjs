@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { pathToFileURL } from 'node:url';
@@ -35,6 +36,19 @@ try {
   await click('Close properties');
   await click('Fit board');
   if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'workspace-selected.png') });
+  for (const format of ['SVG', 'PNG']) {
+    const download = p.waitForEvent('download');
+    if (!(await p.getByRole('button', { name: 'Export ' + format, exact: true }).isVisible()))
+      await click('Export');
+    await click('Export ' + format);
+    const file = await download,
+      item = readFileSync(await file.path());
+    if (format === 'SVG') {
+      assert.match(item.toString(), /70%/);
+      assert.match(item.toString(), /Flow prototype/);
+    } else assert.equal(item.toString('ascii', 1, 4), 'PNG');
+    if (process.env.SHOTS) await file.saveAs(join(process.env.SHOTS, 'export.' + format.toLowerCase()));
+  }
   await click('New task');
   await p.getByText('1 of 6 tasks complete').waitFor();
   await p.setViewportSize({ width: 390, height: 844 });

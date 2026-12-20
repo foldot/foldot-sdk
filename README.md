@@ -28,7 +28,7 @@ export default function App() {
 
 ## Try the release planner
 
-Download **pinraft-workspace** from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.36) and open the HTML offline. Pick a task in the sidebar, update its progress and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
+Download **pinraft-workspace** from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.49) and open the HTML offline. Pick a task in the sidebar, update its progress and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
 
 ![Release planner built with the React SDK](https://raw.githubusercontent.com/pinraft/pinraft-sdk/main/docs/workspace.png)
 
@@ -103,6 +103,8 @@ The handle exposes the command context, viewport, setViewport, clientToBoard, bo
 For embedded workspaces set `density="compact"` on Pinraft to use a smaller desktop tool rail. The default uses 32px creation buttons. Compact mode uses 29px controls and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
 
 ### Export extensions
+
+For custom widgets, implement `picture(item)` on the widget specification or extension. Return up to 1,000 validated, standalone native shapes in local coordinates with unique IDs. The editor places them over the card background and applies the card rotation and opacity. Keep all artwork within the card bounds. Unsupported or invalid drawings fall back to the standard card. See [the task card](examples/workspace.tsx).
 
 Pass an array of `PictureExport` objects to the editor's `exporters` prop. Each provides a label and an asynchronous run function receiving the visible scene in board coordinates, visible frames in reading order and a filename-safe title. `vector(scene, frame)` uses exact frame bounds. Omit the second argument for a padded full-scene image. Use `await raster(svg, w, h)` for a browser PNG blob. The SDK does not depend on a PDF implementation.
 

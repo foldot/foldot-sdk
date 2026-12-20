@@ -2099,3 +2099,25 @@
   color: #08665b;
   font-weight: 600;
 }
+.pr-root .pr-export {
+  width: 244px;
+  max-height: calc(100% - 88px);
+}
+.pr-root .pr-export label {
+  padding: 5px 10px;
+  min-height: 30px;
+}
+.pr-root .pr-export small {
+  padding: 3px 10px;
+  color: #566577;
+  font-size: 11px;
+}
+.pr-root .pr-export select {
+  margin-left: auto;
+  background: #eef3f7;
+  border-radius: 5px;
+  padding: 4px 8px;
+}
+.pr-root .pr-export input[type='checkbox'] {
+  accent-color: #08796f;
+}

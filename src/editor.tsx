@@ -1,3 +1,4 @@
+import { exportWidgets } from './export-widgets';
 import { constrainedEdits } from './constraints';
 import { ActionMenu } from './controls';
 import { topic, layoutTopics } from './topics';
@@ -264,6 +265,8 @@ export function Pinraft({
   onExportHTML,
   onChange,
 }: PinraftProps) {
+  const [pictureScale, setPictureScale] = useState(2);
+  const [usePaper, includePaper] = useState(false);
   const [exporting, exportBusy] = useState(false);
   const [discussion, discuss] = useState<Discussion>();
   const [tableView, focusTable] = useState<string>();
@@ -1955,11 +1958,28 @@ export function Pinraft({
     }
     panelTo('');
   }
+  const exportOptions = { scale: pictureScale, background: usePaper ? paper : undefined };
+  async function downloadPicture(png: boolean, selection = false) {
+    if (exporting) return;
+    exportBusy(true);
+    try {
+      const items = selection
+        ? group()
+            .map((s) => ids.get(s.id) ?? s)
+            .filter(shown)
+        : [...scene.filter(shown), ...wires];
+      await savePicture(items, selection ? name + '-selection' : name, png, false, extensions, exportOptions);
+    } catch {
+      tell('Export failed. Try a smaller selection.');
+    } finally {
+      exportBusy(false);
+    }
+  }
   const copyPicture = (png: boolean) => {
     context(undefined);
     panelTo('');
     const items = picked.length ? group().map((s) => ids.get(s.id) ?? s) : [...scene, ...wires];
-    savePicture(items, name, png, true)
+    savePicture(items, name, png, true, extensions, exportOptions)
       .then(() => tell(png ? 'PNG copied' : 'SVG copied'))
       .catch(() => tell('Clipboard unavailable. Choose Export to download.'));
   };
@@ -3979,40 +3999,40 @@ export function Pinraft({
             Save .pinraft
           </button>
           {onExportHTML && <button onClick={() => onExportHTML(all)}>Editable HTML</button>}
+          <hr />
+          <label>
+            PNG scale
+            <select
+              aria-label="PNG scale"
+              value={pictureScale}
+              onChange={(e) => setPictureScale(Number(e.target.value))}
+            >
+              {[1, 2, 3, 4].map((n) => (
+                <option key={n} value={n}>
+                  {n}×
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" checked={usePaper} onChange={(e) => includePaper(e.target.checked)} />
+            Include canvas color
+          </label>
+          <small>PNG and SVG · PNG up to 4096 px</small>
           {picked.length > 0 && (
             <>
-              <button
-                onClick={() =>
-                  savePicture(
-                    group()
-                      .map((s) => ids.get(s.id) ?? s)
-                      .filter(shown),
-                    name + '-selection',
-                    false,
-                  )
-                }
-              >
+              <button disabled={exporting} onClick={() => downloadPicture(false, true)}>
                 Selection SVG
               </button>
-              <button
-                onClick={() =>
-                  savePicture(
-                    group()
-                      .map((s) => ids.get(s.id) ?? s)
-                      .filter(shown),
-                    name + '-selection',
-                    true,
-                  )
-                }
-              >
+              <button disabled={exporting} onClick={() => downloadPicture(true, true)}>
                 Selection PNG
               </button>
             </>
           )}
-          <button onClick={() => savePicture([...scene.filter(shown), ...wires], name, false)}>
+          <button disabled={exporting} onClick={() => downloadPicture(false)}>
             Export SVG
           </button>
-          <button onClick={() => savePicture([...scene.filter(shown), ...wires], name, true)}>
+          <button disabled={exporting} onClick={() => downloadPicture(true)}>
             Export PNG
           </button>
           {exporters?.map((exporter) => (
@@ -4022,7 +4042,11 @@ export function Pinraft({
               onClick={async () => {
                 exportBusy(true);
                 try {
-                  await exporter.run({ scene: [...scene.filter(shown), ...wires], frames, title: name });
+                  await exporter.run({
+                    scene: exportWidgets([...scene.filter(shown), ...wires], extensions),
+                    frames,
+                    title: name,
+                  });
                 } catch {
                   tell('Export failed. Try a smaller board.');
                 } finally {
@@ -4054,7 +4078,7 @@ export function Pinraft({
       )}
       {play && (
         <Player
-          scene={scene}
+          scene={[...scene, ...wires]}
           initial={play}
           components={components}
           onClose={(target) => {

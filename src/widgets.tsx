@@ -25,6 +25,7 @@ export type WidgetSpec<T extends object> = {
   width?: number;
   height?: number;
   drawLabel?: string;
+  picture?: (value: T, item: Shape) => Shape[];
   render: ComponentType<{ value: T; shape: Shape; playing: boolean }>;
   inspector?: ComponentType<{ value: T; set: (patch: Partial<T>) => void }>;
 };
@@ -86,6 +87,7 @@ export function defineWidget<T extends object>(spec: WidgetSpec<T>) {
   );
   const extension: Extension = {
     label: spec.label,
+    picture: spec.picture ? (item) => spec.picture!(read(item), item) : undefined,
     create,
     draw: spec.drawLabel ? { label: spec.drawLabel } : undefined,
     inspector: Panel

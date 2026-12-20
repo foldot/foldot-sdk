@@ -1,7 +1,7 @@
 import { ancestors } from './contract';
-import { paintOrder } from './scene';
+import { paintOrder, frameScene, connectionEnds, connector } from './scene';
 import { paintCSS } from './paint';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Undo2, RotateCcw, X, MousePointerClick } from 'lucide-react';
 import { Btn } from './controls';
 import { Visual, box } from './visual';
@@ -57,7 +57,10 @@ export function Player({ scene, initial, components, onNavigate, onClose }: Play
     screen.current?.focus({ preventScroll: true });
     if (page) navigate.current?.(page, index);
   }, [page?.id, index]);
+  const marker = useId();
+  const slide = useMemo(() => (page ? frameScene(scene, page) : []), [scene, page]);
   if (!page) return null;
+  const slideIds = new Set(slide.map((s) => s.id));
   const scale = Math.max(0.001, Math.min((size.width - 48) / page.width, (size.height - 132) / page.height));
   return (
     <div
@@ -115,11 +118,8 @@ export function Player({ scene, initial, components, onNavigate, onClose }: Play
           style={{ width: page.width * scale, height: page.height * scale, background: paintCSS(page) }}
         >
           <div className="pr-world" style={{ transform: 'scale(' + scale + ')' }}>
-            {paintOrder(scene)
-              .filter((s) => {
-                const parents = ancestors(s, ids);
-                return !s.hidden && parents.at(-1)?.id === page.id && !parents.some((f) => f.hidden);
-              })
+            {paintOrder(slide)
+              .filter((s) => s.id !== page.id && s.kind !== 'wire')
               .map((s) => {
                 const dest = s.to ? ids.get(s.to) : undefined;
                 const target = dest ? (ancestors(dest, ids).at(-1) ?? dest) : undefined;
@@ -151,6 +151,59 @@ export function Player({ scene, initial, components, onNavigate, onClose }: Play
                   </div>
                 );
               })}
+            <svg
+              aria-hidden="true"
+              viewBox={[page.x, page.y, page.width, page.height].join(' ')}
+              style={{
+                width: page.width,
+                height: page.height,
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                pointerEvents: 'none',
+              }}
+            >
+              <defs>
+                <marker id={marker} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                  <path fill="#6757ea" d="M0 0L8 4 0 8Z" />
+                </marker>
+              </defs>
+              {slide.map((s) => {
+                const wire = s.kind === 'wire';
+                const from = wire ? s.from : s.branchOf;
+                const to = wire ? s.to : s.id;
+                if (!from || !to || !slideIds.has(from) || !slideIds.has(to)) return null;
+                const a = ids.get(from)!,
+                  b = ids.get(to)!;
+                const { x, y, tx, ty } = connectionEnds(a, b, ids);
+                return (
+                  <g key={s.id}>
+                    <path
+                      d={connector(a, b, ids, s.routing)}
+                      fill="none"
+                      stroke={wire ? '#6757ea' : '#54988e'}
+                      strokeWidth="2"
+                      markerEnd={wire ? 'url(#' + marker + ')' : undefined}
+                    />
+                    {wire && s.text && (
+                      <text
+                        x={(x + tx) / 2}
+                        y={(y + ty) / 2}
+                        dominantBaseline="middle"
+                        textAnchor="middle"
+                        fontSize="14"
+                        fill="#302858"
+                        stroke="white"
+                        strokeWidth="6"
+                        paintOrder="stroke"
+                      >
+                        {s.text}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
           </div>
         </div>
         <div className="pr-bar" role="toolbar" aria-label="Playback">
