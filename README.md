@@ -128,3 +128,7 @@ Pass an array of `PictureExport` objects to the editor's `exporters` prop. Each 
 ### Table views
 
 Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })` to get source indices for a filtered, naturally sorted view. Omit column for global search. Filtering and sorting are local. Apply `growTable`, `deleteBoardTableRows` or `deleteTableColumn` to the original table. Structural edits are shared and undoable.
+
+### Inline formatting
+
+`board.format(shapeId, start, end, 'italic', true)` applies a mark to the half-open UTF-16 range. Set the final argument to false to remove it. Supported formats are bold, italic, underline and strike. The board stores formatting on Loro text. Graph projections expose normalized marks, and `textRuns(text, marks)` produces styled spans for custom renderers. Use compatible editor and server versions starting at alpha.12. Existing plain strings remain supported.

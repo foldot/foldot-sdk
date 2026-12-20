@@ -1,3 +1,6 @@
+import { Italic, Underline, Strikethrough } from 'lucide-react';
+import { decoration, textRuns, mergeDraft } from './runs';
+import { type Format, validRange } from './contract';
 import { TableFocus, resizeTable } from './table-view';
 import { MessageCircle } from 'lucide-react';
 import { Pins, DiscussionPanel, type Discussion } from './comments';
@@ -149,6 +152,21 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['image', 'Image', ImagePlus, ''],
 ];
 const colors = ['#ffe893', '#ffb19b', '#dbd5ff', '#9be6d1', '#b0d7ff', '#ffffff', '#5346df', '#152f32'];
+function styled(s: Shape) {
+  if (!s.marks?.length) return s.text;
+  return textRuns(s.text, s.marks).map(({ text, formats }, i) => (
+    <span
+      key={i}
+      style={{
+        fontWeight: formats.includes('bold') ? 700 : undefined,
+        fontStyle: formats.includes('italic') ? 'italic' : undefined,
+        textDecoration: decoration(formats) || undefined,
+      }}
+    >
+      {text}
+    </span>
+  ));
+}
 const Visual = memo(function Visual({
   s,
   components,
@@ -161,7 +179,7 @@ const Visual = memo(function Visual({
   if (s.kind === 'stack')
     return (
       <>
-        <span>{s.text}</span>
+        <span>{styled(s)}</span>
         <div className="pr-paper" style={{ background: s.fill }} data-peel="" />
       </>
     );
@@ -195,7 +213,7 @@ const Visual = memo(function Visual({
             vectorEffect="non-scaling-stroke"
           />
         </svg>
-        <span>{s.text}</span>
+        <span>{styled(s)}</span>
       </>
     );
   if (s.kind === 'image') return <Photo image={s} />;
@@ -226,7 +244,7 @@ const Visual = memo(function Visual({
     const C = components[s.component];
     return <C shape={s} playing={playing} />;
   }
-  return <span>{s.text}</span>;
+  return <span>{styled(s)}</span>;
 });
 function box(s: Shape) {
   return {
@@ -327,6 +345,10 @@ export function Pinraft({
     [pointer, point] = useState<Point>();
   const [menu, context] = useState<Point>(),
     [laser, trail] = useState<Point[]>([]);
+  const originalText = useRef('');
+  const [conflict, recover] = useState<string>();
+  const inputText = useRef<HTMLTextAreaElement>(null);
+  const [range, setRange] = useState<[number, number]>([0, 0]);
   const [textSeed, seed] = useState<string>();
   const touch = useRef(new Map<number, Point>()),
     pinching = useRef(false),
@@ -577,6 +599,32 @@ export function Pinraft({
     if (!locked) board.edit(layerOrder(doc.shapes, selection, up, end));
     context(undefined);
     panelTo('');
+  }
+  function hasMark(format: Format) {
+    return !!only?.marks?.some((m) => m.format === format && m.start <= range[0] && m.end >= range[1]);
+  }
+  function formatSelection(format: Format) {
+    const el = inputText.current;
+    if (!only || !el || locked || only.table) return;
+    const start = el.selectionStart,
+      end = el.selectionEnd;
+    if (!validRange(el.value, start, end)) {
+      tell('Select text to format');
+      return;
+    }
+    if (originalText.current !== only.text) {
+      tell('Text changed remotely. Finish editing before formatting.');
+      return;
+    }
+    if (el.value !== only.text) {
+      set(only, { text: el.value });
+      originalText.current = el.value;
+    }
+    const current = board.get().shapes.find((v) => v.id === only.id);
+    if (!current || current.locked) return;
+    const enabled = !current.marks?.some((m) => m.format === format && m.start <= start && m.end >= end);
+    board.format(only.id, start, end, format, enabled);
+    setRange([start, end]);
   }
   function patch(change: Partial<Shape>) {
     if (!locked) board.edit(picked.map((s) => ({ ...s, ...change })));
@@ -1562,6 +1610,8 @@ export function Pinraft({
                   )}
                 {ed === s.id ? (
                   <textarea
+                    ref={inputText}
+                    onSelect={(e) => setRange([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])}
                     aria-label="Edit content"
                     autoFocus
                     defaultValue={
@@ -1575,13 +1625,24 @@ export function Pinraft({
                         : (textSeed ?? s.text)
                     }
                     onPointerDown={(e) => e.stopPropagation()}
-                    onFocus={(e) =>
+                    onFocus={(e) => {
+                      originalText.current = s.text;
                       textSeed === undefined
                         ? e.target.select()
-                        : e.target.setSelectionRange(e.target.value.length, e.target.value.length)
-                    }
+                        : e.target.setSelectionRange(e.target.value.length, e.target.value.length);
+                    }}
                     onKeyDown={(e) => {
                       if (e.nativeEvent.isComposing) return;
+                      if ((e.metaKey || e.ctrlKey) && !s.table) {
+                        const key = ({ b: 'bold', i: 'italic', u: 'underline' } as Record<string, Format>)[
+                          e.key.toLowerCase()
+                        ];
+                        if (key) {
+                          e.preventDefault();
+                          formatSelection(key);
+                          return;
+                        }
+                      }
                       if (e.key === 'Escape') {
                         e.currentTarget.dataset.cancel = 'yes';
                         setEd(undefined);
@@ -1600,7 +1661,13 @@ export function Pinraft({
                       setEd(undefined);
                       seed(undefined);
                       if (e.target.dataset.cancel) return;
-                      const value = e.target.value;
+                      const value = s.table
+                        ? e.target.value
+                        : mergeDraft(originalText.current, e.target.value, s.text);
+                      if (value === undefined || s.locked || (s.parent && ids.get(s.parent)?.locked)) {
+                        if (e.target.value !== originalText.current) recover(e.target.value);
+                        return;
+                      }
                       if (s.table)
                         set(s, {
                           table: pasteBoardTableRange(
@@ -1873,6 +1940,19 @@ export function Pinraft({
         </Btn>
       </div>
       {renderToolbar?.(ctx)}
+      {conflict !== undefined && (
+        <div className="pr-recover" role="alert">
+          <strong>Another editor changed this text</strong>
+          <p>The shared version was kept. Copy your draft before closing.</p>
+          <textarea
+            aria-label="Your draft"
+            readOnly
+            value={conflict}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <button onClick={() => recover(undefined)}>Close draft</button>
+        </div>
+      )}
       {tableView && only?.id === tableView && only.table && !locked && (
         <TableFocus board={board} shape={only} close={() => focusTable(undefined)} />
       )}
@@ -2330,9 +2410,36 @@ export function Pinraft({
                         ))}
                       </select>
                     )}
-                    <Btn label="Bold" active={!!only.bold} run={() => patch({ bold: !only.bold })}>
-                      <Bold />
-                    </Btn>
+                    {ed && range[0] !== range[1] ? (
+                      <>
+                        {(
+                          [
+                            ['bold', Bold],
+                            ['italic', Italic],
+                            ['underline', Underline],
+                            ['strike', Strikethrough],
+                          ] as const
+                        ).map(([key, Icon]) => (
+                          <button
+                            key={key}
+                            className={hasMark(key) ? 'pr-active' : ''}
+                            title={key}
+                            aria-label={
+                              key === 'strike' ? 'Strikethrough' : key[0].toUpperCase() + key.slice(1)
+                            }
+                            aria-pressed={hasMark(key)}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => formatSelection(key)}
+                          >
+                            <Icon />
+                          </button>
+                        ))}
+                      </>
+                    ) : (
+                      <Btn label="Bold" active={!!only.bold} run={() => patch({ bold: !only.bold })}>
+                        <Bold />
+                      </Btn>
+                    )}
                     <Btn label="Decrease font size" run={() => sizeText(-2)}>
                       <Minus />
                     </Btn>

@@ -19,6 +19,20 @@ export const kinds = [
   'comment',
 ] as const;
 export type Kind = (typeof kinds)[number];
+export const formats = ['bold', 'italic', 'underline', 'strike'] as const;
+export type Format = (typeof formats)[number];
+export type Mark = { start: number; end: number; format: Format };
+export function validRange(text: string, start: number, end: number) {
+  return (
+    Number.isInteger(start) &&
+    Number.isInteger(end) &&
+    start >= 0 &&
+    start < end &&
+    end <= text.length &&
+    !/[\uDC00-\uDFFF]/.test(text.charAt(start)) &&
+    !/[\uDC00-\uDFFF]/.test(text.charAt(end))
+  );
+}
 export type Shape = {
   id: string;
   kind: Kind;
@@ -31,6 +45,7 @@ export type Shape = {
   fill: string;
   ink: string;
   text: string;
+  marks?: Mark[];
   size: number;
   parent?: string;
   to?: string;
@@ -124,7 +139,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id kind x y width height angle z fill ink text size parent to replyTo resolved crop source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id kind x y width height angle z fill ink text marks size parent to replyTo resolved crop source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -169,6 +184,9 @@ export function validate(data: DocumentData) {
       seen.has(s.id) ||
       !kinds.includes(s.kind) ||
       typeof s.text !== 'string' ||
+      (s.marks !== undefined &&
+        (!Array.isArray(s.marks) ||
+          s.marks.some((m) => !m || !formats.includes(m.format) || !validRange(s.text, m.start, m.end)))) ||
       !Number.isFinite(s.z) ||
       ![s.x, s.y, s.width, s.height, s.size, s.angle].every(number) ||
       Math.min(s.size, s.width, s.height) <= 0 ||
@@ -231,16 +249,43 @@ function readPages(doc: Source) {
       }
     : {};
 }
-export function projectShape(id: string, obj: unknown) {
-  const { geometry, ...fields } = obj as Record<string, unknown>;
-  return { ...fields, ...(geometry as object), id } as Shape;
+type RichRow = {
+  get: (key: string) => { toDelta?: () => { insert: string; attributes?: Record<string, unknown> }[] };
+};
+export function projectShape(id: string, obj: unknown, lookup?: () => unknown) {
+  const { geometry, rich, ...fields } = obj as Record<string, unknown>;
+  const result = { ...fields, ...(geometry as object), id } as Shape;
+  if (rich) {
+    const deltas = (lookup?.() as RichRow)?.get('text')?.toDelta?.();
+    if (!deltas) throw Error('Missing formatted text');
+    let offset = 0;
+    const marks: Mark[] = [];
+    const last = new Map<Format, Mark>();
+    for (const { insert, attributes } of deltas) {
+      for (const format of formats)
+        if (attributes?.[format] === true) {
+          const prior = last.get(format);
+          if (prior && prior.end === offset) prior.end += insert.length;
+          else {
+            const mark = { start: offset, end: offset + insert.length, format };
+            marks.push(mark);
+            last.set(format, mark);
+          }
+        }
+      offset += insert.length;
+    }
+    if (marks.length) result.marks = marks;
+  }
+  return result;
 }
 export function compareShapes(a: Shape, b: Shape) {
   return a.z - b.z || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 export function project(doc: Source): DocumentData {
   const meta = doc.getMap('meta');
-  const shapes = Object.entries(doc.getMap('shapes').toJSON()).map(([id, obj]) => projectShape(id, obj));
+  const shapes = Object.entries(doc.getMap('shapes').toJSON()).map(([id, obj]) =>
+    projectShape(id, obj, () => doc.getMap('shapes').get(id)),
+  );
   return validate({
     ...readPages(doc),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),

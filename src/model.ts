@@ -2,6 +2,9 @@ import { LoroDoc, LoroMap } from 'loro-crdt/base64';
 import { createHistory } from './history';
 import {
   validate,
+  formats,
+  validRange,
+  type Format,
   project,
   projectShape,
   compareShapes,
@@ -28,6 +31,13 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
   )
     map.set('geometry', geometry(s));
   if (before?.text !== text || !before) map.ensureMergeableText('text').update(text);
+  if (before?.marks !== s.marks && JSON.stringify(before?.marks) !== JSON.stringify(s.marks)) {
+    const value = map.ensureMergeableText('text');
+    if (before?.marks && text.length)
+      for (const key of formats) value.unmark({ start: 0, end: text.length }, key);
+    for (const { start, end, format } of s.marks ?? []) value.mark({ start, end }, format, true);
+    map.set('rich', true);
+  }
   for (const name of new Set([...Object.keys(before || {}), ...Object.keys(rest)])) {
     if (
       [
@@ -39,6 +49,7 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
         'height',
         'angle',
         'text',
+        'marks',
         '__proto__',
         'constructor',
         'prototype',
@@ -94,6 +105,7 @@ export class Board {
   constructor(
     initial: DocumentData | Graph | Uint8Array | null = { version: 1, title: 'Untitled', shapes: [] },
   ) {
+    this.doc.configTextStyle(Object.fromEntries(formats.map((k) => [k, { expand: 'after' as const }])));
     if (initial === null) {
       this.current = { version: 1, title: 'Connecting', shapes: [] };
       this.history = createHistory(this.doc);
@@ -152,6 +164,18 @@ export class Board {
     this.edit([{ ...s, ...patch, id, kind: s.kind }]);
   }
 
+  format(id: string, start: number, end: number, key: Format, enabled = true) {
+    const s = this.current.shapes.find((v) => v.id === id);
+    if (!s || !formats.includes(key) || !validRange(s.text, start, end)) throw Error('Invalid text range');
+    if (s.locked || this.current.shapes.some((f) => f.id === s.parent && f.locked)) throw Error('Locked');
+    const row = this.doc.getMap('shapes').get(id) as LoroMap;
+    const text = row.ensureMergeableText('text');
+    if (enabled) text.mark({ start, end }, key, true);
+    else text.unmark({ start, end }, key);
+    if (!row.get('rich')) row.set('rich', true);
+    this.doc.commit();
+    this.refreshHistory(new Set([id]));
+  }
   isReady() {
     return this.doc.getMap('meta').get('version') === 1;
   }
@@ -166,8 +190,15 @@ export class Board {
     this.listeners.forEach((fn) => fn());
   }
   edit(changes: Shape[], removed: string[] = [], title?: string, pages?: Sheet[]) {
-    validate({ version: 1, title: title ?? this.current.title, shapes: changes, pages });
     const before = new Map(this.current.shapes.map((s) => [s.id, s]));
+    // Marks carried through a text replacement use the previous coordinate system.
+    // Let the CRDT shift those anchors before reading the normalized ranges.
+    const checked = changes.map((s) =>
+      s?.marks && s.marks === before.get(s.id)?.marks && s.text !== before.get(s.id)?.text
+        ? { ...s, marks: undefined }
+        : s,
+    );
+    validate({ version: 1, title: title ?? this.current.title, shapes: checked, pages });
     if (new Set(changes.map((s) => s.id)).size !== changes.length) throw Error('Duplicate shape');
     const next = new Map(before);
     const gone = new Set(removed);
@@ -213,7 +244,14 @@ export class Board {
       }
     }
     changes = [...edits.values()];
-    validate({ version: 1, title: title ?? this.current.title, shapes: changes, pages });
+    validate({
+      version: 1,
+      title: title ?? this.current.title,
+      shapes: changes.map((s) =>
+        s.marks && s.marks === before.get(s.id)?.marks ? { ...s, marks: undefined } : s,
+      ),
+      pages,
+    });
     checkRelations(next, pages ?? this.current.pages);
     if (next.size > 50000) throw Error('Board is full');
     if (this.doc.getMap('meta').get('version') !== 1) throw Error('Waiting for initial sync');
@@ -232,7 +270,11 @@ export class Board {
       this.refresh();
       return;
     }
-    for (const { id } of changes) next.set(id, projectShape(id, (rows.get(id) as LoroMap).toJSON()));
+    for (const { id } of changes)
+      next.set(
+        id,
+        projectShape(id, (rows.get(id) as LoroMap).toJSON(), () => rows.get(id)),
+      );
     this.current = {
       ...this.current,
       title: title ?? this.current.title,
@@ -257,7 +299,7 @@ export class Board {
     }
     const rows = this.doc.getMap('shapes');
     const shapes = this.current.shapes.map((s) =>
-      changed.has(s.id) ? projectShape(s.id, (rows.get(s.id) as LoroMap).toJSON()) : s,
+      changed.has(s.id) ? projectShape(s.id, (rows.get(s.id) as LoroMap).toJSON(), () => rows.get(s.id)) : s,
     );
     this.current = { ...this.current, shapes: shapes.sort(compareShapes) };
     this.listeners.forEach((fn) => fn());

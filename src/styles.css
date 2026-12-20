@@ -1432,3 +1432,30 @@
   background: #ffe6e2;
   color: #ac3426;
 }
+.pr-recover {
+  position: absolute;
+  z-index: 120;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, 90vw);
+  border-radius: 14px;
+  background: white;
+  padding: 22px;
+  box-shadow: 0 12px 64px #17233945;
+}
+.pr-root .pr-recover textarea {
+  width: 100%;
+  min-height: 100px;
+  user-select: text;
+  border: 1px solid #abb6c5;
+  padding: 10px;
+  border-radius: 9px;
+}
+.pr-recover button {
+  background: #08796f;
+  color: white;
+  border-radius: 8px;
+  padding: 9px 12px;
+  margin-top: 12px;
+}

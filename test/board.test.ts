@@ -232,3 +232,31 @@ test('removing a column drops only the corresponding cells', () => {
   assert.equal(t.columns.length, 2);
   assert.throws(() => deleteTableColumn(result, 0));
 });
+test('inline text marks follow Unicode edits, survive copies and merge distinct formats', () => {
+  const s = shape('text', 0, 0, { text: 'A🌱树木' });
+  const a = new Board({ version: 1, title: 'test', shapes: [s] });
+  const b = new Board(a.snapshot());
+  assert.throws(() => a.format(s.id, 2, 4, 'bold'));
+  a.format(s.id, 1, 4, 'bold');
+  b.format(s.id, 3, 5, 'italic');
+  b.merge(a.join(b.snapshot())!);
+  assert.deepEqual(a.get(), b.get());
+  assert.equal(a.get().shapes[0].marks?.length, 2);
+  assert.deepEqual(new Board(a.graph()).graph(), a.graph());
+  a.update(s.id, { text: 'xxxA🌱树木' });
+  assert.equal(a.get().shapes[0].marks?.[0].start, 4);
+  a.undo();
+  assert.equal(a.get().shapes[0].marks?.[0].start, 1);
+  a.format(s.id, 1, 4, 'bold', false);
+  assert.equal(a.get().shapes[0].marks?.length, 1);
+  a.update(s.id, { text: '' });
+  assert.equal(a.get().shapes[0].marks, undefined);
+});
+import { mergeDraft } from '../src/runs';
+test('separate text changes combine and overlapping drafts remain recoverable', () => {
+  assert.equal(mergeDraft('abc', 'abX', 'Abc'), 'AbX');
+  assert.equal(mergeDraft('🌱中文', '🌻中文', '🌱中英'), '🌻中英');
+  assert.equal(mergeDraft('abc', 'abc', 'remote'), 'remote');
+  assert.equal(mergeDraft('abc', 'mine', 'theirs'), undefined);
+  assert.equal(mergeDraft('a', 'Xa', 'Ya'), undefined);
+});

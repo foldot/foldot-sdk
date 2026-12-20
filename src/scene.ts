@@ -1,3 +1,4 @@
+import { decoration, textRuns } from './runs';
 import { wrapLines } from './text-layout';
 import { type Shape, uid } from './model';
 import { canvasOverviewBounds } from './viewport';
@@ -158,8 +159,17 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
         const weight = frame ? 600 : s.bold ? 700 : s.kind === 'button' ? 600 : 500;
         const align = frame ? 'left' : (s.align ?? 'center');
         const spacing = s.kind === 'text' ? -0.025 : -0.02;
-        const label = (t: string, u: number, v: number, size = s.size) =>
-          `<text xml:space="preserve" text-anchor="${align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'}" font-weight="${weight}" fill="${frame ? '#68697f' : s.ink}" x="${u}" y="${v}" font-family="${esc(font)}" letter-spacing="${spacing}em" font-size="${size}">${esc(t)}</text>`;
+        const label = (t: string, u: number, v: number, size = s.size, offset = 0) =>
+          `<text xml:space="preserve" text-anchor="${align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'}" font-weight="${weight}" fill="${frame ? '#68697f' : s.ink}" x="${u}" y="${v}" font-family="${esc(font)}" letter-spacing="${spacing}em" font-size="${size}">${
+            s.marks?.length
+              ? textRuns(t, s.marks, offset)
+                  .map(({ text, formats }) => {
+                    const line = decoration(formats);
+                    return `<tspan${formats.includes('bold') ? ' font-weight="700"' : ''}${formats.includes('italic') ? ' font-style="italic"' : ''}${line ? ' text-decoration="' + line + '"' : ''}>${esc(text)}</tspan>`;
+                  })
+                  .join('')
+              : esc(t)
+          }</text>`;
         const clip = (content: string, radius = 0) =>
           `<clipPath id="bounds${index}"><rect width="${x}" height="${y}" rx="${radius}"/></clipPath><g clip-path="url(#bounds${index})">${content}</g>`;
         const fill = s.outline ? 'none' : s.fill;
@@ -282,15 +292,19 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
             frame ? 1 : (y - 2 * pad) / lh,
           );
           const top = Math.max(pad, (y - lines.length * lh) / 2);
+          let cursor = 0;
           const text = lines
-            .map((l, i) =>
-              label(
+            .map((l, i) => {
+              const start = Math.max(cursor, s.text.indexOf(l, cursor));
+              cursor = start + l.length;
+              return label(
                 l,
                 frame ? 2 : align === 'left' ? pad : align === 'right' ? x - pad : x / 2,
                 frame ? -13 : top + (i + 0.5) * lh + size * 0.35,
                 size,
-              ),
-            )
+                start,
+              );
+            })
             .join('');
           body += frame ? text : clip(text);
         }
