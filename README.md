@@ -146,3 +146,23 @@ Use `duplicatePage(board, pageId)`, `movePage(board, pageId, position)` and `del
 ### Read-only viewer
 
 Render `<BoardViewer data={document} />` for a zoomable scene with page navigation. For live previews use `watchBoard(endpoint, viewToken, receive, status)` and call the returned function on unmount. Use a view token issued by the server for access control. UI restrictions alone do not enforce permissions. Custom React embeds use their plain text fallback.
+
+## Host controls
+
+Use an editorRef to control Pinraft from outside the canvas. Read the current ref at the time of each action. It is null while the initial replica is loading and after unmount.
+
+~~~tsx
+import { useRef } from 'react'
+import { Pinraft, type EditorHandle } from '@pinraft/react'
+import '@pinraft/react/styles.css'
+
+export default function Canvas() {
+  const editor = useRef<EditorHandle | null>(null)
+  return <div style={{height: '80dvh'}}>
+    <button onClick={() => editor.current?.focusSelection()}>Fit selection</button>
+    <Pinraft editorRef={editor} />
+  </div>
+}
+~~~
+
+The handle exposes the command context, viewport, setViewport, clientToBoard, boardToClient, setPage, reveal, focusSelection, runCommand, startDrawing and cancel. Pass onViewportChange for an external zoom display. Coordinates use CSS client pixels and board units. reveal selects an object across pages. It returns false for missing or hidden objects. Commands can opt into the object menu with contextMenu. See the [working example](examples/extension.tsx). The compiled package is tested in isolated React 18.3 and 19 hosts.

@@ -12,6 +12,13 @@ try {
   }).trim();
   const run = (program, ...args) => execFileSync(program, args, { cwd, stdio: 'inherit' });
   const deps = JSON.parse(readFileSync('package.json', 'utf8')).devDependencies;
+  if (process.env.REACT_MAJOR === '18')
+    Object.assign(deps, {
+      react: '18.3.1',
+      'react-dom': '18.3.1',
+      '@types/react': '18.3.28',
+      '@types/react-dom': '18.3.7',
+    });
   writeFileSync(join(cwd, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
   run(
     'npm',
@@ -94,6 +101,19 @@ try {
     assert.equal(await p.locator('.pr-embed').count(), 1);
     await click('Redo');
     assert.equal(await p.locator('.pr-embed').count(), 2);
+    await click('Inspect at 200%');
+    const zoomed = async (value) => p.getByLabel('Host zoom').filter({ hasText: value }).waitFor();
+    await zoomed('200%');
+    await click('Insert at point');
+    const note = p.locator('.pr-note');
+    assert.deepEqual(await note.evaluate((el) => [el.style.left, el.style.top]), ['30px', '40px']);
+    await click('Highlight');
+    assert.equal(await note.evaluate((el) => el.style.backgroundColor), 'rgb(172, 243, 220)');
+    await click('Fit selected');
+    await zoomed('125%');
+    await click('Place metric');
+    await p.mouse.click(450, 300);
+    assert.equal(await p.locator('.pr-embed').count(), 3);
     console.log('independent SDK extension passed');
   } finally {
     await b.close();

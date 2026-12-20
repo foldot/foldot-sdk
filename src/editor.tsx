@@ -23,6 +23,8 @@ import { Settings2, Eye, EyeOff } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import {
   Fragment,
+  useImperativeHandle,
+  type Ref,
   useState,
   useRef,
   useMemo,
@@ -119,7 +121,29 @@ export interface PictureExport {
   label: string;
   run: (data: { scene: Shape[]; frames: Shape[]; title: string }) => Promise<void>;
 }
+export type CanvasViewport = {
+  page: string;
+  center: { x: number; y: number };
+  zoom: number;
+  width: number;
+  height: number;
+};
+export interface EditorHandle extends EditorContext {
+  viewport: CanvasViewport;
+  setViewport: (center: { x: number; y: number }, zoom?: number) => void;
+  clientToBoard: (point: { x: number; y: number }) => { x: number; y: number };
+  boardToClient: (point: { x: number; y: number }) => { x: number; y: number };
+  setPage: (id: string) => boolean;
+  focusSelection: () => boolean;
+  reveal: (id: string) => boolean;
+  runCommand: (id: string) => boolean;
+  startDrawing: (extension: string) => boolean;
+  cancel: () => void;
+}
 export interface PinraftProps {
+  editorRef?: Ref<EditorHandle | null>;
+  onViewportChange?: (view: CanvasViewport) => void;
+
   board?: Board;
   presence?: Presence;
   initial?: DocumentData;
@@ -288,6 +312,8 @@ const bounds = (a: Point, b: Point) => ({
 const editable = (s: Shape) => !['path', 'image', 'embed', 'line', 'arrow'].includes(s.kind);
 export function Pinraft({
   board: provided,
+  editorRef,
+  onViewportChange,
   presence,
   initial,
   components,
@@ -1456,21 +1482,99 @@ export function Pinraft({
     show(frames[(index + d + frames.length) % frames.length]?.id);
   }
   const scale = page ? Math.min((size.width - 50) / page.width, (size.height - 135) / page.height) : 1;
+  const ctx: EditorContext = {
+    board,
+    selection: picked,
+    select: (ids) => select([...new Set(ids)].filter((id) => scene.some((s) => s.id === id))),
+    page: current.id,
+    center: { x: size.width / 2 / z - cam.scrollX, y: size.height / 2 / z - cam.scrollY },
+    insert,
+    fit: () => fit(),
+  };
+  const viewport = useMemo<CanvasViewport>(
+    () => ({
+      page: current.id,
+      center: { x: size.width / 2 / z - cam.scrollX, y: size.height / 2 / z - cam.scrollY },
+      zoom: z,
+      ...size,
+    }),
+    [current.id, cam, size, z],
+  );
+  const reportViewport = useRef(onViewportChange);
+  reportViewport.current = onViewportChange;
+  const ready = board.isReady();
+  useEffect(() => {
+    if (ready && viewport.width && viewport.height) reportViewport.current?.(viewport);
+  }, [viewport, ready]);
+  const startDrawing = (extension: string) => {
+    if (!extensions || !Object.hasOwn(extensions, extension) || !extensions[extension].draw) return false;
+    mode('select');
+    drawWith(extension);
+    return true;
+  };
+  const runCommand = (id: string) => {
+    const command = commands?.find((c) => c.id === id);
+    if (!command || (command.enabled && !command.enabled(ctx))) return false;
+    panelTo('');
+    context(undefined);
+    command.run(ctx);
+    return true;
+  };
+  useImperativeHandle<EditorHandle | null, EditorHandle | null>(editorRef, () =>
+    ready
+      ? {
+          ...ctx,
+          viewport,
+          setViewport: (p, value = z) => {
+            if (![p.x, p.y, value].every(Number.isFinite) || value <= 0) throw Error('Invalid viewport');
+            const zoom = Math.min(30, Math.max(0.1, value));
+            camera({
+              scrollX: size.width / 2 / zoom - p.x,
+              scrollY: size.height / 2 / zoom - p.y,
+              zoom: { value: zoom },
+            });
+          },
+          clientToBoard: world,
+          boardToClient: (p) => {
+            const box = root.current!.getBoundingClientRect();
+            return { x: box.left + (p.x + cam.scrollX) * z, y: box.top + (p.y + cam.scrollY) * z };
+          },
+          setPage: (id) => {
+            if (!pages.some((p) => p.id === id)) return false;
+            pageTo(id);
+            return true;
+          },
+          reveal: (id) => {
+            const item = all.shapes.find((s) => s.id === id);
+            if (!item || item.hidden || item.kind === 'comment' || item.kind === 'wire') return false;
+            const pageId = item.page ?? firstSheet.id;
+            const target = projectScene(all.shapes.filter((s) => (s.page ?? firstSheet.id) === pageId)).find(
+              (s) => s.id === id,
+            )!;
+            if (item.parent && all.shapes.some((s) => s.id === item.parent && s.hidden)) return false;
+            pageTo(pageId);
+            initialized.current = true;
+            select([id]);
+            fit([target]);
+            return true;
+          },
+          focusSelection: () => {
+            if (!pickedScene.length) return false;
+            fit(pickedScene);
+            return true;
+          },
+          cancel: reset,
+          runCommand,
+          startDrawing,
+        }
+      : null,
+  );
   if (!board.isReady())
     return (
       <div className="pr-root">
         <div className="pr-bar pr-top">Opening board… {end}</div>
       </div>
     );
-  const ctx: EditorContext = {
-    board,
-    selection: picked,
-    select: (ids) => select(ids.filter((id) => !!scene.find((s) => s.id === id))),
-    page: current.id,
-    center: { x: size.width / 2 / z - cam.scrollX, y: size.height / 2 / z - cam.scrollY },
-    insert,
-    fit: () => fit(),
-  };
   const pluginActions: QuickAction[] =
     panel !== 'more' && panel !== 'palette'
       ? []
@@ -1485,8 +1589,7 @@ export function Pinraft({
                   {
                     label: ext.draw.label,
                     run: () => {
-                      mode('select');
-                      drawWith(id);
+                      startDrawing(id);
                     },
                   },
                 ]
@@ -1496,8 +1599,7 @@ export function Pinraft({
             label: c.label,
             disabled: c.enabled ? !c.enabled(ctx) : false,
             run: () => {
-              panelTo('');
-              c.run(ctx);
+              runCommand(c.id);
             },
           })),
         ];
@@ -3080,6 +3182,17 @@ export function Pinraft({
                   >
                     Copy
                   </Action>
+                  {commands
+                    ?.filter((c) => c.contextMenu)
+                    .map((c) => (
+                      <Action
+                        key={c.id}
+                        disabled={c.enabled ? !c.enabled(ctx) : false}
+                        run={() => runCommand(c.id)}
+                      >
+                        {c.label}
+                      </Action>
+                    ))}
                   <Action run={() => copyPicture(true)}>Copy as image (PNG)</Action>
                   <Action run={() => copyPicture(false)}>Copy as SVG</Action>
                   <Action disabled={locked} run={duplicate} hint="Ctrl D">

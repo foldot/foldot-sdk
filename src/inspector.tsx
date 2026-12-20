@@ -24,6 +24,7 @@ export type EditorContext = {
   fit: () => void;
 };
 export type Command = {
+  contextMenu?: boolean;
   id: string;
   label: string;
   enabled?: (ctx: EditorContext) => boolean;
