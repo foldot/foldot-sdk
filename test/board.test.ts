@@ -332,3 +332,18 @@ test('search uses literal terms and replaces multiple fields in one reversible e
   b.undo();
   assert.equal(searchBoard(b.query(), '[a]').length, 4);
 });
+import { resizeCrop, refocus, imageWindow } from '../src/image-window';
+test('aspect cropping preserves center and area and pans into the original margins', () => {
+  const image = shape('image', 100, 80, { width: 400, height: 240, source: 'data:image/png;base64,AA==' });
+  const square = refocus(image, 400 / 240, 1, 1, { x: 1, y: 0 });
+  assert.equal(square.width, square.height);
+  assert.ok(Math.abs(square.width * square.height - 96000) < 1e-6);
+  assert.equal(square.x + square.width / 2, 300);
+  const view = imageWindow(square);
+  assert.ok(Math.abs(view.left + 0.6 - 1) < 1e-6);
+  const restored = resizeCrop(square, 400 / 240);
+  assert.ok(Math.abs(restored.width - image.width) < 1e-6);
+  assert.ok(Math.abs(restored.height - image.height) < 1e-6);
+  const board = new Board({ title: 'photo', version: 1, shapes: [square] });
+  assert.deepEqual(new Board(board.graph()).query()[0], board.query()[0]);
+});

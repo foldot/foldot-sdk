@@ -1,8 +1,9 @@
+import { imageWindow, refocus } from './image-window';
 import { useRef, useState, useEffect } from 'react';
-import { cropImage, type Shape, type ImageCrop } from './contract';
-const full = { x: 0, y: 0, zoom: 1 };
+import { type Shape } from './contract';
+
 export function Photo({ image }: { image: Shape }) {
-  const { x, y, zoom } = image.crop ?? full;
+  const { left: x, top: y, width, height } = imageWindow(image);
   return (
     <span
       style={{ display: 'block', width: '100%', height: '100%', overflow: 'hidden', borderRadius: 'inherit' }}
@@ -14,8 +15,8 @@ export function Photo({ image }: { image: Shape }) {
         style={{
           display: 'block',
           objectFit: 'cover',
-          width: zoom * 100 + '%',
-          height: zoom * 100 + '%',
+          width: width * 100 + '%',
+          height: height * 100 + '%',
           maxWidth: 'none',
           transform: 'translate(' + -100 * x + '%,' + -100 * y + '%)',
         }}
@@ -30,21 +31,38 @@ export function CropDialog({
 }: {
   image: Shape;
   close: () => void;
-  apply: (crop?: ImageCrop) => void;
+  apply: (result: Shape) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number; start: ImageCrop } | null>(null);
-  const [c, update] = useState(image.crop ?? full);
+  const drag = useRef<{ id: number; x: number; y: number; start: { x: number; y: number } } | null>(null);
+  const [aspect, loaded] = useState(image.crop?.aspect ?? image.width / image.height);
+  const [ratio, setRatio] = useState(image.width / image.height);
+  const [zoom, magnify] = useState(image.crop?.zoom ?? 1);
+  const [anchor, pan] = useState<{ x: number; y: number }>();
+  const [preset, choose] = useState('Current');
   useEffect(() => {
     const d = dialog.current!;
     d.showModal();
-    return () => d.close();
+    const img = new Image();
+    img.onload = () => loaded(img.naturalWidth / img.naturalHeight);
+    img.src = image.source!;
+    return () => {
+      img.onload = null;
+      d.close();
+    };
   }, []);
-  function move(x: number, y: number, zoom = c.zoom) {
-    const clamp = (v: number) => Math.min(1 - 1 / zoom, Math.max(0, v));
-    update({ x: clamp(x), y: clamp(y), zoom });
-  }
-  const save = () => apply(cropImage(image, c).crop);
+  const c = image.crop ?? { x: 0, y: 0, zoom: 1 };
+  const original = imageWindow(image);
+  const start = c.aspect
+    ? { x: original.left + 0.5 / original.width, y: original.top + 0.5 / original.height }
+    : {
+        x: 0.5 + (c.x + 0.5 / c.zoom - 0.5) / Math.max(1, (aspect * image.height) / image.width),
+        y: 0.5 + (c.y + 0.5 / c.zoom - 0.5) / Math.max(1, image.width / image.height / aspect),
+      };
+  const next = refocus(image, aspect, ratio, zoom, anchor ?? start);
+  const view = imageWindow(next);
+  const center = { x: view.left + 0.5 / view.width, y: view.top + 0.5 / view.height };
+  const save = () => apply(next);
   return (
     <dialog
       className="pr-crop"
@@ -62,39 +80,77 @@ export function CropDialog({
       onPaste={(e) => e.stopPropagation()}
     >
       <strong>Crop image</strong>
+      <div className="pr-crop-presets">
+        {Object.entries({
+          Current: image.width / image.height,
+          Original: aspect,
+          '1:1': 1,
+          '4:3': 4 / 3,
+          '16:9': 16 / 9,
+          '9:16': 9 / 16,
+          Custom: ratio,
+        }).map(([key, value]) => (
+          <button
+            key={key}
+            aria-pressed={preset === key}
+            onClick={() => {
+              choose(key);
+              setRatio(value);
+              pan(center);
+            }}
+          >
+            {key}
+          </button>
+        ))}
+      </div>
+      {preset === 'Custom' && (
+        <label>
+          Aspect ratio
+          <input
+            aria-label="Custom aspect ratio"
+            type="range"
+            min=".1"
+            max="4"
+            step=".01"
+            value={ratio}
+            onChange={(e) => setRatio(Number(e.target.value))}
+          />
+          {ratio.toFixed(2)}
+        </label>
+      )}
       <div
         className="pr-crop-window"
         tabIndex={0}
         aria-label="Drag or use arrow keys to reposition"
         style={{
-          aspectRatio: image.width / image.height,
-          width: 'min(100%, ' + (46 * image.width) / image.height + 'dvh)',
+          aspectRatio: ratio,
+          width: 'min(100%, ' + 42 * ratio + 'dvh)',
         }}
         onKeyDown={(e) => {
           if (!e.key.startsWith('Arrow')) return;
           e.preventDefault();
-          const step = (e.shiftKey ? 0.1 : 0.01) / c.zoom;
-          move(
-            c.x + (e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0),
-            c.y + (e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0),
-          );
+          const step = e.shiftKey ? 0.1 : 0.01;
+          pan({
+            x: center.x + (e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0) / view.width,
+            y: center.y + (e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0) / view.height,
+          });
         }}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, start: c };
+          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, start: center };
         }}
         onLostPointerCapture={() => (drag.current = null)}
         onPointerMove={(e) => {
           const d = drag.current;
           if (!d || d.id !== e.pointerId) return;
           const r = e.currentTarget.getBoundingClientRect();
-          move(
-            d.start.x - (e.clientX - d.x) / r.width / c.zoom,
-            d.start.y - (e.clientY - d.y) / r.height / c.zoom,
-          );
+          pan({
+            x: d.start.x - (e.clientX - d.x) / r.width / view.width,
+            y: d.start.y - (e.clientY - d.y) / r.height / view.height,
+          });
         }}
       >
-        <Photo image={{ ...image, crop: c }} />
+        <Photo image={next} />
       </div>
       <label>
         Zoom{' '}
@@ -104,17 +160,25 @@ export function CropDialog({
           min="1"
           max="10"
           step=".01"
-          value={c.zoom}
+          value={zoom}
           onChange={(e) => {
-            const z = Number(e.target.value),
-              shift = 0.5 / c.zoom - 0.5 / z;
-            move(c.x + shift, c.y + shift, z);
+            pan(center);
+            magnify(Number(e.target.value));
           }}
         />
-        {Math.round(c.zoom * 100)}%
+        {Math.round(zoom * 100)}%
       </label>
       <footer>
-        <button onClick={() => update(full)}>Reset</button>
+        <button
+          onClick={() => {
+            choose('Original');
+            setRatio(aspect);
+            magnify(1);
+            pan({ x: 0.5, y: 0.5 });
+          }}
+        >
+          Reset
+        </button>
         <button onClick={close}>Cancel</button>
         <button onClick={save}>Apply</button>
       </footer>

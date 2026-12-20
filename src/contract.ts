@@ -599,24 +599,24 @@ export function parseBoard(input: unknown): DocumentData {
     : validate(input as DocumentData);
 }
 
-export type ImageCrop = { x: number; y: number; zoom: number };
+export type ImageCrop = { x: number; y: number; zoom: number; aspect?: number };
 function validCrop(c: ImageCrop) {
   return (
     !!c &&
-    Object.keys(c).length === 3 &&
+    Object.keys(c).every((k) => ['x', 'y', 'zoom', 'aspect'].includes(k)) &&
+    (c.aspect === undefined || (Number.isFinite(c.aspect) && c.aspect > 0 && c.aspect < 1e7)) &&
     [c.x, c.y, c.zoom].every(Number.isFinite) &&
     c.zoom >= 1 &&
     c.zoom <= 10 &&
     c.x >= 0 &&
     c.y >= 0 &&
-    c.x <= 1 - 1 / c.zoom &&
-    c.y <= 1 - 1 / c.zoom
+    (c.aspect ? c.x < 1 && c.y < 1 : c.x <= 1 - 1 / c.zoom && c.y <= 1 - 1 / c.zoom)
   );
 }
 export function cropImage(image: Shape, crop?: ImageCrop): Shape {
   if (image.kind !== 'image' || !image.source || (crop !== undefined && !validCrop(crop)))
     throw Error('Invalid image crop');
-  return { ...image, crop: crop && crop.zoom > 1 ? { ...crop } : undefined };
+  return { ...image, crop: crop && (crop.zoom > 1 || crop.aspect) ? { ...crop } : undefined };
 }
 
 export function wire(from: Shape, to: Shape, routing: Shape['routing'] = 'curve') {

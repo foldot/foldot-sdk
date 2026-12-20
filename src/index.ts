@@ -28,3 +28,4 @@ export { searchBoard, replaceBoardText, type SearchOptions } from './search';
 export { componentLibrary, instantiate } from './library';
 export { unframe } from './scene';
 export { sharedVersions, type SavedVersion } from './versions';
+export { resizeCrop, refocus, imageWindow } from './image-window';

@@ -246,3 +246,7 @@ Editors using Presence can opt into viewport sharing. The Follow a view menu ena
 ### Shared room checkpoints
 
 `sharedVersions('/versions', room)` returns list(), save(name) and read(id) methods. Save captures the most recent committed server graph. Wait for Live before saving. The read method returns DocumentData suitable for a new Board. Keep the edit key private.
+
+### Aspect crops
+
+`refocus(photo, sourceAspect, frameRatio, zoom, center)` accepts normalized source coordinates for the focal point. resizeCrop changes the frame around its center while preserving area. imageWindow returns the fitted size and offsets for rendering. Legacy crops without aspect keep their original cover behavior. Editable documents and SVG retain full source pixels.

@@ -1,3 +1,4 @@
+import { imageWindow } from './image-window';
 import { ancestors, descendants } from './contract';
 import { gradientGeometry } from './paint';
 import { pathData } from './curves';
@@ -281,9 +282,9 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
             break;
           case 'image':
             {
-              const { x: left, y: top, zoom } = s.crop ?? { x: 0, y: 0, zoom: 1 };
+              const { left, top, width: sx, height: sy } = imageWindow(s);
               body = clip(
-                `<svg width="${x}" height="${y}" overflow="hidden"><image x="${-left * x * zoom}" y="${-top * y * zoom}" width="${x * zoom}" height="${y * zoom}" preserveAspectRatio="xMidYMid slice" href="${s.source || ''}"/></svg>`,
+                `<svg width="${x}" height="${y}" overflow="hidden"><image x="${-left * x * sx}" y="${-top * y * sy}" width="${x * sx}" height="${y * sy}" preserveAspectRatio="xMidYMid slice" href="${s.source || ''}"/></svg>`,
                 s.radius ?? 7,
               );
             }

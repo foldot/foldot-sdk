@@ -3665,10 +3665,19 @@ export function Pinraft({
               current.locked ||
               lockedBy(current) ||
               current.source !== cropping.source ||
+              current.width !== cropping.width ||
+              current.height !== cropping.height ||
               JSON.stringify(current.crop) !== JSON.stringify(cropping.crop)
             )
               tell('Image changed. Reopen crop to try again.');
-            else set(current, { crop: value });
+            else
+              set(current, {
+                crop: value.crop,
+                x: current.x + (current.width - value.width) / 2,
+                y: current.y + (current.height - value.height) / 2,
+                width: value.width,
+                height: value.height,
+              });
             crop(undefined);
           }}
         />

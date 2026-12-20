@@ -1884,3 +1884,20 @@
     padding: 0 4px;
   }
 }
+.pr-crop-presets {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 12px auto;
+}
+.pr-root .pr-crop-presets button {
+  background: #edf1f6;
+  color: #243042;
+  padding: 6px 10px;
+  margin: 0;
+  font-size: 13px;
+}
+.pr-root .pr-crop-presets button[aria-pressed='true'] {
+  background: #09766b;
+  color: white;
+}
