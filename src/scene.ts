@@ -1,3 +1,4 @@
+import { compoundPath } from './boolean';
 import { imageWindow } from './image-window';
 import { ancestors, descendants } from './contract';
 import { gradientGeometry } from './paint';
@@ -231,6 +232,9 @@ export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width
             : '';
         let body = '';
         switch (s.kind) {
+          case 'compound':
+            body = `<path d="${compoundPath(s)}" fill-rule="evenodd" fill="${fill}"${edge}/>`;
+            break;
           case 'ellipse':
             body =
               '<ellipse cx="' +

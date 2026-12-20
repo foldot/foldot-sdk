@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Board, shape, wire } from '../src/model';
+import { combineShapes, combineSelection } from '../src/boolean';
+import { vector } from '../src/scene';
+const a = shape('rect', 0, 0, { width: 100, height: 100, radius: 0, fill: '#128375' });
+const b = shape('rect', 50, 0, { width: 100, height: 100, radius: 0 });
+test('union, intersection, difference and exclusion in board units', () => {
+  const merged = combineShapes([a, b], 'union')!;
+  assert.equal(merged.width, 150);
+  const common = combineShapes([a, b], 'intersection')!;
+  assert.equal(common.x, 50);
+  assert.equal(common.width, 50);
+  const left = combineShapes([a, b], 'difference')!;
+  assert.equal(left.x, 0);
+  assert.equal(left.width, 50);
+  assert.equal(combineShapes([a, b], 'xor')!.contours!.length, 2);
+  assert.equal(combineShapes([a, { ...b, x: 200 }], 'intersection'), undefined);
+});
+test('a subtracted hole is preserved in export, undo and reload', () => {
+  const inner = shape('ellipse', 25, 25, { width: 50, height: 50 });
+  const board = new Board({ version: 1, title: 'logo', shapes: [a, inner] });
+  const logo = combineSelection(board, [a, inner], 'difference')!;
+  assert.equal(logo.contours![0].length, 2);
+  assert.match(vector([logo]).svg, /fill-rule="evenodd"/);
+  assert.deepEqual(new Board(board.graph()).graph(), board.graph());
+  board.undo();
+  assert.equal(board.get().shapes.length, 2);
+  board.redo();
+  assert.deepEqual(board.query()[0].contours, logo.contours);
+});
+test('links block destructive flattening and an empty intersection preserves both shapes', () => {
+  const other = { ...b, x: 300 };
+  const board = new Board({ version: 1, title: 'test', shapes: [a, other] });
+  assert.equal(combineSelection(board, [a, other], 'intersection'), undefined);
+  assert.equal(board.get().shapes.length, 2);
+  board.edit([wire(a, other)]);
+  assert.throws(() => combineSelection(board, [a, other], 'union'));
+  assert.equal(board.get().shapes.length, 3);
+});

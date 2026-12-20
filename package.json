@@ -1,6 +1,6 @@
 {
   "name": "@pinraft/react",
-  "version": "0.1.0-alpha.38",
+  "version": "0.1.0-alpha.39",
   "type": "module",
   "license": "MIT",
   "description": "An embeddable, local-first infinite canvas for React. Connect frames and play your prototype.",
@@ -27,6 +27,7 @@
   "dependencies": {
     "loro-crdt": "1.21.2",
     "lucide-react": "1.94.0",
+    "polygon-clipping": "0.15.7",
     "svgpath": "2.7.3"
   },
   "devDependencies": {

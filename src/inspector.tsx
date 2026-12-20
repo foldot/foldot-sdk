@@ -108,7 +108,7 @@ export function Inspector({
             }
             if (n !== val)
               update({
-                ...(key === 'weight' && ['rect', 'ellipse'].includes(s.kind)
+                ...(key === 'weight' && ['rect', 'ellipse', 'compound'].includes(s.kind)
                   ? { stroke: s.stroke ?? s.ink }
                   : {}),
                 [key]: key === 'angle' ? (n * Math.PI) / 180 : key === 'opacity' ? n / 100 : n,
@@ -241,7 +241,8 @@ export function Inspector({
             </>
           )}
           <hr />
-          {(isPolygon(s.kind) || ['ellipse', 'rect', 'path', 'line', 'arrow'].includes(s.kind)) && (
+          {(isPolygon(s.kind) ||
+            ['ellipse', 'rect', 'path', 'line', 'arrow', 'compound'].includes(s.kind)) && (
             <>
               <b>Stroke</b>
               {s.kind === 'path' && s.closed && (
@@ -274,7 +275,9 @@ export function Inspector({
                     onChange={(e) =>
                       update({
                         dash: e.target.value as Shape['dash'],
-                        ...(['rect', 'ellipse'].includes(s.kind) ? { stroke: s.stroke ?? s.ink } : {}),
+                        ...(['rect', 'ellipse', 'compound'].includes(s.kind)
+                          ? { stroke: s.stroke ?? s.ink }
+                          : {}),
                       })
                     }
                   >

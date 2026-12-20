@@ -1901,3 +1901,17 @@
   background: #09766b;
   color: white;
 }
+.pr-root .pr-combine {
+  top: 75px;
+  right: 14px;
+  padding: 14px;
+  max-height: calc(100% - 160px);
+}
+.pr-root .pr-combine small {
+  max-width: 200px;
+  white-space: normal;
+  color: #506277;
+}
+.pr-stage .pr-compound {
+  pointer-events: none;
+}

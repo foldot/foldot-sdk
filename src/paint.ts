@@ -2,7 +2,7 @@ import type { Shape } from './contract';
 import { isPolygon } from './geometry';
 
 export function canPaint(kind: Shape['kind']) {
-  return isPolygon(kind) || ['rect', 'ellipse', 'frame', 'button', 'note'].includes(kind);
+  return isPolygon(kind) || ['rect', 'ellipse', 'frame', 'button', 'note', 'compound'].includes(kind);
 }
 export function paintCSS(item: Shape) {
   const { gradient: g, fill } = item;

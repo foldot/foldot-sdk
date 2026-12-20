@@ -1,3 +1,5 @@
+import { canCombine, combineSelection, type BooleanOperation } from './boolean';
+import { Combine } from 'lucide-react';
 import { FollowControls } from './presence';
 import { fitPeerViewport } from './viewport';
 import { Users } from 'lucide-react';
@@ -818,6 +820,7 @@ export function Pinraft({
     // The hand can select anywhere within it. Keep dragged selections intact.
     if (
       item?.outline &&
+      item.kind !== 'compound' &&
       !item.text &&
       (e.button === 2 || tool === 'select') &&
       !selection.has(item.id) &&
@@ -1795,6 +1798,16 @@ export function Pinraft({
     panelTo('');
     context(undefined);
   };
+  function combine(operation: BooleanOperation) {
+    try {
+      const result = combineSelection(board, picked, operation);
+      if (result) select([result.id]);
+      else tell('Empty result. No shapes changed.');
+    } catch {
+      tell('Unable to combine. Use simple, unlinked shapes.');
+    }
+    panelTo('');
+  }
   const copyPicture = (png: boolean) => {
     context(undefined);
     panelTo('');
@@ -3300,6 +3313,7 @@ export function Pinraft({
                     'star',
                     'chevron',
                     'callout',
+                    'compound',
                   ].includes(only.kind) && (
                     <>
                       <label className="pr-color" title="Stroke color">
@@ -3322,6 +3336,11 @@ export function Pinraft({
                   )}
                 {canArrange && (
                   <>
+                    {canCombine(picked) && (!container?.layout || container.layout === 'free') && (
+                      <Btn label="Combine shapes" active={panel === 'combine'} run={toggle('combine')}>
+                        <Combine />
+                      </Btn>
+                    )}
                     <Btn
                       label="Arrange grid"
                       run={() => insert([...arrangeBoxes(picked, 'grid', 0, 24).values()] as Shape[])}
@@ -3395,6 +3414,16 @@ export function Pinraft({
             </Btn>
           </SelectionBar>
         )}
+      {panel === 'combine' && canCombine(picked) && (
+        <div className="pr-pop pr-combine">
+          <b>Combine shapes</b>
+          <Action run={() => combine('union')}>Union</Action>
+          <Action run={() => combine('difference')}>Subtract front</Action>
+          <Action run={() => combine('intersection')}>Intersect</Action>
+          <Action run={() => combine('xor')}>Exclude overlap</Action>
+          <small>Curves become polygon outlines. Undo restores the original shapes.</small>
+        </div>
+      )}
       {panel === 'color' && focused && !locked && (
         <div
           className="pr-pop pr-palette"

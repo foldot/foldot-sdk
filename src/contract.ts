@@ -14,6 +14,7 @@ export const kinds = [
   'triangle',
   'star',
   'polygon',
+  'compound',
   'chevron',
   'callout',
   'line',
@@ -71,6 +72,7 @@ export type Shape = {
   crop?: ImageCrop;
   source?: string;
   points?: number[][];
+  contours?: number[][][][];
   closed?: boolean;
   noStroke?: boolean;
   interior?: string;
@@ -168,12 +170,36 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo resolved crop source points closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
 const strings = (o: unknown) =>
   o && typeof o === 'object' && !Array.isArray(o) && Object.values(o).every((v) => typeof v === 'string');
+function validContours(value: unknown) {
+  let total = 0;
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (poly) =>
+        Array.isArray(poly) &&
+        poly.length > 0 &&
+        poly.every(
+          (ring) =>
+            Array.isArray(ring) &&
+            ring.length >= 4 &&
+            (total += ring.length) <= 50000 &&
+            ring.every(
+              (p) =>
+                Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v) && v >= 0 && v <= 1),
+            ) &&
+            ring[0][0] === ring.at(-1)[0] &&
+            ring[0][1] === ring.at(-1)[1],
+        ),
+    )
+  );
+}
 export function validate(data: DocumentData) {
   if (
     !data ||
@@ -271,6 +297,7 @@ export function validate(data: DocumentData) {
       (s.source !== undefined &&
         (typeof s.source !== 'string' ||
           !/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(s.source))) ||
+      (s.kind === 'compound' ? !validContours(s.contours) : s.contours !== undefined) ||
       (s.noStroke !== undefined && (s.kind !== 'path' || typeof s.noStroke !== 'boolean')) ||
       (s.closed !== undefined &&
         (s.kind !== 'path' ||

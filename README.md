@@ -250,3 +250,7 @@ Editors using Presence can opt into viewport sharing. The Follow a view menu ena
 ### Aspect crops
 
 `refocus(photo, sourceAspect, frameRatio, zoom, center)` accepts normalized source coordinates for the focal point. resizeCrop changes the frame around its center while preserving area. imageWindow returns the fitted size and offsets for rendering. Legacy crops without aspect keep their original cover behavior. Editable documents and SVG retain full source pixels.
+
+### Boolean geometry
+
+combineShapes accepts sibling geometry and union, difference, intersection or xor. The first shape supplies the base for difference. The operation returns an independent compound path, or undefined for an empty result. combineSelection applies it atomically to an unlocked selection with no label text or dependent links. Curves are approximated with polygons. Normalized closed contours retain holes during resizing and export. Dependency licenses are included in NOTICE.

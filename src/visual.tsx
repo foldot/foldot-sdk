@@ -1,3 +1,4 @@
+import { compoundPath } from './boolean';
 import { paintCSS, gradientGeometry } from './paint';
 import { useId } from 'react';
 import { WidgetBoundary } from './widgets';
@@ -61,7 +62,7 @@ export const Visual = memo(function Visual({
       </svg>
     );
   }
-  if (isPolygon(s.kind))
+  if (isPolygon(s.kind) || s.kind === 'compound')
     return (
       <>
         <svg
@@ -99,17 +100,30 @@ export const Visual = memo(function Visual({
                 </defs>
               );
             })()}
-          <polygon
-            points={polygonPoints(s)
-              .map((p) => p.join(','))
-              .join(' ')}
-            stroke={s.stroke ?? s.ink}
-            fill={s.outline ? 'transparent' : s.gradient ? 'url(#' + gradientId + ')' : s.fill}
-            strokeWidth={s.weight ?? 2}
-            strokeDasharray={strokeDash(s)}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
+          {s.kind === 'compound' ? (
+            <path
+              d={compoundPath(s)}
+              fillRule="evenodd"
+              fill={s.outline ? 'none' : s.gradient ? 'url(#' + gradientId + ')' : s.fill}
+              stroke={s.stroke ?? (s.outline ? s.ink : 'none')}
+              strokeWidth={s.weight ?? 2}
+              strokeDasharray={strokeDash(s)}
+              strokeLinejoin="round"
+              style={{ pointerEvents: 'visiblePainted' }}
+            />
+          ) : (
+            <polygon
+              points={polygonPoints(s)
+                .map((p) => p.join(','))
+                .join(' ')}
+              stroke={s.stroke ?? s.ink}
+              fill={s.outline ? 'transparent' : s.gradient ? 'url(#' + gradientId + ')' : s.fill}
+              strokeWidth={s.weight ?? 2}
+              strokeDasharray={strokeDash(s)}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          )}{' '}
         </svg>
         <span>{styled(s)}</span>
       </>
@@ -188,6 +202,7 @@ export function box(s: Shape) {
         ? 'white'
         : s.outline ||
             isPolygon(s.kind) ||
+            s.kind === 'compound' ||
             ['text', 'line', 'arrow', 'path', 'image', 'diamond'].includes(s.kind)
           ? 'transparent'
           : paintCSS(s),
