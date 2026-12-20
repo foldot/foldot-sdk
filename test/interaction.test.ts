@@ -140,3 +140,24 @@ test('paper preferences persist, merge, undo and validate', () => {
   assert.deepEqual(new Board(a.snapshot()).get(), a.get());
   assert.throws(() => a.setPaper({ paper: 'transparent' }));
 });
+import { wrapLines } from '../src/text-layout';
+test('picture text preserves graphemes, hard breaks and clipping', () => {
+  assert.deepEqual(wrapLines('一二三四', 20, 10, 'sans-serif', 500, 0, 4), ['一二', '三四']);
+  assert.deepEqual(wrapLines('A\n\nB', 50, 10, 'sans-serif', 500, 0, 2), ['A', '']);
+  assert.deepEqual(wrapLines('👩‍💻A', 11, 10, 'sans-serif', 500, 0, 3), ['👩‍💻', 'A']);
+  const scene = [
+    shape('note', 0, 0, { radius: 17, text: 'Long text wraps into rows', width: 74, height: 160 }),
+    shape('rect', 1, 1, { text: 'hidden', hidden: true }),
+  ];
+  const { svg } = vector(scene);
+  assert.ok(!svg.includes('hidden'));
+  assert.match(svg, /rx="17"/);
+  assert.ok(svg.split('<text ').length > 2);
+});
+test('frame viewport omits export padding and preserves visible geometry', () => {
+  const frame = shape('frame', 42, 99, { width: 320, height: 494 });
+  const { svg, w, h } = vector([frame], frame);
+  assert.equal(w, 320);
+  assert.equal(h, 494);
+  assert.ok(svg.includes('viewBox="42 99 320 494"'));
+});

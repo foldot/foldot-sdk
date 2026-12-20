@@ -1,3 +1,4 @@
+import { wrapLines } from './text-layout';
 import { type Shape, uid } from './model';
 import { canvasOverviewBounds } from './viewport';
 
@@ -131,11 +132,12 @@ export function linePath(s: Shape) {
       : []),
   ].join(' ');
 }
-export function vector(scene: Shape[]) {
-  scene = scene.filter((s) => s.kind !== 'comment');
-  const b = canvasOverviewBounds(scene),
-    w = Math.ceil(b.width + 64),
-    h = Math.ceil(b.height + 100);
+export function vector(scene: Shape[], viewport?: Pick<Shape, 'x' | 'y' | 'width' | 'height'>) {
+  const hidden = new Set(scene.filter((s) => s.hidden).map((s) => s.id));
+  scene = scene.filter((s) => s.kind !== 'comment' && !s.hidden && !(s.parent && hidden.has(s.parent)));
+  const b = viewport ?? canvasOverviewBounds(scene),
+    w = viewport ? b.width : Math.ceil(b.width + 64),
+    h = viewport ? b.height : Math.ceil(b.height + 100);
   const esc = (text: string) =>
     text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const ids = new Map(scene.map((s) => [s.id, s]));
@@ -145,29 +147,21 @@ export function vector(scene: Shape[]) {
     '" height="' +
     h +
     '" viewBox="' +
-    [b.x - 32, b.y - 32, w, h].join(' ') +
+    [b.x - (viewport ? 0 : 32), b.y - (viewport ? 0 : 32), w, h].join(' ') +
     '"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#6757ea" d="M0 0L8 4 0 8Z"/></marker></defs>' +
     scene
-      .map((s) => {
+      .map((s, index) => {
         const { width: x, height: y } = s;
+        const frame = s.kind === 'frame',
+          note = s.kind === 'note';
+        const font = s.font ?? (note ? 'Helvetica, Arial, sans-serif' : 'system-ui, sans-serif');
+        const weight = frame ? 600 : s.bold ? 700 : s.kind === 'button' ? 600 : 500;
+        const align = frame ? 'left' : (s.align ?? 'center');
+        const spacing = s.kind === 'text' ? -0.025 : -0.02;
         const label = (t: string, u: number, v: number, size = s.size) =>
-          '<text text-anchor="' +
-          (s.align === 'left' ? 'start' : s.align === 'right' ? 'end' : 'middle') +
-          '" font-weight="' +
-          (s.bold ? 700 : 400) +
-          '" fill="' +
-          s.ink +
-          '" x="' +
-          u +
-          '" y="' +
-          v +
-          '" font-family="' +
-          (s.font || 'sans-serif') +
-          '" font-size="' +
-          size +
-          '">' +
-          esc(t) +
-          '</text>';
+          `<text xml:space="preserve" text-anchor="${align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'}" font-weight="${weight}" fill="${frame ? '#68697f' : s.ink}" x="${u}" y="${v}" font-family="${esc(font)}" letter-spacing="${spacing}em" font-size="${size}">${esc(t)}</text>`;
+        const clip = (content: string, radius = 0) =>
+          `<clipPath id="bounds${index}"><rect width="${x}" height="${y}" rx="${radius}"/></clipPath><g clip-path="url(#bounds${index})">${content}</g>`;
         const fill = s.outline ? 'none' : s.fill;
         const edge = s.outline || s.kind === 'diamond' ? ' stroke="' + s.ink + '" stroke-width="2"' : '';
         let body = '';
@@ -222,7 +216,10 @@ export function vector(scene: Shape[]) {
           case 'image':
             {
               const { x: left, y: top, zoom } = s.crop ?? { x: 0, y: 0, zoom: 1 };
-              body = `<svg width="${x}" height="${y}" overflow="hidden"><image x="${-left * x * zoom}" y="${-top * y * zoom}" width="${x * zoom}" height="${y * zoom}" preserveAspectRatio="xMidYMid slice" href="${s.source || ''}"/></svg>`;
+              body = clip(
+                `<svg width="${x}" height="${y}" overflow="hidden"><image x="${-left * x * zoom}" y="${-top * y * zoom}" width="${x * zoom}" height="${y * zoom}" preserveAspectRatio="xMidYMid slice" href="${s.source || ''}"/></svg>`,
+                s.radius ?? 7,
+              );
             }
             break;
           case 'text':
@@ -236,38 +233,66 @@ export function vector(scene: Shape[]) {
               '" fill="' +
               fill +
               '" rx="' +
-              (s.kind === 'button'
-                ? 12
-                : s.kind === 'note'
-                  ? 0
-                  : s.outline
-                    ? Math.min(32, x / 4, y / 4)
-                    : 4) +
+              (s.radius ??
+                (s.kind === 'button' ? 12 : note ? 0 : s.outline ? Math.min(32, x / 4, y / 4) : 7)) +
               '"' +
               edge +
               '/>';
         }
         if (s.table) {
-          const t = s.table;
+          const t = s.table,
+            cw = x / t.columns.length,
+            rh = y / t.rowCount;
+          body = `<rect width="${x}" height="${y}" fill="white" stroke="#d6d6e0"/>`;
+          let grid = '';
+          for (let i = 1; i < t.columns.length; i++) grid += 'M ' + i * cw + ' 0 V ' + y + ' ';
+          for (let i = 1; i < t.rowCount; i++) grid += 'M 0 ' + i * rh + ' H ' + x + ' ';
+          body += `<path stroke="#d6d6e0" d="${grid}"/>`;
           t.columns.forEach((c, i) => {
-            for (let r = 0; r < t.rowCount; r++)
-              body += label(
-                t.cells[r + ':' + c.id] || '',
-                ((i + 0.5) * x) / t.columns.length,
-                ((r + 0.7) * y) / t.rowCount,
-                14,
-              );
+            for (let r = 0; r < t.rowCount; r++) {
+              const text = t.cells[r + ':' + c.id];
+              if (!text) continue;
+              const lines = wrapLines(text, cw - 2, 14, font, weight, spacing, rh / 17.5);
+              body +=
+                `<svg x="${i * cw}" y="${r * rh}" width="${cw}" height="${rh}" overflow="hidden">` +
+                lines
+                  .map((l, n) =>
+                    label(
+                      l,
+                      align === 'left' ? 1 : align === 'right' ? cw - 1 : cw / 2,
+                      rh / 2 + (n - (lines.length - 1) / 2) * 17.5 + 5,
+                      14,
+                    ),
+                  )
+                  .join('') +
+                '</svg>';
+            }
           });
-        } else {
-          const lines = s.text.split('\n');
-          lines.forEach(
-            (l, i) =>
-              (body += label(
-                l,
-                s.align === 'left' ? 10 : s.align === 'right' ? x - 10 : x / 2,
-                s.kind === 'frame' ? -8 : y / 2 + (i - (lines.length - 1) / 2) * s.size * 1.2 + s.size * 0.35,
-              )),
+        } else if (s.text && s.kind !== 'image') {
+          const pad = note ? 10 : 0,
+            size = frame ? 13 : s.size,
+            lh = size * (note ? 1.4 : 1.25);
+          const lines = wrapLines(
+            s.text,
+            x - 2 * pad,
+            size,
+            font,
+            weight,
+            spacing,
+            frame ? 1 : (y - 2 * pad) / lh,
           );
+          const top = Math.max(pad, (y - lines.length * lh) / 2);
+          const text = lines
+            .map((l, i) =>
+              label(
+                l,
+                frame ? 2 : align === 'left' ? pad : align === 'right' ? x - pad : x / 2,
+                frame ? -13 : top + (i + 0.5) * lh + size * 0.35,
+                size,
+              ),
+            )
+            .join('');
+          body += frame ? text : clip(text);
         }
         return (
           '<g opacity="' +
@@ -300,7 +325,7 @@ export function vector(scene: Shape[]) {
     '</svg>';
   return { svg, w, h };
 }
-async function raster(svg: string, w: number, h: number) {
+export async function raster(svg: string, w: number, h: number) {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     const image = new Image();

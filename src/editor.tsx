@@ -107,6 +107,10 @@ import {
 } from './canvas-table';
 
 export type Components = Record<string, ComponentType<{ shape: Shape; playing: boolean }>>;
+export interface PictureExport {
+  label: string;
+  run: (data: { scene: Shape[]; frames: Shape[]; title: string }) => Promise<void>;
+}
 export interface PinraftProps {
   board?: Board;
   presence?: Presence;
@@ -118,6 +122,7 @@ export interface PinraftProps {
   renderToolbar?: (context: EditorContext) => ReactNode;
   start?: ReactNode;
   end?: ReactNode;
+  exporters?: PictureExport[];
   onExportHTML?: (doc: DocumentData) => void;
   onChange?: (doc: DocumentData) => void;
 }
@@ -269,9 +274,11 @@ export function Pinraft({
   renderToolbar,
   start,
   end,
+  exporters,
   onExportHTML,
   onChange,
 }: PinraftProps) {
+  const [exporting, exportBusy] = useState(false);
   const [discussion, discuss] = useState<Discussion>();
   const [drawing, drawWith] = useState<string>();
   const [cell, focusCell] = useState<Cell>();
@@ -2744,8 +2751,56 @@ export function Pinraft({
             Save .pinraft
           </button>
           {onExportHTML && <button onClick={() => onExportHTML(all)}>Editable HTML</button>}
+          {picked.length > 0 && (
+            <>
+              <button
+                onClick={() =>
+                  savePicture(
+                    group()
+                      .map((s) => ids.get(s.id)!)
+                      .filter(shown),
+                    name + '-selection',
+                    false,
+                  )
+                }
+              >
+                Selection SVG
+              </button>
+              <button
+                onClick={() =>
+                  savePicture(
+                    group()
+                      .map((s) => ids.get(s.id)!)
+                      .filter(shown),
+                    name + '-selection',
+                    true,
+                  )
+                }
+              >
+                Selection PNG
+              </button>
+            </>
+          )}
           <button onClick={() => savePicture(scene.filter(shown), name, false)}>Export SVG</button>
           <button onClick={() => savePicture(scene.filter(shown), name, true)}>Export PNG</button>
+          {exporters?.map((exporter) => (
+            <button
+              key={exporter.label}
+              disabled={exporting}
+              onClick={async () => {
+                exportBusy(true);
+                try {
+                  await exporter.run({ scene: scene.filter(shown), frames, title: name });
+                } catch {
+                  tell('Export failed. Try a smaller board.');
+                } finally {
+                  exportBusy(false);
+                }
+              }}
+            >
+              {exporting ? 'Exporting…' : exporter.label}
+            </button>
+          ))}
         </div>
       )}
       {(panel === 'layers' || panel === 'frames') && (
