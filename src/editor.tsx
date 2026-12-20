@@ -1,3 +1,5 @@
+import { inkStroke, type InkPoint } from './brush';
+import { Highlighter, PenLine } from 'lucide-react';
 import { VotePanel, type Voting } from './votes';
 import { Vote } from 'lucide-react';
 import { WorkshopTimer, TimerPanel } from './timer';
@@ -224,7 +226,7 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
 ];
 const colors = ['#ffe893', '#ffb19b', '#dbd5ff', '#9be6d1', '#b0d7ff', '#ffffff', '#5346df', '#152f32'];
 const center = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
-type Point = { x: number; y: number };
+type Point = { x: number; y: number; pressure?: number };
 type Drag = { at: Point; move: (p: Point) => void; end: () => void };
 const pt = (e: Pick<Pointer, 'clientX' | 'clientY'>) => ({ x: e.clientX, y: e.clientY });
 const shift = (a: Point, b: Point, z: number) => ({ x: (a.x - b.x) / z, y: (a.y - b.y) / z });
@@ -313,6 +315,8 @@ export function Pinraft({
     [dimensions, showSize] = useState(false);
   const [colorNote, pickNote] = useState<string>(noteColors[0]);
   const [preset, presetTo] = useState<keyof typeof framePresets>();
+  const [brush, setBrush] = useState<'pen' | 'marker' | 'ink'>('pen');
+  const penPointer = useRef<number | undefined>(undefined);
   const [pen, penTo] = useState({ fill: '#1e1e1e', weight: 2 });
   const [guides, guide] = useState<Partial<Point>>({}),
     [pointer, point] = useState<Point>();
@@ -480,6 +484,7 @@ export function Pinraft({
   }, [message]);
   useEffect(() => {
     const cancel = () => {
+      penPointer.current = undefined;
       touch.current.clear();
       pinching.current = false;
       dragWire(undefined);
@@ -515,6 +520,7 @@ export function Pinraft({
   };
   const reset = () => {
     editPath(undefined);
+    penPointer.current = undefined;
     dragWire(undefined);
     drag.current = null;
     guide({});
@@ -623,14 +629,16 @@ export function Pinraft({
       doc.shapes
         .filter((s) => selection.has(s.id) || (s.style && styles.has(s.style)))
         .map((s) =>
-          s.kind === 'text'
-            ? { ...s, ink: fill }
-            : {
-                ...s,
-                fill,
-                outline: undefined,
-                ink: ['#171717', '#152f32', '#5346df', '#1e1e1e'].includes(fill) ? '#ffffff' : '#252432',
-              },
+          s.kind === 'path' && s.noStroke
+            ? { ...s, fill, interior: fill }
+            : s.kind === 'text'
+              ? { ...s, ink: fill }
+              : {
+                  ...s,
+                  fill,
+                  outline: undefined,
+                  ink: ['#171717', '#152f32', '#5346df', '#1e1e1e'].includes(fill) ? '#ffffff' : '#252432',
+                },
         ),
     );
   }
@@ -802,6 +810,7 @@ export function Pinraft({
     mode('frame');
   }
   function begin(e: Pointer) {
+    if (penPointer.current !== undefined && e.pointerId !== penPointer.current) return;
     follow(undefined);
     if (play || !board.isReady() || e.button > 2) return;
     const at = pt(e),
@@ -819,6 +828,7 @@ export function Pinraft({
       }
     }
     if (drag.current) return;
+    if (tool === 'path' && e.pointerType === 'pen') penPointer.current = e.pointerId;
     e.preventDefault();
     root.current!.focus({ preventScroll: true });
     target.setPointerCapture(e.pointerId);
@@ -1123,7 +1133,12 @@ export function Pinraft({
         kind === 'table'
           ? { table: normalizeBoardTable({}) }
           : kind === 'path'
-            ? { ...pen, width: 1, height: 1 }
+            ? {
+                ...pen,
+                width: 1,
+                height: 1,
+                ...(brush === 'marker' ? { weight: Math.min(40, pen.weight * 4), opacity: 0.38 } : {}),
+              }
             : kind === 'note' || kind === 'stack'
               ? { fill: colorNote, ink: colorNote === '#171717' ? '#ffffff' : '#171717' }
               : fixed
@@ -1141,7 +1156,7 @@ export function Pinraft({
                   ? { outline: true, ink: '#1e1e1e', size: 20 }
                   : {};
       let s = shape(kind, a.x, a.y, opts);
-      const points = [a];
+      const points: InkPoint[] = [{ ...a, pressure: e.pointerType === 'pen' ? e.pressure : 1 }];
       let drawn = false;
       track(
         (p) => {
@@ -1161,8 +1176,16 @@ export function Pinraft({
             }
           }
           if (kind === 'path') {
-            if (points.length >= 50000) return;
-            points.push(b);
+            if (points.length >= (brush === 'ink' ? 24980 : 50000)) return;
+            points.push({ ...b, pressure: p.pressure ?? 1 });
+            if (brush === 'ink') {
+              const stride = Math.ceil(points.length / 1024);
+              const samples =
+                stride === 1 ? points : points.filter((_, i) => i % stride === 0 || i === points.length - 1);
+              s = { ...inkStroke(samples, pen.weight * 2, pen.fill), id: s.id, z: s.z };
+              preview([s]);
+              return;
+            }
             const x = Math.min(s.x, b.x),
               y = Math.min(s.y, b.y),
               width = Math.max(s.x + s.width, b.x) - x,
@@ -1180,7 +1203,15 @@ export function Pinraft({
           preview([s]);
         },
         () => {
-          if (kind === 'path' && points.length === 1) return;
+          if (kind === 'path' && brush === 'ink' && points.length > 1024)
+            s = { ...inkStroke(points, pen.weight * 2, pen.fill), id: s.id, z: s.z };
+          if (kind === 'path' && points.length === 1) {
+            s = {
+              ...inkStroke(points, (s.weight ?? 2) * (brush === 'ink' ? 2 : 1), s.fill),
+              id: s.id,
+              opacity: s.opacity,
+            };
+          }
           if (kind !== 'path' && !drawn)
             s = { ...s, ...paperOrigin(a.x, a.y, s, { gridModeEnabled: snap === 'grid', gridSize: 20 }) };
           else if (snap === 'grid' && kind !== 'path') s = { ...s, x: snapStep(s.x), y: snapStep(s.y) };
@@ -1371,6 +1402,7 @@ export function Pinraft({
     );
   }
   function movePointer(e: Pointer) {
+    if (penPointer.current !== undefined && e.pointerId !== penPointer.current) return;
     if (presence && e.pointerType !== 'touch') presence.move({ ...world(pt(e)), page: current.id });
     if (touch.current.has(e.pointerId)) {
       const [a, b] = [...touch.current.values()];
@@ -1395,10 +1427,12 @@ export function Pinraft({
         return;
       }
     }
-    if (drag.current) drag.current.move(pt(e));
+    if (drag.current) drag.current.move({ ...pt(e), pressure: e.pointerType === 'pen' ? e.pressure : 1 });
     else if (port || ['note', 'frame', 'stack', 'vector'].includes(tool)) point(world(pt(e)));
   }
   function endPointer(e: Pointer) {
+    if (penPointer.current !== undefined && e.pointerId !== penPointer.current) return;
+    penPointer.current = undefined;
     touch.current.delete(e.pointerId);
     if (!pinching.current && e.type === 'pointerup') drag.current?.end();
     if (!touch.current.size) pinching.current = false;
@@ -2907,6 +2941,36 @@ export function Pinraft({
             })}
           {panel === 'path' && (
             <>
+              <Btn
+                label="Freehand"
+                active={brush === 'pen'}
+                run={() => {
+                  setBrush('pen');
+                  penTo({ fill: '#1e1e1e', weight: 2 });
+                }}
+              >
+                <Pencil />
+              </Btn>
+              <Btn
+                label="Pressure brush"
+                active={brush === 'ink'}
+                run={() => {
+                  setBrush('ink');
+                  penTo({ fill: '#1e1e1e', weight: 8 });
+                }}
+              >
+                <PenLine />
+              </Btn>
+              <Btn
+                label="Highlighter"
+                active={brush === 'marker'}
+                run={() => {
+                  setBrush('marker');
+                  penTo({ fill: '#f3d129', weight: 8 });
+                }}
+              >
+                <Highlighter />
+              </Btn>
               <Btn label="Vector pen" active={tool === 'vector'} run={choice('vector')}>
                 <Spline />
               </Btn>

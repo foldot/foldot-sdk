@@ -128,3 +128,22 @@ test('SVG path parser converts quadratics, transformed arcs and relative command
   assert.throws(() => parsePathData('M0 0L1 1M5 5Z'));
   assert.throws(() => parsePathData('M abc'));
 });
+import { inkStroke } from '../src/brush';
+test('pressure controls width, a tap draws a dot, and repeated points remain finite', () => {
+  const a = inkStroke(
+    [
+      { x: 0, y: 0, pressure: 0 },
+      { x: 0, y: 0, pressure: 0 },
+      { x: 30, y: 0, pressure: 1 },
+    ],
+    10,
+    '#010101',
+  );
+  assert.equal(a.height, 10);
+  assert.equal(a.closed, true);
+  assert.equal(a.interior, '#010101');
+  const dot = inkStroke([{ x: 30, y: 50, pressure: 1 }], 8, '#123456');
+  assert.equal(dot.width, 8);
+  assert.equal(dot.height, 8);
+  assert.ok(dot.points!.every((row) => row.every(Number.isFinite)));
+});

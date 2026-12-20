@@ -32,3 +32,4 @@ export { resizeCrop, refocus, imageWindow } from './image-window';
 export { combineShapes, combineSelection, compoundPath, canCombine, type BooleanOperation } from './boolean';
 export { WorkshopTimer, type ClockState, type TimerCommand } from './timer';
 export { Voting, type Ballot } from './votes';
+export { inkStroke, type InkPoint } from './brush';

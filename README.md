@@ -262,3 +262,7 @@ The built-in timer runs locally. For collaborative timing pass the same `new Wor
 ### Workshop voting
 
 Create a Voting object with an optional stable per-tab UUID. Pass it to the votes prop and to `connect(board, endpoint, room, onStatus, { presence, timer, votes })`. The options object replaces positional presence and timer arguments for new integrations. Existing positional calls remain supported. Each round snapshots the visible note labels from the current page. Only explicitly inserted results tables are added to the document.
+
+### Ink
+
+inkStroke(samples, width, color) takes board positions and pressure values from zero to one. It returns an editable closed vector using the existing path format. Very long live previews use a subset of points. The committed contour uses the retained full stroke. The pressure tool accepts up to 24,980 samples per stroke.
