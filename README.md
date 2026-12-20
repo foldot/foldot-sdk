@@ -53,3 +53,11 @@ The alpha uses a flat frame hierarchy. Text is plain, tables synchronize as whol
 MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/pinraft/pinraft) for a complete integration.
 
 Use Board.replica() for a first connection to an existing room. The editor waits for the server snapshot before accepting edits. A device with cached binary state can start offline from that state. Anyone who knows a room key has edit access.
+
+## Canvas controls
+
+A new board opens in hand mode. Click an object to inspect it or drag anywhere to pan. Double-click to edit text. Press V to select and move objects. Use N and F for the sticky palette and frame presets, P to draw, E to erase, and L to connect two objects. The view menu controls grid style, snapping and object dimensions. Press M for a minimap.
+
+Documents without pages open on Page 1. New documents can store a pages list, page IDs on shapes, grid and paper settings, groups, locks, outlines and text styles. Local navigation and laser trails stay on the device. Shape locks prevent accidental UI changes and are not an authorization boundary. Update every client in a shared room before using new shape types. Prior alpha clients validate a smaller set of fields.
+
+The layout, placement, palette and toolbar positioning adaptations are covered by the MIT attribution in NOTICE.

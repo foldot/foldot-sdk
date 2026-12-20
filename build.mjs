@@ -23,6 +23,7 @@ writeFileSync(
   JSON.stringify(
     {
       ...pkg,
+      files: ['index.js', '*.d.ts', 'styles.css', 'NOTICE'],
       types: './index.d.ts',
       exports: { '.': { types: './index.d.ts', default: './index.js' }, './styles.css': './styles.css' },
     },

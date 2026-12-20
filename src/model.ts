@@ -5,6 +5,10 @@ import type { BoardTable } from './canvas-table';
 export const kinds = [
   'frame',
   'rect',
+  'diamond',
+  'line',
+  'arrow',
+  'stack',
   'ellipse',
   'text',
   'note',
@@ -37,14 +41,36 @@ export type Shape = {
   component?: string;
   props?: Record<string, string>;
   style?: string;
+  page?: string;
+  group?: string;
+  locked?: boolean;
+  align?: 'left' | 'center' | 'right';
+  bold?: boolean;
+  font?: 'Helvetica' | 'Georgia' | 'monospace';
+  weight?: number;
+  reverse?: boolean;
+  flip?: boolean;
+  outline?: boolean;
 };
-export type DocumentData = { version: 1; title: string; shapes: Shape[] };
+export type Sheet = { id: string; name: string };
+export type DocumentData = {
+  version: 1;
+  title: string;
+  shapes: Shape[];
+  pages?: Sheet[];
+  paper?: string;
+  grid?: 'plain' | 'grid' | 'dots';
+};
+export const firstSheet: Sheet = { id: 'first', name: 'Page 1' };
 export const uid = () => crypto.randomUUID();
 export function shape(kind: Kind, x: number, y: number, options: Partial<Shape> = {}): Shape {
   const [width, height] = (
     {
       frame: [308, 464],
-      note: [180, 160],
+      note: [192, 192],
+      stack: [240, 320],
+      line: [168, 1],
+      arrow: [168, 1],
       text: [220, 42],
       button: [184, 48],
       ellipse: [140, 140],
@@ -53,9 +79,16 @@ export function shape(kind: Kind, x: number, y: number, options: Partial<Shape> 
   )[kind] || [188, 116];
   const fill =
     (
-      { frame: '#ffffff', note: '#ffe893', text: '#ffffff', button: '#5346df', path: '#252432' } as Partial<
-        Record<Kind, string>
-      >
+      {
+        frame: '#ffffff',
+        note: '#fff1a8',
+        stack: '#fff1a8',
+        line: '#171717',
+        arrow: '#171717',
+        text: '#ffffff',
+        button: '#5346df',
+        path: '#252432',
+      } as Partial<Record<Kind, string>>
     )[kind] || '#dcd9ff';
   return {
     id: uid(),
@@ -68,8 +101,9 @@ export function shape(kind: Kind, x: number, y: number, options: Partial<Shape> 
     z: Date.now(),
     fill,
     ink: kind === 'button' ? '#ffffff' : '#252432',
-    text: kind === 'frame' ? 'Frame' : kind === 'button' ? 'Continue' : '',
-    size: kind === 'text' ? 24 : 17,
+    text:
+      kind === 'stack' ? 'Sticky notes' : kind === 'frame' ? 'Frame' : kind === 'button' ? 'Continue' : '',
+    size: kind === 'text' || kind === 'note' || kind === 'stack' ? 24 : 17,
     ...options,
   };
 }
@@ -80,7 +114,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id kind x y width height angle z fill ink text size parent to source points table layout component props style'.split(
+  'id kind x y width height angle z fill ink text size parent to source points table layout component props style page group locked align bold weight reverse flip outline font'.split(
     ' ',
   ),
 );
@@ -95,6 +129,21 @@ export function validate(data: DocumentData) {
     data.shapes.length > 50000
   )
     throw Error('Unsupported board');
+  if (
+    (data.grid !== undefined && !['plain', 'grid', 'dots'].includes(data.grid)) ||
+    (data.paper !== undefined && !color(data.paper))
+  )
+    throw Error('Invalid paper settings');
+  if (data.pages !== undefined) {
+    if (
+      !Array.isArray(data.pages) ||
+      !data.pages.length ||
+      data.pages.length > 1000 ||
+      data.pages.some((p) => !p || !key(p.id) || typeof p.name !== 'string') ||
+      new Set(data.pages.map((p) => p.id)).size !== data.pages.length
+    )
+      throw Error('Invalid pages');
+  }
   const seen = new Set<string>();
   for (const s of data.shapes) {
     if (
@@ -110,7 +159,13 @@ export function validate(data: DocumentData) {
       s.size > 500 ||
       !color(s.fill) ||
       !color(s.ink) ||
-      [s.parent, s.to, s.style, s.component].some((k) => k !== undefined && !key(k)) ||
+      (s.font !== undefined && !['Helvetica', 'Georgia', 'monospace'].includes(s.font)) ||
+      (s.align !== undefined && !['left', 'center', 'right'].includes(s.align)) ||
+      [s.locked, s.bold, s.reverse, s.flip, s.outline].some(
+        (v) => v !== undefined && typeof v !== 'boolean',
+      ) ||
+      (s.weight !== undefined && (!number(s.weight) || s.weight < 1 || s.weight > 40)) ||
+      [s.parent, s.to, s.style, s.component, s.page, s.group].some((k) => k !== undefined && !key(k)) ||
       (s.kind === 'frame' && s.parent) ||
       (s.layout !== undefined && !['free', 'horizontal', 'vertical', 'grid'].includes(s.layout)) ||
       (s.props !== undefined && !strings(s.props)) ||
@@ -177,6 +232,30 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
     else map.set(name, value);
   }
 }
+// Separate page entries keep simultaneous page additions from overwriting one another.
+function writePages(doc: LoroDoc, pages: Sheet[], before: Sheet[] = []) {
+  const rows = doc.getMap('pages');
+  const old = new Map(before.map((p, i) => [p.id, { name: p.name, position: i }]));
+  const ids = new Set(pages.map((p) => p.id));
+  for (const id of old.keys()) if (!ids.has(id)) rows.delete(id);
+  pages.forEach(({ id, name }, position) => {
+    const prev = old.get(id);
+    if (!prev || prev.name !== name || prev.position !== position) rows.set(id, { name, position });
+  });
+}
+function readPages(doc: LoroDoc) {
+  const pages = Object.entries(doc.getMap('pages').toJSON()).map(([id, row]) => ({
+    id,
+    ...(row as { name: string; position: number }),
+  }));
+  return pages.length
+    ? {
+        pages: pages
+          .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
+          .map(({ id, name }) => ({ id, name })),
+      }
+    : {};
+}
 function project(doc: LoroDoc): DocumentData {
   const meta = doc.getMap('meta');
   const shapes = Object.entries(doc.getMap('shapes').toJSON()).map(([id, obj]) => {
@@ -184,6 +263,9 @@ function project(doc: LoroDoc): DocumentData {
     return { ...fields, ...(geometry as object), id } as Shape;
   });
   return validate({
+    ...readPages(doc),
+    ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
+    ...(meta.get('paper') ? { paper: meta.get('paper') as string } : {}),
     title: meta.get('title') as string,
     version: meta.get('version') as 1,
     shapes: shapes.sort((a, b) => a.z - b.z || (a.id < b.id ? -1 : 1)),
@@ -208,7 +290,10 @@ export class Board {
       validate(initial);
       const meta = this.doc.getMap('meta');
       meta.set('version', 1);
+      if (initial.grid) meta.set('grid', initial.grid);
+      if (initial.paper) meta.set('paper', initial.paper);
       meta.set('title', initial.title);
+      if (initial.pages) writePages(this.doc, initial.pages);
       const shapes = this.doc.getMap('shapes');
       for (const s of initial.shapes) write(shapes.setContainer(s.id, new LoroMap()), s);
       this.doc.commit();
@@ -230,8 +315,8 @@ export class Board {
     this.current = project(this.doc);
     this.listeners.forEach((fn) => fn());
   }
-  edit(changes: Shape[], removed: string[] = [], title?: string) {
-    validate({ version: 1, title: title ?? this.current.title, shapes: changes });
+  edit(changes: Shape[], removed: string[] = [], title?: string, pages?: Sheet[]) {
+    validate({ version: 1, title: title ?? this.current.title, shapes: changes, pages });
     const before = new Map(this.current.shapes.map((s) => [s.id, s]));
     const remaining = new Set(before.keys());
     for (const id of removed) remaining.delete(id);
@@ -239,12 +324,22 @@ export class Board {
     if (remaining.size > 50000) throw Error('Board is full');
     if (this.doc.getMap('meta').get('version') !== 1) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
+    if (pages) writePages(this.doc, pages, this.current.pages);
     if (title !== undefined) this.doc.getMap('meta').set('title', title);
     for (const id of removed) rows.delete(id);
     for (const s of changes) {
       const row = rows.get(s.id) as LoroMap | undefined;
       write(row || rows.setContainer(s.id, new LoroMap()), s, row ? before.get(s.id) : undefined);
     }
+    this.doc.commit();
+    this.refresh();
+  }
+  setPaper(change: Pick<DocumentData, 'grid' | 'paper'>) {
+    if (!this.isReady()) throw Error('Waiting for initial sync');
+    validate({ version: 1, title: '', shapes: [], grid: change.grid, paper: change.paper });
+    const meta = this.doc.getMap('meta');
+    if (change.grid) meta.set('grid', change.grid);
+    if (change.paper) meta.set('paper', change.paper);
     this.doc.commit();
     this.refresh();
   }

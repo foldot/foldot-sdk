@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import {
   useState,
   useRef,
@@ -36,20 +37,51 @@ import {
   X,
   Download,
   Grid2X2,
-  RotateCw,
   GitFork,
   Unlink,
-  Palette,
+  LayoutPanelTop,
+  Diamond,
+  Eraser,
+  ChevronDown,
+  Lock,
+  LockOpen,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Bold,
+  Group,
+  Ungroup,
+  Expand,
+  CircleHelp,
+  PanelTop,
+  Pointer as Laser,
+  SquareStack,
+  ArrowUpRight,
+  Clipboard,
+  SlidersHorizontal,
   Scan,
   Layers,
   Link2,
   Search,
 } from 'lucide-react';
-import { Board, shape, validate, type Shape, type Kind, type DocumentData } from './model';
+import { Action, Btn, Swatches, SelectionBar, NavigationMenu, Overview, type Grid } from './controls';
+import { framePresets, inkColors, noteColors, noteSizes, paperGridSize, paperOrigin } from './paper';
+import {
+  resizeFrom,
+  alignMove,
+  gridStyle,
+  layerOrder,
+  transitiveIds,
+  makeGroup,
+  snapStep,
+  directions,
+  type Grip,
+} from './interaction';
+import { Board, shape, validate, uid, firstSheet, type Shape, type Kind, type DocumentData } from './model';
 import { canvasZoom, canvasOverviewBounds, canvasNodeWindow, mouseWheelDetector } from './viewport';
 import { arrangeFlow, readingOrder } from './layout';
 import { arrangeBoxes, noteLines } from './arrange';
-import { projectScene, copyShapes, connector, download, savePicture } from './scene';
+import { linePath, projectScene, copyShapes, connector, download, savePicture } from './scene';
 import { cellKey, normalizeBoardTable, pasteBoardTableRange, tableCSV } from './canvas-table';
 
 export type Components = Record<string, ComponentType<{ shape: Shape; playing: boolean }>>;
@@ -62,7 +94,7 @@ export interface PinraftProps {
   onExportHTML?: (doc: DocumentData) => void;
   onChange?: (doc: DocumentData) => void;
 }
-type Tool = Kind | 'select' | 'pan' | 'connect';
+type Tool = Kind | 'select' | 'pan' | 'connect' | 'erase' | 'laser';
 const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['select', 'Select', MousePointer2, 'V'],
   ['pan', 'Pan', Hand, 'H'],
@@ -71,6 +103,11 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['rect', 'Rectangle', Square, 'R'],
   ['ellipse', 'Ellipse', Circle, 'O'],
   ['path', 'Pen', Pencil, 'P'],
+  ['erase', 'Eraser', Eraser, 'E'],
+  ['laser', 'Laser pointer', Laser, 'K'],
+  ['diamond', 'Diamond', Diamond, 'D'],
+  ['line', 'Line', Minus, ''],
+  ['arrow', 'Arrow', ArrowUpRight, 'A'],
   ['frame', 'Frame', Frame, 'F'],
   ['button', 'Button', RectangleHorizontal, 'B'],
   ['connect', 'Connect', MoveUpRight, 'L'],
@@ -78,32 +115,6 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['image', 'Image', ImagePlus, ''],
 ];
 const colors = ['#ffe893', '#ffb19b', '#dbd5ff', '#9be6d1', '#b0d7ff', '#ffffff', '#5346df', '#152f32'];
-function Btn({
-  label,
-  run,
-  active,
-  disabled,
-  children,
-}: {
-  label: string;
-  run: () => void;
-  active?: boolean;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className={active ? 'pr-active' : ''}
-      title={label}
-      aria-label={label}
-      disabled={disabled}
-      onClick={run}
-    >
-      {children}
-    </button>
-  );
-}
 const Visual = memo(function Visual({
   s,
   components,
@@ -113,6 +124,46 @@ const Visual = memo(function Visual({
   components?: Components;
   playing?: boolean;
 }) {
+  if (s.kind === 'stack')
+    return (
+      <>
+        <span>{s.text}</span>
+        <div className="pr-paper" style={{ background: s.fill }} data-peel="" />
+      </>
+    );
+  if (s.kind === 'line' || s.kind === 'arrow') {
+    const w = s.width,
+      h = s.height;
+    const path = linePath(s);
+    return (
+      <svg width={w} height={h}>
+        <path className="pr-hit" stroke="transparent" strokeWidth="14" d={path} />
+        <path
+          stroke={s.fill}
+          strokeWidth={s.weight ?? 2}
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d={path}
+        />
+      </svg>
+    );
+  }
+  if (s.kind === 'diamond')
+    return (
+      <>
+        <svg className="pr-diamond-body" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polygon
+            points="50,0 100,50 50,100 0,50"
+            stroke={s.ink}
+            fill={s.outline ? 'transparent' : s.fill}
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        <span>{s.text}</span>
+      </>
+    );
   if (s.kind === 'image') return <img draggable={false} src={s.source} alt={s.text} />;
   if (s.kind === 'path')
     return (
@@ -121,7 +172,7 @@ const Visual = memo(function Visual({
           strokeLinejoin="round"
           strokeLinecap="round"
           fill="none"
-          strokeWidth="3"
+          strokeWidth={s.weight ?? 3}
           stroke={s.fill}
           points={s.points?.map((p) => p.join(',')).join(' ')}
         />
@@ -151,14 +202,24 @@ function box(s: Shape) {
     height: s.height,
     fontSize: s.size,
     color: s.ink,
-    background: s.kind === 'text' || s.kind === 'path' || s.kind === 'image' ? 'transparent' : s.fill,
+    fontFamily: s.font,
+    fontWeight: s.bold ? 700 : undefined,
+    textAlign: s.align,
+    border: s.outline && ['rect', 'ellipse'].includes(s.kind) ? '2px solid ' + s.ink : undefined,
+    borderRadius: s.kind === 'rect' && s.outline ? Math.min(32, s.width / 4, s.height / 4) : undefined,
+    background:
+      s.kind === 'stack'
+        ? 'white'
+        : s.outline || ['text', 'line', 'arrow', 'path', 'image', 'diamond'].includes(s.kind)
+          ? 'transparent'
+          : s.fill,
     transform: 'rotate(' + s.angle + 'rad)',
   };
 }
 const center = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
 type Point = { x: number; y: number };
 type Drag = { at: Point; move: (p: Point) => void; end: () => void };
-const pt = (e: Pointer) => ({ x: e.clientX, y: e.clientY });
+const pt = (e: Pick<Pointer, 'clientX' | 'clientY'>) => ({ x: e.clientX, y: e.clientY });
 const shift = (a: Point, b: Point, z: number) => ({ x: (a.x - b.x) / z, y: (a.y - b.y) / z });
 const bounds = (a: Point, b: Point) => ({
   x: Math.min(a.x, b.x),
@@ -166,7 +227,7 @@ const bounds = (a: Point, b: Point) => ({
   width: Math.abs(a.x - b.x),
   height: Math.abs(a.y - b.y),
 });
-const editable = (s: Shape) => !['path', 'image', 'embed'].includes(s.kind);
+const editable = (s: Shape) => !['path', 'image', 'embed', 'line', 'arrow'].includes(s.kind);
 export function Pinraft({
   board: provided,
   initial,
@@ -178,14 +239,56 @@ export function Pinraft({
 }: PinraftProps) {
   const [local] = useState(() => provided ?? new Board(initial));
   const board = provided ?? local;
-  const doc = useSyncExternalStore(board.subscribe, board.get, board.get);
+  const all = useSyncExternalStore(board.subscribe, board.get, board.get);
+  const [activeSheet, sheet] = useState(firstSheet.id);
+  const pages = useMemo(() => {
+    const known = all.pages ?? [firstSheet];
+    const seen = new Set(known.map((p) => p.id));
+    const result = known.slice();
+    for (const s of all.shapes) {
+      const id = s.page ?? firstSheet.id;
+      if (!seen.has(id)) {
+        seen.add(id);
+        result.push({ id, name: id === firstSheet.id ? firstSheet.name : 'Recovered page' });
+      }
+    }
+    return result;
+  }, [all]);
+  const current = pages.find((p) => p.id === activeSheet) ?? pages[0] ?? firstSheet;
+  const doc = useMemo(
+    () => ({ ...all, shapes: all.shapes.filter((s) => (s.page ?? firstSheet.id) === current.id) }),
+    [all, current.id],
+  );
+  const grid = all.grid ?? 'grid';
+  const changeGrid = (value: Grid) => board.setPaper({ grid: value });
+  const [snap, changeSnap] = useState<'grid' | 'off' | 'objects'>('objects');
+  const [overview, toggleMap] = useState(false),
+    [dimensions, showSize] = useState(false);
+  const [colorNote, pickNote] = useState<string>(noteColors[0]);
+  const [preset, presetTo] = useState<keyof typeof framePresets>();
+  const [pen, penTo] = useState({ fill: '#1e1e1e', weight: 2 });
+  const [guides, guide] = useState<Partial<Point>>({}),
+    [pointer, point] = useState<Point>();
+  const [menu, context] = useState<Point>(),
+    [laser, trail] = useState<Point[]>([]);
+  const [textSeed, seed] = useState<string>();
+  const touch = useRef(new Map<number, Point>()),
+    pinching = useRef(false),
+    laserTimer = useRef<number>(undefined);
+  const cached = useRef<Shape[]>([]);
+  const [sheetName, rename] = useState<string>();
+  const [held, hold] = useState(false);
+  const [movingView, panning] = useState(false);
+
+  const paper = all.paper ?? '#f2f2f2';
+  const setPaper = (color: string) => board.setPaper({ paper: color });
   const root = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null),
     drag = useRef<Drag | null>(null),
     space = useRef(false);
   const [size, setSize] = useState({ width: 0, height: 0 }),
     [cam, camera] = useState(center),
-    [tool, setTool] = useState<Tool>('select');
+    [tool, setTool] = useState<Tool>('pan');
   const [selected, select] = useState<string[]>([]),
     [ed, setEd] = useState<string>(),
     [temp, preview] = useState<Shape[]>([]);
@@ -210,24 +313,28 @@ export function Pinraft({
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
   const frames = useMemo(() => readingOrder(scene.filter((s) => s.kind === 'frame')), [scene]);
   const selection = useMemo(() => new Set(selected), [selected]);
-  const picked = useMemo(() => doc.shapes.filter((s) => selection.has(s.id)), [selection, doc]);
+  const picked = useMemo(
+    () => doc.shapes.filter((s) => (ed ? s.id === ed : selection.has(s.id))),
+    [selection, doc, ed],
+  );
   const only = picked.length === 1 ? picked[0] : undefined;
   const canArrange = picked.length > 1 && picked.every((s) => s.parent === picked[0].parent);
+  const locked = picked.some((s) => s.locked || (s.parent && ids.get(s.parent)?.locked));
+  const pickedScene = useMemo(() => picked.flatMap((s) => ids.get(s.id) ?? []), [picked, ids]);
+  const limits = canvasOverviewBounds(pickedScene);
   const page = play && ids.get(play);
   const z = cam.zoom.value;
   const visible = canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z });
   const fit = (shapes = scene, area = size) => {
+    if (!shapes.length) {
+      camera(center);
+      return;
+    }
     const b = canvasOverviewBounds(shapes);
-    const v = shapes.length
-      ? Math.max(
-          0.1,
-          Math.min(
-            1.25,
-            (area.width - (area.width < 680 ? 56 : 190)) / b.width,
-            (area.height - 186) / b.height,
-          ),
-        )
-      : 1;
+    const v = Math.max(
+      0.1,
+      Math.min(1.25, (area.width - (area.width < 680 ? 56 : 190)) / b.width, (area.height - 186) / b.height),
+    );
     camera({
       scrollX: area.width / (2 * v) - b.x - b.width / 2,
       scrollY: (area.height / 2 + 5) / v - b.y - b.height / 2,
@@ -243,14 +350,42 @@ export function Pinraft({
     const current = board.get().shapes.find((t) => t.id === s.id);
     if (current) board.edit([{ ...current, ...patch }]);
   };
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => tell(''), 3600);
+    return () => clearTimeout(timer);
+  }, [message]);
+  useEffect(() => {
+    const cancel = () => {
+      touch.current.clear();
+      pinching.current = false;
+      drag.current = null;
+      panning(false);
+      guide({});
+      preview([]);
+      mark(undefined);
+    };
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.removeEventListener('blur', cancel);
+      clearTimeout(laserTimer.current);
+    };
+  }, []);
   const mode = (t: Tool) => {
     setTool(t);
+    point(undefined);
+    context(undefined);
+    seed(undefined);
     link(undefined);
     panelTo('');
-    if (t !== 'connect') select([]);
+    if (t !== 'connect' && t !== 'pan') select([]);
   };
   const reset = () => {
     drag.current = null;
+    guide({});
+    trail([]);
+    panning(false);
+    rename(undefined);
     preview([]);
     mark(undefined);
     setEd(undefined);
@@ -259,10 +394,11 @@ export function Pinraft({
     tell('');
   };
   function group() {
-    const roots = new Set(selected);
+    const roots = new Set(ed ? [ed] : selected);
     return doc.shapes.filter((s) => roots.has(s.id) || (s.parent && roots.has(s.parent)));
   }
   function remove() {
+    if (locked || !picked.length) return;
     const gone = new Set(group().map((s) => s.id));
     board.edit(
       doc.shapes
@@ -271,19 +407,48 @@ export function Pinraft({
       [...gone],
     );
     select([]);
+    context(undefined);
     link(undefined);
   }
   function insert(items: Shape[]) {
-    board.edit(items);
+    board.edit(items.map((s) => ({ ...s, page: current.id === firstSheet.id ? undefined : current.id })));
     mode('select');
     select(items.map((s) => s.id));
   }
+  const duplicateSource = useRef(new Map<string, string>());
+  function historyStep(redo: boolean) {
+    const before = new Set(doc.shapes.map((s) => s.id));
+    if (redo) board.redo();
+    else board.undo();
+    const after = board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id);
+    const live = new Set(after.map((s) => s.id));
+    if (redo) {
+      const restored = after.filter((s) => !before.has(s.id) && duplicateSource.current.has(s.id));
+      if (restored.length) {
+        const ids = new Set(restored.map((s) => s.id));
+        select(restored.filter((s) => !s.parent || !ids.has(s.parent)).map((s) => s.id));
+        return;
+      }
+    }
+    const mapped = selected.map((id) => (live.has(id) ? id : (duplicateSource.current.get(id) ?? id)));
+    select(mapped);
+  }
   function duplicate() {
-    const copy = copyShapes(group(), 28, 28);
+    if (locked || !picked.length) return;
+    const originals = group();
+    const copy = copyShapes(originals, 10, 10);
+    copy.forEach((s, i) => duplicateSource.current.set(s.id, originals[i].id));
+    if (duplicateSource.current.size > 50000) duplicateSource.current.clear();
     insert(copy);
-    select(copy.filter((c) => !copy.some((p) => p.id === c.parent)).map((c) => c.id));
+    const copiedIds = new Set<string>(copy.map((s) => s.id));
+    select(copy.filter((c) => !c.parent || !copiedIds.has(c.parent)).map((c) => c.id));
   }
   function color(fill: string) {
+    if (locked) return;
+    if (ed && only) {
+      set(only, { ink: fill });
+      return;
+    }
     const styles = new Set(picked.map((s) => s.style).filter(Boolean));
     board.edit(
       doc.shapes
@@ -291,11 +456,16 @@ export function Pinraft({
         .map((s) =>
           s.kind === 'text'
             ? { ...s, ink: fill }
-            : { ...s, fill, ink: ['#152f32', '#5346df'].includes(fill) ? '#ffffff' : '#252432' },
+            : {
+                ...s,
+                fill,
+                outline: undefined,
+                ink: ['#171717', '#152f32', '#5346df', '#1e1e1e'].includes(fill) ? '#ffffff' : '#252432',
+              },
         ),
     );
   }
-  function addImage(f: File) {
+  function addImage(f: File, at?: Point) {
     if (f.size > 3500000 || !/^image\/(png|gif|webp|jpeg)$/.test(f.type))
       return tell('Choose a PNG, JPEG, GIF or WebP under 3.5 MB');
     const reader = new FileReader();
@@ -305,11 +475,13 @@ export function Pinraft({
         const width = Math.min(440, image.naturalWidth),
           height = (width * image.naturalHeight) / image.naturalWidth;
         insert([
-          shape(
-            'image',
-            size.width / 2 / z - cam.scrollX - width / 2,
-            size.height / 2 / z - cam.scrollY - height / 2,
-            { source: image.src, width, height },
+          place(
+            shape(
+              'image',
+              (at?.x ?? size.width / 2 / z - cam.scrollX) - width / 2,
+              (at?.y ?? size.height / 2 / z - cam.scrollY) - height / 2,
+              { source: image.src, width, height },
+            ),
           ),
         ]);
       };
@@ -324,32 +496,181 @@ export function Pinraft({
     const f = s.kind !== 'frame' && owner({ x: s.x + s.width / 2, y: s.y + s.height / 2 });
     return f ? { ...s, parent: f.id, x: s.x - f.x, y: s.y - f.y } : { ...s, parent: undefined };
   }
+  function openPanel(id: string) {
+    context(undefined);
+    link(undefined);
+    tell('');
+    point(undefined);
+    panelTo(panel === id ? '' : id);
+  }
+  function lock() {
+    const targets = new Set(picked.map((s) => (s.parent && ids.get(s.parent)?.locked ? s.parent : s.id)));
+    if (targets.size)
+      board.edit(doc.shapes.filter((s) => targets.has(s.id)).map((s) => ({ ...s, locked: !locked })));
+    context(undefined);
+  }
+  function order(up: boolean, end: boolean) {
+    if (!locked) board.edit(layerOrder(doc.shapes, selection, up, end));
+    context(undefined);
+    panelTo('');
+  }
+  function patch(change: Partial<Shape>) {
+    if (!locked) board.edit(picked.map((s) => ({ ...s, ...change })));
+  }
+  function pageTo(id: string) {
+    reset();
+    sheet(id);
+    camera(center);
+    initialized.current = false;
+  }
+  function addPage() {
+    const id = uid();
+    board.edit([], [], undefined, [...pages, { id, name: 'Page ' + (pages.length + 1) }]);
+    pageTo(id);
+  }
+  function full() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else root.current?.requestFullscreen?.().catch(() => tell('Full screen unavailable'));
+    panelTo('');
+  }
+  function pointSelect(id: string, add: boolean) {
+    const values = transitiveIds(doc.shapes, [id]);
+    return add
+      ? selection.has(id)
+        ? selected.filter((v) => !values.includes(v))
+        : [...new Set([...selected, ...values])]
+      : selection.has(id)
+        ? selected
+        : values;
+  }
+  function menuAt(at: Point, id?: string) {
+    const r = root.current!.getBoundingClientRect();
+    panelTo('');
+    link(undefined);
+    context({ x: at.x - r.left, y: at.y - r.top });
+    select(id ? pointSelect(id, false) : []);
+  }
+  function atMenu(kind: Kind) {
+    if (!menu) return;
+    const x = menu.x / z - cam.scrollX,
+      y = menu.y / z - cam.scrollY;
+    const s = shape(kind, x, y, kind === 'note' ? { fill: colorNote } : {});
+    insert([place({ ...s, x: x - s.width / 2, y: y - s.height / 2 })]);
+    setEd(s.id);
+  }
+  function useSticky(fill: string) {
+    pickNote(fill);
+    mode('note');
+  }
+  function chooseFrame(value?: keyof typeof framePresets) {
+    presetTo(value);
+    mode('frame');
+  }
   function begin(e: Pointer) {
-    if (e.button > 1 || drag.current || play || !board.isReady()) return;
+    if (play || !board.isReady() || e.button > 2) return;
+    const at = pt(e),
+      target = e.target as HTMLElement;
+    if (e.pointerType === 'touch') {
+      touch.current.set(e.pointerId, at);
+      if (touch.current.size >= 2) {
+        pinching.current = true;
+        drag.current = null;
+        preview([]);
+        mark(undefined);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    if (drag.current) return;
     e.preventDefault();
     root.current!.focus({ preventScroll: true });
-    (e.target as Element).setPointerCapture(e.pointerId);
+    target.setPointerCapture(e.pointerId);
+    const a = world(at),
+      id = target.closest<HTMLElement>('[data-shape]')?.dataset.shape;
+    let item = id ? ids.get(id) : undefined;
+    // An empty outline only catches its stroke with the selection pointer.
+    // The hand can select anywhere within it. Keep dragged selections intact.
+    if (
+      item?.outline &&
+      !item.text &&
+      (e.button === 2 || tool === 'select') &&
+      !selection.has(item.id) &&
+      !port
+    ) {
+      const dx = a.x - item.x - item.width / 2,
+        dy = a.y - item.y - item.height / 2;
+      const x = Math.abs(dx * Math.cos(item.angle) + dy * Math.sin(item.angle)) / (item.width / 2);
+      const y = Math.abs(dy * Math.cos(item.angle) - dx * Math.sin(item.angle)) / (item.height / 2);
+      const distance =
+        item.kind === 'ellipse' ? Math.hypot(x, y) : item.kind === 'diamond' ? x + y : Math.max(x, y);
+      if (Math.abs(distance - 1) * Math.min(item.width, item.height) * z > 18) item = undefined;
+    }
+    const hit = item;
+    const currentTool: Tool = panel === 'note' ? 'note' : panel === 'frame' ? 'frame' : tool;
     panelTo('');
+    context(undefined);
     tell('');
-    const at = pt(e),
-      a = world(at),
-      target = e.target as HTMLElement;
-    const id = target.closest<HTMLElement>('[data-shape]')?.dataset.shape;
-    const item = id && ids.get(id);
+    point(undefined);
+    seed(undefined);
     const track = (move: Drag['move'], end: Drag['end'] = () => {}) => (drag.current = { at, move, end });
     if (
       space.current ||
       e.button === 1 ||
-      tool === 'pan' ||
-      (!item && e.pointerType === 'touch' && tool === 'select')
+      e.button === 2 ||
+      currentTool === 'pan' ||
+      (!item && e.pointerType === 'touch' && currentTool === 'select')
     ) {
-      track((p) => {
-        const d = shift(p, at, z);
-        camera({ ...cam, scrollX: cam.scrollX + d.x, scrollY: cam.scrollY + d.y });
+      let moved = false;
+      track(
+        (p) => {
+          if (!moved && Math.hypot(p.x - at.x, p.y - at.y) < 4) return;
+          moved = true;
+          panning(true);
+          const d = shift(p, at, z);
+          camera({ ...cam, scrollX: cam.scrollX + d.x, scrollY: cam.scrollY + d.y });
+        },
+        () => {
+          if (moved) return;
+          if (e.button === 2) menuAt(at, hit?.id);
+          else if (e.button === 0 && !space.current) select(hit ? pointSelect(hit.id, e.shiftKey) : []);
+        },
+      );
+      return;
+    }
+    if (currentTool === 'erase') {
+      const gone = new Set<string>();
+      const erase = (p: Point) => {
+        const elem = document.elementFromPoint(p.x, p.y)?.closest<HTMLElement>('[data-shape]');
+        const s = elem && ids.get(elem.dataset.shape!);
+        if (s && !s.locked && !(s.parent && ids.get(s.parent)?.locked) && s.kind !== 'frame') {
+          gone.add(s.id);
+          select([...gone]);
+        }
+      };
+      erase(at);
+      track(erase, () => {
+        board.edit(
+          doc.shapes
+            .filter((s) => s.to && gone.has(s.to) && !gone.has(s.id))
+            .map((s) => ({ ...s, to: undefined })),
+          [...gone],
+        );
+        select([]);
       });
       return;
     }
-    if (tool === 'connect' || port) {
+    if (currentTool === 'laser') {
+      clearTimeout(laserTimer.current);
+      trail([a]);
+      track(
+        (p) => trail((points) => [...points.slice(-55), world(p)]),
+        () => {
+          laserTimer.current = window.setTimeout(() => trail([]), 550);
+        },
+      );
+      return;
+    }
+    if (currentTool === 'connect' || port) {
       if (!item) {
         link(undefined);
         return;
@@ -362,21 +683,36 @@ export function Pinraft({
       const source = doc.shapes.find((s) => s.id === port);
       const destination =
         source?.kind === 'button' && item.parent && item.parent !== source.parent ? item.parent : item.id;
-      if (source && destination !== port) {
+      if (source && !source.locked && destination !== port) {
         set(source, { to: destination });
         mode('select');
         select([source.id]);
       }
       return;
     }
-    if (tool !== 'select') {
-      let s = shape(tool, a.x, a.y);
-      if (tool === 'table') s = { ...s, table: normalizeBoardTable({}) };
+    if (currentTool !== 'select') {
+      const kind = currentTool;
+      const line = kind === 'arrow' || kind === 'line';
+      const fixed = kind === 'frame' && preset ? framePresets[preset] : undefined;
+      const opts: Partial<Shape> =
+        kind === 'table'
+          ? { table: normalizeBoardTable({}) }
+          : kind === 'path'
+            ? { ...pen, width: 1, height: 1 }
+            : kind === 'note' || kind === 'stack'
+              ? { fill: colorNote, ink: colorNote === '#171717' ? '#ffffff' : '#171717' }
+              : fixed
+                ? { width: fixed[0], height: fixed[1] }
+                : ['rect', 'ellipse', 'diamond'].includes(kind)
+                  ? { outline: true, ink: '#1e1e1e', size: 20 }
+                  : {};
+      let s = shape(kind, a.x, a.y, opts);
       const points = [a];
+      let drawn = false;
       track(
         (p) => {
           const b = world(p);
-          if (tool === 'path') {
+          if (kind === 'path') {
             if (points.length >= 50000) return;
             points.push(b);
             const x = Math.min(s.x, b.x),
@@ -384,20 +720,33 @@ export function Pinraft({
               width = Math.max(s.x + s.width, b.x) - x,
               height = Math.max(s.y + s.height, b.y) - y;
             s = { ...s, x, y, width, height, points: points.map((p) => [p.x - x, p.y - y]) };
-          } else {
+          } else if (!fixed && kind !== 'note' && kind !== 'stack') {
             const box = bounds(a, b);
-            if (Math.max(box.width, box.height) > 6)
-              s = { ...s, ...box, width: Math.max(32, box.width), height: Math.max(24, box.height) };
+            if (Math.max(box.width, box.height) * z > 4) {
+              drawn = true;
+              const width = Math.max(line ? 1 : 12, box.width),
+                height = Math.max(line ? 1 : 12, box.height);
+              s = { ...s, ...box, width, height, ...(line ? { reverse: b.x < a.x, flip: b.y < a.y } : {}) };
+            }
           }
           preview([s]);
         },
         () => {
-          if (tool === 'path' && points.length === 1) return;
+          if (kind === 'path' && points.length === 1) return;
+          if (kind !== 'path' && !drawn)
+            s = { ...s, ...paperOrigin(a.x, a.y, s, { gridModeEnabled: snap === 'grid', gridSize: 20 }) };
+          else if (snap === 'grid' && kind !== 'path') s = { ...s, x: snapStep(s.x), y: snapStep(s.y) };
           insert([place(s)]);
-          if (editable(s) && s.kind !== 'table') setEd(s.id);
+          if (kind === 'text' || kind === 'note' || kind === 'button') {
+            select([]);
+            setEd(s.id);
+          }
+          if (kind === 'path') {
+            setTool('path');
+            select([]);
+          }
         },
       );
-      if (tool === 'path') s = { ...s, width: 1, height: 1 };
       return;
     }
     if (!item) {
@@ -406,69 +755,134 @@ export function Pinraft({
       track((p) => {
         const m = bounds(a, world(p));
         mark(m);
-        select([
-          ...new Set([
-            ...keep,
-            ...scene
-              .filter(
-                (s) =>
-                  s.x >= m.x &&
-                  s.y >= m.y &&
-                  s.x + s.width <= m.x + m.width &&
-                  s.y + s.height <= m.y + m.height,
-              )
-              .map((s) => s.id),
-          ]),
-        ]);
+        const found = scene
+          .filter(
+            (s) =>
+              s.x >= m.x && s.y >= m.y && s.x + s.width <= m.x + m.width && s.y + s.height <= m.y + m.height,
+          )
+          .map((s) => s.id);
+        select(transitiveIds(doc.shapes, [...keep, ...found]));
       });
       return;
     }
-    const next = e.shiftKey
-      ? selected.includes(item.id)
-        ? selected.filter((v) => v !== item.id)
-        : [...selected, item.id]
-      : selected.includes(item.id)
-        ? selected
-        : [item.id];
+    if (item.kind === 'stack' && target.hasAttribute('data-peel') && !item.locked) {
+      let note = shape('note', item.x + 24, item.y + 80, { fill: item.fill });
+      track(
+        (p) => {
+          const d = shift(p, at, z);
+          note = { ...note, x: item.x + 24 + d.x, y: item.y + 80 + d.y };
+          preview([note]);
+        },
+        () => {
+          if (note.x === item.x + 24 && note.y === item.y + 80) note.x += 250;
+          insert([place(note)]);
+          setEd(note.id);
+        },
+      );
+      return;
+    }
+    const next = pointSelect(
+      item.id,
+      e.shiftKey && !target.hasAttribute('data-resize') && !target.hasAttribute('data-turn'),
+    );
     select(next);
-    const moving = doc.shapes.filter((s) => next.includes(s.id) && !(s.parent && next.includes(s.parent)));
-    const resize = target.hasAttribute('data-resize');
-    let delta: Point | undefined;
-    const changes = (d: Point) =>
-      moving.map((s) => {
-        if (!resize) {
-          const f = s.parent && ids.get(s.parent);
-          const item = ids.get(s.id)!;
-          return { ...s, x: item.x - (f ? f.x : 0) + d.x, y: item.y - (f ? f.y : 0) + d.y };
-        }
-        const width = Math.max(24, s.width + d.x),
-          height = Math.max(20, s.height + d.y);
-        return {
-          ...s,
-          width,
-          height,
-          points: s.points?.map((p) => [(p[0] * width) / s.width, (p[1] * height) / s.height]),
-        };
-      });
+    const setIds = new Set(next);
+    const moving = doc.shapes.filter((s) => setIds.has(s.id) && !(s.parent && setIds.has(s.parent)));
+    if (moving.some((s) => s.locked || (s.parent && ids.get(s.parent)?.locked))) return;
+    const grip = target.dataset.resize as Grip | undefined,
+      turn = target.hasAttribute('data-turn');
+    const center = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
+    const peers = scene.filter((s) => visible(s) && !setIds.has(s.id) && !(s.parent && setIds.has(s.parent)));
+    const originals = moving.map((s) => ids.get(s.id)!);
+    let changes: Shape[] = [];
     track(
       (p) => {
-        if (Math.hypot(p.x - at.x, p.y - at.y) < 3) return;
-        delta = shift(p, at, z);
-        preview(changes(delta));
+        if (Math.hypot(p.x - at.x, p.y - at.y) < 3 && !changes.length) return;
+        const d = shift(p, at, z);
+        if (turn) {
+          let angle =
+            item.angle +
+            Math.atan2(a.y + d.y - center.y, a.x + d.x - center.x) -
+            Math.atan2(a.y - center.y, a.x - center.x);
+          if (e.shiftKey) angle = (Math.round((angle * 12) / Math.PI) * Math.PI) / 12;
+          changes = [{ ...moving[0], angle }];
+        } else if (grip) changes = [resizeFrom(moving[0], grip, d, e.shiftKey || item.kind === 'image')];
+        else {
+          const aligned = alignMove(originals, peers, d, z, snap === 'grid', snap === 'objects' && !e.altKey);
+          guide(aligned.guides);
+          changes = moving.map((s) => ({ ...s, x: s.x + aligned.d.x, y: s.y + aligned.d.y }));
+        }
+        preview(changes);
       },
       () => {
-        if (!delta) return;
-        const updates = changes(delta).flatMap<Shape>((s) => {
+        if (!changes.length) return;
+        const updates = changes.flatMap<Shape>((s) => {
           const current = board.get().shapes.find((t) => t.id === s.id);
-          if (!current) return [];
-          const next = { ...current, x: s.x, y: s.y, width: s.width, height: s.height, points: s.points };
-          if (resize || s.kind === 'frame') return [next];
+          if (!current || current.locked) return [];
+          const next = {
+            ...current,
+            x: s.x,
+            y: s.y,
+            width: s.width,
+            height: s.height,
+            angle: s.angle,
+            points: s.points,
+          };
+          if (grip || turn || s.kind === 'frame') return [next];
           const parent = s.parent && ids.get(s.parent);
           return [place(parent ? { ...next, x: s.x + parent.x, y: s.y + parent.y } : next)];
         });
-        board.edit(updates);
+        if (e.altKey && !grip && !turn) {
+          const moved = new Map(updates.map((s) => [s.id, s]));
+          const clones = copyShapes(
+            doc.shapes
+              .filter((s) => moved.has(s.id) || (s.parent && moved.has(s.parent)))
+              .map((s) => moved.get(s.id) ?? s),
+            0,
+            0,
+          );
+          insert(clones);
+          select(clones.filter((s) => !s.parent || !clones.some((v) => v.id === s.parent)).map((s) => s.id));
+        } else board.edit(updates);
       },
     );
+  }
+  function movePointer(e: Pointer) {
+    if (touch.current.has(e.pointerId)) {
+      const [a, b] = [...touch.current.values()];
+      touch.current.set(e.pointerId, pt(e));
+      if (a && b && pinching.current) {
+        const [c, d] = [...touch.current.values()],
+          r = root.current!.getBoundingClientRect();
+        const factor = Math.hypot(c.x - d.x, c.y - d.y) / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+        camera((v) => {
+          const next = canvasZoom(
+            { ...v, ...size },
+            v.zoom.value * factor,
+            (a.x + b.x) / 2 - r.left,
+            (a.y + b.y) / 2 - r.top,
+          );
+          return {
+            ...next,
+            scrollX: next.scrollX + (c.x + d.x - a.x - b.x) / 2 / next.zoom.value,
+            scrollY: next.scrollY + (c.y + d.y - a.y - b.y) / 2 / next.zoom.value,
+          };
+        });
+        return;
+      }
+    }
+    if (drag.current) drag.current.move(pt(e));
+    else if (port || ['note', 'frame', 'stack'].includes(tool)) point(world(pt(e)));
+  }
+  function endPointer(e: Pointer) {
+    touch.current.delete(e.pointerId);
+    if (!pinching.current && e.type === 'pointerup') drag.current?.end();
+    if (!touch.current.size) pinching.current = false;
+    drag.current = null;
+    panning(false);
+    preview([]);
+    mark(undefined);
+    guide({});
   }
   const initialized = useRef(false);
   const wasEmpty = useRef(!scene.length);
@@ -500,7 +914,8 @@ export function Pinraft({
         camera((v) =>
           canvasZoom(
             { ...v, width: r.width, height: r.height },
-            v.zoom.value * Math.exp(-e.deltaY * 0.004),
+            v.zoom.value *
+              (e.metaKey || e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : 1.15 ** -Math.sign(e.deltaY)),
             e.clientX - r.left,
             e.clientY - r.top,
           ),
@@ -517,9 +932,9 @@ export function Pinraft({
       ro.disconnect();
       box.removeEventListener('wheel', wheel);
     };
-  }, [board, board.isReady()]);
+  }, [board, board.isReady(), current.id]);
   useEffect(() => (onChange ? board.subscribe(() => onChange(board.get())) : undefined), [board, onChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const keyboard = (e: KeyboardEvent) => {
       if (
         !board.isReady() ||
@@ -528,17 +943,86 @@ export function Pinraft({
           !(e.target === document.body && document.querySelectorAll('.pr-root').length === 1))
       )
         return;
-      if ((e.target as HTMLElement).matches('input,textarea,[contenteditable],select')) return;
+      if ((e.target as HTMLElement).matches('input,textarea,[contenteditable],select')) {
+        if (e.key === 'Escape' && panel) {
+          e.preventDefault();
+          panelTo('');
+          rename(undefined);
+          root.current?.focus();
+        }
+        return;
+      }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
-      if (key === 'escape') return reset();
+      if (key === 'escape') {
+        // The next printable key must see the cleared selection, even in a rapid key sequence.
+        flushSync(() => {
+          if (menu || panel) {
+            context(undefined);
+            panelTo('');
+            return;
+          }
+          if (page) {
+            show(undefined);
+            return;
+          }
+          reset();
+        });
+        return;
+      }
       if (page) {
         if (['arrowright', 'arrowleft'].includes(key)) step(key === 'arrowleft' ? -1 : 1);
         return;
       }
-      if (key === ' ') {
+      if (key === ' ' && !(e.target as HTMLElement).closest('button')) {
         space.current = true;
+        hold(true);
         e.preventDefault();
+        return;
+      }
+      if (mod && key === '0') {
+        e.preventDefault();
+        zoom(1 / z);
+        return;
+      }
+      if (e.altKey && ['Digit1', 'Digit3'].includes(e.code)) {
+        e.preventDefault();
+        if (e.code === 'Digit1') fit();
+        else zoom(20 / z);
+        return;
+      }
+      if (mod && key === 'g') {
+        e.preventDefault();
+        if (!locked && canArrange) board.edit(makeGroup(picked, e.shiftKey));
+        return;
+      }
+      if (mod && e.shiftKey && key === 'l') {
+        e.preventDefault();
+        lock();
+        return;
+      }
+      if (mod && (key === '[' || key === ']')) {
+        e.preventDefault();
+        order(key === ']', e.shiftKey || e.altKey);
+        return;
+      }
+      if (!mod && key.startsWith('arrow') && picked.length && !locked) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        board.edit(
+          picked
+            .filter((s) => !s.parent || !selection.has(s.parent))
+            .map((s) => ({
+              ...s,
+              x: s.x + step * (key === 'arrowleft' ? -1 : key === 'arrowright' ? 1 : 0),
+              y: s.y + step * (key === 'arrowup' ? -1 : key === 'arrowdown' ? 1 : 0),
+            })),
+        );
+        return;
+      }
+      if (mod && e.shiftKey && key === 'c') {
+        e.preventDefault();
+        copyPicture(true);
         return;
       }
       if (mod && ['z', 'a', 'd', 'y', 'f'].includes(key)) {
@@ -546,7 +1030,7 @@ export function Pinraft({
         if (key === 'a') select(doc.shapes.map((s) => s.id));
         if (key === 'f') panelTo('layers');
         if (key === 'd') duplicate();
-        if (key === 'z' || key === 'y') key === 'y' || e.shiftKey ? board.redo() : board.undo();
+        if (key === 'z' || key === 'y') historyStep(key === 'y' || e.shiftKey);
         return;
       }
       if (mod || e.altKey) return;
@@ -554,12 +1038,54 @@ export function Pinraft({
         e.preventDefault();
         remove();
       }
-      if (key === 'enter' && only && editable(only)) setEd(only.id);
+      if (key === 'enter' && only && editable(only) && !locked) {
+        e.preventDefault();
+        setTool('select');
+        select([]);
+        setEd(only.id);
+        return;
+      }
+      if (
+        tool === 'select' &&
+        only?.kind === 'note' &&
+        !locked &&
+        !panel &&
+        !menu &&
+        !drag.current &&
+        key.length === 1 &&
+        !e.repeat
+      ) {
+        e.preventDefault();
+        seed(e.key);
+        setEd(only.id);
+        return;
+      }
+      if (key === 'm') {
+        toggleMap(!overview);
+        return;
+      }
+      if (key === 'n' || key === 'f') {
+        openPanel(key === 'n' ? 'note' : 'frame');
+        return;
+      }
+      if (key === '?' || key === '/') {
+        openPanel('help');
+        return;
+      }
+      if (key === '-' || key === '=' || key === '+') {
+        zoom((Math.round(z * 100) + (key === '-' ? -10 : 10)) / (100 * z));
+        return;
+      }
       if (key === '1') fit();
       const t = tools.find((t) => t[3] && t[3].toLowerCase() === key);
       if (t) mode(t[0]);
     };
-    const up = () => (space.current = false);
+    const up = (e: KeyboardEvent | Event) => {
+      if (e.type === 'blur' || (e as KeyboardEvent).code === 'Space') {
+        space.current = false;
+        hold(false);
+      }
+    };
     window.addEventListener('keydown', keyboard);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', up);
@@ -580,15 +1106,77 @@ export function Pinraft({
         <div className="pr-bar pr-top">Opening board… {end}</div>
       </div>
     );
+  const toggle = (id: string) => () => openPanel(id);
+  const choice = (t: Tool) => () => mode(t);
+  const sticky = only?.kind === 'note';
+  const focused = only ?? picked[0];
+  const paint = ed || focused?.kind === 'text' ? focused?.ink : focused?.fill;
+  const canText =
+    only &&
+    (!!ed || only.kind === 'text' || sticky || !!only.text) &&
+    editable(only) &&
+    !['table', 'frame', 'stack', 'arrow', 'line'].includes(only.kind);
+  const focusAt = (x: number, y: number) =>
+    camera({ ...cam, scrollX: size.width / 2 / z - x, scrollY: size.height / 2 / z - y });
+  const fitAll = () => {
+    fit();
+    panelTo('');
+    context(undefined);
+  };
+  const copyPicture = (png: boolean) => {
+    context(undefined);
+    panelTo('');
+    const items = picked.length ? group().map((s) => ids.get(s.id)!) : scene;
+    savePicture(items, name, png, true)
+      .then(() => tell(png ? 'PNG copied' : 'SVG copied'))
+      .catch(() => tell('Clipboard unavailable. Choose Export to download.'));
+  };
+  const showGrid = () => {
+    context(undefined);
+    panelTo('navigation');
+  };
+  const activate = (t: Tool) => () => {
+    if (['note', 'frame', 'path'].includes(t)) openPanel(t);
+    else mode(t);
+  };
+  const pickShape = tools.find(
+    (t) => t[0] === tool && ['rect', 'ellipse', 'diamond', 'arrow', 'line'].includes(t[0]),
+  );
+  const Glyph = pickShape?.[2] ?? Square;
+  const sizeText = (delta: number) => {
+    if (only) patch({ size: Math.min(300, Math.max(6, only.size + delta)) });
+  };
   const name = doc.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff -]/g, '').slice(0, 90) || 'Pinraft';
   return (
     <div
       className="pr-root"
       tabIndex={0}
       ref={root}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && (e.target as HTMLElement).tagName === 'BUTTON' && panel)
+          e.currentTarget.focus();
+      }}
+      onCut={(e) => {
+        if (
+          (e.target as HTMLElement).matches('input,textarea,[contenteditable=true]') ||
+          locked ||
+          !picked.length
+        )
+          return;
+        const items = group();
+        e.clipboardData.setData('text/plain', items.map((s) => s.text).join('\n'));
+        e.clipboardData.setData(
+          'application/x-pinraft',
+          JSON.stringify({ version: 1, title: 'Clipboard', shapes: items }),
+        );
+        cached.current = items;
+        e.preventDefault();
+        remove();
+      }}
       onCopy={(e) => {
         if (!picked.length || (e.target as Element).matches('textarea,input')) return;
         const copied = group();
+        cached.current = copied;
         e.clipboardData.setData('text/plain', copied.map((s) => s.text).join('\n'));
         e.clipboardData.setData(
           'application/x-pinraft',
@@ -630,6 +1218,10 @@ export function Pinraft({
           ]);
           return;
         }
+        if (cached.current.length && text === cached.current.map((s) => s.text).join('\n')) {
+          insert(copyShapes(cached.current, 28, 28));
+          return;
+        }
         const lines = noteLines(text),
           cols = Math.ceil(Math.sqrt(lines.length));
         if (lines.length)
@@ -644,23 +1236,40 @@ export function Pinraft({
       }}
     >
       <div
-        className={'pr-stage pr-tool-' + tool}
+        className={'pr-stage pr-tool-' + (held ? 'pan' : tool) + (movingView ? ' pr-panning' : '')}
         style={{
-          backgroundSize: Math.max(14, 24 * z) + 'px ' + Math.max(14, 24 * z) + 'px',
-          backgroundPosition: cam.scrollX * z + 'px ' + cam.scrollY * z + 'px',
+          backgroundColor: paper,
+          ...gridStyle(grid, z, cam.scrollX, cam.scrollY, snap === 'grid' ? 20 * z : paperGridSize(20, z)),
         }}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          const f = e.dataTransfer.files[0];
+          if (f) addImage(f, world(pt(e)));
+        }}
+        onContextMenu={(e) => e.preventDefault()}
         onPointerDown={begin}
-        onPointerMove={(e) => drag.current?.move(pt(e))}
-        onPointerUp={() => {
-          drag.current?.end();
-          drag.current = null;
-          preview([]);
-          mark(undefined);
-        }}
-        onPointerCancel={reset}
+        onPointerMove={movePointer}
+        onPointerUp={endPointer}
+        onPointerCancel={endPointer}
+        onPointerLeave={() => point(undefined)}
         onDoubleClick={(e) => {
+          if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
           const id = (e.target as HTMLElement).closest<HTMLElement>('[data-shape]')?.dataset.shape;
-          if (id && editable(ids.get(id)!)) setEd(id);
+          const item = id && ids.get(id);
+          if (item && editable(item) && !item.locked && !(item.parent && ids.get(item.parent)?.locked)) {
+            setTool('select');
+            select([]);
+            seed(undefined);
+            setEd(item.id);
+          } else if (!item) {
+            const a = world(pt(e));
+            const t = shape('text', a.x - 110, a.y - 21);
+            insert([place(t)]);
+            setEd(t.id);
+          }
         }}
       >
         <div
@@ -674,8 +1283,9 @@ export function Pinraft({
                 key={s.id}
                 data-shape={s.id}
                 data-kind={s.kind}
+                data-locked={s.locked || undefined}
                 className={'pr-item pr-' + s.kind + (selection.has(s.id) ? ' pr-picked' : '')}
-                style={box(s)}
+                style={{ ...box(s), outlineOffset: 4 / z + 'px', outlineWidth: 1 / z + 'px' }}
               >
                 {ed === s.id ? (
                   <textarea
@@ -686,23 +1296,33 @@ export function Pinraft({
                         ? Array.from({ length: s.table.rowCount }, (_, i) =>
                             s.table!.columns.map((c) => s.table!.cells[cellKey(i, c.id)] || '').join('\t'),
                           ).join('\n')
-                        : s.text
+                        : (textSeed ?? s.text)
                     }
                     onPointerDown={(e) => e.stopPropagation()}
-                    onFocus={(e) => e.target.select()}
+                    onFocus={(e) =>
+                      textSeed === undefined
+                        ? e.target.select()
+                        : e.target.setSelectionRange(e.target.value.length, e.target.value.length)
+                    }
                     onKeyDown={(e) => {
                       if (e.nativeEvent.isComposing) return;
                       if (e.key === 'Escape') {
                         e.currentTarget.dataset.cancel = 'yes';
                         setEd(undefined);
+                        seed(undefined);
+                        select([]);
+                        if (s.kind === 'text' && !s.text) board.edit([], [s.id]);
+                        root.current?.focus();
                       }
                       if (e.key === 'Enter' && !e.shiftKey && !s.table) {
                         e.preventDefault();
+                        select([s.id]);
                         e.currentTarget.blur();
                       }
                     }}
                     onBlur={(e) => {
                       setEd(undefined);
+                      seed(undefined);
                       if (e.target.dataset.cancel) return;
                       const value = e.target.value;
                       if (s.table)
@@ -713,21 +1333,123 @@ export function Pinraft({
                             value,
                           ),
                         });
-                      else if (value !== s.text) set(s, { text: value });
+                      else if (value !== s.text)
+                        set(s, {
+                          text: value,
+                          ...(s.kind === 'text'
+                            ? { height: Math.max(s.height, value.split('\n').length * s.size * 1.25) }
+                            : {}),
+                        });
+                      if (s.kind === 'text' && !value && !s.text) board.edit([], [s.id]);
                     }}
                   />
                 ) : (
                   <Visual s={s} components={components} />
                 )}
-                {only?.id === s.id && !ed && <i data-resize="" style={{ scale: 1 / z }} />}
+                {only?.id === s.id && !ed && !locked && (
+                  <>
+                    {directions.map((dir) => (
+                      <i
+                        key={dir}
+                        data-resize={dir}
+                        style={{
+                          scale: 1 / z,
+                          left: dir.endsWith('w') ? -4 / z : 'auto',
+                          right: dir.endsWith('e') ? -4 / z : 'auto',
+                          top: dir.startsWith('n') ? -4 / z : 'auto',
+                          bottom: dir.startsWith('s') ? -4 / z : 'auto',
+                        }}
+                      />
+                    ))}
+                    {s.kind !== 'frame' && <i data-turn="" style={{ scale: 1 / z, top: -20 / z }} />}
+                  </>
+                )}
+                {only?.id === s.id && locked && (
+                  <span className="pr-locked">
+                    <Lock />
+                  </span>
+                )}
               </div>
             ))}
+          {pointer &&
+            !drag.current &&
+            ['note', 'frame', 'stack'].includes(tool) &&
+            (() => {
+              const dims =
+                tool === 'frame'
+                  ? preset
+                    ? framePresets[preset]
+                    : [308, 464]
+                  : tool === 'stack'
+                    ? [240, 320]
+                    : [192, 192];
+              const pos = paperOrigin(
+                pointer.x,
+                pointer.y,
+                { width: dims[0], height: dims[1] },
+                { gridSize: 20, gridModeEnabled: snap === 'grid' },
+              );
+              return (
+                <div
+                  className="pr-ghost"
+                  style={{
+                    left: pos.x,
+                    top: pos.y,
+                    width: dims[0],
+                    height: dims[1],
+                    background: tool === 'frame' ? 'white' : colorNote,
+                  }}
+                />
+              );
+            })()}
           <svg className="pr-wires" width="1" height="1">
             <defs>
               <marker id={arrow} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
                 <path fill="#6757ea" d="M0 0L8 4 0 8Z" />
               </marker>
             </defs>
+            {port && pointer && ids.has(port) && (
+              <path
+                d={connector(
+                  ids.get(port)!,
+                  { ...ids.get(port)!, x: pointer.x, y: pointer.y, width: 0, height: 0, kind: 'rect' },
+                  ids,
+                )}
+                fill="none"
+                stroke="#6757ea"
+                strokeDasharray="5 4"
+                strokeWidth={2 / z}
+              />
+            )}
+            {laser.length > 0 && (
+              <polyline
+                points={laser.map((p) => p.x + ',' + p.y).join(' ')}
+                stroke="#f43f5e"
+                strokeWidth={4 / z}
+                strokeLinecap="round"
+                fill="none"
+              />
+            )}
+            {guides.x != null && (
+              <line
+                x1={guides.x}
+                x2={guides.x}
+                y1={-cam.scrollY}
+                y2={size.height / z - cam.scrollY}
+                stroke="#df4695"
+                strokeWidth={1 / z}
+              />
+            )}
+            {guides.y != null && (
+              <line
+                y1={guides.y}
+                y2={guides.y}
+                x1={-cam.scrollX}
+                x2={size.width / z - cam.scrollX}
+                stroke="#df4695"
+                strokeWidth={1 / z}
+              />
+            )}
             {scene.map((s) =>
               s.to && ids.has(s.to) ? (
                 <path
@@ -741,6 +1463,24 @@ export function Pinraft({
               ) : null,
             )}
           </svg>
+          {picked.length > 1 && (
+            <div
+              className="pr-outline"
+              style={{ left: limits.x, top: limits.y, width: limits.width, height: limits.height }}
+            />
+          )}
+          {dimensions && picked.length > 0 && (
+            <div
+              className="pr-dims"
+              style={{
+                left: limits.x + limits.width / 2,
+                top: limits.y + limits.height + 14 / z,
+                transform: 'translateX(-50%) scale(' + 1 / z + ')',
+              }}
+            >
+              {Math.round(limits.width)} × {Math.round(limits.height)}
+            </div>
+          )}
           {marquee && (
             <div
               className="pr-marquee"
@@ -749,7 +1489,7 @@ export function Pinraft({
           )}
         </div>
       </div>
-      <div className="pr-bar pr-top">
+      <div className="pr-bar pr-top" role="toolbar" aria-label="Board">
         {start}
         <input
           aria-label="Board name"
@@ -763,45 +1503,256 @@ export function Pinraft({
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') {
+              e.currentTarget.value = doc.title;
+              e.currentTarget.blur();
+            }
           }}
         />
-        <Btn label="Layers" run={() => panelTo(panel === 'layers' ? '' : 'layers')}>
-          <Layers />
-        </Btn>
-        <Btn label="Undo" disabled={!board.canUndo()} run={() => board.undo()}>
+        <em />
+        <Btn label="Undo" disabled={!board.canUndo()} run={() => historyStep(false)}>
           <Undo2 />
         </Btn>
-        <Btn label="Redo" disabled={!board.canRedo()} run={() => board.redo()}>
+        <Btn label="Redo" disabled={!board.canRedo()} run={() => historyStep(true)}>
           <Redo2 />
         </Btn>
-      </div>
-      <div className="pr-bar pr-actions">
-        {end}
-        <Btn label="Export" run={() => panelTo(panel === 'export' ? '' : 'export')}>
+        <em />
+        <Btn label="Export" run={toggle('export')}>
           <Download />
         </Btn>
+        <Btn label="Pages" run={toggle('pages')}>
+          <span className="pr-page-name">{current.name}</span>
+          <ChevronDown />
+        </Btn>
+      </div>
+      <div className="pr-bar pr-actions" role="toolbar" aria-label="Collaboration">
+        <Btn label="Full screen" run={full}>
+          <Expand />
+        </Btn>
         <Btn
-          active
           label="Present"
           disabled={!frames.length}
-          run={() => show(only?.kind === 'frame' ? only.id : frames[0].id)}
+          run={() => {
+            panelTo('');
+            show(only?.kind === 'frame' ? only.id : frames[0].id);
+          }}
         >
           <Play />
           <b>Present</b>
         </Btn>
+        {end}
       </div>
-      <div className="pr-bar pr-tools">
-        {tools.map(([t, label, Icon, k]) => (
-          <Btn
-            key={t}
-            label={label + (k ? ' (' + k + ')' : '')}
-            active={tool === t}
-            run={() => (t === 'image' ? file.current?.click() : mode(t))}
-          >
-            <Icon />
-          </Btn>
-        ))}
+      <div className="pr-bar pr-tools" role="toolbar" aria-label="Creation">
+        <Btn
+          label={tool === 'pan' ? 'Select (V)' : 'Pan (H)'}
+          active={tool === 'select'}
+          run={choice(tool === 'select' ? 'pan' : 'select')}
+        >
+          {held ? <Hand /> : <MousePointer2 />}
+        </Btn>
+        <Btn
+          label="Formats"
+          active={panel === 'formats' || ['table', 'button'].includes(tool)}
+          run={toggle('formats')}
+        >
+          <LayoutPanelTop />
+        </Btn>
+        <Btn label="Frame (F)" run={activate('frame')} active={panel === 'frame' || tool === 'frame'}>
+          <Frame />
+        </Btn>
+        <Btn
+          label="Sticky note (N)"
+          run={activate('note')}
+          active={panel === 'note' || tool === 'note' || tool === 'stack'}
+        >
+          <StickyNote />
+        </Btn>
+        <Btn label="Text (T)" run={choice('text')} active={tool === 'text'}>
+          <Type />
+        </Btn>
+        <Btn
+          label="Shapes and lines"
+          run={toggle('shapes')}
+          active={!!pickShape || panel === 'shapes' || tool === 'connect'}
+        >
+          <Glyph />
+          <i />
+        </Btn>
+        <Btn
+          label="Pen (P)"
+          run={() => {
+            if (tool === 'path') {
+              openPanel('path');
+            } else {
+              mode('path');
+              panelTo('path');
+            }
+          }}
+          active={tool === 'path'}
+        >
+          <Pencil />
+        </Btn>
+        <Btn label="Eraser (E)" run={choice('erase')} active={tool === 'erase'}>
+          <Eraser />
+        </Btn>
+        <Btn label="Image" run={() => file.current?.click()}>
+          <ImagePlus />
+        </Btn>
+        <Btn label="Laser pointer" run={choice('laser')} active={tool === 'laser'}>
+          <Laser />
+        </Btn>
+        <em />
+        <Btn label="More tools" run={toggle('more')} active={panel === 'more'}>
+          <Plus />
+        </Btn>
       </div>
+      {['formats', 'frame', 'note', 'shapes', 'path', 'more'].includes(panel) && (
+        <div className={'pr-pop pr-fly pr-fly-' + panel}>
+          {panel === 'note' && <Swatches value={colorNote} choose={useSticky} stack={() => mode('stack')} />}
+          {panel === 'frame' && (
+            <>
+              <Action run={() => chooseFrame()}>
+                <Scan />
+                Custom
+              </Action>
+              {Object.entries(framePresets).map(([label, [w, h]]) => (
+                <Action key={label} run={() => chooseFrame(label as keyof typeof framePresets)}>
+                  <span
+                    className="pr-ratio"
+                    style={{ width: (22 * w) / Math.max(w, h), height: (22 * h) / Math.max(w, h) }}
+                  />
+                  {label[0].toUpperCase() + label.slice(1)}
+                </Action>
+              ))}
+            </>
+          )}
+          {panel === 'formats' && (
+            <>
+              <Action run={choice('table')}>
+                <Table2 />
+                Table
+              </Action>
+              <Action run={choice('button')} hint="B">
+                <RectangleHorizontal />
+                Button
+              </Action>
+              <Action run={() => chooseFrame('16:9')}>
+                <PanelTop />
+                Slide
+              </Action>
+            </>
+          )}
+          {panel === 'shapes' &&
+            (['rect', 'ellipse', 'diamond', 'line', 'arrow', 'connect'] as const).map((kind) => {
+              const [t, label, Icon, k] = tools.find((v) => v[0] === kind)!;
+              return (
+                <Action key={t} run={choice(t)} hint={k}>
+                  <Icon />
+                  {label}
+                </Action>
+              );
+            })}
+          {panel === 'path' && (
+            <>
+              {[2, 4, 8].map((n) => (
+                <Btn
+                  key={n}
+                  label={n + ' px'}
+                  active={n === pen.weight}
+                  run={() => penTo({ ...pen, weight: n })}
+                >
+                  <i style={{ width: 22, height: n, borderRadius: n, background: pen.fill }} />
+                </Btn>
+              ))}
+              <hr />
+              {inkColors.slice(0, 5).map((c) => (
+                <Btn
+                  key={c}
+                  label={'Pen ' + c}
+                  active={pen.fill === c}
+                  run={() => penTo({ ...pen, fill: c })}
+                >
+                  <span className="pr-dot" style={{ background: c }} />
+                </Btn>
+              ))}
+            </>
+          )}
+          {panel === 'more' && (
+            <>
+              <Action run={choice('pan')} hint="H">
+                <Hand />
+                Hand
+              </Action>
+              <Action run={choice('connect')} hint="L">
+                <Link2 />
+                Connect
+              </Action>
+              <Action run={() => file.current?.click()}>
+                <ImagePlus />
+                Upload image
+              </Action>
+              <Action run={toggle('layers')} hint="Ctrl F">
+                <Search />
+                Find on board
+              </Action>
+              <Action run={toggle('pages')}>
+                <SquareStack />
+                Pages
+              </Action>
+              <Action run={toggle('help')}>
+                <CircleHelp />
+                Shortcuts
+              </Action>
+            </>
+          )}
+        </div>
+      )}
+      {panel === 'pages' && (
+        <div className="pr-pop pr-pages">
+          {pages.map((p) => (
+            <div key={p.id} className="pr-row">
+              {sheetName === p.id ? (
+                <input
+                  aria-label="Page name"
+                  autoFocus
+                  defaultValue={p.name}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (name && name !== p.name && e.target.dataset.cancel !== 'yes')
+                      board.edit(
+                        [],
+                        [],
+                        undefined,
+                        pages.map((v) => (v.id === p.id ? { ...v, name } : v)),
+                      );
+                    rename(undefined);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.currentTarget.dataset.cancel = 'yes';
+                      rename(undefined);
+                    } else if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                />
+              ) : (
+                <>
+                  <Action run={() => pageTo(p.id)} checked={p.id === current.id}>
+                    {p.name}
+                  </Action>
+                  <Btn label={'Rename ' + p.name} run={() => rename(p.id)}>
+                    <Pencil />
+                  </Btn>
+                </>
+              )}
+            </div>
+          ))}
+          <hr />
+          <Action run={addPage}>
+            <Plus />
+            Add page
+          </Action>
+        </div>
+      )}
       <input
         hidden
         ref={file}
@@ -812,97 +1763,487 @@ export function Pinraft({
           e.target.value = '';
         }}
       />
-      <div className="pr-bar pr-zoom">
-        <Btn label="Zoom out" run={() => zoom(0.8)}>
+      <div className="pr-bar pr-zoom" role="toolbar" aria-label="View controls">
+        <Btn label="Frames" run={toggle('frames')} active={panel === 'frames'}>
+          <Frame />
+        </Btn>
+        <label className="pr-color" title="Background color">
+          <input
+            type="color"
+            aria-label="Background color"
+            value={paper}
+            onChange={(e) => setPaper(e.target.value)}
+          />
+          <span className="pr-dot" style={{ background: paper }} />
+        </label>
+        <Btn label="Layers" run={toggle('layers')} active={panel === 'layers'}>
+          <Layers />
+        </Btn>
+        <em />
+        <Btn label="Zoom out" disabled={z <= 0.1} run={() => zoom((Math.round(z * 100) - 10) / (100 * z))}>
           <Minus />
         </Btn>
         <Btn label="Actual size" run={() => zoom(1 / z)}>
           {Math.round(z * 100)}%
         </Btn>
-        <Btn label="Zoom in" run={() => zoom(1.25)}>
+        <Btn label="Zoom in" disabled={z >= 30} run={() => zoom((Math.round(z * 100) + 10) / (100 * z))}>
           <Plus />
         </Btn>
-        <Btn label="Fit board (1)" run={() => fit()}>
-          <Scan />
+        <Btn label="Zoom and navigation" run={toggle('navigation')} active={panel === 'navigation'}>
+          <ChevronDown />
+        </Btn>
+        <Btn label="Help" run={toggle('help')}>
+          <CircleHelp />
         </Btn>
       </div>
-      {picked.length > 0 && !ed && !port && tool === 'select' && (
-        <div className="pr-bar pr-options">
-          <Palette />
-          {colors.map((c) => (
-            <button
-              type="button"
-              aria-label={'Color ' + c}
-              key={c}
-              className="pr-swatch"
-              style={{ background: c }}
-              onClick={() => color(c)}
+      {overview && (
+        <Overview items={scene} cam={cam} size={size} focus={focusAt} close={() => toggleMap(false)} />
+      )}
+      {panel === 'navigation' && (
+        <NavigationMenu
+          {...{ grid, changeGrid, snap, changeSnap, dimensions, overview }}
+          showSize={() => showSize(!dimensions)}
+          toggleMap={() => {
+            toggleMap(!overview);
+            panelTo('');
+          }}
+          zoom={(v) => {
+            zoom(v / z);
+            panelTo('');
+          }}
+          fit={fitAll}
+          fullscreen={full}
+        />
+      )}
+      {panel === 'help' && (
+        <div className="pr-pop pr-help">
+          <header>
+            <b>Keyboard shortcuts</b>
+            <Btn label="Close help" run={toggle('help')}>
+              <X />
+            </Btn>
+          </header>
+          {tools
+            .filter((t) => t[3])
+            .map(([t, label, Icon, k]) => (
+              <Action key={t} run={activate(t)} hint={k}>
+                <Icon />
+                {label}
+              </Action>
+            ))}
+          <hr />
+          <Action run={fitAll} hint="Alt 1">
+            <Scan />
+            Fit to screen
+          </Action>
+          <p>
+            Hold Space or drag with the right mouse button to pan. Double-click to edit. Shift-click to select
+            more. Press Esc to cancel.
+          </p>
+        </div>
+      )}
+      {picked.length > 0 &&
+        !port &&
+        ['select', 'pan'].includes(tool) &&
+        !menu &&
+        !movingView &&
+        !temp.length &&
+        !marquee &&
+        !['note', 'frame', 'shapes', 'formats', 'more'].includes(panel) && (
+          <SelectionBar items={pickedScene} cam={cam} size={size}>
+            {!locked && (
+              <>
+                {only && !ed && (
+                  <Btn
+                    label="Link to object"
+                    run={() => {
+                      panelTo('');
+                      setTool('select');
+                      link(only.id);
+                    }}
+                  >
+                    <ArrowRight />
+                  </Btn>
+                )}
+                {only?.to && (
+                  <Btn label="Remove link" run={() => set(only, { to: undefined })}>
+                    <Unlink />
+                  </Btn>
+                )}
+                {canText && (
+                  <>
+                    {ed && (
+                      <select
+                        aria-label="Font family"
+                        value={only.font || 'Helvetica'}
+                        onChange={(e) => patch({ font: e.target.value as Shape['font'] })}
+                      >
+                        {['Helvetica', 'Georgia', 'monospace'].map((f) => (
+                          <option key={f}>{f}</option>
+                        ))}
+                      </select>
+                    )}
+                    <Btn label="Bold" active={!!only.bold} run={() => patch({ bold: !only.bold })}>
+                      <Bold />
+                    </Btn>
+                    <Btn label="Decrease font size" run={() => sizeText(-2)}>
+                      <Minus />
+                    </Btn>
+                    <input
+                      key={only.size}
+                      aria-label="Font size"
+                      inputMode="numeric"
+                      defaultValue={only.size}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.currentTarget.blur();
+                      }}
+                      onBlur={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n) && n >= 6 && n <= 300) patch({ size: n });
+                        else e.target.value = String(only.size);
+                      }}
+                    />
+                    <Btn label="Increase font size" run={() => sizeText(2)}>
+                      <Plus />
+                    </Btn>
+                    <Btn
+                      label="Text alignment"
+                      run={() =>
+                        patch({
+                          align: only.align === 'left' ? 'center' : only.align === 'right' ? 'left' : 'right',
+                        })
+                      }
+                    >
+                      {only.align === 'left' ? (
+                        <AlignLeft />
+                      ) : only.align === 'right' ? (
+                        <AlignRight />
+                      ) : (
+                        <AlignCenter />
+                      )}
+                    </Btn>
+                  </>
+                )}
+                {sticky && (
+                  <select
+                    aria-label="Sticky size"
+                    value={Object.entries(noteSizes).find(([, w]) => w === only.width)?.[0] ?? ''}
+                    onChange={(e) => {
+                      const w = noteSizes[e.target.value as keyof typeof noteSizes];
+                      if (w) patch({ width: w, height: w });
+                    }}
+                  >
+                    <option value="" disabled>
+                      Size
+                    </option>
+                    {Object.keys(noteSizes).map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                )}
+                {only?.kind === 'frame' && (
+                  <select
+                    aria-label="Frame layout"
+                    value={only.layout || 'free'}
+                    onChange={(e) => set(only, { layout: e.target.value as Shape['layout'] })}
+                  >
+                    {['free', 'horizontal', 'vertical', 'grid'].map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                )}
+                {only?.kind !== 'image' && only?.kind !== 'table' && (
+                  <Btn label="Color" run={toggle('color')} active={panel === 'color'}>
+                    <span
+                      className="pr-dot"
+                      style={{ background: focused.outline ? 'transparent' : paint }}
+                    />
+                  </Btn>
+                )}
+                {only && !ed && ['rect', 'ellipse', 'diamond'].includes(only.kind) && (
+                  <>
+                    <label className="pr-color" title="Stroke color">
+                      <input
+                        type="color"
+                        aria-label="Stroke color"
+                        value={only.ink}
+                        onChange={(e) => patch({ ink: e.target.value })}
+                      />
+                      <span className="pr-dot" style={{ background: only.ink }} />
+                    </label>
+                    <Btn
+                      label="Toggle fill"
+                      active={!only.outline}
+                      run={() => patch({ outline: !only.outline })}
+                    >
+                      <SlidersHorizontal />
+                    </Btn>
+                  </>
+                )}
+                {canArrange && (
+                  <>
+                    <Btn
+                      label="Arrange grid"
+                      run={() => insert([...arrangeBoxes(picked, 'grid', 0, 24).values()] as Shape[])}
+                    >
+                      <Grid2X2 />
+                    </Btn>
+                    <Btn
+                      label="Arrange flow"
+                      run={() =>
+                        insert(
+                          arrangeFlow(
+                            picked,
+                            picked.flatMap((s) => (s.to ? [{ from: s.id, to: s.to }] : [])),
+                          ),
+                        )
+                      }
+                    >
+                      <GitFork />
+                    </Btn>
+                    <Btn
+                      label={picked[0].group ? 'Ungroup' : 'Group'}
+                      run={() => board.edit(makeGroup(picked, !!picked[0].group))}
+                    >
+                      {picked[0].group ? <Ungroup /> : <Group />}
+                    </Btn>
+                  </>
+                )}
+                {only?.table && (
+                  <Btn
+                    label="Download CSV"
+                    run={() => download(new Blob([tableCSV(only.table!)]), name + '.csv')}
+                  >
+                    <Download />
+                  </Btn>
+                )}
+                <em />
+                <Btn label="Arrange" run={toggle('order')}>
+                  <Layers />
+                </Btn>
+                <Btn label="Duplicate" run={duplicate}>
+                  <Copy />
+                </Btn>
+                <Btn label="Delete" run={remove}>
+                  <Trash2 />
+                </Btn>
+              </>
+            )}
+            <Btn label={locked ? 'Unlock' : 'Lock'} run={lock}>
+              {locked ? <LockOpen /> : <Lock />}
+            </Btn>
+          </SelectionBar>
+        )}
+      {panel === 'color' && focused && !locked && (
+        <div
+          className="pr-pop pr-palette"
+          style={{
+            left: Math.max(
+              8,
+              Math.min(size.width - 245, (limits.x + limits.width / 2 + cam.scrollX) * z - 110),
+            ),
+            top: Math.max(62, Math.min(size.height - 376, (limits.y + cam.scrollY) * z + 10)),
+          }}
+        >
+          <Swatches
+            value={paint}
+            choose={(c) => {
+              color(c);
+              panelTo('');
+            }}
+          />
+          <div className="pr-row">
+            {colors.slice(-2).map((c) => (
+              <button
+                key={c}
+                aria-label={'Color ' + c}
+                onClick={() => {
+                  color(c);
+                  panelTo('');
+                }}
+              >
+                <span className="pr-dot" style={{ background: c }} />
+              </button>
+            ))}
+            <input
+              type="color"
+              aria-label="Custom fill"
+              value={paint}
+              onChange={(e) => color(e.target.value)}
             />
-          ))}
-          {only && (
-            <Btn label="Link to object" run={() => link(only.id)}>
-              <Link2 />
-            </Btn>
-          )}
-          {only?.to && (
-            <Btn label="Remove link" run={() => set(only, { to: undefined })}>
-              <Unlink />
-            </Btn>
-          )}
-          {only && only.kind !== 'frame' && (
-            <Btn label="Rotate 15 degrees" run={() => set(only, { angle: only.angle + Math.PI / 12 })}>
-              <RotateCw />
-            </Btn>
-          )}
-          {only?.kind === 'frame' && (
-            <select
-              aria-label="Frame layout"
-              value={only.layout || 'free'}
-              onChange={(e) => set(only, { layout: e.target.value as Shape['layout'] })}
-            >
-              {['free', 'horizontal', 'vertical', 'grid'].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          )}
-          {canArrange && (
+            <code>{paint}</code>
+          </div>
+        </div>
+      )}
+      {(panel === 'order' || menu) && (
+        <div
+          className="pr-pop pr-context"
+          role="menu"
+          ref={(el) => {
+            if (!el) return;
+            const y = menu?.y ?? (limits.y + cam.scrollY) * z;
+            el.style.top =
+              Math.max(
+                8,
+                Math.min(
+                  size.height - el.offsetHeight - 8,
+                  y + el.offsetHeight + 8 > size.height ? y - el.offsetHeight : y,
+                ),
+              ) + 'px';
+          }}
+          style={{
+            left: Math.max(8, Math.min(size.width - 282, menu?.x ?? (limits.x + cam.scrollX) * z)),
+            top: Math.max(8, Math.min(size.height - 15, menu?.y ?? (limits.y + cam.scrollY) * z)),
+          }}
+        >
+          {menu && !picked.length && (
             <>
-              <Btn
-                label="Arrange grid"
-                run={() => insert([...arrangeBoxes(picked, 'grid', 0, 24).values()] as Shape[])}
+              <Action
+                run={async () => {
+                  context(undefined);
+                  if (cached.current.length) insert(copyShapes(cached.current, 28, 28));
+                  else
+                    try {
+                      const text = await navigator.clipboard.readText();
+                      if (text)
+                        insert([shape('text', menu.x / z - cam.scrollX, menu.y / z - cam.scrollY, { text })]);
+                    } catch {
+                      tell('Paste using Ctrl or ⌘ V');
+                    }
+                }}
+                hint="Ctrl V"
               >
-                <Grid2X2 />
-              </Btn>
-              <Btn
-                label="Arrange flow"
-                run={() =>
-                  insert(
-                    arrangeFlow(
-                      picked,
-                      picked.flatMap((s) => (s.to ? [{ from: s.id, to: s.to }] : [])),
-                    ),
-                  )
-                }
+                <Clipboard />
+                Paste
+              </Action>
+              <Action
+                run={() => {
+                  select(doc.shapes.map((s) => s.id));
+                  context(undefined);
+                }}
+                hint="Ctrl A"
               >
-                <GitFork />
-              </Btn>
+                Select all
+              </Action>
+              <hr />
+              <Action run={() => atMenu('text')}>Add text</Action>
+              <Action run={() => atMenu('note')}>Add sticky note</Action>
+              <hr />
+              <Action run={showGrid}>Grid</Action>
+              <Action
+                checked={snap === 'objects'}
+                run={() => changeSnap(snap === 'objects' ? 'off' : 'objects')}
+              >
+                Snap to objects
+              </Action>
+              <Action checked={dimensions} run={() => showSize(!dimensions)}>
+                Object dimensions
+              </Action>
+              <Action run={fitAll} hint="Alt 1">
+                Fit to screen
+              </Action>
+              <hr />
+              <Action run={() => copyPicture(true)}>Copy as image (PNG)</Action>
+              <Action run={() => copyPicture(false)}>Copy as SVG</Action>
             </>
           )}
-          {only?.table && (
-            <Btn label="Download CSV" run={() => download(new Blob([tableCSV(only.table!)]), name + '.csv')}>
-              <Download />
-            </Btn>
+          {picked.length > 0 && (
+            <>
+              {menu && (
+                <>
+                  <Action
+                    run={() => {
+                      cached.current = group();
+                      navigator.clipboard
+                        ?.writeText(cached.current.map((s) => s.text).join('\n'))
+                        .catch(() => {});
+                      context(undefined);
+                    }}
+                    hint="Ctrl C"
+                  >
+                    Copy
+                  </Action>
+                  <Action run={() => copyPicture(true)}>Copy as image (PNG)</Action>
+                  <Action run={() => copyPicture(false)}>Copy as SVG</Action>
+                  <Action disabled={locked} run={duplicate} hint="Ctrl D">
+                    Duplicate
+                  </Action>
+                  <Action disabled={locked} run={remove} hint="Delete">
+                    Delete
+                  </Action>
+                  <hr />
+                </>
+              )}
+              {!locked && (
+                <>
+                  {canArrange && (
+                    <Action
+                      run={() => {
+                        board.edit(makeGroup(picked, !!picked[0].group));
+                        context(undefined);
+                        panelTo('');
+                      }}
+                      hint="Ctrl G"
+                    >
+                      {picked[0].group ? 'Ungroup' : 'Group selection'}
+                    </Action>
+                  )}
+                  {picked.length > 0 && picked.every((s) => !s.parent && s.kind !== 'frame') && (
+                    <Action
+                      run={() => {
+                        const id = uid();
+                        const frame = shape('frame', limits.x - 32, limits.y - 32, {
+                          id,
+                          width: limits.width + 64,
+                          height: limits.height + 64,
+                        });
+                        insert([
+                          frame,
+                          ...picked.map((s) => ({ ...s, parent: id, x: s.x - frame.x, y: s.y - frame.y })),
+                        ]);
+                        select([id]);
+                      }}
+                    >
+                      Create frame
+                    </Action>
+                  )}
+                  <Action run={() => order(true, true)}>Bring to front</Action>
+                  <Action run={() => order(true, false)} hint="Ctrl ]">
+                    Bring forward
+                  </Action>
+                  <Action run={() => order(false, false)} hint="Ctrl [">
+                    Send backward
+                  </Action>
+                  <Action run={() => order(false, true)}>Send to back</Action>
+                  {only && only.kind !== 'frame' && (
+                    <Action
+                      run={() => {
+                        set(only, { angle: only.angle + Math.PI / 12 });
+                        context(undefined);
+                        panelTo('');
+                      }}
+                    >
+                      Rotate 15 degrees
+                    </Action>
+                  )}
+                  <hr />
+                </>
+              )}
+              <Action
+                run={() => {
+                  lock();
+                  panelTo('');
+                }}
+                hint="Ctrl Shift L"
+              >
+                {locked ? 'Unlock' : 'Lock'}
+              </Action>
+            </>
           )}
-          <Btn label="Duplicate" run={duplicate}>
-            <Copy />
-          </Btn>
-          <Btn label="Delete" run={remove}>
-            <Trash2 />
-          </Btn>
         </div>
       )}
       {(port || tool === 'connect' || message) && (
-        <div className="pr-toast">
+        <div className="pr-toast" role="status">
           {message || (port ? 'Choose a destination · Esc to cancel' : 'Select a source, then a destination')}
         </div>
       )}
@@ -910,23 +2251,29 @@ export function Pinraft({
         <div className="pr-pop pr-export">
           <button
             onClick={() =>
-              download(new Blob([JSON.stringify(doc)], { type: 'application/json' }), name + '.pinraft')
+              download(new Blob([JSON.stringify(all)], { type: 'application/json' }), name + '.pinraft')
             }
           >
             Save .pinraft
           </button>
-          {onExportHTML && <button onClick={() => onExportHTML(doc)}>Editable HTML</button>}
+          {onExportHTML && <button onClick={() => onExportHTML(all)}>Editable HTML</button>}
           <button onClick={() => savePicture(scene, name, false)}>Export SVG</button>
           <button onClick={() => savePicture(scene, name, true)}>Export PNG</button>
         </div>
       )}
-      {panel === 'layers' && (
+      {(panel === 'layers' || panel === 'frames') && (
         <div className="pr-pop pr-layers">
+          <header>
+            <b>{panel === 'frames' ? 'Frames' : 'Layers'}</b>
+            <Btn label="Close panel" run={() => panelTo('')}>
+              <X />
+            </Btn>
+          </header>
           <label>
             <Search />
             <input placeholder="Find on board" value={query} onChange={(e) => search(e.target.value)} />
           </label>
-          {scene
+          {(panel === 'frames' ? frames : scene)
             .filter((s) => (s.kind + ' ' + s.text).toLowerCase().includes(query.toLowerCase()))
             .map((s) => (
               <button
@@ -938,6 +2285,7 @@ export function Pinraft({
                 }}
               >
                 {s.text || s.kind}
+                {s.locked && <Lock />}
               </button>
             ))}
         </div>

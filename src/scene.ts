@@ -26,11 +26,13 @@ export function projectScene(shapes: Shape[]) {
 }
 export function copyShapes(items: Shape[], dx: number, dy: number) {
   const ids = new Map(items.map((s) => [s.id, uid()]));
+  const groups = new Map(items.filter((s) => s.group).map((s) => [s.group!, uid()]));
   return items.map((s, i) => {
     const nested = s.parent && ids.has(s.parent);
     return {
       ...s,
       id: ids.get(s.id)!,
+      group: s.group ? groups.get(s.group) : undefined,
       z: Date.now() + i / 1000,
       x: s.x + (nested ? 0 : dx),
       y: s.y + (nested ? 0 : dy),
@@ -84,7 +86,35 @@ export function download(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-export function savePicture(scene: Shape[], title: string, png: boolean) {
+export function linePath(s: Shape) {
+  const x = s.reverse ? s.width : 0,
+    y = s.flip ? s.height : 0,
+    tx = s.width - x,
+    ty = s.height - y;
+  const a = Math.atan2(ty - y, tx - x);
+  const cap = Math.min(14, Math.hypot(tx - x, ty - y) * 0.4);
+  return [
+    'M',
+    x,
+    y,
+    'L',
+    tx,
+    ty,
+    ...(s.kind === 'arrow'
+      ? [
+          'M',
+          tx - cap * Math.cos(a - 0.45),
+          ty - cap * Math.sin(a - 0.45),
+          'L',
+          tx,
+          ty,
+          tx - cap * Math.cos(a + 0.45),
+          ty - cap * Math.sin(a + 0.45),
+        ]
+      : []),
+  ].join(' ');
+}
+export function vector(scene: Shape[]) {
   const b = canvasOverviewBounds(scene),
     w = Math.ceil(b.width + 64),
     h = Math.ceil(b.height + 100);
@@ -103,20 +133,30 @@ export function savePicture(scene: Shape[], title: string, png: boolean) {
       .map((s) => {
         const { width: x, height: y } = s;
         const label = (t: string, u: number, v: number, size = s.size) =>
-          '<text text-anchor="middle" fill="' +
+          '<text text-anchor="' +
+          (s.align === 'left' ? 'start' : s.align === 'right' ? 'end' : 'middle') +
+          '" font-weight="' +
+          (s.bold ? 700 : 400) +
+          '" fill="' +
           s.ink +
           '" x="' +
           u +
           '" y="' +
           v +
-          '" font-family="sans-serif" font-size="' +
+          '" font-family="' +
+          (s.font || 'sans-serif') +
+          '" font-size="' +
           size +
           '">' +
           esc(t) +
           '</text>';
-        let body =
-          s.kind === 'ellipse'
-            ? '<ellipse cx="' +
+        const fill = s.outline ? 'none' : s.fill;
+        const edge = s.outline || s.kind === 'diamond' ? ' stroke="' + s.ink + '" stroke-width="2"' : '';
+        let body = '';
+        switch (s.kind) {
+          case 'ellipse':
+            body =
+              '<ellipse cx="' +
               x / 2 +
               '" cy="' +
               y / 2 +
@@ -125,27 +165,67 @@ export function savePicture(scene: Shape[], title: string, png: boolean) {
               '" ry="' +
               y / 2 +
               '" fill="' +
+              fill +
+              '"' +
+              edge +
+              '/>';
+            break;
+          case 'diamond':
+            body =
+              '<polygon points="' +
+              [x / 2, 0, x, y / 2, x / 2, y, 0, y / 2].join(' ') +
+              '" fill="' +
+              fill +
+              '"' +
+              edge +
+              '/>';
+            break;
+          case 'arrow':
+          case 'line':
+            body =
+              '<path d="' +
+              linePath(s) +
+              '" fill="none" stroke="' +
               s.fill +
-              '"/>'
-            : s.kind === 'path'
-              ? '<polyline points="' +
-                s.points?.map((p) => p.join(',')).join(' ') +
-                '" fill="none" stroke="' +
-                s.fill +
-                '" stroke-width="3"/>'
-              : s.kind === 'image'
-                ? '<image width="' + x + '" height="' + y + '" href="' + (s.source || '') + '"/>'
-                : s.kind === 'text'
-                  ? ''
-                  : '<rect width="' +
-                    x +
-                    '" height="' +
-                    y +
-                    '" fill="' +
-                    s.fill +
-                    '" rx="' +
-                    (s.kind === 'button' ? 12 : 4) +
-                    '"/>';
+              '" stroke-width="' +
+              (s.weight ?? 2) +
+              '" stroke-linecap="round" stroke-linejoin="round"/>';
+            break;
+          case 'path':
+            body =
+              '<polyline points="' +
+              s.points?.map((p) => p.join(',')).join(' ') +
+              '" fill="none" stroke="' +
+              s.fill +
+              '" stroke-width="' +
+              (s.weight ?? 3) +
+              '"/>';
+            break;
+          case 'image':
+            body = '<image width="' + x + '" height="' + y + '" href="' + (s.source || '') + '"/>';
+            break;
+          case 'text':
+            break;
+          default:
+            body =
+              '<rect width="' +
+              x +
+              '" height="' +
+              y +
+              '" fill="' +
+              fill +
+              '" rx="' +
+              (s.kind === 'button'
+                ? 12
+                : s.kind === 'note'
+                  ? 0
+                  : s.outline
+                    ? Math.min(32, x / 4, y / 4)
+                    : 4) +
+              '"' +
+              edge +
+              '/>';
+        }
         if (s.table) {
           const t = s.table;
           t.columns.forEach((c, i) => {
@@ -163,7 +243,7 @@ export function savePicture(scene: Shape[], title: string, png: boolean) {
             (l, i) =>
               (body += label(
                 l,
-                x / 2,
+                s.align === 'left' ? 10 : s.align === 'right' ? x - 10 : x / 2,
                 s.kind === 'frame' ? -8 : y / 2 + (i - (lines.length - 1) / 2) * s.size * 1.2 + s.size * 0.35,
               )),
           );
@@ -195,20 +275,34 @@ export function savePicture(scene: Shape[], title: string, png: boolean) {
       )
       .join('') +
     '</svg>';
-  const blob = new Blob([svg], { type: 'image/svg+xml' });
-  if (!png) return download(blob, title + '.svg');
-  const url = URL.createObjectURL(blob),
-    im = new Image();
-  im.onload = () => {
+  return { svg, w, h };
+}
+async function raster(svg: string, w: number, h: number) {
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
     const canvas = document.createElement('canvas'),
       scale = Math.min(2, 4096 / Math.max(w, h));
     canvas.width = Math.max(1, w * scale);
     canvas.height = Math.max(1, h * scale);
-    canvas.getContext('2d')!.drawImage(im, 0, 0, canvas.width, canvas.height);
+    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(Error('PNG encoding failed')))),
+    );
+  } finally {
     URL.revokeObjectURL(url);
-    canvas.toBlob((b) => {
-      if (b) download(b, title + '.png');
-    });
-  };
-  im.src = url;
+  }
+}
+export async function savePicture(scene: Shape[], title: string, png: boolean, clipboard = false) {
+  const { svg, w, h } = vector(scene);
+  if (clipboard) {
+    if (!png) return navigator.clipboard.writeText(svg);
+    return navigator.clipboard.write([new ClipboardItem({ 'image/png': raster(svg, w, h) })]);
+  }
+  download(
+    png ? await raster(svg, w, h) : new Blob([svg], { type: 'image/svg+xml' }),
+    title + (png ? '.png' : '.svg'),
+  );
 }

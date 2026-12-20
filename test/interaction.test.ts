@@ -1,0 +1,142 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Board, shape, validate, firstSheet } from '../src/model';
+import { copyShapes, vector, projectScene } from '../src/scene';
+import { resizeFrom, alignMove, makeGroup, transitiveIds, layerOrder } from '../src/interaction';
+import { framePresets, paperGridSize, paperOrigin, canvasToolbarPosition, noteColors } from '../src/paper';
+
+test('paper sizes and placement use centered world coordinates', () => {
+  assert.deepEqual(framePresets['16:9'], [896, 504]);
+  assert.equal(noteColors.length, 24);
+  const note = shape('note', 0, 0);
+  assert.deepEqual([note.width, note.height, note.size, note.fill], [192, 192, 24, '#fff1a8']);
+  assert.deepEqual(paperOrigin(390, 350, note, { gridModeEnabled: false, gridSize: 20 }), { x: 294, y: 254 });
+  assert.deepEqual(paperOrigin(390, 350, note, { gridModeEnabled: true, gridSize: 20 }), { x: 300, y: 260 });
+});
+test('grid stays legible at all zoom levels', () => {
+  for (const z of [0.1, 0.2, 0.4, 0.7, 1, 1.15, 2, 4, 12, 30]) {
+    const n = paperGridSize(20, z);
+    assert.ok(n >= 16 && n < 64);
+  }
+});
+test('grid and object snapping use different thresholds', () => {
+  const s = shape('note', 0, 0),
+    b = shape('note', 211, 316);
+  assert.equal(alignMove([s], [b], { x: 17, y: 0 }, 1, false, true).d.x, 19);
+  assert.equal(alignMove([s], [b], { x: 17, y: 0 }, 4, false, true).d.x, 17);
+  assert.equal(alignMove([s], [b], { x: 17, y: 0 }, 1, true, false).d.x, 20);
+});
+for (const dir of ['ne', 'nw', 'se', 'sw'] as const)
+  test('resize pinned corner ' + dir, () => {
+    const s = shape('rect', 12, 48, { angle: Math.PI / 3 });
+    function fixed(t: typeof s) {
+      const x = (t.width / 2) * (dir.endsWith('e') ? -1 : 1),
+        y = (t.height / 2) * (dir.startsWith('s') ? -1 : 1);
+      return [
+        t.x + t.width / 2 + x * Math.cos(t.angle) - y * Math.sin(t.angle),
+        t.y + t.height / 2 + x * Math.sin(t.angle) + y * Math.cos(t.angle),
+      ];
+    }
+    for (const constrain of [false, true]) {
+      const next = resizeFrom(s, dir, { x: -35, y: 62 }, constrain);
+      assert.ok(fixed(next).every((n, i) => Math.abs(n - fixed(s)[i]) < 0.001));
+      if (constrain) assert.ok(Math.abs(next.width / next.height - s.width / s.height) < 0.001);
+    }
+  });
+test('layer operations preserve relative order inside a group', () => {
+  const items = ['a', 'b', 'c', 'd'].map((id, z) => shape('rect', 10, 20, { id, z }));
+  const result = layerOrder(items, new Set(['b', 'c']), true, true);
+  assert.deepEqual(
+    result.map((s) => s.id),
+    ['d', 'b', 'c'],
+  );
+  const group = makeGroup(items.slice(1, 3));
+  assert.deepEqual(transitiveIds([...items.slice(0, 1), ...group], ['b']), ['b', 'c']);
+  const copies = copyShapes(group, 28, 28);
+  assert.equal(copies[0].group, copies[1].group);
+  assert.notEqual(copies[0].group, group[0].group);
+});
+test('toolbar avoids the tool rail and handles', () => {
+  const pos = canvasToolbarPosition(
+    { x: 0, y: 230, width: 110, height: 160, angle: 0 },
+    { width: 1360, height: 840, zoom: { value: 1 }, scrollX: 0, scrollY: 0 },
+    { width: 400, height: 48 },
+    [{ left: 16, top: 60, width: 42, height: 640 }],
+  );
+  assert.ok(pos && pos.left >= 66 && (pos.top + 48 <= 190 || pos.left >= 150));
+});
+test('new object and page properties persist across storage, merge and undo', () => {
+  const a = new Board(),
+    b = new Board(a.snapshot());
+  const pages = [firstSheet, { id: 'two', name: 'Two' }];
+  const s = shape('note', 0, 0, {
+    text: '草稿',
+    page: 'two',
+    font: 'Georgia',
+    bold: true,
+    group: 'ideas',
+    locked: true,
+  });
+  a.edit([s], [], undefined, pages);
+  b.merge(a.snapshot());
+  assert.deepEqual(b.get(), a.get());
+  assert.deepEqual(new Board(a.get()).get(), a.get());
+  a.undo();
+  assert.equal(a.get().pages, undefined);
+  assert.equal(a.get().shapes.length, 0);
+  a.redo();
+  assert.deepEqual(a.get(), b.get());
+});
+test('shape styles, paths and labels are preserved in SVG', () => {
+  const s = [
+    shape('rect', 0, 0, { outline: true, text: 'A & B', bold: true }),
+    shape('arrow', 25, 20, { reverse: true }),
+    shape('diamond', 40, 60),
+  ];
+  const { svg } = vector(projectScene(s));
+  assert.match(svg, /A &amp; B/);
+  assert.match(svg, /polygon points=/);
+  assert.match(svg, /fill="none"[^>]*stroke="#252432"/);
+  assert.match(svg, /font-weight="700"/);
+  assert.match(svg, /M 168 0 L 0 1/);
+});
+test('invalid input cannot introduce arbitrary SVG attributes', () => {
+  const data = { version: 1 as const, title: 't', shapes: [shape('note', 0, 0)] };
+  for (const change of [{ align: 'other' }, { weight: -1 }, { font: '"bad' }, { locked: 1 }])
+    assert.throws(() => validate({ ...data, shapes: [{ ...data.shapes[0], ...change } as any] }));
+  assert.throws(() => validate({ ...data, pages: [firstSheet, firstSheet] }));
+});
+test('concurrent additions on separate replicas retain both pages and their notes', () => {
+  const a = new Board(),
+    b = new Board(a.snapshot());
+  for (const [doc, id] of [
+    [a, 'a'],
+    [b, 'b'],
+  ] as const) {
+    doc.edit([shape('note', 0, 0, { page: id, text: id })], [], undefined, [firstSheet, { id, name: id }]);
+  }
+  const left = a.snapshot(),
+    right = b.snapshot();
+  a.merge(right);
+  b.merge(left);
+  assert.deepEqual(a.get(), b.get());
+  assert.deepEqual(
+    a.get().pages?.map((p) => p.id),
+    ['first', 'a', 'b'],
+  );
+  assert.equal(a.get().shapes.length, 2);
+});
+test('paper preferences persist, merge, undo and validate', () => {
+  const a = new Board(),
+    b = new Board(a.snapshot());
+  a.setPaper({ grid: 'dots' });
+  b.setPaper({ paper: '#eeeedd' });
+  a.merge(b.snapshot());
+  assert.equal(a.get().grid, 'dots');
+  assert.equal(a.get().paper, '#eeeedd');
+  a.undo();
+  assert.equal(a.get().grid, undefined);
+  assert.equal(a.get().paper, '#eeeedd');
+  assert.deepEqual(new Board(a.snapshot()).get(), a.get());
+  assert.throws(() => a.setPaper({ paper: 'transparent' }));
+});

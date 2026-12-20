@@ -1,0 +1,269 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  Grid3X3,
+  Grip,
+  Map as MapIcon,
+  Expand,
+  Scan,
+  Magnet,
+  MoveHorizontal,
+  ZoomIn,
+  X,
+} from 'lucide-react';
+import type { Shape } from './model';
+import { canvasToolbarObstacles, canvasToolbarPosition, noteColors } from './paper';
+import { canvasOverviewBounds } from './viewport';
+export function Btn({
+  label,
+  run,
+  active,
+  disabled,
+  children,
+}: {
+  label: string;
+  run: () => void;
+  active?: boolean;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={active ? 'pr-active' : ''}
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={run}
+    >
+      {children}
+    </button>
+  );
+}
+export function Action({
+  children,
+  run,
+  hint,
+  checked,
+  disabled,
+}: {
+  children: ReactNode;
+  run: () => void;
+  hint?: string;
+  checked?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button type="button" className="pr-action" disabled={disabled} aria-pressed={checked} onClick={run}>
+      {children}
+      {hint && <kbd>{hint}</kbd>}
+      {checked !== undefined && <span className="pr-check">{checked && <Check />}</span>}
+    </button>
+  );
+}
+export function Swatches({
+  value,
+  choose,
+  stack,
+}: {
+  value?: string;
+  choose: (color: string) => void;
+  stack?: () => void;
+}) {
+  return (
+    <>
+      <div className="pr-swatches">
+        {noteColors.map((c) => (
+          <button
+            type="button"
+            key={c}
+            title={c}
+            aria-label={'Color ' + c}
+            aria-pressed={value === c}
+            style={{ backgroundColor: c }}
+            onClick={() => choose(c)}
+          />
+        ))}
+      </div>
+      {stack && (
+        <button type="button" className="pr-stack-choice" onClick={stack}>
+          <Copy />
+          Stack
+        </button>
+      )}
+    </>
+  );
+}
+type Camera = { scrollX: number; scrollY: number; zoom: { value: number } };
+export function SelectionBar({
+  items,
+  cam,
+  size,
+  children,
+}: {
+  items: Shape[];
+  cam: Camera;
+  size: { width: number; height: number };
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = ref.current!,
+      root = bar.parentElement!;
+    const position = () => {
+      const item = items.length === 1 ? items[0] : { ...canvasOverviewBounds(items), angle: 0 };
+      const pos = canvasToolbarPosition(
+        item,
+        { ...cam, ...size },
+        { width: bar.offsetWidth, height: bar.offsetHeight },
+        canvasToolbarObstacles(root),
+      );
+      const { left, top } = pos ?? { left: Math.max(8, (size.width - bar.offsetWidth) / 2), top: 64 };
+      bar.style.left = left + 'px';
+      bar.style.top = top + 'px';
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [items, cam, size]);
+  return (
+    <div ref={ref} className="pr-bar pr-options" role="toolbar" aria-label="Selection">
+      {children}
+    </div>
+  );
+}
+export type Grid = 'plain' | 'grid' | 'dots';
+export function NavigationMenu({
+  grid,
+  changeGrid,
+  snap,
+  changeSnap,
+  dimensions,
+  showSize,
+  overview,
+  toggleMap,
+  zoom,
+  fit,
+  fullscreen,
+}: {
+  grid: Grid;
+  changeGrid: (g: Grid) => void;
+  snap: 'off' | 'objects' | 'grid';
+  changeSnap: (s: 'off' | 'objects' | 'grid') => void;
+  dimensions: boolean;
+  showSize: () => void;
+  overview: boolean;
+  toggleMap: () => void;
+  zoom: (v: number) => void;
+  fit: () => void;
+  fullscreen: () => void;
+}) {
+  return (
+    <div className="pr-pop pr-navigation">
+      <Action run={fullscreen}>
+        <Expand />
+        Toggle full screen
+      </Action>
+      <Action run={toggleMap} hint="M">
+        <MapIcon />
+        {overview ? 'Hide minimap' : 'Show minimap'}
+      </Action>
+      <details>
+        <summary>
+          <Grid3X3 /> Grid <ChevronDown />
+        </summary>
+        {(['plain', 'grid', 'dots'] as const).map((g, i) => (
+          <Action key={g} checked={grid === g} run={() => changeGrid(g)}>
+            <Grip />
+            {['None', 'Line grid', 'Dot grid'][i]}
+          </Action>
+        ))}
+        <Action checked={snap === 'grid'} run={() => changeSnap(snap === 'grid' ? 'objects' : 'grid')}>
+          <Magnet />
+          Snap to grid
+        </Action>
+      </details>
+      <Action run={showSize} checked={dimensions}>
+        <MoveHorizontal />
+        Object dimensions
+      </Action>
+      <hr />
+      <Action run={fit} hint="Alt 1">
+        <Scan />
+        Fit to screen
+      </Action>
+      {[50, 70, 100, 400, 1200, 2000].map((n) => (
+        <Action key={n} run={() => zoom(n / 100)} hint={n === 100 ? 'Ctrl 0' : n === 2000 ? 'Alt 3' : ''}>
+          <ZoomIn />
+          {n}%
+        </Action>
+      ))}
+    </div>
+  );
+}
+export function Overview({
+  items,
+  cam,
+  size,
+  focus,
+  close,
+}: {
+  items: Shape[];
+  cam: Camera;
+  size: { width: number; height: number };
+  focus: (x: number, y: number) => void;
+  close: () => void;
+}) {
+  const view = {
+    x: -cam.scrollX,
+    y: -cam.scrollY,
+    width: size.width / cam.zoom.value,
+    height: size.height / cam.zoom.value,
+  };
+  const b = canvasOverviewBounds([...items, view]);
+  const sc = Math.min(192 / b.width, 112 / b.height);
+  const left = b.x + b.width / 2 - 104 / sc,
+    top = b.y + b.height / 2 - 64 / sc;
+  return (
+    <div className="pr-pop pr-map">
+      <button aria-label="Close minimap" onClick={close}>
+        <X />
+      </button>
+      <svg
+        role="img"
+        aria-label="Board minimap"
+        viewBox="0 0 208 128"
+        onPointerDown={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          focus(left + (e.clientX - r.left) / sc, top + (e.clientY - r.top) / sc);
+        }}
+      >
+        {items.map((s) => (
+          <rect
+            key={s.id}
+            x={(s.x - left) * sc}
+            y={(s.y - top) * sc}
+            width={Math.max(1, s.width * sc)}
+            height={Math.max(1, s.height * sc)}
+            stroke="#b3bac5"
+            strokeWidth=".5"
+            fill={s.kind === 'text' ? s.ink : s.fill}
+          />
+        ))}
+        <rect
+          x={(view.x - left) * sc}
+          y={(view.y - top) * sc}
+          width={view.width * sc}
+          height={view.height * sc}
+          fill="#00867816"
+          stroke="#148579"
+          strokeWidth="1.5"
+        />
+      </svg>
+    </div>
+  );
+}
