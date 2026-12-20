@@ -1313,3 +1313,122 @@
 .pr-discussion button:disabled {
   opacity: 0.5;
 }
+.pr-root .pr-table-focus {
+  width: min(1060px, 95vw);
+  height: min(740px, 86dvh);
+  margin: auto;
+  padding: 18px;
+  border: 0;
+  border-radius: 16px;
+  background: #fff;
+  color: #142438;
+  box-shadow: 0 20px 64px #172c5030;
+}
+.pr-table-focus[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pr-table-focus::backdrop {
+  background: #12203955;
+}
+.pr-table-focus header,
+.pr-table-actions,
+.pr-table-focus footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pr-table-focus header strong {
+  font-size: 19px;
+}
+.pr-table-focus header span {
+  color: #64758a;
+  margin-right: auto;
+}
+.pr-table-focus button,
+.pr-table-actions select,
+.pr-table-actions input {
+  padding: 8px 10px;
+  background: #f2f5f8;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.pr-table-focus button[aria-pressed='true'],
+.pr-table-focus button:hover {
+  color: #075c55;
+  background: #d9f1ee;
+}
+.pr-table-actions input {
+  max-width: 100%;
+  flex: 1;
+}
+.pr-table-actions select {
+  max-width: 160px;
+}
+.pr-grid-scroll {
+  overflow: auto;
+  flex: 1;
+  border: 1px solid #dce2eb;
+  border-radius: 10px;
+}
+.pr-grid-scroll table {
+  border-spacing: 0;
+  width: 100%;
+  text-align: left;
+}
+.pr-grid-scroll th,
+.pr-grid-scroll td {
+  border-bottom: 1px solid #e4e9ef;
+  border-right: 1px solid #e4e9ef;
+  padding: 0;
+}
+.pr-grid-scroll th {
+  background: #f5f7fa;
+  color: #526277;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.pr-grid-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.pr-grid-scroll th input {
+  width: calc(100% - 36px);
+  min-width: 115px;
+  padding: 6px;
+}
+.pr-grid-scroll td textarea {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  resize: none;
+  line-height: 1.5;
+}
+.pr-grid-scroll td textarea:focus {
+  outline: 2px solid #087c73;
+  outline-offset: -2px;
+}
+.pr-grid-scroll p {
+  text-align: center;
+  color: #657890;
+}
+.pr-grid-scroll th input {
+  width: calc(100% - 68px);
+}
+.pr-grid-scroll th button {
+  padding: 6px;
+  color: #536479;
+}
+.pr-table-focus header span {
+  font-size: 12px;
+}
+.pr-table-focus button:disabled {
+  opacity: 0.45;
+}
+.pr-grid-scroll button[aria-label^='Delete']:hover {
+  background: #ffe6e2;
+  color: #ac3426;
+}

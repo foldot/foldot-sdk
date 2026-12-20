@@ -1,3 +1,4 @@
+import { TableFocus, resizeTable } from './table-view';
 import { MessageCircle } from 'lucide-react';
 import { Pins, DiscussionPanel, type Discussion } from './comments';
 import { LiveCursors, type Presence } from './presence';
@@ -99,7 +100,7 @@ import { arrangeBoxes, noteLines } from './arrange';
 import { linePath, projectScene, copyShapes, connector, download, savePicture } from './scene';
 import {
   copyBoardTableRange,
-  extendTable,
+  growTable,
   cellKey,
   normalizeBoardTable,
   pasteBoardTableRange,
@@ -280,6 +281,7 @@ export function Pinraft({
 }: PinraftProps) {
   const [exporting, exportBusy] = useState(false);
   const [discussion, discuss] = useState<Discussion>();
+  const [tableView, focusTable] = useState<string>();
   const [drawing, drawWith] = useState<string>();
   const [cell, focusCell] = useState<Cell>();
   const [pathId, editPath] = useState<string>();
@@ -1871,6 +1873,9 @@ export function Pinraft({
         </Btn>
       </div>
       {renderToolbar?.(ctx)}
+      {tableView && only?.id === tableView && only.table && !locked && (
+        <TableFocus board={board} shape={only} close={() => focusTable(undefined)} />
+      )}
       {panel === 'comments' && (
         <DiscussionPanel
           key={discussion?.id ?? (discussion ? 'draft' : 'list')}
@@ -2006,6 +2011,9 @@ export function Pinraft({
         </Btn>
         <Btn label="Laser pointer" run={choice('laser')} active={tool === 'laser'}>
           <Laser />
+        </Btn>
+        <Btn label="Comment (C)" run={choice('comment')} active={tool === 'comment'}>
+          <MessageCircle />
         </Btn>
         <em />
         <Btn label="More tools" run={toggle('more')} active={panel === 'more'}>
@@ -2450,32 +2458,20 @@ export function Pinraft({
                 )}
                 {only?.table && (
                   <>
+                    <Btn label="Focus table" run={() => focusTable(only.id)}>
+                      <Table2 />
+                    </Btn>
                     <Btn
                       label="Add row"
                       disabled={only.table.rowCount >= 1000}
-                      run={() => {
-                        const t = only.table!;
-                        set(only, {
-                          table: extendTable(t, t.rowCount + 1),
-                          height: (only.height * (t.rowCount + 1)) / t.rowCount,
-                        });
-                      }}
+                      run={() => set(only, resizeTable(only, growTable(only.table!, 'row')))}
                     >
                       <Rows3 />
                     </Btn>
                     <Btn
                       label="Add column"
                       disabled={only.table.columns.length >= 100}
-                      run={() => {
-                        const t = only.table!;
-                        set(only, {
-                          table: {
-                            ...t,
-                            columns: [...t.columns, { id: 'column-' + crypto.randomUUID(), title: '' }],
-                          },
-                          width: (only.width * (t.columns.length + 1)) / t.columns.length,
-                        });
-                      }}
+                      run={() => set(only, resizeTable(only, growTable(only.table!, 'column')))}
                     >
                       <Columns3 />
                     </Btn>

@@ -124,3 +124,7 @@ Use `const root = comment(x, y, text, pageId)` and `board.edit([root])`. Add an 
 ### Export extensions
 
 Pass an array of `PictureExport` objects to the editor's `exporters` prop. Each provides a label and an asynchronous run function receiving the visible scene in board coordinates, visible frames in reading order and a filename-safe title. `vector(scene, frame)` uses exact frame bounds. Omit the second argument for a padded full-scene image. Use `await raster(svg, w, h)` for a browser PNG blob. The SDK does not depend on a PDF implementation.
+
+### Table views
+
+Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })` to get source indices for a filtered, naturally sorted view. Omit column for global search. Filtering and sorting are local. Apply `growTable`, `deleteBoardTableRows` or `deleteTableColumn` to the original table. Structural edits are shared and undoable.

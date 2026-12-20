@@ -168,3 +168,38 @@ export function setTableCell(table: BoardTable, row: number, column: number, val
   else delete cells[key];
   return { ...table, cells };
 }
+
+export type TableView = { query?: string; column?: number; sort?: { column: number; descending?: boolean } };
+/** Index-only view. Filtering and sorting never reorder the shared table. */
+export function tableRows(t: BoardTable, view: TableView = {}) {
+  const query = view.query?.trim().toLocaleLowerCase();
+  const get = (r: number, c: number) => t.cells[cellKey(r, t.columns[c].id)] ?? '';
+  const rows = Array.from({ length: t.rowCount }, (_, i) => i).filter(
+    (r) =>
+      !query ||
+      t.columns.some(
+        (_, c) =>
+          (view.column === undefined || view.column === c) && get(r, c).toLocaleLowerCase().includes(query),
+      ),
+  );
+  const order = view.sort;
+  if (order && t.columns[order.column]) {
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    rows.sort(
+      (a, b) => collator.compare(get(a, order.column), get(b, order.column)) * (order.descending ? -1 : 1),
+    );
+  }
+  return rows;
+}
+export function growTable(t: BoardTable, axis: 'row' | 'column'): BoardTable {
+  if (axis === 'row') return extendTable(t, Math.min(t.rowCount + 1, 1000));
+  if (t.columns.length >= 100) return t;
+  return { ...t, columns: [...t.columns, { id: 'column-' + crypto.randomUUID(), title: '' }] };
+}
+export function deleteTableColumn(t: BoardTable, column: number): BoardTable {
+  if (t.columns.length < 2 || !Number.isInteger(column) || !t.columns[column])
+    throw Error('Keep at least one column');
+  const cells = { ...t.cells };
+  for (let row = 0; row < t.rowCount; row++) delete cells[cellKey(row, t.columns[column].id)];
+  return { ...t, cells, columns: t.columns.filter((_, i) => i !== column) };
+}

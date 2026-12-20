@@ -212,3 +212,23 @@ test('discussion replies merge, survive graph export and remain outside rendered
   assert.equal(a.query().length, 3);
   assert.throws(() => a.edit([comment(0, 0, 'bad', 'first', { ...root, id: 'missing' })]));
 });
+import { tableRows, growTable } from '../src/canvas-table';
+test('table view filters, sorts numerically and preserves stored order', () => {
+  const t = normalizeBoardTable({
+    rowCount: 3,
+    cells: { '0:column-1': 'Item 12', '1:column-1': 'item 3', '2:column-2': 'ITEM' },
+  });
+  assert.deepEqual(tableRows(t, { query: 'item', column: 0, sort: { column: 0 } }), [1, 0]);
+  assert.deepEqual(tableRows(t, { query: 'item' }), [0, 1, 2]);
+  assert.equal(growTable(t, 'column').columns.length, 3);
+  assert.equal(growTable(t, 'row').rowCount, 4);
+  assert.equal(t.rowCount, 3);
+});
+import { deleteTableColumn } from '../src/canvas-table';
+test('removing a column drops only the corresponding cells', () => {
+  const t = normalizeBoardTable({ cells: { '0:column-1': 'x', '0:column-2': 'y' } });
+  const result = deleteTableColumn(t, 0);
+  assert.deepEqual(result.cells, { '0:column-2': 'y' });
+  assert.equal(t.columns.length, 2);
+  assert.throws(() => deleteTableColumn(result, 0));
+});
