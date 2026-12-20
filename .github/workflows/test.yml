@@ -16,6 +16,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - run: node bench/convergence.mjs 4 7919
       - run: npx playwright install --with-deps chromium
       - run: npm run test:consumer
       - run: REACT_MAJOR=18 npm run test:consumer

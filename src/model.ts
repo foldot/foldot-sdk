@@ -9,6 +9,7 @@ import {
   projectShape,
   compareShapes,
   checkRelations,
+  hasProjectedConflicts,
   toGraph,
   fromGraph,
   inherited,
@@ -269,7 +270,7 @@ export class Board {
     this.doc.commit();
     // Re-read committed rows so Loro text and optional-field normalization stay canonical.
     // For history, remote merges and page changes the affected set isn't known here.
-    if (pages) {
+    if (pages || hasProjectedConflicts(this.current)) {
       this.refresh();
       return;
     }
@@ -296,7 +297,7 @@ export class Board {
   }
   private refreshHistory(changed: boolean | Set<string>) {
     if (!changed) return;
-    if (changed === true) {
+    if (changed === true || hasProjectedConflicts(this.current)) {
       this.refresh();
       return;
     }

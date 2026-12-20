@@ -1,5 +1,11 @@
 import type { BoardTable } from './canvas-table.js';
-type Source = { getMap(name: string): { get(key: string): unknown; toJSON(): Record<string, unknown> } };
+type Source = {
+  getMap(name: string): {
+    get(key: string): unknown;
+    getLastEditor?(key: string): string | undefined;
+    toJSON(): Record<string, unknown>;
+  };
+};
 
 export const kinds = [
   'frame',
@@ -330,19 +336,62 @@ export function projectShape(id: string, obj: unknown, lookup?: () => unknown) {
 export function compareShapes(a: Shape, b: Shape) {
   return a.z - b.z || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
+// A remote deletion can race a valid reference created on another replica.
+// Filter only proven tombstones. Preserve Loro history so undo can restore edges.
+const projectedConflicts = new WeakSet<DocumentData>();
+export const hasProjectedConflicts = (data: DocumentData) => projectedConflicts.has(data);
 export function project(doc: Source): DocumentData {
-  const meta = doc.getMap('meta');
-  const shapes = Object.entries(doc.getMap('shapes').toJSON()).map(([id, obj]) =>
-    projectShape(id, obj, () => doc.getMap('shapes').get(id)),
-  );
-  return validate({
+  const meta = doc.getMap('meta'),
+    rows = doc.getMap('shapes');
+  const shapes = Object.entries(rows.toJSON())
+    .map(([id, obj]) => projectShape(id, obj, () => rows.get(id)))
+    .sort(compareShapes);
+  const data = validate({
     ...readPages(doc),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
     ...(meta.get('paper') ? { paper: meta.get('paper') as string } : {}),
     title: (meta.get('title') ?? 'Untitled') as string,
     version: meta.get('version') as 1,
-    shapes: shapes.sort(compareShapes),
+    shapes,
   });
+  const ids = new Set(shapes.map((s) => s.id));
+  const deleted = (id?: string) => !!id && !ids.has(id) && rows.getLastEditor?.(id) !== undefined;
+  const pages = data.pages ?? [firstSheet];
+  const pageIds = new Set(pages.map((p) => p.id));
+  let repaired = false;
+  data.shapes = shapes.filter((s) => {
+    if ((s.kind === 'wire' && (deleted(s.from) || deleted(s.to))) || deleted(s.replyTo)) {
+      repaired = true;
+      return false;
+    }
+    if (deleted(s.to)) {
+      delete s.to;
+      repaired = true;
+    }
+    if (deleted(s.parent)) {
+      delete s.parent;
+      repaired = true;
+    }
+    if (deleted(s.instanceOf)) {
+      delete s.instanceOf;
+      delete s.overrides;
+      repaired = true;
+    }
+    const page = s.page ?? firstSheet.id;
+    if (!pageIds.has(page) && doc.getMap('pages').getLastEditor?.(page) !== undefined) {
+      pages.push({ id: page, name: 'Recovered page' });
+      pageIds.add(page);
+      data.pages = pages;
+      repaired = true;
+    }
+    return true;
+  });
+  if (repaired) {
+    validate(data);
+    projectedConflicts.add(data);
+  }
+  checkRelations(new Map(data.shapes.map((s) => [s.id, s])), data.pages);
+  return data;
 }
 
 export const inherited: string[] = [

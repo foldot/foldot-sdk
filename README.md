@@ -184,3 +184,7 @@ Layer names are optional metadata separate from shape text. `alignSelection(item
 ### Vector paths
 
 Use `createPath([[0, 100], [100, 0, -40, 0, 40, 0], [200, 100]], true)` for a closed contour. Each point is [x, y] for a corner or [x, y, incomingX, incomingY, outgoingX, outgoingY] for a cubic node. Control vectors are offsets from the anchor. Path fill is the optional interior color. Use moveControl, splitSegment, toggleSmooth and removeVertex to edit the shape, and pathData for the SVG path string. Splitting uses de Casteljau subdivision. A closed path needs at least three anchors.
+
+### Concurrent deletion
+
+A projection omits newly created wires and replies when the target has a deletion record. Undo can bring them back from the collaboration checkpoint. Newly added items on a concurrently deleted page appear on a recovered page. References to unknown IDs remain invalid. Run `node bench/convergence.mjs 200 7919` after building for a three-replica test with mixed updates, page operations and undo. Each round yields to the event loop so the runtime can release temporary objects.
