@@ -165,6 +165,7 @@ export interface EditorHandle extends EditorContext {
   cancel: () => void;
 }
 export interface PinraftProps {
+  density?: 'standard' | 'compact';
   maxImportSnapshotBytes?: number;
   editorRef?: Ref<EditorHandle | null>;
   onViewportChange?: (view: CanvasViewport) => void;
@@ -225,6 +226,7 @@ const bounds = (a: Point, b: Point) => ({
 const editable = (s: Shape) => !['path', 'image', 'embed', 'line', 'arrow'].includes(s.kind);
 export function Pinraft({
   board: provided,
+  density = 'standard',
   maxImportSnapshotBytes,
   editorRef,
   onViewportChange,
@@ -417,9 +419,11 @@ export function Pinraft({
     return element;
   }
   const visible = canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z });
-  const fit = (shapes = scene, area = size) => {
+  const autoCamera = useRef<typeof center | undefined>(undefined);
+  const fit = (shapes = scene, area = size, auto = false) => {
     shapes = shapes.filter(shown);
     if (!shapes.length) {
+      autoCamera.current = undefined;
       camera(center);
       return;
     }
@@ -428,11 +432,13 @@ export function Pinraft({
       0.01,
       Math.min(1.25, (area.width - (area.width < 680 ? 56 : 190)) / b.width, (area.height - 186) / b.height),
     );
-    camera({
+    const next = {
       scrollX: area.width / (2 * v) - b.x - b.width / 2,
       scrollY: (area.height / 2 + 5) / v - b.y - b.height / 2,
       zoom: { value: v },
-    });
+    };
+    autoCamera.current = auto ? next : undefined;
+    camera(next);
   };
   const world = (p: Point) => {
     const r = root.current!.getBoundingClientRect();
@@ -1381,11 +1387,14 @@ export function Pinraft({
     mark(undefined);
     guide({});
   }
+  const measured = useRef({ width: 0, height: 0 });
+  const live = useRef({ scene, frames, fit, cam });
+  live.current = { scene, frames, fit, cam };
   const initialized = useRef(false);
   const wasEmpty = useRef(!scene.length);
   useLayoutEffect(() => {
     if (wasEmpty.current && scene.length > 1 && size.width)
-      fit(size.width < 680 && frames.length ? [frames[0]] : scene);
+      fit(size.width < 680 && frames.length ? [frames[0]] : scene, size, true);
     wasEmpty.current = !scene.length;
   }, [doc]);
   useLayoutEffect(() => {
@@ -1393,10 +1402,26 @@ export function Pinraft({
     if (!box) return;
     const resize = () => {
       const area = { width: box.clientWidth, height: box.clientHeight };
+      if (!area.width || !area.height) return;
+      const before = measured.current;
+      const changed = area.width !== before.width || area.height !== before.height;
+      if (!changed && initialized.current) return;
+      measured.current = area;
       setSize(area);
-      if (!initialized.current && area.width) {
-        fit(area.width < 680 && frames.length ? [frames[0]] : scene, area);
+      const currentView = live.current;
+      if (!initialized.current || autoCamera.current === currentView.cam) {
+        currentView.fit(
+          area.width < 680 && currentView.frames.length ? [currentView.frames[0]] : currentView.scene,
+          area,
+          true,
+        );
         initialized.current = true;
+      } else if (before.width && before.height) {
+        camera((v) => ({
+          ...v,
+          scrollX: v.scrollX + (area.width - before.width) / 2 / v.zoom.value,
+          scrollY: v.scrollY + (area.height - before.height) / 2 / v.zoom.value,
+        }));
       }
     };
     resize();
@@ -1798,6 +1823,7 @@ export function Pinraft({
   return (
     <div
       className="pr-root"
+      data-density={density}
       tabIndex={0}
       ref={root}
       onKeyDown={(e) => {
