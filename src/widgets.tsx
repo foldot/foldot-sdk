@@ -67,8 +67,8 @@ export function defineWidget<T extends object>(spec: WidgetSpec<T>) {
       throw Error('Widget unavailable');
     board.update(id, patch(item, change));
   }
-  function create(x: number, y: number) {
-    const value = spec.parse(spec.initial()),
+  function create(x: number, y: number, initial: T = spec.initial()) {
+    const value = spec.parse(initial),
       width = spec.width ?? 180,
       height = spec.height ?? 100;
     return shape('embed', x - width / 2, y - height / 2, {

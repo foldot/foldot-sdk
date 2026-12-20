@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { pathToFileURL } from 'node:url';
+import { resolve, join } from 'node:path';
+const b = await chromium.launch();
+try {
+  const p = await b.newPage({ viewport: { width: 1440, height: 880 }, offline: true });
+  p.setDefaultTimeout(5000);
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(pathToFileURL(resolve(process.env.DEMO || 'demo/index.html')).href);
+  const click = (name) => p.getByRole('button', { name, exact: true }).click();
+  await p.getByText('1 of 5 tasks complete').waitFor();
+  assert.equal(await p.locator('.task-card').count(), 5);
+  if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'workspace.png') });
+  await p
+    .locator('.task-list')
+    .getByRole('button', { name: /Flow prototype/ })
+    .click();
+  await click('Mark complete');
+  await p.getByText('2 of 5 tasks complete').waitFor();
+  await click('Undo');
+  await p.getByText('1 of 5 tasks complete').waitFor();
+  await click('Data');
+  await p
+    .locator('pre')
+    .getByText(/"percent": 60/)
+    .waitFor();
+  await click('Properties');
+  await click('Advance 10%');
+  await p
+    .locator('pre')
+    .getByText(/"percent": 70/)
+    .waitFor();
+  await click('Close properties');
+  await click('Fit board');
+  if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'workspace-selected.png') });
+  await click('New task');
+  await p.getByText('1 of 6 tasks complete').waitFor();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p
+    .locator('.task-list')
+    .getByRole('button', { name: /Release|Beta rollout/ })
+    .first()
+    .click();
+  await click('Mark complete');
+  await p.getByText('2 of 6 tasks complete').waitFor();
+  assert.deepEqual(errors, []);
+  if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'workspace-mobile.png') });
+  console.log('Workspace SDK example passed on desktop and mobile');
+} finally {
+  await b.close();
+}

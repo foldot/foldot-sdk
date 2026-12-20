@@ -1,6 +1,6 @@
 {
   "name": "@pinraft/react",
-  "version": "0.1.0-alpha.35",
+  "version": "0.1.0-alpha.36",
   "type": "module",
   "license": "MIT",
   "description": "An embeddable, local-first infinite canvas for React. Connect frames and play your prototype.",
@@ -16,7 +16,9 @@
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
     "test": "tsx --test test/*.test.ts",
-    "test:consumer": "node test/consumer.mjs"
+    "test:consumer": "node test/consumer.mjs",
+    "demo": "npm run build && node examples/build.mjs",
+    "test:demo": "node examples/build.mjs && node test/workspace.mjs"
   },
   "peerDependencies": {
     "react": ">=18.3.1 <20",

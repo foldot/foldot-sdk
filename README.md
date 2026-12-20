@@ -26,6 +26,14 @@ export default function App() {
 }
 ~~~
 
+## Try the release planner
+
+Download **pinraft-workspace** from [SDK releases](https://github.com/pinraft/pinraft-sdk/releases) and open the HTML offline. Pick a task in the sidebar, update its progress and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
+
+![Release planner built with the React SDK](docs/workspace.png)
+
+Build it from this repository with `npm ci` and `npm run demo`. Open demo/index.html. See [workspace.tsx](examples/workspace.tsx) and [workspace.css](examples/workspace.css) for the complete host.
+
 ## Bring a document
 
 ~~~tsx
