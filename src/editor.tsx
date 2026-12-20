@@ -1,3 +1,5 @@
+import { Inspector, type Command, type EditorContext, type Extension } from './inspector';
+import { Settings2, Eye, EyeOff } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import {
   useState,
@@ -89,6 +91,10 @@ export interface PinraftProps {
   board?: Board;
   initial?: DocumentData;
   components?: Components;
+  extensions?: Record<string, Extension>;
+  commands?: Command[];
+  onSelectionChange?: (ids: string[]) => void;
+  renderToolbar?: (context: EditorContext) => ReactNode;
   start?: ReactNode;
   end?: ReactNode;
   onExportHTML?: (doc: DocumentData) => void;
@@ -206,7 +212,9 @@ function box(s: Shape) {
     fontWeight: s.bold ? 700 : undefined,
     textAlign: s.align,
     border: s.outline && ['rect', 'ellipse'].includes(s.kind) ? '2px solid ' + s.ink : undefined,
-    borderRadius: s.kind === 'rect' && s.outline ? Math.min(32, s.width / 4, s.height / 4) : undefined,
+    opacity: s.opacity,
+    borderRadius:
+      s.radius ?? (s.kind === 'rect' && s.outline ? Math.min(32, s.width / 4, s.height / 4) : undefined),
     background:
       s.kind === 'stack'
         ? 'white'
@@ -232,6 +240,10 @@ export function Pinraft({
   board: provided,
   initial,
   components,
+  extensions,
+  commands,
+  onSelectionChange,
+  renderToolbar,
   start,
   end,
   onExportHTML,
@@ -311,7 +323,13 @@ export function Pinraft({
     );
   }, [doc, temp]);
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
-  const frames = useMemo(() => readingOrder(scene.filter((s) => s.kind === 'frame')), [scene]);
+  const shown = (s: Shape) => !s.hidden && !(s.parent && ids.get(s.parent)?.hidden);
+  const frames = useMemo(() => readingOrder(scene.filter((s) => s.kind === 'frame' && !s.hidden)), [scene]);
+  const notifySelection = useRef(onSelectionChange);
+  notifySelection.current = onSelectionChange;
+  useEffect(() => {
+    notifySelection.current?.([...selected]);
+  }, [selected]);
   const selection = useMemo(() => new Set(selected), [selected]);
   const picked = useMemo(
     () => doc.shapes.filter((s) => (ed ? s.id === ed : selection.has(s.id))),
@@ -1106,6 +1124,15 @@ export function Pinraft({
         <div className="pr-bar pr-top">Opening board… {end}</div>
       </div>
     );
+  const ctx: EditorContext = {
+    board,
+    selection: picked,
+    select: (ids) => select(ids.filter((id) => !!scene.find((s) => s.id === id))),
+    page: current.id,
+    center: { x: size.width / 2 / z - cam.scrollX, y: size.height / 2 / z - cam.scrollY },
+    insert,
+    fit: () => fit(),
+  };
   const toggle = (id: string) => () => openPanel(id);
   const choice = (t: Tool) => () => mode(t);
   const sticky = only?.kind === 'note';
@@ -1277,7 +1304,7 @@ export function Pinraft({
           style={{ transform: 'scale(' + z + ') translate(' + cam.scrollX + 'px,' + cam.scrollY + 'px)' }}
         >
           {scene
-            .filter((s) => visible(s) || s.id === ed)
+            .filter((s) => shown(s) && (visible(s) || s.id === ed))
             .map((s) => (
               <div
                 key={s.id}
@@ -1451,7 +1478,7 @@ export function Pinraft({
               />
             )}
             {scene.map((s) =>
-              s.to && ids.has(s.to) ? (
+              s.to && shown(s) && ids.has(s.to) && shown(ids.get(s.to)!) ? (
                 <path
                   key={s.id}
                   fill="none"
@@ -1525,6 +1552,10 @@ export function Pinraft({
           <ChevronDown />
         </Btn>
       </div>
+      {renderToolbar?.(ctx)}
+      {panel === 'properties' && picked.length > 0 && (
+        <Inspector ctx={ctx} extensions={extensions} close={() => panelTo('')} />
+      )}
       <div className="pr-bar pr-actions" role="toolbar" aria-label="Collaboration">
         <Btn label="Full screen" run={full}>
           <Expand />
@@ -1677,6 +1708,32 @@ export function Pinraft({
               ))}
             </>
           )}
+          {panel === 'more' &&
+            extensions &&
+            Object.entries(extensions).map(([id, ext]) => (
+              <Action
+                key={id}
+                run={() => {
+                  const s = ext.create(ctx.center.x, ctx.center.y);
+                  insert([{ ...s, component: id }]);
+                }}
+              >
+                {ext.label}
+              </Action>
+            ))}
+          {panel === 'more' &&
+            commands?.map((command) => (
+              <Action
+                key={command.id}
+                disabled={command.enabled ? !command.enabled(ctx) : false}
+                run={() => {
+                  panelTo('');
+                  command.run(ctx);
+                }}
+              >
+                {command.label}
+              </Action>
+            ))}
           {panel === 'more' && (
             <>
               <Action run={choice('pan')} hint="H">
@@ -1851,6 +1908,9 @@ export function Pinraft({
         !marquee &&
         !['note', 'frame', 'shapes', 'formats', 'more'].includes(panel) && (
           <SelectionBar items={pickedScene} cam={cam} size={size}>
+            <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
+              <Settings2 />
+            </Btn>
             {!locked && (
               <>
                 {only && !ed && (
@@ -2251,14 +2311,17 @@ export function Pinraft({
         <div className="pr-pop pr-export">
           <button
             onClick={() =>
-              download(new Blob([JSON.stringify(all)], { type: 'application/json' }), name + '.pinraft')
+              download(
+                new Blob([JSON.stringify(board.graph())], { type: 'application/json' }),
+                name + '.pinraft',
+              )
             }
           >
             Save .pinraft
           </button>
           {onExportHTML && <button onClick={() => onExportHTML(all)}>Editable HTML</button>}
-          <button onClick={() => savePicture(scene, name, false)}>Export SVG</button>
-          <button onClick={() => savePicture(scene, name, true)}>Export PNG</button>
+          <button onClick={() => savePicture(scene.filter(shown), name, false)}>Export SVG</button>
+          <button onClick={() => savePicture(scene.filter(shown), name, true)}>Export PNG</button>
         </div>
       )}
       {(panel === 'layers' || panel === 'frames') && (
@@ -2273,20 +2336,31 @@ export function Pinraft({
             <Search />
             <input placeholder="Find on board" value={query} onChange={(e) => search(e.target.value)} />
           </label>
-          {(panel === 'frames' ? frames : scene)
+          {(panel === 'frames' ? frames : scene.slice().reverse())
             .filter((s) => (s.kind + ' ' + s.text).toLowerCase().includes(query.toLowerCase()))
             .map((s) => (
-              <button
-                key={s.id}
-                onClick={() => {
-                  fit([s]);
-                  select([s.id]);
-                  panelTo('');
-                }}
-              >
-                {s.text || s.kind}
-                {s.locked && <Lock />}
-              </button>
+              <div className="pr-row" key={s.id}>
+                <button
+                  className="pr-action"
+                  onClick={() => {
+                    fit([s]);
+                    select([s.id]);
+                    panelTo('');
+                  }}
+                >
+                  {s.text || s.kind}
+                  {s.locked && <Lock />}
+                </button>
+                <Btn
+                  label={(s.hidden ? 'Show ' : 'Hide ') + (s.text || s.kind)}
+                  run={() => {
+                    board.update(s.id, { hidden: !s.hidden });
+                    select([]);
+                  }}
+                >
+                  {s.hidden ? <EyeOff /> : <Eye />}
+                </Btn>
+              </div>
             ))}
         </div>
       )}
@@ -2298,7 +2372,7 @@ export function Pinraft({
           >
             <div className="pr-world" style={{ transform: 'scale(' + scale + ')' }}>
               {scene
-                .filter((s) => s.parent === page.id)
+                .filter((s) => shown(s) && s.parent === page.id)
                 .map((s) => (
                   <div
                     key={s.id}

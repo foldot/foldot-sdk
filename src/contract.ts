@@ -1,0 +1,368 @@
+import type { BoardTable } from './canvas-table.js';
+type Source = { getMap(name: string): { get(key: string): unknown; toJSON(): Record<string, unknown> } };
+
+export const kinds = [
+  'frame',
+  'rect',
+  'diamond',
+  'line',
+  'arrow',
+  'stack',
+  'ellipse',
+  'text',
+  'note',
+  'button',
+  'image',
+  'path',
+  'table',
+  'embed',
+] as const;
+export type Kind = (typeof kinds)[number];
+export type Shape = {
+  id: string;
+  kind: Kind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle: number;
+  z: number;
+  fill: string;
+  ink: string;
+  text: string;
+  size: number;
+  parent?: string;
+  to?: string;
+  source?: string;
+  points?: number[][];
+  table?: BoardTable;
+  layout?: 'free' | 'vertical' | 'horizontal' | 'grid';
+  component?: string;
+  props?: Record<string, string>;
+  style?: string;
+  page?: string;
+  group?: string;
+  locked?: boolean;
+  align?: 'left' | 'center' | 'right';
+  bold?: boolean;
+  font?: 'Helvetica' | 'Georgia' | 'monospace';
+  weight?: number;
+  reverse?: boolean;
+  flip?: boolean;
+  outline?: boolean;
+  gap?: number;
+  padding?: number;
+  opacity?: number;
+  radius?: number;
+  hidden?: boolean;
+  instanceOf?: string;
+  overrides?: string[];
+};
+export type Sheet = { id: string; name: string };
+export type DocumentData = {
+  version: 1;
+  title: string;
+  shapes: Shape[];
+  pages?: Sheet[];
+  paper?: string;
+  grid?: 'plain' | 'grid' | 'dots';
+};
+export const firstSheet: Sheet = { id: 'first', name: 'Page 1' };
+export const uid = () => crypto.randomUUID();
+export function shape(kind: Kind, x: number, y: number, options: Partial<Shape> = {}): Shape {
+  const [width, height] = (
+    {
+      frame: [308, 464],
+      note: [192, 192],
+      stack: [240, 320],
+      line: [168, 1],
+      arrow: [168, 1],
+      text: [220, 42],
+      button: [184, 48],
+      ellipse: [140, 140],
+      table: [360, 180],
+    } as Partial<Record<Kind, number[]>>
+  )[kind] || [188, 116];
+  const fill =
+    (
+      {
+        frame: '#ffffff',
+        note: '#fff1a8',
+        stack: '#fff1a8',
+        line: '#171717',
+        arrow: '#171717',
+        text: '#ffffff',
+        button: '#5346df',
+        path: '#252432',
+      } as Partial<Record<Kind, string>>
+    )[kind] || '#dcd9ff';
+  return {
+    id: uid(),
+    kind,
+    x,
+    y,
+    width,
+    height,
+    angle: 0,
+    z: Date.now(),
+    fill,
+    ink: kind === 'button' ? '#ffffff' : '#252432',
+    text:
+      kind === 'stack' ? 'Sticky notes' : kind === 'frame' ? 'Frame' : kind === 'button' ? 'Continue' : '',
+    size: kind === 'text' || kind === 'note' || kind === 'stack' ? 24 : 17,
+    ...options,
+  };
+}
+const key = (k: unknown) =>
+  typeof k === 'string' &&
+  /^[\w.-]{1,128}$/.test(k) &&
+  !['constructor', 'prototype', '__proto__'].includes(k);
+const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
+const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
+const fields = new Set(
+  'id kind x y width height angle z fill ink text size parent to source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+    ' ',
+  ),
+);
+const strings = (o: unknown) =>
+  o && typeof o === 'object' && !Array.isArray(o) && Object.values(o).every((v) => typeof v === 'string');
+export function validate(data: DocumentData) {
+  if (
+    !data ||
+    data.version !== 1 ||
+    typeof data.title !== 'string' ||
+    !Array.isArray(data.shapes) ||
+    data.shapes.length > 50000
+  )
+    throw Error('Unsupported board');
+  if (
+    (data.grid !== undefined && !['plain', 'grid', 'dots'].includes(data.grid)) ||
+    (data.paper !== undefined && !color(data.paper))
+  )
+    throw Error('Invalid paper settings');
+  if (data.pages !== undefined) {
+    if (
+      !Array.isArray(data.pages) ||
+      !data.pages.length ||
+      data.pages.length > 1000 ||
+      data.pages.some((p) => !p || !key(p.id) || typeof p.name !== 'string') ||
+      new Set(data.pages.map((p) => p.id)).size !== data.pages.length
+    )
+      throw Error('Invalid pages');
+  }
+  const seen = new Set<string>();
+  for (const s of data.shapes) {
+    if (
+      !s ||
+      Object.keys(s).some((k) => !fields.has(k)) ||
+      !key(s.id) ||
+      [s.gap, s.padding, s.radius].some((n) => n !== undefined && (!number(n) || n < 0 || n > 10000)) ||
+      (s.opacity !== undefined && (!number(s.opacity) || s.opacity < 0 || s.opacity > 1)) ||
+      (s.hidden !== undefined && typeof s.hidden !== 'boolean') ||
+      (s.instanceOf !== undefined && !key(s.instanceOf)) ||
+      (s.overrides !== undefined &&
+        (!Array.isArray(s.overrides) || !s.overrides.every((k) => inherited.includes(k)))) ||
+      seen.has(s.id) ||
+      !kinds.includes(s.kind) ||
+      typeof s.text !== 'string' ||
+      !Number.isFinite(s.z) ||
+      ![s.x, s.y, s.width, s.height, s.size, s.angle].every(number) ||
+      Math.min(s.size, s.width, s.height) <= 0 ||
+      s.size > 500 ||
+      !color(s.fill) ||
+      !color(s.ink) ||
+      (s.font !== undefined && !['Helvetica', 'Georgia', 'monospace'].includes(s.font)) ||
+      (s.align !== undefined && !['left', 'center', 'right'].includes(s.align)) ||
+      [s.locked, s.bold, s.reverse, s.flip, s.outline].some(
+        (v) => v !== undefined && typeof v !== 'boolean',
+      ) ||
+      (s.weight !== undefined && (!number(s.weight) || s.weight < 1 || s.weight > 40)) ||
+      [s.parent, s.to, s.style, s.component, s.page, s.group].some((k) => k !== undefined && !key(k)) ||
+      (s.kind === 'frame' && s.parent) ||
+      (s.layout !== undefined && !['free', 'horizontal', 'vertical', 'grid'].includes(s.layout)) ||
+      (s.props !== undefined && !strings(s.props)) ||
+      (s.source !== undefined &&
+        (typeof s.source !== 'string' ||
+          !/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(s.source))) ||
+      (s.points !== undefined &&
+        (!Array.isArray(s.points) ||
+          s.points.length > 50000 ||
+          !s.points.every((p) => Array.isArray(p) && p.length === 2 && p.every(number))))
+    )
+      throw Error('Invalid shape');
+    const t = s.table;
+    if (
+      t !== undefined &&
+      (!t ||
+        !Array.isArray(t.columns) ||
+        t.columns.length > 100 ||
+        !t.columns.length ||
+        !t.columns.every((c) => c && key(c.id) && typeof c.title === 'string') ||
+        !Number.isInteger(t.rowCount) ||
+        t.rowCount < 1 ||
+        t.rowCount > 1000 ||
+        !strings(t.cells))
+    )
+      throw Error('Invalid table');
+    seen.add(s.id);
+  }
+  return data;
+}
+function readPages(doc: Source) {
+  const pages = Object.entries(doc.getMap('pages').toJSON()).map(([id, row]) => ({
+    id,
+    ...(row as { name: string; position: number }),
+  }));
+  return pages.length
+    ? {
+        pages: pages
+          .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
+          .map(({ id, name }) => ({ id, name })),
+      }
+    : {};
+}
+export function project(doc: Source): DocumentData {
+  const meta = doc.getMap('meta');
+  const shapes = Object.entries(doc.getMap('shapes').toJSON()).map(([id, obj]) => {
+    const { geometry, ...fields } = obj as Record<string, unknown>;
+    return { ...fields, ...(geometry as object), id } as Shape;
+  });
+  return validate({
+    ...readPages(doc),
+    ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
+    ...(meta.get('paper') ? { paper: meta.get('paper') as string } : {}),
+    title: (meta.get('title') ?? 'Untitled') as string,
+    version: meta.get('version') as 1,
+    shapes: shapes.sort((a, b) => a.z - b.z || (a.id < b.id ? -1 : 1)),
+  });
+}
+
+export const inherited: string[] = [
+  'text',
+  'fill',
+  'ink',
+  'size',
+  'bold',
+  'font',
+  'align',
+  'radius',
+  'opacity',
+  'outline',
+  'weight',
+  'source',
+  'props',
+];
+export const contract = 'pinraft.board/1' as const;
+export type Relation = {
+  from: string;
+  kind: 'page' | 'parent' | 'to' | 'group' | 'style' | 'instanceOf';
+  target: string;
+};
+export type Entity = {
+  id: string;
+  type: 'board' | 'page' | 'group' | 'style' | Kind;
+  properties: Record<string, unknown>;
+};
+export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
+const refs = ['page', 'parent', 'to', 'group', 'style', 'instanceOf'] as const;
+export function toGraph(data: DocumentData): Graph {
+  validate(data);
+  const { shapes, pages, ...root } = data;
+  const entities: Entity[] = [{ id: 'board', type: 'board', properties: root }];
+  const relations: Relation[] = [];
+  const known = new Set<string>();
+  function add(id: string, type: Entity['type'], properties: Record<string, unknown>) {
+    if (known.has(id)) return;
+    known.add(id);
+    entities.push({ id, type, properties });
+  }
+  (pages ?? [firstSheet]).forEach(({ id, name }, position) => add('page:' + id, 'page', { name, position }));
+  const ids = new Map(shapes.map((s) => [s.id, s]));
+  for (const s of shapes) {
+    const { id, kind, ...props } = s;
+    const from = 'shape:' + id;
+    for (const field of refs) {
+      const value = s[field] ?? (field === 'page' ? 'first' : undefined);
+      delete props[field];
+      if (!value) continue;
+      const resource = field === 'page' || field === 'group' || field === 'style';
+      const target = (resource ? field : 'shape') + ':' + value;
+      if (field === 'page' && !known.has(target)) throw Error('Missing page');
+      if (field === 'style' || field === 'group') add(target, field, {});
+      if (!resource) {
+        const dest = ids.get(value);
+        if (
+          !dest ||
+          dest.id === id ||
+          (field === 'parent' && dest.kind !== 'frame') ||
+          (field === 'instanceOf' && (dest.instanceOf || dest.kind !== kind)) ||
+          (field !== 'instanceOf' && (dest.page ?? 'first') !== (s.page ?? 'first'))
+        )
+          throw Error('Invalid ' + field + ' relation');
+      }
+      relations.push({ from, kind: field, target });
+    }
+    add(from, kind, props);
+  }
+  return { contract, entities, relations };
+}
+export function fromGraph(graph: Graph): DocumentData {
+  if (graph?.contract !== contract || !Array.isArray(graph.entities) || !Array.isArray(graph.relations))
+    throw Error('Unsupported document contract');
+  const ids = new Set<string>(),
+    items = new Map<string, Shape>(),
+    pages: Sheet[] = [];
+  let root: Record<string, unknown> | undefined;
+  for (const { id, type, properties: p } of graph.entities) {
+    if (ids.has(id) || !p || typeof p !== 'object' || Array.isArray(p)) throw Error('Invalid entity');
+    ids.add(id);
+    const [prefix, k, ...tail] = id.split(':');
+    if (id === 'board' && type === 'board') {
+      root = p;
+      continue;
+    }
+    if (!key(k) || tail.length) throw Error('Invalid id');
+    if (prefix === 'page' && type === 'page') {
+      const i = Number(p.position);
+      if (!Number.isSafeInteger(i) || i < 0 || i >= 1000 || pages[i]) throw Error('Invalid page order');
+      pages[i] = { id: k, name: p.name as string };
+    } else if (prefix === 'shape' && kinds.includes(type as Kind)) {
+      if (refs.some((r) => r in p) || 'id' in p || 'kind' in p) throw Error('Duplicate identity');
+      items.set(id, { ...p, id: k, kind: type } as Shape);
+    } else if (prefix !== type || !['style', 'group'].includes(type)) throw Error('Unknown entity');
+  }
+  if (
+    !root ||
+    !pages.length ||
+    pages.includes(undefined as any) ||
+    Object.keys(root).some((k) => !['version', 'title', 'paper', 'grid'].includes(k))
+  )
+    throw Error('Invalid board');
+  const used = new Set<string>();
+  for (const { from, kind, target } of graph.relations) {
+    const item = items.get(from),
+      slot = from + ':' + kind;
+    const prefix = ['page', 'style', 'group'].includes(kind) ? kind : 'shape';
+    if (
+      !item ||
+      !refs.includes(kind) ||
+      !ids.has(target) ||
+      !target.startsWith(prefix + ':') ||
+      used.has(slot)
+    )
+      throw Error('Invalid edge');
+    used.add(slot);
+    const v = target.slice(prefix.length + 1);
+    if (kind !== 'page' || v !== 'first') item[kind] = v;
+  }
+  for (const id of items.keys()) if (!used.has(id + ':page')) throw Error('Missing page relation');
+  const result = validate({ ...root, pages, shapes: [...items.values()] } as DocumentData);
+  const normalized = toGraph(result);
+  if (normalized.entities.length !== ids.size) throw Error('Unreferenced entity');
+  return result;
+}
+export function parseBoard(input: unknown): DocumentData {
+  return input && typeof input === 'object' && 'contract' in input
+    ? fromGraph(input as Graph)
+    : validate(input as DocumentData);
+}

@@ -61,3 +61,15 @@ A new board opens in hand mode. Click an object to inspect it or drag anywhere t
 Documents without pages open on Page 1. New documents can store a pages list, page IDs on shapes, grid and paper settings, groups, locks, outlines and text styles. Local navigation and laser trails stay on the device. Shape locks prevent accidental UI changes and are not an authorization boundary. Update every client in a shared room before using new shape types. Prior alpha clients validate a smaller set of fields.
 
 The layout, placement, palette and toolbar positioning adaptations are covered by the MIT attribution in NOTICE.
+
+## Extending the editor
+
+[Run this extension](examples/extension.tsx) in a TypeScript React host. It inserts a custom metric from More tools, renders it, exposes an inspector action and adds a selection command. The host owns the React implementations. A document carries only a component key, serializable string properties and fallback text. Hosts should treat document values as untrusted.
+
+Use board.query({kind:'button'}) to select records, board.update(id, patch) for a single edit, or board.transaction(draft => { ... }) for an atomic synchronous edit of the shape map. A transaction is one undo step. Use onSelectionChange for selection IDs and renderToolbar for host controls. Command callbacks receive the board, current page, local selection, visible center and insert, select and fit functions.
+
+## Document contract
+
+The SDK owns [pinraft.board/1](src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
+
+Each board owns pages, shapes, groups and style identifiers. Stable IDs are namespaced by resource. Each shape has one page and at most one relation of each other kind (parent, to, style, group, instanceOf). Frame parents and links must exist within the same page. Instances refer to a non-instance master of the same kind. Assets stay inline. Server and client use the same contract implementation. No additional service is required.

@@ -1,0 +1,211 @@
+import { type Board, type Shape, uid } from './model';
+import { type ReactNode } from 'react';
+import { X, Copy, Unlink, RotateCcw } from 'lucide-react';
+export type Extension = {
+  label: string;
+  create: (x: number, y: number) => Shape;
+  inspector?: (s: Shape, update: (patch: Partial<Shape>) => void) => ReactNode;
+};
+export type EditorContext = {
+  board: Board;
+  selection: readonly Shape[];
+  select: (ids: string[]) => void;
+  page: string;
+  center: { x: number; y: number };
+  insert: (items: Shape[]) => void;
+  fit: () => void;
+};
+export type Command = {
+  id: string;
+  label: string;
+  enabled?: (ctx: EditorContext) => boolean;
+  run: (ctx: EditorContext) => void;
+};
+export function Inspector({
+  ctx,
+  close,
+  extensions,
+}: {
+  ctx: EditorContext;
+  close: () => void;
+  extensions?: Record<string, Extension>;
+}) {
+  const { board, selection, insert } = ctx;
+  const s = selection[0];
+  if (!s) return null;
+  const update = (patch: Partial<Shape>) => board.update(s.id, patch);
+  const numeric = (
+    key: 'x' | 'y' | 'width' | 'height' | 'size' | 'angle' | 'gap' | 'padding' | 'radius' | 'opacity',
+    label: string,
+    min = -999999,
+    max = 999999,
+  ) => {
+    const v =
+      key === 'angle'
+        ? (s.angle * 180) / Math.PI
+        : key === 'opacity'
+          ? (s.opacity ?? 1) * 100
+          : (s[key] ?? (key === 'gap' ? 12 : key === 'padding' ? 16 : 0));
+    const val = Math.round(v * 100) / 100;
+    return (
+      <label>
+        {label}
+        <input
+          type="number"
+          key={s.id + key + val}
+          aria-label={label}
+          min={min}
+          max={max}
+          defaultValue={val}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') e.currentTarget.value = String(val);
+            if (['Escape', 'Enter'].includes(e.key)) e.currentTarget.blur();
+          }}
+          onBlur={(e) => {
+            const n = e.target.valueAsNumber;
+            if (!Number.isFinite(n) || n < min || n > max) {
+              e.target.value = String(val);
+              return;
+            }
+            if (n !== val)
+              update({ [key]: key === 'angle' ? (n * Math.PI) / 180 : key === 'opacity' ? n / 100 : n });
+          }}
+        />
+      </label>
+    );
+  };
+  const locked = selection.some(
+    (v) => v.locked || board.get().shapes.some((f) => f.id === v.parent && f.locked),
+  );
+  const custom =
+    s.component && extensions && Object.hasOwn(extensions, s.component) ? extensions[s.component] : undefined;
+  return (
+    <div className="pr-pop pr-inspector" aria-label="Properties">
+      <header>
+        <b>{selection.length > 1 ? selection.length + ' selected' : s.instanceOf ? 'Instance' : s.kind}</b>
+        <button aria-label="Close properties" onClick={close}>
+          <X />
+        </button>
+      </header>
+      {locked ? (
+        <p>Unlock to edit</p>
+      ) : selection.length > 1 ? (
+        <div className="pr-inspect-grid">
+          {(['Left', 'Center', 'Right', 'Top', 'Middle', 'Bottom'] as const).map((title, i) => (
+            <button
+              key={title}
+              onClick={() => {
+                const axis = i < 3 ? 'x' : 'y',
+                  size = i < 3 ? 'width' : 'height';
+                const lo = Math.min(...selection.map((s) => s[axis])),
+                  hi = Math.max(...selection.map((s) => s[axis] + s[size]));
+                board.edit(
+                  selection.map((s) => ({ ...s, [axis]: lo + ((hi - lo - s[size]) * (i % 3)) / 2 })),
+                );
+              }}
+              disabled={!selection.every((v) => v.parent === s.parent)}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <>
+          <hr />
+          <b>Position and size</b>
+          <div className="pr-inspect-grid">
+            {numeric('x', 'X')}
+            {numeric('y', 'Y')}
+            {numeric('width', 'Width', 1)}
+            {numeric('height', 'Height', 1)}
+            {s.kind !== 'frame' && numeric('angle', 'Angle')}
+            {numeric('opacity', 'Opacity %', 0, 100)}
+            {['button', 'rect', 'frame', 'image'].includes(s.kind) && numeric('radius', 'Radius', 0, 10000)}
+          </div>
+          {s.kind === 'frame' && (
+            <>
+              <hr />
+              <b>Auto layout</b>
+              <select
+                aria-label="Layout direction"
+                value={s.layout ?? 'free'}
+                onChange={(e) => update({ layout: e.target.value as Shape['layout'] })}
+              >
+                {['free', 'horizontal', 'vertical', 'grid'].map((l) => (
+                  <option key={l}>{l}</option>
+                ))}
+              </select>
+              <div className="pr-inspect-grid">
+                {numeric('gap', 'Gap', 0, 10000)}
+                {numeric('padding', 'Padding', 0, 10000)}
+              </div>
+            </>
+          )}
+          <hr />
+          <b>Appearance</b>
+          <div className="pr-inspect-grid">
+            {s.kind !== 'text' && (
+              <label>
+                Fill
+                <input
+                  type="color"
+                  aria-label="Fill"
+                  value={s.fill}
+                  onChange={(e) => update({ fill: e.target.value, outline: false })}
+                />
+              </label>
+            )}
+            <label>
+              Ink
+              <input
+                type="color"
+                aria-label="Ink"
+                value={s.ink}
+                onChange={(e) => update({ ink: e.target.value })}
+              />
+            </label>
+            {numeric('size', 'Font size', 6, 300)}
+          </div>
+          {s.kind !== 'frame' && (
+            <>
+              <hr />
+              <b>Component</b>
+              {s.instanceOf ? (
+                <>
+                  <button onClick={() => update({ overrides: [] })}>
+                    <RotateCcw />
+                    Reset overrides
+                  </button>
+                  <button onClick={() => update({ instanceOf: undefined, overrides: undefined })}>
+                    <Unlink />
+                    Detach instance
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() =>
+                    insert([
+                      {
+                        ...s,
+                        id: uid(),
+                        x: s.x + s.width + 24,
+                        z: Date.now(),
+                        instanceOf: s.id,
+                        overrides: [],
+                        group: undefined,
+                      },
+                    ])
+                  }
+                >
+                  <Copy />
+                  Create instance
+                </button>
+              )}
+            </>
+          )}
+          {custom?.inspector?.(s, update)}
+        </>
+      )}
+    </div>
+  );
+}

@@ -8,16 +8,18 @@ export function projectScene(shapes: Shape[]) {
     const f = s.parent && frames.get(s.parent);
     if (!f) return s;
     if (!f.layout || f.layout === 'free') return { ...s, x: f.x + s.x, y: f.y + s.y };
-    const pos = cursor.get(f.id) ?? { x: 16, y: 16, row: 0 };
-    if (f.layout === 'grid' && pos.x > 16 && pos.x + s.width > f.width - 16) {
-      pos.x = 16;
-      pos.y += pos.row + 12;
+    const pad = f.padding ?? 16,
+      gap = f.gap ?? 12;
+    const pos = cursor.get(f.id) ?? { x: pad, y: pad, row: 0 };
+    if (f.layout === 'grid' && pos.x > pad && pos.x + s.width > f.width - pad) {
+      pos.x = pad;
+      pos.y += pos.row + gap;
       pos.row = 0;
     }
     const item = { ...s, x: f.x + pos.x, y: f.y + pos.y };
-    if (f.layout === 'vertical') pos.y += s.height + 12;
+    if (f.layout === 'vertical') pos.y += s.height + gap;
     else {
-      pos.x += s.width + 12;
+      pos.x += s.width + gap;
       pos.row = Math.max(pos.row, s.height);
     }
     cursor.set(f.id, pos);
@@ -32,6 +34,7 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
     return {
       ...s,
       id: ids.get(s.id)!,
+      instanceOf: s.instanceOf ? (ids.get(s.instanceOf) ?? s.instanceOf) : undefined,
       group: s.group ? groups.get(s.group) : undefined,
       z: Date.now() + i / 1000,
       x: s.x + (nested ? 0 : dx),
@@ -249,7 +252,9 @@ export function vector(scene: Shape[]) {
           );
         }
         return (
-          '<g transform="translate(' +
+          '<g opacity="' +
+          (s.opacity ?? 1) +
+          '" transform="translate(' +
           s.x +
           ' ' +
           s.y +
