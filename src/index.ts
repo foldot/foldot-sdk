@@ -8,7 +8,7 @@ export type { Command, EditorContext, Extension } from './inspector';
 export { vector, raster, copyShapes } from './scene';
 export { canvasOverviewBounds, canvasZoom, canvasNodeWindow } from './viewport';
 export * from './vertices';
-export { Presence, type Cursor } from './presence';
+export { Presence, type Peer, type SharedView, type Cursor } from './presence';
 export { comment } from './comments';
 export { textRuns } from './runs';
 export { transformSelection } from './interaction';

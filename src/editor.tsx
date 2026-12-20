@@ -1,3 +1,6 @@
+import { FollowControls } from './presence';
+import { fitPeerViewport } from './viewport';
+import { Users } from 'lucide-react';
 import { ancestors, descendants } from './contract';
 import { paintOrder, unframe } from './scene';
 import { ComponentLibrary, instantiate } from './library';
@@ -274,6 +277,8 @@ export function Pinraft({
     [all, current.id],
   );
   const [wireDrag, dragWire] = useState<{ side: string; point: Point }>();
+  const [sharing, shareView] = useState(false);
+  const [following, follow] = useState<string>();
   const [wireId, chooseWire] = useState<string>();
   const wires = useMemo(
     () =>
@@ -449,7 +454,10 @@ export function Pinraft({
     const step = percent < 10 || (percent === 10 && direction < 0) ? 1 : 10;
     zoom((percent + direction * step) / (100 * z));
   };
-  const zoom = (factor: number) => camera((v) => canvasZoom({ ...v, ...size }, v.zoom.value * factor));
+  const zoom = (factor: number) => {
+    follow(undefined);
+    camera((v) => canvasZoom({ ...v, ...size }, v.zoom.value * factor));
+  };
   const set = (s: Shape, patch: Partial<Shape>) => {
     const current = board.get().shapes.find((t) => t.id === s.id);
     if (current) board.edit([{ ...current, ...patch }]);
@@ -729,7 +737,8 @@ export function Pinraft({
     if (!locked) board.edit(picked.map((s) => ({ ...s, ...change })));
   }
   const pageCameras = useRef(new Map<string, typeof center>());
-  function pageTo(id: string) {
+  function pageTo(id: string, fromPeer = false) {
+    if (!fromPeer) follow(undefined);
     pageCameras.current.set(current.id, cam);
     askDelete(undefined);
     reset();
@@ -782,6 +791,7 @@ export function Pinraft({
     mode('frame');
   }
   function begin(e: Pointer) {
+    follow(undefined);
     if (play || !board.isReady() || e.button > 2) return;
     const at = pt(e),
       target = e.target as HTMLElement;
@@ -1430,6 +1440,7 @@ export function Pinraft({
     const discrete = mouseWheelDetector();
     const wheel = (e: WheelEvent) => {
       if (!(e.target as Element).closest('.pr-stage')) return;
+      follow(undefined);
       e.preventDefault();
       const r = box.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey || discrete(e))
@@ -1494,6 +1505,7 @@ export function Pinraft({
         return;
       }
       if (play) return;
+      if (following && !mod && !e.altKey) follow(undefined);
       if (tool === 'vector' && nodes.length && ['enter', 'delete', 'backspace'].includes(key)) {
         e.preventDefault();
         if (key === 'enter') endVector();
@@ -2665,7 +2677,47 @@ export function Pinraft({
       {panel === 'properties' && picked.length > 0 && (
         <Inspector reveal={reveal} ctx={ctx} extensions={extensions} close={() => panelTo('')} />
       )}
+      {presence && !play && (
+        <FollowControls
+          presence={presence}
+          view={{
+            page: current.id,
+            x: -cam.scrollX,
+            y: -cam.scrollY,
+            width: size.width / z,
+            height: size.height / z,
+          }}
+          sharing={sharing}
+          share={shareView}
+          following={following}
+          follow={(id) => {
+            if (id) mode('pan');
+            follow(id);
+          }}
+          onView={(view, page) => {
+            const next = fitPeerViewport(view, size);
+            if (!next || !pages.some((v) => v.id === page)) return;
+            if (current.id !== page) {
+              pageTo(page, true);
+              setTool('pan');
+              initialized.current = true;
+            }
+            camera(next);
+          }}
+          open={panel === 'follow'}
+          close={() => panelTo('')}
+        />
+      )}
       <div className="pr-bar pr-actions" role="toolbar" aria-label="Collaboration">
+        {presence && (
+          <Btn
+            label="Follow a view"
+            active={panel === 'follow' || !!following || sharing}
+            run={toggle('follow')}
+          >
+            <Users />
+          </Btn>
+        )}
         <Btn label="Full screen" run={full}>
           <Expand />
         </Btn>

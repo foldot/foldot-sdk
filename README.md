@@ -230,3 +230,7 @@ Set library to true on an original object to list it in the component library. `
 Parent relations support up to 32 ancestors. ancestors returns parents nearest first. descendants includes the requested roots. projectScene composes nested positions and auto layouts into world geometry. unframe(board, id) removes a container and retains its children. If its parent uses auto layout the surviving children participate in that layout. Frames use axis-aligned geometry. Hidden ancestors suppress their entire subtree.
 
 For embedded workspaces set `density="compact"` on Pinraft to use a smaller desktop tool rail. The default uses 32px creation buttons. Compact mode uses 29px controls and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
+
+### Follow a collaborator
+
+Editors using Presence can opt into viewport sharing. The Follow a view menu enables broadcasting and following. Presence.shareView accepts a page and a visible world rectangle. Call it with no argument to stop. Manual panning and zooming release the follower. Viewport state does not enter history.

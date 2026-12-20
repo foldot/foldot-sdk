@@ -1855,3 +1855,32 @@
     text-align: center;
   }
 }
+.pr-root .pr-follow {
+  top: 72px;
+  right: 12px;
+  width: min(290px, 91cqw);
+  padding: 14px;
+  gap: 6px;
+  z-index: 12;
+}
+.pr-follow p,
+.pr-follow small {
+  color: #5a6879;
+  line-height: 1.5;
+  white-space: normal;
+  margin: 6px;
+}
+.pr-root button.pr-follow-status {
+  position: absolute;
+  top: 72px;
+  right: 14px;
+  background: #e4f1ee;
+  color: #066859;
+  box-shadow: 0 1px 6px #14243822;
+}
+@container (max-width:360px) {
+  .pr-root .pr-actions:has([aria-label='Follow a view']) button {
+    min-width: 27px;
+    padding: 0 4px;
+  }
+}
