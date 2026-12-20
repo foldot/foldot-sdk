@@ -1,3 +1,4 @@
+import { FindPanel } from './search';
 import { applyAppearance } from './paint';
 import { importImages } from './images';
 import { copyFragment, pasteFragment } from './fragment';
@@ -1529,7 +1530,7 @@ export function Pinraft({
           chooseWire(undefined);
           select(doc.shapes.map((s) => s.id));
         }
-        if (key === 'f') panelTo('layers');
+        if (key === 'f') panelTo('find');
         if (key === 'd') duplicate();
         if (key === 'z' || key === 'y') historyStep(key === 'y' || e.shiftKey);
         return;
@@ -1642,6 +1643,20 @@ export function Pinraft({
     command.run(ctx);
     return true;
   };
+  const reveal = (id: string) => {
+    const item = all.shapes.find((s) => s.id === id);
+    if (!item || item.hidden || item.kind === 'comment' || item.kind === 'wire') return false;
+    const pageId = item.page ?? firstSheet.id;
+    const target = projectScene(all.shapes.filter((s) => (s.page ?? firstSheet.id) === pageId)).find(
+      (s) => s.id === id,
+    )!;
+    if (item.parent && all.shapes.some((s) => s.id === item.parent && s.hidden)) return false;
+    pageTo(pageId);
+    initialized.current = true;
+    select([id]);
+    fit([target]);
+    return true;
+  };
   useImperativeHandle<EditorHandle | null, EditorHandle | null>(editorRef, () =>
     ready
       ? {
@@ -1666,20 +1681,7 @@ export function Pinraft({
             pageTo(id);
             return true;
           },
-          reveal: (id) => {
-            const item = all.shapes.find((s) => s.id === id);
-            if (!item || item.hidden || item.kind === 'comment' || item.kind === 'wire') return false;
-            const pageId = item.page ?? firstSheet.id;
-            const target = projectScene(all.shapes.filter((s) => (s.page ?? firstSheet.id) === pageId)).find(
-              (s) => s.id === id,
-            )!;
-            if (item.parent && all.shapes.some((s) => s.id === item.parent && s.hidden)) return false;
-            pageTo(pageId);
-            initialized.current = true;
-            select([id]);
-            fit([target]);
-            return true;
-          },
+          reveal,
           focusSelection: () => {
             if (!pickedScene.length) return false;
             fit(pickedScene);
@@ -2599,6 +2601,7 @@ export function Pinraft({
               .filter((t) => t[0] !== 'image')
               .map(([id, label, , hint]) => ({ label, hint, run: choice(id) })),
             { label: 'Upload image', run: () => file.current?.click() },
+            { label: 'Find and replace', run: toggle('find') },
             { label: 'Pages', run: toggle('pages') },
             { label: 'Copy style', disabled: !only, run: copyAppearance },
             { label: 'Paste style', disabled: locked || !appearance || !picked.length, run: pasteAppearance },
@@ -2809,7 +2812,7 @@ export function Pinraft({
                 <Search />
                 Quick actions
               </Action>
-              <Action run={toggle('pages')}>Manage pages</Action>
+
               {pluginActions.map((a, i) => (
                 <Action key={i} disabled={a.disabled} run={a.run}>
                   {a.label}
@@ -2831,13 +2834,13 @@ export function Pinraft({
                 <ImagePlus />
                 Upload image
               </Action>
-              <Action run={toggle('layers')} hint="Ctrl F">
+              <Action run={toggle('find')} hint="Ctrl F">
                 <Search />
                 Find on board
               </Action>
               <Action run={toggle('pages')}>
                 <SquareStack />
-                Pages
+                Manage pages
               </Action>
               <Action run={toggle('help')}>
                 <CircleHelp />
@@ -2943,6 +2946,9 @@ export function Pinraft({
         }}
       />
       <div className="pr-bar pr-zoom" role="toolbar" aria-label="View controls">
+        <Btn label="Find and replace" run={toggle('find')} active={panel === 'find'}>
+          <Search />
+        </Btn>
         <Btn label="Frames" run={toggle('frames')} active={panel === 'frames'}>
           <Frame />
         </Btn>
@@ -3610,6 +3616,9 @@ export function Pinraft({
             </button>
           ))}
         </div>
+      )}
+      {panel === 'find' && (
+        <FindPanel board={board} page={current.id} close={() => panelTo('')} reveal={reveal} />
       )}
       {(panel === 'layers' || panel === 'frames') && (
         <LayerPanel

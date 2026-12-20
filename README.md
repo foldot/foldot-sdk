@@ -216,3 +216,7 @@ In a browser, importImages(files, center) decodes a batch and returns arranged s
 ### Appearance
 
 Use a gradient with type linear or radial, angle in CSS degrees and color for the second stop. Shape fill is the first stop. paintCSS and gradientGeometry expose the corresponding CSS and vector geometry. applyAppearance copies compatible appearance fields without replacing object identity, text, coordinates, size of the box or links.
+
+### Search
+
+Use `searchBoard(board.get().shapes, query, {page, matchCase})` to list matching visible text fields and table cells. Omit page to search all pages. `replaceBoardText(board, query, replacement, options)` treats both inputs literally, skips locked objects and linked components and returns the number of changed objects. Undo once for the full operation.

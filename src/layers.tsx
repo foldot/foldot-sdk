@@ -98,8 +98,8 @@ export function Layers({
         <Search />
         <input
           autoFocus
-          placeholder="Find on board"
-          aria-label="Find on board"
+          placeholder="Search layers"
+          aria-label="Search layers"
           value={query}
           onChange={(e) => {
             search(e.target.value);

@@ -316,3 +316,19 @@ test('culling includes long rotated items that intersect the viewport and allows
     0.01,
   );
 });
+import { searchBoard, replaceBoardText } from '../src/search';
+test('search uses literal terms and replaces multiple fields in one reversible edit', () => {
+  const note = shape('note', 20, 10, { text: 'Alpha [A]' });
+  const locked = shape('text', 80, 20, { locked: true, text: '[A]' });
+  const table = shape('table', 0, 0, {
+    table: normalizeBoardTable({ cells: { '0:column-1': '[a]', '0:column-2': '[A]' } }),
+  });
+  const b = new Board({ version: 1, title: 'Board', shapes: [note, locked, table] });
+  assert.equal(searchBoard(b.query(), '[A]', { matchCase: true }).length, 3);
+  assert.equal(replaceBoardText(b, '[A]', '$&'), 2);
+  assert.equal(b.query({ kind: 'note' })[0].text, 'Alpha $&');
+  assert.deepEqual(Object.values(b.query({ kind: 'table' })[0].table!.cells), ['$&', '$&']);
+  assert.equal(b.query({ kind: 'text' })[0].text, '[A]');
+  b.undo();
+  assert.equal(searchBoard(b.query(), '[a]').length, 4);
+});

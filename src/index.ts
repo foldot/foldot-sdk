@@ -24,3 +24,4 @@ export { defineWidget, type WidgetSpec } from './widgets';
 export { copyFragment, pasteFragment } from './fragment';
 export { importImages } from './images';
 export { applyAppearance, gradientGeometry, paintCSS } from './paint';
+export { searchBoard, replaceBoardText, type SearchOptions } from './search';

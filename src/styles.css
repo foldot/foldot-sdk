@@ -1701,3 +1701,62 @@
     animation: none;
   }
 }
+.pr-root .pr-find {
+  bottom: 72px;
+  right: 14px;
+  width: min(336px, 92cqw);
+  padding: 14px;
+  gap: 8px;
+  max-height: calc(100% - 156px);
+}
+.pr-root .pr-find > input {
+  width: 100%;
+  border: 1px solid #d3dce4;
+  border-radius: 8px;
+  padding: 10px;
+}
+.pr-find small {
+  color: #526679;
+  line-height: 1.5;
+}
+.pr-find button[aria-pressed='true'] {
+  background: #d7f4eb;
+  color: #06655a;
+}
+.pr-root .pr-find .pr-result {
+  display: grid;
+  text-align: left;
+  padding: 8px;
+  gap: 3px;
+  min-height: 56px;
+}
+.pr-find .pr-result span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width:680px) {
+  .pr-root .pr-find {
+    bottom: 122px;
+    max-height: calc(100% - 202px);
+  }
+}
+.pr-find-flags {
+  display: flex;
+  gap: 6px;
+}
+.pr-root .pr-find .pr-find-flags button {
+  flex: 1;
+  justify-content: center;
+  width: auto;
+  padding: 8px 6px;
+  border: 1px solid #dae1ea;
+}
+.pr-root .pr-find > button:not(.pr-result) {
+  background: #096d62;
+  color: white;
+  justify-content: center;
+}
+.pr-root .pr-find > button:not(.pr-result):disabled {
+  opacity: 0.5;
+}
