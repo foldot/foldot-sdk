@@ -34,3 +34,4 @@ export { WorkshopTimer, type ClockState, type TimerCommand } from './timer';
 export { Voting, type Ballot } from './votes';
 export { inkStroke, type InkPoint } from './brush';
 export { topic, layoutTopics } from './topics';
+export { constrainChild, constrainedEdits } from './constraints';

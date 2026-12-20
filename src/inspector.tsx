@@ -1,3 +1,4 @@
+import { constraints, type Constraint } from './contract';
 import { ancestors } from './contract';
 import { instantiate } from './library';
 import { canPaint, paintCSS } from './paint';
@@ -183,6 +184,34 @@ export function Inspector({
             {numeric('opacity', 'Opacity %', 0, 100)}
             {['button', 'rect', 'frame', 'image'].includes(s.kind) && numeric('radius', 'Radius', 0, 10000)}
           </div>
+          {parent && free && (
+            <>
+              <hr />
+              <b>Constraints</b>
+              <div className="pr-inspect-grid">
+                {(['horizontal', 'vertical'] as const).map((axis) => (
+                  <label key={axis}>
+                    {axis === 'horizontal' ? 'Horizontal' : 'Vertical'}
+                    <select
+                      aria-label={axis === 'horizontal' ? 'Horizontal constraint' : 'Vertical constraint'}
+                      value={s[axis] ?? 'start'}
+                      onChange={(e) => update({ [axis]: e.target.value as Constraint })}
+                    >
+                      {constraints.map((value, i) => (
+                        <option key={value} value={value}>
+                          {
+                            (axis === 'horizontal'
+                              ? ['Left', 'Center', 'Right', 'Left and right', 'Scale']
+                              : ['Top', 'Center', 'Bottom', 'Top and bottom', 'Scale'])[i]
+                          }
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
           {s.kind === 'frame' && (
             <>
               <hr />

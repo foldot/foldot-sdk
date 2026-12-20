@@ -1,3 +1,4 @@
+import { constrainedEdits } from './constraints';
 import { ActionMenu } from './controls';
 import { topic, layoutTopics } from './topics';
 import { foldedTopics, topicBranch } from './contract';
@@ -361,7 +362,7 @@ export function Pinraft({
     [message, tell] = useState('');
   const arrow = useId().replaceAll(':', '');
   const scene = useMemo(() => {
-    const draft = new Map(temp.map((s) => [s.id, s]));
+    const draft = new Map(constrainedEdits(doc.shapes, temp).map((s) => [s.id, s]));
     const merged = doc.shapes.map((s) => {
       const next = draft.get(s.id);
       draft.delete(s.id);

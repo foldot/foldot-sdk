@@ -47,7 +47,11 @@ export function validRange(text: string, start: number, end: number) {
     !/[\uDC00-\uDFFF]/.test(text.charAt(end))
   );
 }
+export const constraints = ['start', 'center', 'end', 'stretch', 'scale'] as const;
+export type Constraint = (typeof constraints)[number];
 export type Shape = {
+  horizontal?: Constraint;
+  vertical?: Constraint;
   name?: string;
   library?: boolean;
   id: string;
@@ -173,7 +177,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library horizontal vertical kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -280,6 +284,7 @@ export function validate(data: DocumentData) {
       (s.dash !== undefined && !['solid', 'dashed', 'dotted'].includes(s.dash)) ||
       (s.weight !== undefined && (!number(s.weight) || s.weight < 1 || s.weight > 40)) ||
       [s.parent, s.to, s.style, s.component, s.page, s.group].some((k) => k !== undefined && !key(k)) ||
+      [s.horizontal, s.vertical].some((c) => c !== undefined && !constraints.includes(c)) ||
       (s.crossAlign !== undefined &&
         (s.kind !== 'frame' || !['start', 'center', 'end', 'stretch'].includes(s.crossAlign))) ||
       (s.distribute !== undefined &&

@@ -1,3 +1,4 @@
+import { constrainedEdits } from './constraints';
 import { ancestors } from './contract';
 import { LoroDoc, LoroMap } from 'loro-crdt/base64';
 import { createHistory } from './history';
@@ -226,6 +227,7 @@ export class Board {
     );
     validate({ version: 1, title: title ?? this.current.title, shapes: checked, pages });
     if (new Set(changes.map((s) => s.id)).size !== changes.length) throw Error('Duplicate shape');
+    changes = constrainedEdits(this.current.shapes, changes, removed);
     const next = new Map(before);
     const gone = new Set(removed);
     if (gone.size) for (const s of before.values()) if (s.replyTo && gone.has(s.replyTo)) gone.add(s.id);

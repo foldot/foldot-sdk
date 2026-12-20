@@ -280,3 +280,7 @@ A frame may contain frames and ordinary objects, with a maximum of 32 ancestors.
 MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/pinraft/pinraft) for a complete integration.
 
 Use Shift+F10 to open the canvas action menu. Navigate with Up, Down, Home and End. Enter activates the focused action, and Escape returns to the editor. Shortcut hints reflect platform modifiers.
+
+### Resize constraints
+
+Set a free-layout child’s horizontal and vertical fields to start, center, end, stretch or scale. Use constrainChild for a single geometry calculation or constrainedEdits for a preview. Board.edit applies frame resize constraints in one undo step. Explicit edits and locked children take precedence. Nested free-layout frames propagate their resized geometry.
