@@ -170,3 +170,7 @@ The handle exposes the command context, viewport, setViewport, clientToBoard, bo
 ### Responsive frame layout
 
 Set a frame's layout to horizontal, vertical or grid. distribute accepts start, center, end and between. crossAlign accepts start, center, end and stretch. Lines, pen paths and images keep their intrinsic proportions. Hidden children are excluded. Use `frameLayout(frame, children)` for its placed map and content bounds. `reorderFrame(frame, shapes, id, point)` returns edits for a drag to a new slot. Apply with board.edit in one step.
+
+### Overview performance
+
+Zoom ranges from 1% to 3000%. The viewport includes rotated bounds when culling or snapping. Large pages of plain, unrotated notes can use a simplified overview below 12% when the text is very small. Selection and editing use full elements. Document state, presentation and exports are unchanged.

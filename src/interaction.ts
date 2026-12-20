@@ -1,5 +1,5 @@
 import { type Shape, uid } from './model';
-import { canvasOverviewBounds } from './viewport';
+import { rotatedBounds, canvasOverviewBounds } from './viewport';
 
 export type Point = { x: number; y: number };
 export type Grip = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'se' | 'sw';
@@ -54,7 +54,8 @@ export function alignMove(
     }
     if (!snap) continue;
     let nearest = 5 / z;
-    for (const s of peers) {
+    for (const candidate of peers) {
+      const s = rotatedBounds(candidate);
       for (const pos of [s[axis], s[axis] + s[dim] / 2, s[axis] + s[dim]]) {
         for (const edge of [start, start + b[dim] / 2, start + b[dim]]) {
           const dist = pos - edge;

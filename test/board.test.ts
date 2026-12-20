@@ -307,3 +307,12 @@ test('duplicate page isolates diagram and thread references, deleting first page
   board.redo();
   assert.equal(board.get().shapes.length, 5);
 });
+test('culling includes long rotated items that intersect the viewport and allows 1% zoom', () => {
+  const visible = canvasNodeWindow({ x: 0, y: 0, width: 100, height: 100, zoom: 1 }, 0);
+  assert.equal(visible({ x: -150, y: 180, width: 400, height: 10, angle: Math.PI / 2 }), true);
+  assert.equal(visible({ x: -150, y: 180, width: 400, height: 10, angle: 0 }), false);
+  assert.equal(
+    canvasZoom({ width: 100, height: 100, zoom: { value: 1 }, scrollX: 0, scrollY: 0 }, 0.001).zoom.value,
+    0.01,
+  );
+});

@@ -5,7 +5,7 @@ export function canvasZoom(
   x = state.width / 2,
   y = state.height / 2,
 ) {
-  const next = Math.max(0.1, Math.min(30, value));
+  const next = Math.max(0.01, Math.min(30, value));
   return {
     zoom: { value: next },
     scrollX: state.scrollX + x / next - x / state.zoom.value,
@@ -37,25 +37,30 @@ export function canvasOverviewBounds(
   elements: readonly { x: number; y: number; width: number; height: number; angle?: number }[],
 ) {
   if (!elements.length) return { x: 0, y: 0, width: 1, height: 1 };
-  const boxes = elements.map((element) => {
-    const cosine = Math.abs(Math.cos(element.angle || 0)),
-      sine = Math.abs(Math.sin(element.angle || 0));
-    const width = Math.abs(element.width) * cosine + Math.abs(element.height) * sine;
-    const height = Math.abs(element.width) * sine + Math.abs(element.height) * cosine;
-    return {
-      x: element.x + element.width / 2 - width / 2,
-      y: element.y + element.height / 2 - height / 2,
-      width,
-      height,
-    };
-  });
-  const x = Math.min(...boxes.map((box) => box.x)),
-    y = Math.min(...boxes.map((box) => box.y));
+  let x = Infinity,
+    y = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  for (const element of elements) {
+    const b = rotatedBounds(element);
+    x = Math.min(x, b.x);
+    y = Math.min(y, b.y);
+    right = Math.max(right, b.x + b.width);
+    bottom = Math.max(bottom, b.y + b.height);
+  }
+  return { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) };
+}
+export function rotatedBounds(element: CanvasViewport & { angle?: number }): CanvasViewport {
+  if (!element.angle) return element;
+  const c = Math.abs(Math.cos(element.angle)),
+    s = Math.abs(Math.sin(element.angle));
+  const width = element.width * c + element.height * s,
+    height = element.width * s + element.height * c;
   return {
-    x,
-    y,
-    width: Math.max(1, ...boxes.map((box) => box.x + box.width - x)),
-    height: Math.max(1, ...boxes.map((box) => box.y + box.height - y)),
+    x: element.x + (element.width - width) / 2,
+    y: element.y + (element.height - height) / 2,
+    width,
+    height,
   };
 }
 
@@ -72,7 +77,7 @@ export function fitPeerViewport(view: CanvasViewport, size: { width: number; hei
     Math.min(size.width, size.height, view.width, view.height) <= 0
   )
     return;
-  const value = Math.min(30, Math.max(0.1, Math.min(size.width / view.width, size.height / view.height)));
+  const value = Math.min(30, Math.max(0.01, Math.min(size.width / view.width, size.height / view.height)));
   return {
     zoom: { value },
     scrollX: size.width / (2 * value) - view.x - view.width / 2,
@@ -89,7 +94,11 @@ export function canvasNodeWindow(view: CanvasViewport & { zoom: number }, margin
   const right = (width + margin) / zoom - x,
     bottom = (height + margin) / zoom - y;
   // Fail open until the host is measured. Test separation so large spanning cards stay mounted.
-  return (rect: CanvasViewport) =>
-    !measured ||
-    !(rect.x > right || rect.y > bottom || rect.x + rect.width < left || rect.y + rect.height < top);
+  return (value: CanvasViewport & { angle?: number }) => {
+    const rect = rotatedBounds(value);
+    return (
+      !measured ||
+      !(rect.x > right || rect.y > bottom || rect.x + rect.width < left || rect.y + rect.height < top)
+    );
+  };
 }

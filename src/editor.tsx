@@ -1,3 +1,4 @@
+import { DenseCards } from './dense';
 import { reorderFrame } from './frame-layout';
 import { duplicatePage, movePage, deletePage } from './pages';
 import { ChevronUp } from 'lucide-react';
@@ -104,7 +105,13 @@ import {
   type Grip,
 } from './interaction';
 import { Board, shape, validate, uid, firstSheet, type Shape, type Kind, type DocumentData } from './model';
-import { canvasZoom, canvasOverviewBounds, canvasNodeWindow, mouseWheelDetector } from './viewport';
+import {
+  rotatedBounds,
+  canvasZoom,
+  canvasOverviewBounds,
+  canvasNodeWindow,
+  mouseWheelDetector,
+} from './viewport';
 import { arrangeFlow, readingOrder } from './layout';
 import { arrangeBoxes, noteLines } from './arrange';
 import { linePath, projectScene, copyShapes, connector, download, savePicture } from './scene';
@@ -430,6 +437,7 @@ export function Pinraft({
       (a, b) => Number(b.kind === 'frame') - Number(a.kind === 'frame'),
     );
   }, [doc, temp]);
+  const linked = useMemo(() => scene.filter((s) => s.to), [scene]);
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
   const shown = (s: Shape) => !s.hidden && !(s.parent && ids.get(s.parent)?.hidden);
   const frames = useMemo(() => readingOrder(scene.filter((s) => s.kind === 'frame' && !s.hidden)), [scene]);
@@ -456,15 +464,57 @@ export function Pinraft({
     (!container?.layout || container.layout === 'free');
   const page = play && ids.get(play);
   const z = cam.zoom.value;
+  // Reuse passive item elements during pans. Interactive handles and text editors
+  // are rendered separately and never cached.
+  const compact = scene.length >= 750 && z < 0.12;
+  const batch = useMemo(() => {
+    if (
+      !compact ||
+      scene.some((s) => s.kind !== 'note' || s.angle || s.size * z > 3 || s.parent || s.radius || s.outline)
+    )
+      return;
+    const items = scene.filter((s) => !s.hidden && !selection.has(s.id) && s.id !== ed);
+    if (!items.length) return;
+    const bounds = canvasOverviewBounds(items);
+    if (Math.max(bounds.width, bounds.height) * z > 4096) return;
+    return items;
+  }, [compact, scene, selection, ed, z]);
+  function cardAt(p: Point) {
+    return batch?.findLast((s) => s.x <= p.x && s.x + s.width >= p.x && s.y <= p.y && s.y + s.height >= p.y);
+  }
+  const batchSelection = useMemo(
+    () => (batch ? scene.filter((s) => selection.has(s.id) || s.id === ed) : scene),
+    [scene, selection, ed, batch],
+  );
+  const passive = useMemo(() => new WeakMap<Shape, ReactNode>(), [components]);
+  function passiveItem(s: Shape) {
+    const cached = passive.get(s);
+    if (cached) return cached;
+    const element = (
+      <div
+        key={s.id}
+        data-shape={s.id}
+        data-kind={s.kind}
+        data-locked={s.locked || undefined}
+        className={'pr-item pr-' + s.kind}
+        style={box(s)}
+      >
+        <Visual s={s} components={components} />
+      </div>
+    );
+    passive.set(s, element);
+    return element;
+  }
   const visible = canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z });
   const fit = (shapes = scene, area = size) => {
+    shapes = shapes.filter(shown);
     if (!shapes.length) {
       camera(center);
       return;
     }
     const b = canvasOverviewBounds(shapes);
     const v = Math.max(
-      0.1,
+      0.01,
       Math.min(1.25, (area.width - (area.width < 680 ? 56 : 190)) / b.width, (area.height - 186) / b.height),
     );
     camera({
@@ -476,6 +526,11 @@ export function Pinraft({
   const world = (p: Point) => {
     const r = root.current!.getBoundingClientRect();
     return { x: (p.x - r.left) / z - cam.scrollX, y: (p.y - r.top) / z - cam.scrollY };
+  };
+  const zoomStep = (direction: number) => {
+    const percent = Math.round(z * 100);
+    const step = percent < 10 || (percent === 10 && direction < 0) ? 1 : 10;
+    zoom((percent + direction * step) / (100 * z));
   };
   const zoom = (factor: number) => camera((v) => canvasZoom({ ...v, ...size }, v.zoom.value * factor));
   const set = (s: Shape, patch: Partial<Shape>) => {
@@ -757,7 +812,7 @@ export function Pinraft({
     target.setPointerCapture(e.pointerId);
     const a = world(at),
       id = target.closest<HTMLElement>('[data-shape]')?.dataset.shape;
-    let item = id ? ids.get(id) : undefined;
+    let item = id ? ids.get(id) : cardAt(a);
     // An empty outline only catches its stroke with the selection pointer.
     // The hand can select anywhere within it. Keep dragged selections intact.
     if (
@@ -831,7 +886,7 @@ export function Pinraft({
             document
               .elementsFromPoint(p.x, p.y)
               .find((el) => el.hasAttribute('data-shape') && root.current?.contains(el))
-              ?.getAttribute('data-shape') ?? undefined;
+              ?.getAttribute('data-shape') ?? cardAt(world(p))?.id;
           dragWire({ side: anchor, point: world(p) });
         },
         () => {
@@ -879,7 +934,7 @@ export function Pinraft({
             document
               .elementsFromPoint(p.x, p.y)
               .find((el) => el.hasAttribute('data-shape') && root.current?.contains(el))
-              ?.getAttribute('data-shape') ?? undefined;
+              ?.getAttribute('data-shape') ?? cardAt(world(p))?.id;
           preview(destination ? reconnect(doc.shapes, only.id, anchor, destination) : []);
         },
         () => {
@@ -960,7 +1015,7 @@ export function Pinraft({
       const gone = new Set<string>();
       const erase = (p: Point) => {
         const elem = document.elementFromPoint(p.x, p.y)?.closest<HTMLElement>('[data-shape]');
-        const s = elem && ids.get(elem.dataset.shape!);
+        const s = elem ? ids.get(elem.dataset.shape!) : cardAt(world(p));
         if (s && !s.locked && !(s.parent && ids.get(s.parent)?.locked) && s.kind !== 'frame') {
           gone.add(s.id);
           select([...gone]);
@@ -1087,10 +1142,13 @@ export function Pinraft({
         const m = bounds(a, world(p));
         mark(m);
         const found = scene
-          .filter(
-            (s) =>
-              s.x >= m.x && s.y >= m.y && s.x + s.width <= m.x + m.width && s.y + s.height <= m.y + m.height,
-          )
+          .filter((item) => {
+            if (!shown(item)) return false;
+            const s = rotatedBounds(item);
+            return (
+              s.x >= m.x && s.y >= m.y && s.x + s.width <= m.x + m.width && s.y + s.height <= m.y + m.height
+            );
+          })
           .map((s) => s.id);
         select(transitiveIds(doc.shapes, [...keep, ...found]));
       });
@@ -1156,7 +1214,9 @@ export function Pinraft({
     const grip = target.dataset.resize as Grip | undefined,
       turn = target.hasAttribute('data-turn');
     const center = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
-    const peers = scene.filter((s) => visible(s) && !setIds.has(s.id) && !(s.parent && setIds.has(s.parent)));
+    const peers = scene.filter(
+      (s) => shown(s) && visible(s) && !setIds.has(s.id) && !(s.parent && setIds.has(s.parent)),
+    );
     const originals = moving.map((s) => ids.get(s.id)!);
     const layoutFrame =
       moving.length === 1 && item.parent && !grip && !turn && !e.altKey ? ids.get(item.parent) : undefined;
@@ -1481,7 +1541,7 @@ export function Pinraft({
         return;
       }
       if (key === '-' || key === '=' || key === '+') {
-        zoom((Math.round(z * 100) + (key === '-' ? -10 : 10)) / (100 * z));
+        zoomStep(key === '-' ? -1 : 1);
         return;
       }
       if (key === '1') fit();
@@ -1556,7 +1616,7 @@ export function Pinraft({
           viewport,
           setViewport: (p, value = z) => {
             if (![p.x, p.y, value].every(Number.isFinite) || value <= 0) throw Error('Invalid viewport');
-            const zoom = Math.min(30, Math.max(0.1, value));
+            const zoom = Math.min(30, Math.max(0.01, value));
             camera({
               scrollX: size.width / 2 / zoom - p.x,
               scrollY: size.height / 2 / zoom - p.y,
@@ -1790,7 +1850,7 @@ export function Pinraft({
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
           if ((e.target as HTMLElement).dataset.wire) return;
           const id = (e.target as HTMLElement).closest<HTMLElement>('[data-shape]')?.dataset.shape;
-          const item = id && ids.get(id);
+          const item = id ? ids.get(id) : cardAt(world(pt(e)));
           if (
             item &&
             item.kind === 'path' &&
@@ -1849,191 +1909,198 @@ export function Pinraft({
           className="pr-world"
           style={{ transform: 'scale(' + z + ') translate(' + cam.scrollX + 'px,' + cam.scrollY + 'px)' }}
         >
-          {scene
+          {batch && <DenseCards items={batch} zoom={z} />}
+          {batchSelection
             .filter((s) => shown(s) && (visible(s) || s.id === ed || s.id === cell?.id))
-            .map((s) => (
-              <div
-                key={s.id}
-                data-shape={s.id}
-                data-kind={s.kind}
-                data-locked={s.locked || undefined}
-                className={'pr-item pr-' + s.kind + (selection.has(s.id) ? ' pr-picked' : '')}
-                style={{ ...box(s), outlineOffset: 4 / z + 'px', outlineWidth: 1 / z + 'px' }}
-              >
-                {cell?.id === s.id &&
-                  s.table &&
-                  cell.row < s.table.rowCount &&
-                  s.table.columns[cell.column] && (
-                    <CellEditor
-                      key={cell.id + ':' + cell.row + ':' + cell.column}
-                      cell={cell}
-                      table={s.table}
-                      board={board}
-                      notify={tell}
-                      focus={(next) => {
-                        focusCell(next);
-                        if (!next) root.current?.focus({ preventScroll: true });
-                      }}
-                    />
-                  )}
-                {ed === s.id ? (
-                  <textarea
-                    ref={inputText}
-                    onSelect={(e) => setRange([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])}
-                    aria-label="Edit content"
-                    autoFocus
-                    defaultValue={
-                      s.table
-                        ? copyBoardTableRange(s.table, {
-                            row: 0,
-                            column: 0,
-                            endRow: s.table.rowCount - 1,
-                            endColumn: s.table.columns.length - 1,
-                          })
-                        : (textSeed ?? s.text)
-                    }
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onFocus={(e) => {
-                      originalText.current = s.text;
-                      textSeed === undefined
-                        ? e.target.select()
-                        : e.target.setSelectionRange(e.target.value.length, e.target.value.length);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing) return;
-                      if ((e.metaKey || e.ctrlKey) && !s.table) {
-                        const key = ({ b: 'bold', i: 'italic', u: 'underline' } as Record<string, Format>)[
-                          e.key.toLowerCase()
-                        ];
-                        if (key) {
-                          e.preventDefault();
-                          formatSelection(key);
-                          return;
-                        }
+            .map((s) =>
+              !selection.has(s.id) && s.id !== ed && s.id !== cell?.id && s.id !== only?.id ? (
+                passiveItem(s)
+              ) : (
+                <div
+                  key={s.id}
+                  data-shape={s.id}
+                  data-kind={s.kind}
+                  data-locked={s.locked || undefined}
+                  className={'pr-item pr-' + s.kind + (selection.has(s.id) ? ' pr-picked' : '')}
+                  style={{ ...box(s), outlineOffset: 4 / z + 'px', outlineWidth: 1 / z + 'px' }}
+                >
+                  {cell?.id === s.id &&
+                    s.table &&
+                    cell.row < s.table.rowCount &&
+                    s.table.columns[cell.column] && (
+                      <CellEditor
+                        key={cell.id + ':' + cell.row + ':' + cell.column}
+                        cell={cell}
+                        table={s.table}
+                        board={board}
+                        notify={tell}
+                        focus={(next) => {
+                          focusCell(next);
+                          if (!next) root.current?.focus({ preventScroll: true });
+                        }}
+                      />
+                    )}
+                  {ed === s.id ? (
+                    <textarea
+                      ref={inputText}
+                      onSelect={(e) =>
+                        setRange([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])
                       }
-                      if (e.key === 'Escape') {
-                        e.currentTarget.dataset.cancel = 'yes';
+                      aria-label="Edit content"
+                      autoFocus
+                      defaultValue={
+                        s.table
+                          ? copyBoardTableRange(s.table, {
+                              row: 0,
+                              column: 0,
+                              endRow: s.table.rowCount - 1,
+                              endColumn: s.table.columns.length - 1,
+                            })
+                          : (textSeed ?? s.text)
+                      }
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onFocus={(e) => {
+                        originalText.current = s.text;
+                        textSeed === undefined
+                          ? e.target.select()
+                          : e.target.setSelectionRange(e.target.value.length, e.target.value.length);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing) return;
+                        if ((e.metaKey || e.ctrlKey) && !s.table) {
+                          const key = ({ b: 'bold', i: 'italic', u: 'underline' } as Record<string, Format>)[
+                            e.key.toLowerCase()
+                          ];
+                          if (key) {
+                            e.preventDefault();
+                            formatSelection(key);
+                            return;
+                          }
+                        }
+                        if (e.key === 'Escape') {
+                          e.currentTarget.dataset.cancel = 'yes';
+                          setEd(undefined);
+                          seed(undefined);
+                          select([]);
+                          if (s.kind === 'text' && !s.text) board.edit([], [s.id]);
+                          root.current?.focus();
+                        }
+                        if (e.key === 'Enter' && !e.shiftKey && !s.table) {
+                          e.preventDefault();
+                          select([s.id]);
+                          root.current?.focus({ preventScroll: true });
+                        }
+                      }}
+                      onBlur={(e) => {
                         setEd(undefined);
                         seed(undefined);
-                        select([]);
-                        if (s.kind === 'text' && !s.text) board.edit([], [s.id]);
-                        root.current?.focus();
-                      }
-                      if (e.key === 'Enter' && !e.shiftKey && !s.table) {
-                        e.preventDefault();
-                        select([s.id]);
-                        root.current?.focus({ preventScroll: true });
-                      }
-                    }}
-                    onBlur={(e) => {
-                      setEd(undefined);
-                      seed(undefined);
-                      if (e.target.dataset.cancel) return;
-                      const value = s.table
-                        ? e.target.value
-                        : mergeDraft(originalText.current, e.target.value, s.text);
-                      if (value === undefined || s.locked || (s.parent && ids.get(s.parent)?.locked)) {
-                        if (e.target.value !== originalText.current) recover(e.target.value);
-                        return;
-                      }
-                      if (s.table)
-                        set(s, {
-                          table: pasteBoardTableRange(
-                            { ...s.table, cells: {} },
-                            { row: 0, column: 0, endRow: 0, endColumn: 0 },
-                            value,
-                          ),
-                        });
-                      else if (value !== s.text)
-                        set(s, {
-                          text: value,
-                          ...(s.kind === 'text'
-                            ? { height: Math.max(s.height, value.split('\n').length * s.size * 1.25) }
-                            : {}),
-                        });
-                      if (s.kind === 'text' && !value && !s.text) board.edit([], [s.id]);
-                    }}
-                  />
-                ) : (
-                  <Visual s={s} components={components} />
-                )}
-                {only?.id === s.id && !ed && !locked && (
-                  <>
-                    {s.kind === 'line' || s.kind === 'arrow' || (s.kind === 'path' && pathId === s.id)
-                      ? vertices(s).map(([x, y], index, all) => {
-                          const end = all[index + 1];
-                          const pos = (a: number, b: number) => ({ left: a, top: b, scale: 1 / z });
-                          const stride = Math.max(1, Math.ceil(all.length / 500));
-                          if (index % stride && end) return null;
+                        if (e.target.dataset.cancel) return;
+                        const value = s.table
+                          ? e.target.value
+                          : mergeDraft(originalText.current, e.target.value, s.text);
+                        if (value === undefined || s.locked || (s.parent && ids.get(s.parent)?.locked)) {
+                          if (e.target.value !== originalText.current) recover(e.target.value);
+                          return;
+                        }
+                        if (s.table)
+                          set(s, {
+                            table: pasteBoardTableRange(
+                              { ...s.table, cells: {} },
+                              { row: 0, column: 0, endRow: 0, endColumn: 0 },
+                              value,
+                            ),
+                          });
+                        else if (value !== s.text)
+                          set(s, {
+                            text: value,
+                            ...(s.kind === 'text'
+                              ? { height: Math.max(s.height, value.split('\n').length * s.size * 1.25) }
+                              : {}),
+                          });
+                        if (s.kind === 'text' && !value && !s.text) board.edit([], [s.id]);
+                      }}
+                    />
+                  ) : (
+                    <Visual s={s} components={components} />
+                  )}
+                  {only?.id === s.id && !ed && !locked && (
+                    <>
+                      {s.kind === 'line' || s.kind === 'arrow' || (s.kind === 'path' && pathId === s.id)
+                        ? vertices(s).map(([x, y], index, all) => {
+                            const end = all[index + 1];
+                            const pos = (a: number, b: number) => ({ left: a, top: b, scale: 1 / z });
+                            const stride = Math.max(1, Math.ceil(all.length / 500));
+                            if (index % stride && end) return null;
+                            return (
+                              <Fragment key={index}>
+                                {s.kind === 'path' &&
+                                  end &&
+                                  all.length < 50000 &&
+                                  Math.hypot(end[0] - x, end[1] - y) * z > 34 && (
+                                    <i
+                                      data-vertex={index}
+                                      data-split=""
+                                      title="Insert point"
+                                      style={pos((x + end[0]) / 2, (y + end[1]) / 2)}
+                                    />
+                                  )}
+                                <i
+                                  data-vertex={index}
+                                  title={
+                                    s.kind === 'path'
+                                      ? 'Drag point · Alt-click to remove'
+                                      : index
+                                        ? 'End point'
+                                        : 'Start point'
+                                  }
+                                  style={pos(x, y)}
+                                />
+                              </Fragment>
+                            );
+                          })
+                        : directions.map((dir) => (
+                            <i
+                              key={dir}
+                              data-resize={dir}
+                              style={{
+                                scale: 1 / z,
+                                left: dir.endsWith('w') ? -4 / z : 'auto',
+                                right: dir.endsWith('e') ? -4 / z : 'auto',
+                                top: dir.startsWith('n') ? -4 / z : 'auto',
+                                bottom: dir.startsWith('s') ? -4 / z : 'auto',
+                              }}
+                            />
+                          ))}
+                      {!['arrow', 'line', 'image'].includes(s.kind) &&
+                        pathId !== s.id &&
+                        (['n', 'e', 's', 'w'] as const).map((dir) => {
+                          const horizontal = dir === 'e' || dir === 'w';
+                          if ((horizontal ? s.height : s.width) * z < 50) return null;
                           return (
-                            <Fragment key={index}>
-                              {s.kind === 'path' &&
-                                end &&
-                                all.length < 50000 &&
-                                Math.hypot(end[0] - x, end[1] - y) * z > 34 && (
-                                  <i
-                                    data-vertex={index}
-                                    data-split=""
-                                    title="Insert point"
-                                    style={pos((x + end[0]) / 2, (y + end[1]) / 2)}
-                                  />
-                                )}
-                              <i
-                                data-vertex={index}
-                                title={
-                                  s.kind === 'path'
-                                    ? 'Drag point · Alt-click to remove'
-                                    : index
-                                      ? 'End point'
-                                      : 'Start point'
-                                }
-                                style={pos(x, y)}
-                              />
-                            </Fragment>
+                            <i
+                              key={dir}
+                              data-resize={dir}
+                              data-side=""
+                              style={{
+                                scale: 1 / z,
+                                cursor: horizontal ? 'ew-resize' : 'ns-resize',
+                                left: horizontal ? (dir === 'e' ? s.width + 4 / z : -4 / z) : s.width / 2,
+                                top: horizontal ? s.height / 2 : dir === 's' ? s.height + 4 / z : -4 / z,
+                              }}
+                            />
                           );
-                        })
-                      : directions.map((dir) => (
-                          <i
-                            key={dir}
-                            data-resize={dir}
-                            style={{
-                              scale: 1 / z,
-                              left: dir.endsWith('w') ? -4 / z : 'auto',
-                              right: dir.endsWith('e') ? -4 / z : 'auto',
-                              top: dir.startsWith('n') ? -4 / z : 'auto',
-                              bottom: dir.startsWith('s') ? -4 / z : 'auto',
-                            }}
-                          />
-                        ))}
-                    {!['arrow', 'line', 'image'].includes(s.kind) &&
-                      pathId !== s.id &&
-                      (['n', 'e', 's', 'w'] as const).map((dir) => {
-                        const horizontal = dir === 'e' || dir === 'w';
-                        if ((horizontal ? s.height : s.width) * z < 50) return null;
-                        return (
-                          <i
-                            key={dir}
-                            data-resize={dir}
-                            data-side=""
-                            style={{
-                              scale: 1 / z,
-                              cursor: horizontal ? 'ew-resize' : 'ns-resize',
-                              left: horizontal ? (dir === 'e' ? s.width + 4 / z : -4 / z) : s.width / 2,
-                              top: horizontal ? s.height / 2 : dir === 's' ? s.height + 4 / z : -4 / z,
-                            }}
-                          />
-                        );
-                      })}
-                    {s.kind !== 'frame' && <i data-turn="" style={{ scale: 1 / z, top: -20 / z }} />}
-                  </>
-                )}
-                {only?.id === s.id && locked && (
-                  <span className="pr-locked">
-                    <Lock />
-                  </span>
-                )}
-              </div>
-            ))}
+                        })}
+                      {s.kind !== 'frame' && <i data-turn="" style={{ scale: 1 / z, top: -20 / z }} />}
+                    </>
+                  )}
+                  {only?.id === s.id && locked && (
+                    <span className="pr-locked">
+                      <Lock />
+                    </span>
+                  )}
+                </div>
+              ),
+            )}
           {pointer &&
             !drag.current &&
             ['note', 'frame', 'stack'].includes(tool) &&
@@ -2113,7 +2180,7 @@ export function Pinraft({
                 strokeWidth={1 / z}
               />
             )}
-            {scene.map((s) =>
+            {linked.map((s) =>
               s.to && shown(s) && ids.has(s.to) && shown(ids.get(s.to)!) ? (
                 <path
                   key={s.id}
@@ -2760,13 +2827,13 @@ export function Pinraft({
           <Layers />
         </Btn>
         <em />
-        <Btn label="Zoom out" disabled={z <= 0.1} run={() => zoom((Math.round(z * 100) - 10) / (100 * z))}>
+        <Btn label="Zoom out" disabled={z <= 0.01} run={() => zoomStep(-1)}>
           <Minus />
         </Btn>
         <Btn label="Actual size" run={() => zoom(1 / z)}>
           {Math.round(z * 100)}%
         </Btn>
-        <Btn label="Zoom in" disabled={z >= 30} run={() => zoom((Math.round(z * 100) + 10) / (100 * z))}>
+        <Btn label="Zoom in" disabled={z >= 30} run={() => zoomStep(1)}>
           <Plus />
         </Btn>
         <Btn label="Zoom and navigation" run={toggle('navigation')} active={panel === 'navigation'}>
