@@ -105,3 +105,19 @@ test('concurrent edits converge and a bad import leaves the board intact', () =>
   assert.throws(() => a.merge(new Uint8Array([0, 1, 2])));
   assert.deepEqual(a.get(), b.get());
 });
+import { cropImage } from '../src/model';
+test('crop preserves pixels and survives synchronization and undo', () => {
+  const image = shape('image', 0, 0, { source: 'data:image/png;base64,AA==' });
+  const a = new Board({ version: 1, title: 'photo', shapes: [image] });
+  const b = new Board(a.snapshot());
+  const crop = { x: 0.5, y: 0, zoom: 2 };
+  a.edit([cropImage(image, crop)]);
+  b.merge(a.snapshot());
+  assert.deepEqual(b.get().shapes[0].crop, crop);
+  assert.equal(b.get().shapes[0].source, image.source);
+  a.undo();
+  assert.equal(a.get().shapes[0].crop, undefined);
+  a.redo();
+  assert.deepEqual(a.get().shapes[0].crop, crop);
+  for (const zoom of [0, NaN, Infinity, 1, 11]) assert.throws(() => cropImage(image, { ...crop, zoom }));
+});

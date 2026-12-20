@@ -73,3 +73,15 @@ Use board.query({kind:'button'}) to select records, board.update(id, patch) for 
 The SDK owns [pinraft.board/1](src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
 
 Each board owns pages, shapes, groups and style identifiers. Stable IDs are namespaced by resource. Each shape has one page and at most one relation of each other kind (parent, to, style, group, instanceOf). Frame parents and links must exist within the same page. Instances refer to a non-instance master of the same kind. Assets stay inline. Server and client use the same contract implementation. No additional service is required.
+
+### Crop an image
+
+Double-click an unlocked photo or select **Crop image**. Zoom and drag within the original frame. Arrow keys reposition the focused preview. Escape cancels. Reset and Apply restore the original.
+
+```ts
+import { cropImage } from '@pinraft/react'
+board.edit([cropImage(photo, { x: 0.25, y: 0.25, zoom: 2 })])
+// Pass the current shape without a crop to reset.
+```
+
+Coordinates are fractions of the fitted image frame from its top left. Zoom ranges from 1 to 10 and each offset from 0 to 1 − 1/zoom. Cropping preserves the frame and original data. Editable boards, shared copies, HTML and SVG retain hidden pixels. Use a flattened PNG when sharing only the visible region.

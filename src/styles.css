@@ -1067,3 +1067,61 @@
 .pr-root .pr-inspector > b {
   text-transform: none;
 }
+.pr-crop {
+  margin: auto;
+  width: min(540px, 92vw);
+  padding: 20px;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 12px 48px #10182830;
+  background: white;
+  color: #182236;
+}
+.pr-crop::backdrop {
+  background: #11182766;
+}
+.pr-crop-window {
+  position: relative;
+  margin: 20px auto;
+  cursor: grab;
+  touch-action: none;
+  background: #eff2f8;
+}
+.pr-crop-window:active {
+  cursor: grabbing;
+}
+.pr-crop-window:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #fff9 1px, transparent 1px), linear-gradient(#fff9 1px, transparent 1px);
+  background-size: 33.333% 33.333%;
+  pointer-events: none;
+}
+.pr-crop label,
+.pr-crop footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pr-crop input {
+  flex: 1;
+  min-width: 0;
+}
+.pr-crop footer {
+  margin-top: 18px;
+}
+.pr-crop button {
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: #eef1f6;
+  border: none;
+  cursor: pointer;
+}
+.pr-crop button:first-child {
+  margin-right: auto;
+}
+.pr-crop button:last-child {
+  background: #315bea;
+  color: white;
+}

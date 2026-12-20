@@ -33,6 +33,7 @@ export type Shape = {
   size: number;
   parent?: string;
   to?: string;
+  crop?: ImageCrop;
   source?: string;
   points?: number[][];
   table?: BoardTable;
@@ -120,7 +121,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id kind x y width height angle z fill ink text size parent to source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id kind x y width height angle z fill ink text size parent to crop source points table layout component props style page group locked align bold weight reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -181,6 +182,7 @@ export function validate(data: DocumentData) {
       (s.kind === 'frame' && s.parent) ||
       (s.layout !== undefined && !['free', 'horizontal', 'vertical', 'grid'].includes(s.layout)) ||
       (s.props !== undefined && !strings(s.props)) ||
+      (s.crop !== undefined && (s.kind !== 'image' || !s.source || !validCrop(s.crop))) ||
       (s.source !== undefined &&
         (typeof s.source !== 'string' ||
           !/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(s.source))) ||
@@ -249,6 +251,7 @@ export const inherited: string[] = [
   'opacity',
   'outline',
   'weight',
+  'crop',
   'source',
   'props',
 ];
@@ -365,4 +368,24 @@ export function parseBoard(input: unknown): DocumentData {
   return input && typeof input === 'object' && 'contract' in input
     ? fromGraph(input as Graph)
     : validate(input as DocumentData);
+}
+
+export type ImageCrop = { x: number; y: number; zoom: number };
+function validCrop(c: ImageCrop) {
+  return (
+    !!c &&
+    Object.keys(c).length === 3 &&
+    [c.x, c.y, c.zoom].every(Number.isFinite) &&
+    c.zoom >= 1 &&
+    c.zoom <= 10 &&
+    c.x >= 0 &&
+    c.y >= 0 &&
+    c.x <= 1 - 1 / c.zoom &&
+    c.y <= 1 - 1 / c.zoom
+  );
+}
+export function cropImage(image: Shape, crop?: ImageCrop): Shape {
+  if (image.kind !== 'image' || !image.source || (crop !== undefined && !validCrop(crop)))
+    throw Error('Invalid image crop');
+  return { ...image, crop: crop && crop.zoom > 1 ? { ...crop } : undefined };
 }

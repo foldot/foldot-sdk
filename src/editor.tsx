@@ -1,3 +1,5 @@
+import { CropDialog, Photo } from './crop';
+import { Crop } from 'lucide-react';
 import { Inspector, type Command, type EditorContext, type Extension } from './inspector';
 import { Settings2, Eye, EyeOff } from 'lucide-react';
 import { flushSync } from 'react-dom';
@@ -170,7 +172,7 @@ const Visual = memo(function Visual({
         <span>{s.text}</span>
       </>
     );
-  if (s.kind === 'image') return <img draggable={false} src={s.source} alt={s.text} />;
+  if (s.kind === 'image') return <Photo image={s} />;
   if (s.kind === 'path')
     return (
       <svg width="100%" height="100%" viewBox={'0 0 ' + s.width + ' ' + s.height} preserveAspectRatio="none">
@@ -249,6 +251,7 @@ export function Pinraft({
   onExportHTML,
   onChange,
 }: PinraftProps) {
+  const [cropping, crop] = useState<Shape>();
   const [local] = useState(() => provided ?? new Board(initial));
   const board = provided ?? local;
   const all = useSyncExternalStore(board.subscribe, board.get, board.get);
@@ -1286,6 +1289,16 @@ export function Pinraft({
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
           const id = (e.target as HTMLElement).closest<HTMLElement>('[data-shape]')?.dataset.shape;
           const item = id && ids.get(id);
+          if (
+            item &&
+            item.kind === 'image' &&
+            item.source &&
+            !item.locked &&
+            !(item.parent && ids.get(item.parent)?.locked)
+          ) {
+            crop(item);
+            return;
+          }
           if (item && editable(item) && !item.locked && !(item.parent && ids.get(item.parent)?.locked)) {
             setTool('select');
             select([]);
@@ -1913,6 +1926,11 @@ export function Pinraft({
             </Btn>
             {!locked && (
               <>
+                {only?.kind === 'image' && only.source && (
+                  <Btn label="Crop image" run={() => crop(only)}>
+                    <Crop />
+                  </Btn>
+                )}
                 {only && !ed && (
                   <Btn
                     label="Link to object"
@@ -2306,6 +2324,25 @@ export function Pinraft({
         <div className="pr-toast" role="status">
           {message || (port ? 'Choose a destination · Esc to cancel' : 'Select a source, then a destination')}
         </div>
+      )}
+      {cropping && (
+        <CropDialog
+          image={cropping}
+          close={() => crop(undefined)}
+          apply={(value) => {
+            const current = board.get().shapes.find((s) => s.id === cropping.id);
+            if (
+              !current ||
+              current.locked ||
+              (current.parent && ids.get(current.parent)?.locked) ||
+              current.source !== cropping.source ||
+              JSON.stringify(current.crop) !== JSON.stringify(cropping.crop)
+            )
+              tell('Image changed. Reopen crop to try again.');
+            else set(current, { crop: value });
+            crop(undefined);
+          }}
+        />
       )}
       {panel === 'export' && (
         <div className="pr-pop pr-export">

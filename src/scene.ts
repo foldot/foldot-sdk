@@ -205,7 +205,10 @@ export function vector(scene: Shape[]) {
               '"/>';
             break;
           case 'image':
-            body = '<image width="' + x + '" height="' + y + '" href="' + (s.source || '') + '"/>';
+            {
+              const { x: left, y: top, zoom } = s.crop ?? { x: 0, y: 0, zoom: 1 };
+              body = `<svg width="${x}" height="${y}" overflow="hidden"><image x="${-left * x * zoom}" y="${-top * y * zoom}" width="${x * zoom}" height="${y * zoom}" preserveAspectRatio="xMidYMid slice" href="${s.source || ''}"/></svg>`;
+            }
             break;
           case 'text':
             break;
