@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { box } from '../src/visual';
 import { Board, shape, validate, firstSheet } from '../src/model';
 import { copyShapes, vector, projectScene } from '../src/scene';
 import { resizeFrom, alignMove, makeGroup, transitiveIds, layerOrder } from '../src/interaction';
@@ -281,4 +282,13 @@ test('action hints use platform conventions', () => {
   assert.equal(shortcutLabel('Ctrl Shift C', true), '⌘⇧C');
   assert.equal(shortcutLabel('Ctrl Shift C', false), 'Ctrl+Shift+C');
   assert.equal(shortcutLabel('Alt 1', true), '⌥1');
+});
+
+test('ellipse geometry ignores rectangle corner radii in playback, canvas and SVG', () => {
+  for (const radius of [0, 5, undefined]) {
+    const oval = shape('ellipse', 0, 0, { width: 180, height: 60, radius });
+    assert.equal(box(oval).borderRadius, '50%');
+    assert.match(vector([oval]).svg, /<ellipse cx="90" cy="30" rx="90" ry="30"/);
+    assert.equal(box(shape('rect', 0, 0, { radius })).borderRadius, radius);
+  }
 });

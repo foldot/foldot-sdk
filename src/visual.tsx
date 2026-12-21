@@ -196,7 +196,10 @@ export function box(s: Shape) {
         : undefined,
     opacity: s.opacity,
     borderRadius:
-      s.radius ?? (s.kind === 'rect' && s.outline ? Math.min(32, s.width / 4, s.height / 4) : undefined),
+      s.kind === 'ellipse'
+        ? '50%'
+        : (s.radius ??
+          (s.kind === 'rect' && s.outline ? Math.min(32, s.width / 4, s.height / 4) : undefined)),
     background:
       s.kind === 'stack'
         ? 'white'
