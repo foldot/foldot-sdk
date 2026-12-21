@@ -237,7 +237,7 @@ Use Board.replica() for the first connection to an existing room. The editor wai
 
 ### Live guest cursors
 
-Create one stable `new Presence()` per editor and pass it both to `connect(board, endpoint, room, status, { presence })` and the Pinraft component's `presence` prop. Use server alpha.7 or newer. Omit it to opt out. Coordinates are transient and anonymous. Disconnect by calling the cleanup function returned by connect.
+Create one stable `new Presence()` per editor and pass it both to `connect(board, endpoint, room, status, { presence })` and the Pinraft component's `presence` prop. Use server alpha.7 or newer. Omit it to opt out. Coordinates are transient. On server alpha.50 or newer, supply an optional session nickname with `new Presence('Sam')` or `presence.setName('Sam')`. Use an empty string to return to Guest. Nicknames are unverified and never written to the board. Use `presence.sharePointer(false)` to stop broadcasting pointer movements while continuing to receive updates. Sharing a viewport remains independent. Disconnect by calling the cleanup function returned by connect.
 
 ### Follow a collaborator
 

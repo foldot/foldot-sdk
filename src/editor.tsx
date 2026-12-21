@@ -299,6 +299,7 @@ export function Pinraft({
   );
   const [wireDrag, dragWire] = useState<{ side: string; point: Point }>();
   const [deviceTimer] = useState(() => new WorkshopTimer());
+  const [showPointers, setPointers] = useState(true);
   const [sharing, shareView] = useState(false);
   const [following, follow] = useState<string>();
   const [wireId, chooseWire] = useState<string>();
@@ -2681,7 +2682,9 @@ export function Pinraft({
               }}
             />
           )}
-          {presence && !play && <LiveCursors presence={presence} zoom={z} page={current.id} />}
+          {presence && !play && (
+            <LiveCursors visible={showPointers} presence={presence} zoom={z} page={current.id} />
+          )}
           {marquee && (
             <div
               className="pr-marquee"
@@ -2879,6 +2882,8 @@ export function Pinraft({
       )}
       {presence && !play && (
         <FollowControls
+          showPointers={showPointers}
+          setPointers={setPointers}
           presence={presence}
           view={{
             page: current.id,

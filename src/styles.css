@@ -2121,3 +2121,54 @@
 .pr-root .pr-export input[type='checkbox'] {
   accent-color: #08796f;
 }
+
+.pr-follow form {
+  padding: 6px 6px 10px;
+  border-bottom: 1px solid #e3e6eb;
+}
+.pr-follow form > div {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+.pr-follow form input {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #b8bfcc;
+  border-radius: 7px;
+  padding: 6px 8px;
+  font: inherit;
+}
+.pr-follow form small {
+  display: block;
+  margin: 0;
+}
+.pr-root .pr-follow form button {
+  width: auto;
+}
+.pr-cursor span,
+.pr-root .pr-follow > button {
+  max-width: 240px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+.pr-root .pr-follow {
+  max-height: calc(100cqh - 92px);
+  overflow: auto;
+}
+
+.pr-root .pr-follow .pr-pointer-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  cursor: pointer;
+}
+.pr-root .pr-follow .pr-pointer-choice input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: #00796d;
+}

@@ -1,9 +1,39 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useId } from 'react';
 export type SharedView = { x: number; y: number; width: number; height: number };
-export type Cursor = { page: string; x: number; y: number; view?: SharedView; quiet?: boolean };
+export type Cursor = {
+  page: string;
+  x: number;
+  y: number;
+  view?: SharedView;
+  quiet?: boolean;
+  name?: string;
+};
 export type Peer = Cursor & { id: string };
 /** One instance per editor. No presence data enters the board. */
 export class Presence {
+  private label = '';
+  private sending = true;
+  get sharingPointer() {
+    return this.sending;
+  }
+  sharePointer(enabled: boolean) {
+    this.sending = enabled;
+    this.schedule();
+  }
+  constructor(name = '') {
+    this.setName(name);
+  }
+  get name() {
+    return this.label;
+  }
+  setName(name: string) {
+    this.label = name
+      .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '')
+      .trim()
+      .slice(0, 32)
+      .replace(/[\uD800-\uDBFF]$/, '');
+    if (this.pending || this.viewport) this.schedule();
+  }
   private listeners = new Set<(value: Peer[]) => void>();
   private peers = new Map<string, Peer>();
   private publish?: (cursor: Cursor | null) => void;
@@ -12,7 +42,7 @@ export class Presence {
   private viewport?: SharedView & { page: string };
   shareView(view?: SharedView & { page: string }) {
     this.viewport = view;
-    this.move(this.pending);
+    this.schedule();
   }
   subscribe = (fn: (value: Peer[]) => void) => {
     this.listeners.add(fn);
@@ -26,23 +56,27 @@ export class Presence {
     this.timer = undefined;
     this.publish = send;
     this.pending = null;
-    if (send && this.viewport) this.move(null);
+    if (send && this.viewport) this.schedule();
     this.peers.clear();
     this.notify();
   }
   move(cursor: Cursor | null) {
     if (!this.publish) return;
     this.pending = cursor;
-    if (this.timer !== undefined) return;
+    if (this.sending) this.schedule();
+  }
+  private schedule() {
+    if (!this.publish || this.timer !== undefined) return;
     this.timer = window.setTimeout(() => {
       this.timer = undefined;
-      const pos = this.pending,
+      const pos = this.sending ? this.pending : null,
         v = this.viewport;
-      if (!v) this.publish?.(pos);
+      const name = this.label || undefined;
+      if (!v) this.publish?.(pos ? { ...pos, name } : null);
       else {
         const { page, ...view } = v;
         const active = pos?.page === page ? pos : null;
-        this.publish?.({ page, view, quiet: !active, x: active?.x ?? v.x, y: active?.y ?? v.y });
+        this.publish?.({ page, name, view, quiet: !active, x: active?.x ?? v.x, y: active?.y ?? v.y });
       }
     }, 50);
   }
@@ -56,7 +90,20 @@ export class Presence {
     for (const fn of this.listeners) fn(next);
   }
 }
-export function LiveCursors({ presence, zoom, page }: { presence: Presence; zoom: number; page: string }) {
+function peerLabel(p: Peer) {
+  return (p.name || 'Guest') + ' ' + p.id.slice(0, 4);
+}
+export function LiveCursors({
+  presence,
+  zoom,
+  page,
+  visible,
+}: {
+  visible: boolean;
+  presence: Presence;
+  zoom: number;
+  page: string;
+}) {
   const [peers, set] = useState<Peer[]>([]);
   useEffect(() => presence.subscribe(set), [presence]);
   useEffect(() => {
@@ -67,6 +114,7 @@ export function LiveCursors({ presence, zoom, page }: { presence: Presence; zoom
       clear();
     };
   }, [presence, page]);
+  if (!visible) return null;
   return (
     <>
       {peers
@@ -84,7 +132,7 @@ export function LiveCursors({ presence, zoom, page }: { presence: Presence; zoom
               <svg width="20" height="24" viewBox="0 0 20 24">
                 <path d="M1 1L18 15L10 16L6 22Z" fill="currentColor" stroke="white" strokeWidth="1.5" />
               </svg>
-              <span style={{ background: color }}>Guest {p.id.slice(0, 4)}</span>
+              <span style={{ background: color }}>{peerLabel(p)}</span>
             </div>
           );
         })}
@@ -99,6 +147,8 @@ export function FollowControls({
   follow,
   share,
   onView,
+  showPointers,
+  setPointers,
   following,
   close,
   open,
@@ -109,10 +159,13 @@ export function FollowControls({
   following?: string;
   follow: (id?: string) => void;
   share: (on: boolean) => void;
+  showPointers: boolean;
+  setPointers: (visible: boolean) => void;
   onView: (view: SharedView, page: string) => void;
   open: boolean;
   close: () => void;
 }) {
+  const inputId = useId();
   const [people, show] = useState<Peer[]>([]);
   useEffect(() => presence.subscribe((peers) => show(peers.filter((p) => p.view))), [presence]);
   useEffect(() => {
@@ -145,6 +198,41 @@ export function FollowControls({
               ×
             </button>
           </header>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const field = e.currentTarget.elements.namedItem('nickname') as HTMLInputElement;
+              presence.setName(field.value);
+              field.value = presence.name;
+              close();
+            }}
+          >
+            <label htmlFor={inputId}>Display name</label>
+            <div>
+              <input
+                id={inputId}
+                name="nickname"
+                maxLength={32}
+                placeholder="Guest"
+                autoComplete="off"
+                defaultValue={presence.name}
+              />
+              <button type="submit">Apply</button>
+            </div>
+            <small>Visible to editors in this session. Leave blank to use Guest.</small>
+          </form>
+          <label className="pr-pointer-choice">
+            <input
+              type="checkbox"
+              defaultChecked={presence.sharingPointer}
+              onChange={(e) => presence.sharePointer(e.target.checked)}
+            />
+            Share my cursor
+          </label>
+          <label className="pr-pointer-choice">
+            <input type="checkbox" checked={showPointers} onChange={(e) => setPointers(e.target.checked)} />
+            Show others’ cursors
+          </label>
           <p>Share your page, zoom and canvas position with editors in this room.</p>
           <button
             onClick={() => {
@@ -165,7 +253,7 @@ export function FollowControls({
                 close();
               }}
             >
-              Follow Guest {p.id.slice(0, 4)}
+              Follow {peerLabel(p)}
             </button>
           ))}
         </div>
