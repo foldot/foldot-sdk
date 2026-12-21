@@ -297,6 +297,16 @@ export class Board {
       return;
     }
     changes = constrained;
+    // Older instances copied the master's style reference. An instance color
+    // override must leave the shared palette and all other objects unchanged.
+    changes = changes.map((item) => {
+      if (!item.style) return item;
+      const old = before.get(item.id);
+      const field = item.kind === 'text' ? 'ink' : 'fill';
+      return old?.instanceOf && old.style === item.style && (!item.instanceOf || old[field] !== item[field])
+        ? { ...item, style: undefined }
+        : item;
+    });
     if (!styles && this.current.styles?.length) {
       const fills = new Map<string, string>();
       for (const item of changes) {

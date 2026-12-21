@@ -150,7 +150,7 @@ Use `selectionSpacing(items, 'horizontal')` or `selectionSpacing(items, 'vertica
 
 ### Board-local component library
 
-Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded. Upgrade all editors and the service together for field-level instance overrides.
+Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded. Call `swapInstance(board, instanceId, masterId)` to switch to a visible library component of the same kind. Embedded widgets must use the same renderer. Local overrides and geometry stay with the instance, and instance color edits leave shared palette definitions unchanged. Upgrade all editors and the service together for field-level instance overrides.
 
 ### Resize constraints
 

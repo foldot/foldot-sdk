@@ -679,10 +679,15 @@ export function Pinraft({
       set(only, { ink: fill });
       return;
     }
-    const styles = new Set(picked.map((s) => s.style).filter(Boolean));
+    const styles = new Set(
+      picked
+        .filter((s) => !s.instanceOf)
+        .map((s) => s.style)
+        .filter(Boolean),
+    );
     board.edit(
       doc.shapes
-        .filter((s) => selection.has(s.id) || (s.style && styles.has(s.style)))
+        .filter((s) => selection.has(s.id) || (!s.instanceOf && s.style && styles.has(s.style)))
         .map((s) =>
           s.kind === 'path' && s.noStroke
             ? { ...s, fill, interior: fill }
@@ -3774,7 +3779,8 @@ export function Pinraft({
             top: Math.max(62, Math.min(size.height - 376, (limits.y + cam.scrollY) * z + 10)),
           }}
         >
-          {focused.style &&
+          {!focused.instanceOf &&
+            focused.style &&
             (!ed || focused.kind === 'text') &&
             all.styles?.some((v) => v.id === focused.style) && (
               <small className="pr-shared-color">

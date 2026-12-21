@@ -2275,3 +2275,13 @@
     bottom: 74px;
   }
 }
+
+.pr-root .pr-inspector label.pr-swap {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pr-root .pr-swap select {
+  width: 100%;
+  text-overflow: ellipsis;
+}

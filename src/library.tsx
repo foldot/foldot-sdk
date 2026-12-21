@@ -18,6 +18,8 @@ export function instantiate(master: Shape, x: number, y: number, page = firstShe
     parent: undefined,
     page: page === firstSheet.id ? undefined : page,
     group: undefined,
+    style: undefined,
+    branchOf: undefined,
     library: undefined,
     locked: undefined,
     hidden: undefined,
@@ -31,6 +33,24 @@ export function componentLibrary(board: Board) {
   return shapes.filter(
     (s) => s.library && !s.hidden && !s.instanceOf && !ancestors(s, ids).some((f) => f.hidden),
   );
+}
+export function swapInstance(board: Board, id: string, masterId: string) {
+  const items = new Map(board.get().shapes.map((item) => [item.id, item]));
+  const s = items.get(id),
+    master = items.get(masterId);
+  if (
+    !s?.instanceOf ||
+    !master?.library ||
+    master.instanceOf ||
+    master.kind !== s.kind ||
+    (s.kind === 'embed' && master.component !== s.component) ||
+    master.hidden ||
+    ancestors(master, items).some((f) => f.hidden) ||
+    s.locked ||
+    ancestors(s, items).some((f) => f.locked)
+  )
+    throw Error('Choose a compatible component');
+  if (s.instanceOf !== masterId) board.update(id, { instanceOf: masterId, style: undefined });
 }
 export function ComponentLibrary({
   board,

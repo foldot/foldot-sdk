@@ -1,7 +1,7 @@
 import { Colors } from './colors';
 import { constraints, type Constraint } from './contract';
 import { ancestors } from './contract';
-import { instantiate } from './library';
+import { instantiate, componentLibrary, swapInstance } from './library';
 import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
 import { alignSelection, gridSelection, selectionSpacing, type Alignment } from './align';
@@ -125,6 +125,15 @@ export function Inspector({
   const locked = selection.some((v) => v.locked || ancestors(v, index).some((f) => f.locked));
   const parent = s.parent ? board.get().shapes.find((v) => v.id === s.parent) : undefined;
   const free = (!parent?.layout || parent.layout === 'free') && selection.every((v) => v.parent === s.parent);
+  const source = s.instanceOf ? index.get(s.instanceOf) : undefined;
+  const alternatives = s.instanceOf
+    ? componentLibrary(board).filter(
+        (item) =>
+          item.kind === s.kind &&
+          item.id !== s.instanceOf &&
+          (s.kind !== 'embed' || s.component === item.component),
+      )
+    : [];
   const custom =
     s.component && extensions && Object.hasOwn(extensions, s.component) ? extensions[s.component] : undefined;
   return (
@@ -571,6 +580,25 @@ export function Inspector({
               <b>Component</b>
               {s.instanceOf ? (
                 <>
+                  {alternatives.length > 0 && (
+                    <label className="pr-swap">
+                      Swap component
+                      <select
+                        aria-label="Swap component"
+                        value=""
+                        onChange={(e) => {
+                          if (e.target.value) swapInstance(board, s.id, e.target.value);
+                        }}
+                      >
+                        <option value="">{source?.name || source?.text || source?.kind || 'Select'}</option>
+                        {alternatives.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name || item.text || item.kind}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <button onClick={() => reveal(s.instanceOf!)}>Go to main component</button>
                   <button onClick={() => update({ overrides: [] })}>
                     <RotateCcw />

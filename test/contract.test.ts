@@ -232,3 +232,56 @@ test('named colors update across pages, detach with current appearance and round
   assert.equal(board.get().styles?.[0].name, 'New ocean');
   assert.throws(() => board.saveColor('bad', 'no color'));
 });
+import { swapInstance } from '../src/library';
+test('instance paint stays independent of shared colors in new and legacy documents', () => {
+  for (const kind of ['rect', 'text'] as const)
+    for (const legacy of [false, true]) {
+      const field = kind === 'text' ? 'ink' : 'fill';
+      const main = shape(kind, 0, 0, { style: 'ocean', library: true, text: 'A' });
+      const peer = shape(kind, 100, 0, { style: 'ocean', text: 'Peer' });
+      const instance = instantiate(main, 200, 200);
+      assert.equal(instance.style, undefined);
+      if (legacy) instance.style = 'ocean';
+      const board = new Board({
+        version: 1,
+        title: 'Style',
+        styles: [{ id: 'ocean', name: 'Ocean', fill: '#123456' }],
+        shapes: [main, peer, instance],
+      });
+      const read = () => board.query({ instanceOf: main.id })[0];
+      board.update(instance.id, { [field]: '#00aaff' });
+      assert.equal(board.get().styles?.[0].fill, '#123456');
+      assert.equal(read().style, undefined);
+      assert.equal(read()[field], '#00aaff');
+      board.update(main.id, { [field]: '#112233' });
+      assert.equal(read()[field], '#00aaff');
+      board.update(instance.id, { overrides: [] });
+      assert.equal(read()[field], '#112233');
+      board.undo();
+      assert.equal(read()[field], '#00aaff');
+      const copy = new Board(board.snapshot());
+      assert.deepEqual(copy.graph(), board.graph());
+      copy.destroy();
+      board.destroy();
+    }
+});
+test('component swap preserves local overrides and position, validates kind, and supports undo', () => {
+  const a = shape('button', 0, 0, { text: 'A', library: true, fill: '#123456' }),
+    b = shape('button', 0, 0, { text: 'B', library: true, fill: '#773344' }),
+    c = shape('text', 0, 0, { library: true, text: 'C' });
+  const item = instantiate(a, 500, 300);
+  const board = new Board({ version: 1, title: 'Buttons', shapes: [a, b, c, item] });
+  board.update(item.id, { text: 'Custom' });
+  assert.throws(() => swapInstance(board, item.id, c.id));
+  swapInstance(board, item.id, b.id);
+  const next = board.query({ instanceOf: b.id })[0];
+  assert.equal(next.x, item.x);
+  assert.equal(next.text, 'Custom');
+  assert.equal(next.fill, b.fill);
+  board.undo();
+  assert.equal(board.query({ instanceOf: a.id })[0].text, 'Custom');
+  board.redo();
+  board.update(item.id, { overrides: [] });
+  assert.equal(board.query({ instanceOf: b.id })[0].text, 'B');
+  board.destroy();
+});
