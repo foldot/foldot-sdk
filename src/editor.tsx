@@ -1,3 +1,4 @@
+import { Distances, GapLines } from './measure';
 import { exportWidgets } from './export-widgets';
 import { constrainedEdits } from './constraints';
 import { ActionMenu } from './controls';
@@ -328,7 +329,7 @@ export function Pinraft({
   const [brush, setBrush] = useState<'pen' | 'marker' | 'ink'>('pen');
   const penPointer = useRef<number | undefined>(undefined);
   const [pen, penTo] = useState({ fill: '#1e1e1e', weight: 2 });
-  const [guides, guide] = useState<Partial<Point>>({}),
+  const [guides, guide] = useState<ReturnType<typeof alignMove>['guides']>({}),
     [pointer, point] = useState<Point>();
   const [menu, context] = useState<Point>(),
     [laser, trail] = useState<Point[]>([]);
@@ -399,6 +400,9 @@ export function Pinraft({
   const locked = picked.some((s) => !!lockedBy(s));
   const pickedScene = useMemo(() => picked.flatMap((s) => ids.get(s.id) ?? []), [picked, ids]);
   const limits = canvasOverviewBounds(pickedScene);
+  const hoverId = useRef<string | undefined>(undefined);
+  const [measureId, measure] = useState<string>();
+  const reference = measureId && !selection.has(measureId) ? ids.get(measureId) : undefined;
   const container = picked[0]?.parent ? ids.get(picked[0].parent) : undefined;
   const canTransform =
     canArrange &&
@@ -858,6 +862,8 @@ export function Pinraft({
     mode('frame');
   }
   function begin(e: Pointer) {
+    measure(undefined);
+    hoverId.current = undefined;
     if (penPointer.current !== undefined && e.pointerId !== penPointer.current) return;
     follow(undefined);
     if (play || !board.isReady() || e.button > 2) return;
@@ -1461,6 +1467,10 @@ export function Pinraft({
   }
   function movePointer(e: Pointer) {
     if (penPointer.current !== undefined && e.pointerId !== penPointer.current) return;
+    if (!drag.current && !e.buttons && e.pointerType !== 'touch' && picked.length) {
+      hoverId.current = (e.target as Element).closest<HTMLElement>('[data-shape]')?.dataset.shape;
+      if (e.altKey || measureId) measure(e.altKey ? hoverId.current : undefined);
+    }
     if (presence && e.pointerType !== 'touch') presence.move({ ...world(pt(e)), page: current.id });
     if (touch.current.has(e.pointerId)) {
       const [a, b] = [...touch.current.values()];
@@ -1592,6 +1602,7 @@ export function Pinraft({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (e.key === 'Alt' && !drag.current) measure(hoverId.current);
       if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && !play) {
         e.preventDefault();
         const r = root.current!.getBoundingClientRect();
@@ -1665,6 +1676,12 @@ export function Pinraft({
       if (mod && key === '0') {
         e.preventDefault();
         zoom(1 / z);
+        return;
+      }
+      if (!mod && !e.altKey && e.shiftKey && !drag.current && ['Digit1', 'Digit2'].includes(e.code)) {
+        e.preventDefault();
+        if (e.code === 'Digit1') fit();
+        else if (pickedScene.length) fit(pickedScene);
         return;
       }
       if (e.altKey && ['Digit1', 'Digit3'].includes(e.code)) {
@@ -1788,6 +1805,7 @@ export function Pinraft({
   useLayoutEffect(() => {
     const keyboard = (e: KeyboardEvent) => handleKey.current(e);
     const up = (e: KeyboardEvent | Event) => {
+      if (e.type === 'blur' || (e as KeyboardEvent).key === 'Alt') measure(undefined);
       if (e.type === 'blur' || (e as KeyboardEvent).code === 'Space') {
         space.current = false;
         hold(false);
@@ -2132,6 +2150,8 @@ export function Pinraft({
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
         onPointerLeave={() => {
+          hoverId.current = undefined;
+          measure(undefined);
           point(undefined);
           presence?.move(null);
         }}
@@ -2658,6 +2678,15 @@ export function Pinraft({
               )}
             </div>
           )}
+          {reference &&
+            picked.length > 0 &&
+            !ed &&
+            !play &&
+            (tool === 'select' || tool === 'pan') &&
+            shown(reference) && (
+              <Distances selection={limits} target={canvasOverviewBounds([reference])} zoom={z} />
+            )}
+          {guides.gaps && <GapLines gaps={guides.gaps} zoom={z} />}
           {dimensions && picked.length > 0 && (
             <div
               className="pr-dims"
@@ -3363,13 +3392,24 @@ export function Pinraft({
               </Action>
             ))}
           <hr />
-          <Action run={fitAll} hint="Alt 1">
+          <Action run={fitAll} hint="Shift 1">
             <Scan />
             Fit to screen
           </Action>
+          <Action
+            disabled={!pickedScene.length}
+            run={() => {
+              fit(pickedScene);
+              panelTo('');
+            }}
+            hint="Shift 2"
+          >
+            <Scan />
+            Zoom to selection
+          </Action>
           <p>
             Hold Space or drag with the right mouse button to pan. Double-click to edit. Shift-click to select
-            more. Press Esc to cancel.
+            more. Hold Alt or Option and hover to measure spacing. Press Esc to cancel.
           </p>
         </div>
       )}

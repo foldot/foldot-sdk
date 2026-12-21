@@ -1,3 +1,4 @@
+import type { Gap } from './measure';
 import { type Shape, uid } from './model';
 import { rotatedBounds, canvasOverviewBounds } from './viewport';
 
@@ -43,8 +44,9 @@ export function alignMove(
   snap: boolean,
 ) {
   const b = canvasOverviewBounds(items);
+  const siblings = snap && items.every((s) => s.parent === items[0].parent);
   const d = { ...delta },
-    guides: Partial<Point> = {};
+    guides: Partial<Point> & { gaps?: Gap[] } = {};
   for (const axis of ['x', 'y'] as const) {
     const dim = axis === 'x' ? 'width' : 'height';
     const start = b[axis] + delta[axis];
@@ -54,8 +56,24 @@ export function alignMove(
     }
     if (!snap) continue;
     let nearest = 5 / z;
+    const cross = axis === 'x' ? 'y' : 'x';
+    const span = axis === 'x' ? 'height' : 'width';
+    const center = b[cross] + delta[cross] + b[span] / 2;
+    let before = -Infinity,
+      after = Infinity;
     for (const candidate of peers) {
       const s = rotatedBounds(candidate);
+      // Only siblings on the same row or column can bound a spacing guide.
+      if (
+        siblings &&
+        candidate.parent === items[0]?.parent &&
+        s[cross] <= center &&
+        center <= s[cross] + s[span]
+      ) {
+        const end = s[axis] + s[dim];
+        if (end <= start) before = Math.max(before, end);
+        if (s[axis] >= start + b[dim]) after = Math.min(after, s[axis]);
+      }
       for (const pos of [s[axis], s[axis] + s[dim] / 2, s[axis] + s[dim]]) {
         for (const edge of [start, start + b[dim] / 2, start + b[dim]]) {
           const dist = pos - edge;
@@ -67,6 +85,22 @@ export function alignMove(
         }
       }
     }
+    if (!Number.isFinite(before) || !Number.isFinite(after)) continue;
+    const gap = (after - before - b[dim]) / 2;
+    const adjustment = before + gap - start;
+    if (gap > 0 && Math.abs(adjustment) < nearest) {
+      delete guides[axis];
+      d[axis] = delta[axis] + adjustment;
+      const lines = (guides.gaps ??= []);
+      for (const pos of [before, after - gap])
+        lines.push(
+          axis === 'x' ? { x: pos, y: center, dx: gap, dy: 0 } : { x: center, y: pos, dx: 0, dy: gap },
+        );
+    }
+  }
+  for (const line of guides.gaps ?? []) {
+    if (line.dx) line.y += d.y - delta.y;
+    else line.x += d.x - delta.x;
   }
   return { d, guides };
 }

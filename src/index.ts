@@ -36,3 +36,4 @@ export { inkStroke, type InkPoint } from './brush';
 export { topic, layoutTopics } from './topics';
 export { constrainChild, constrainedEdits } from './constraints';
 export { exportWidgets } from './export-widgets';
+export { measureGaps } from './measure';
