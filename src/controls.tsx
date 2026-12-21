@@ -170,6 +170,8 @@ export function NavigationMenu({
   overview,
   toggleMap,
   zoom,
+  currentZoom,
+  fitSelection,
   fit,
   fullscreen,
 }: {
@@ -182,6 +184,8 @@ export function NavigationMenu({
   overview: boolean;
   toggleMap: () => void;
   zoom: (v: number) => void;
+  currentZoom: number;
+  fitSelection?: () => void;
   fit: () => void;
   fullscreen: () => void;
 }) {
@@ -215,9 +219,39 @@ export function NavigationMenu({
         Object dimensions
       </Action>
       <hr />
-      <Action run={fit} hint="Alt 1">
+      <form
+        className="pr-exact-zoom"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const input = e.currentTarget.elements.namedItem('percentage') as HTMLInputElement;
+          if (input.validity.valid) zoom(input.valueAsNumber / 100);
+        }}
+      >
+        <label>
+          Zoom{' '}
+          <input
+            name="percentage"
+            type="number"
+            inputMode="decimal"
+            aria-label="Zoom percentage"
+            min={1}
+            max={3000}
+            step="any"
+            required
+            key={currentZoom}
+            defaultValue={Number((currentZoom * 100).toFixed(2))}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          %
+        </label>
+        <button type="submit">Apply</button>
+      </form>
+      <Action run={fit} hint="Shift 1">
         <Scan />
         Fit to screen
+      </Action>
+      <Action run={() => fitSelection?.()} disabled={!fitSelection} hint="Shift 2">
+        <Scan /> Zoom to selection
       </Action>
       {[50, 70, 100, 400, 1200, 2000].map((n) => (
         <Action key={n} run={() => zoom(n / 100)} hint={n === 100 ? 'Ctrl 0' : n === 2000 ? 'Alt 3' : ''}>

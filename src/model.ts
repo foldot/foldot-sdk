@@ -24,6 +24,14 @@ import {
 } from './contract';
 export * from './contract';
 const geometry = ({ x, y, width, height, angle }: Shape) => ({ x, y, width, height, angle });
+const geometryKeys = new Set(['x', 'y', 'width', 'height', 'angle']);
+function geometryOnly(before: Shape | undefined, next: Shape) {
+  if (!before) return false;
+  for (const k of new Set([...Object.keys(before), ...Object.keys(next)])) {
+    if (!geometryKeys.has(k) && before[k as keyof Shape] !== next[k as keyof Shape]) return false;
+  }
+  return true;
+}
 function write(map: LoroMap, s: Shape, before?: Shape) {
   const { id, x, y, width, height, angle, text, ...rest } = s;
   if (
@@ -254,7 +262,41 @@ export class Board {
     );
     validate({ version: 1, title: title ?? this.current.title, shapes: checked, pages });
     if (new Set(changes.map((s) => s.id)).size !== changes.length) throw Error('Duplicate shape');
-    changes = constrainedEdits(this.current.shapes, changes, removed);
+    const constrained = constrainedEdits(this.current.shapes, changes, removed);
+    // Linked colors and instance overrides never depend on geometry. Keep the
+    // projected rows intact and commit only the changed geometry registers.
+    if (
+      changes.length &&
+      !removed.length &&
+      title === undefined &&
+      !styles &&
+      !pages &&
+      !hasProjectedConflicts(this.current) &&
+      constrained.every((s) => geometryOnly(before.get(s.id), s))
+    ) {
+      if (!this.isReady()) throw Error('Waiting for initial sync');
+      if (constrained !== changes) validate({ version: 1, title: this.current.title, shapes: constrained });
+      const rows = this.doc.getMap('shapes');
+      for (const s of constrained) {
+        const prior = before.get(s.id)!;
+        if (
+          s.x === prior.x &&
+          s.y === prior.y &&
+          s.width === prior.width &&
+          s.height === prior.height &&
+          s.angle === prior.angle
+        )
+          continue;
+        const bounds = geometry(s);
+        (rows.get(s.id) as LoroMap).set('geometry', bounds);
+        before.set(s.id, { ...prior, ...bounds });
+      }
+      this.doc.commit();
+      this.current = { ...this.current, shapes: [...before.values()] };
+      this.listeners.forEach((fn) => fn());
+      return;
+    }
+    changes = constrained;
     if (!styles && this.current.styles?.length) {
       const fills = new Map<string, string>();
       for (const item of changes) {
@@ -405,8 +447,32 @@ export class Board {
     this.doc.commit();
     this.refresh();
   }
-  private refreshHistory(changed: boolean | Set<string>) {
+  private refreshHistory(changed: boolean | Set<string> | { geometry: Set<string> }) {
     if (!changed) return;
+    if (typeof changed === 'object' && 'geometry' in changed) {
+      if (hasProjectedConflicts(this.current)) {
+        this.refresh();
+        return;
+      }
+      const rows = this.doc.getMap('shapes');
+      const next: Shape[] = [];
+      for (const item of this.current.shapes) {
+        if (!changed.geometry.has(item.id)) {
+          next.push(item);
+          continue;
+        }
+        const row = rows.get(item.id);
+        const transform = row instanceof LoroMap && row.get('geometry');
+        if (!transform || typeof transform !== 'object') {
+          this.refresh();
+          return;
+        }
+        next.push({ ...item, ...geometry(transform as Shape) });
+      }
+      this.current = { ...this.current, shapes: next };
+      this.listeners.forEach((fn) => fn());
+      return;
+    }
     if (
       changed === true ||
       this.current.styles?.length ||

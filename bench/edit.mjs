@@ -1,11 +1,20 @@
 import { Board, shape } from '../dist/index.js';
 import assert from 'node:assert/strict';
 const count = Number(process.argv[2] ?? 2000);
+const mode = process.argv[3] ?? 'plain';
+if (!['plain', 'style', 'component'].includes(mode)) throw Error('Expected plain, style or component');
 const board = new Board({
+  ...(mode === 'style' ? { styles: [{ id: 'mint', name: 'Mint', fill: '#ddffaa' }] } : {}),
   version: 1,
   title: 'bench',
   shapes: Array.from({ length: count }, (_, i) =>
-    shape('note', i * 2, i % 40, { id: 'n' + i, z: i, text: 'Item ' + i }),
+    shape('note', i * 2, i % 40, {
+      id: 'n' + i,
+      z: i,
+      text: 'Item ' + i,
+      ...(mode === 'style' ? { style: 'mint' } : {}),
+      ...(mode === 'component' && i > 0 && i % 4 === 0 ? { instanceOf: 'n0' } : {}),
+    }),
   ),
 });
 for (const [label, run] of [
@@ -28,7 +37,7 @@ for (const [label, run] of [
     run(i);
     samples.push(performance.now() - start);
   }
-  console.log({ count, label, medianMs: Number(samples.sort((a, b) => a - b)[6].toFixed(2)) });
+  console.log({ mode, count, label, medianMs: Number(samples.sort((a, b) => a - b)[6].toFixed(2)) });
 }
 const copy = new Board(board.snapshot());
 assert.deepEqual(copy.get(), board.get());

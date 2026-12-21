@@ -359,3 +359,52 @@ test('view paste maps to stored rows, leaves filtered rows untouched and rejects
   assert.equal(t.cells['2:column-2'], 'Lee');
   assert.equal(pasteTableView(t, {}, 3, 1, 'A\tB\nC\tD').rowCount, 5);
 });
+
+test('moving linked objects preserves projection, history, and live inherited fields', () => {
+  const master = shape('rect', 12, 22, { id: 'main', text: 'Master', style: 'mint' });
+  const instance = shape('rect', 80, 90, { id: 'copy', instanceOf: master.id });
+  const sibling = shape('rect', 240, 20, { id: 'sibling', style: 'mint' });
+  const board = new Board({
+    version: 1,
+    title: 'Design',
+    shapes: [master, instance, sibling],
+    styles: [{ id: 'mint', name: 'Mint', fill: '#abcdee' }],
+  });
+  const peer = new Board(board.snapshot());
+  const unchanged = board.get().shapes.find((s) => s.id === sibling.id);
+  const check = () => {
+    const fresh = new Board(board.snapshot());
+    assert.deepEqual(fresh.graph(), board.graph());
+    fresh.destroy();
+  };
+  board.update(instance.id, { x: 480, width: 90, angle: 0.3 });
+  assert.equal(
+    unchanged,
+    board.get().shapes.find((s) => s.id === sibling.id),
+  );
+  check();
+  board.undo();
+  check();
+  assert.equal(
+    unchanged,
+    board.get().shapes.find((s) => s.id === sibling.id),
+  );
+  board.redo();
+  check();
+  assert.equal(
+    unchanged,
+    board.get().shapes.find((s) => s.id === sibling.id),
+  );
+  peer.update(master.id, { text: 'Remote', fill: '#aabbcc' });
+  board.merge(peer.snapshot());
+  check();
+  const copy = board.get().shapes.find((s) => s.id === instance.id)!;
+  assert.equal(copy.x, 480);
+  assert.equal(copy.text, 'Remote');
+  assert.equal(copy.fill, '#aabbcc');
+  board.update(master.id, { x: 220, text: 'Local' });
+  check();
+  assert.equal(board.get().shapes.find((s) => s.id === instance.id)?.text, 'Local');
+  board.destroy();
+  peer.destroy();
+});

@@ -51,15 +51,23 @@ export function createHistory(doc: LoroDoc) {
     const previous = new Map(doc.diff(after, before, true));
     // Nested edits identify their owning shape. Root changes need full projection.
     const owners = new Set<string>();
-    for (const id of previous.keys()) {
+    let geometryOnly = true;
+    for (const [id, diff] of previous) {
       const path = doc.getPathToContainer(id);
       if (!path || path[0] !== 'shapes' || typeof path[1] !== 'string') {
         owners.clear();
         break;
       }
+      if (
+        path.length !== 2 ||
+        diff.type !== 'map' ||
+        Object.keys(diff.updated).length !== 1 ||
+        !record(diff.updated.geometry)
+      )
+        geometryOnly = false;
       owners.add(path[1]);
     }
-    const result = owners.size ? owners : true;
+    const result = owners.size ? (geometryOnly ? { geometry: owners } : owners) : true;
     if (![...previous.values()].some((diff) => diff.type === 'map' && record(diff.updated.geometry)))
       return result;
     const peer = doc.peerIdStr;

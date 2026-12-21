@@ -2220,3 +2220,58 @@
   pointer-events: auto;
   cursor: pointer;
 }
+
+.pr-exact-zoom,
+.pr-exact-zoom label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+.pr-exact-zoom {
+  padding: 4px 8px;
+  flex-shrink: 0;
+}
+.pr-root .pr-exact-zoom input {
+  width: 76px;
+  border: 1px solid #aebac8;
+  border-radius: 7px;
+  padding: 6px 5px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.pr-root .pr-exact-zoom button {
+  background: #08796f;
+  color: white;
+  width: auto;
+  height: 32px;
+}
+@container (min-width:681px) {
+  .pr-root[data-density='compact'] .pr-zoom button,
+  .pr-root[data-density='compact'] .pr-zoom .pr-color {
+    width: 29px;
+    min-width: 29px;
+    height: 29px;
+    padding: 0;
+  }
+  .pr-root[data-density='compact'] .pr-zoom button[title='Actual size'] {
+    width: auto;
+    min-width: 40px;
+    font-size: 12px;
+    padding: 0 2px;
+  }
+}
+@container (min-width:681px) {
+  .pr-root[data-density='standard'] .pr-zoom button,
+  .pr-root[data-density='standard'] .pr-zoom .pr-color {
+    height: 40px;
+    min-width: 40px;
+  }
+  .pr-root[data-density='standard'] .pr-zoom button[title='Actual size'] {
+    min-width: 56px;
+    width: auto;
+  }
+  .pr-root[data-density='standard'] :is(.pr-navigation, .pr-map, .pr-help, .pr-layers) {
+    bottom: 74px;
+  }
+}

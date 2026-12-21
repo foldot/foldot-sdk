@@ -1973,6 +1973,7 @@ export function Pinraft({
   const focusAt = (x: number, y: number) =>
     camera({ ...cam, scrollX: size.width / 2 / z - x, scrollY: size.height / 2 / z - y });
   const fitAll = () => {
+    follow(undefined);
     fit();
     panelTo('');
     context(undefined);
@@ -3395,6 +3396,16 @@ export function Pinraft({
             zoom(v / z);
             panelTo('');
           }}
+          currentZoom={z}
+          fitSelection={
+            pickedScene.length
+              ? () => {
+                  follow(undefined);
+                  fit(pickedScene);
+                  panelTo('');
+                }
+              : undefined
+          }
           fit={fitAll}
           fullscreen={full}
         />

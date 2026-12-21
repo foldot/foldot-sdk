@@ -169,6 +169,11 @@ try {
     const rail = invalid.locator('.pr-tools button');
     const sizes = await rail.evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().height));
     assert.deepEqual(sizes, [...Array(11).fill(29), 32]);
+    const nav = await invalid
+      .locator('.pr-zoom button,.pr-zoom .pr-color')
+      .evaluateAll((nodes) => nodes.map((n) => [n.offsetWidth, n.offsetHeight]));
+    assert.equal(nav.length, 9);
+    assert.ok(nav.every(([w, h], i) => h === 29 && (i === 5 ? w >= 40 : w === 29)));
     await invalid.setViewportSize({ width: 375, height: 760 });
     await invalid.waitForFunction(
       () => document.querySelector('.pr-tools button')?.getBoundingClientRect().height === 44,

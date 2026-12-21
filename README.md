@@ -108,7 +108,7 @@ The handle exposes the command context, viewport, setViewport, clientToBoard, bo
 
 Use `measureGaps(a, b)` with two axis-aligned board bounds (x, y, width and height). It returns horizontal and vertical segments with x, y, dx and dy in board units. For nested or rotated objects, pass projected shapes through canvasOverviewBounds first. The editor shows these distances while Alt or Option is held over a second object.
 
-For embedded workspaces set `density="compact"` on Pinraft to use a smaller desktop tool rail. The default uses 32px creation buttons. Compact mode uses 29px controls and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
+For embedded workspaces set `density="compact"` on Pinraft to use a smaller desktop tool rail. The default uses 32px creation buttons. Compact mode uses 29px creation and navigation controls on desktop and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
 
 ### Export extensions
 
@@ -287,7 +287,7 @@ Zoom ranges from 1% to 3000%. The viewport includes rotated bounds when culling 
 
 ### Measuring edits
 
-Run `npm run build` then `node bench/edit.mjs 2000` for a local data-layer benchmark. It measures movement, batches and undo and compares the result with a fresh checkpoint. Browser layout, network and persistence are excluded. Unchanged rows may retain identity between commits. Never mutate the result of board.get().
+Run `npm run build` then `node bench/edit.mjs 2000` for a local data-layer benchmark. Append `style` to link the notes to a shared color, or `component` to make every fourth note an instance. It measures movement, batches and undo and compares the result with a fresh checkpoint. Browser layout, network and persistence are excluded. Unchanged rows may retain identity between commits. Never mutate the result of board.get().
 
 ## Limits
 
