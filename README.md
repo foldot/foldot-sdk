@@ -28,7 +28,7 @@ export default function App() {
 
 ## Try the release planner
 
-Download **pinraft-workspace** from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.49) and open the HTML offline. Pick a task in the sidebar, update its progress and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
+Download **pinraft-workspace** from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.56) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
 
 ![Release planner built with the React SDK](https://raw.githubusercontent.com/pinraft/pinraft-sdk/main/docs/workspace.png)
 
@@ -58,6 +58,8 @@ The editor includes tools, selection, history, layout, presentation and export. 
 
 ## Canvas controls
 
+Use Shift+F10 to open the canvas action menu. Navigate with Up, Down, Home and End. Enter activates the focused action, and Escape returns to the editor. Shortcut hints reflect platform modifiers.
+
 A new board opens in hand mode. Click an object to inspect it or drag anywhere to pan. Double-click to edit text. Press V to select and move objects. Use N and F for the sticky palette and frame presets, P to draw, E to erase, and L to connect two objects. The view menu controls grid style, snapping and object dimensions. Press M for a minimap.
 
 Documents without pages open on Page 1. New documents can store a pages list, page IDs on shapes, grid and paper settings, groups, locks, outlines and text styles. Local navigation and laser trails stay on the device. Shape locks prevent accidental UI changes and are not an authorization boundary. Update every client in a shared room before using new shape types. Prior alpha clients validate a smaller set of fields.
@@ -71,6 +73,10 @@ The layout, placement, palette and toolbar positioning adaptations are covered b
 Use board.query({kind:'button'}) to select records, board.update(id, patch) for a single edit, or board.transaction(draft => { ... }) for an atomic synchronous edit of the shape map. A transaction is one undo step. Use onSelectionChange for selection IDs and renderToolbar for host controls. Command callbacks receive the board, current page, local selection, visible center and insert, select and fit functions.
 
 ### Typed widgets
+
+A widget renderer receives an optional `set` function when it is the only selection in an unlocked, editable canvas using Select or Hand. Render controls only when `set` is available. Give each interactive button the `data-pinraft-control` attribute to keep clicks and key presses local. A call such as `set({ percent: 100 })` validates the change against the latest item, records one undo step and syncs through the board. Unselected cards and prototype playback receive no setter.
+
+See [the workspace example](examples/workspace.tsx) for a task card whose Done button updates both the canvas and the host sidebar.
 
 Use [the tested example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
 
@@ -143,6 +149,14 @@ Use `duplicatePage(board, pageId)`, `movePage(board, pageId, position)` and `del
 ### Board-local component library
 
 Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded. Upgrade all editors and the service together for field-level instance overrides.
+
+### Resize constraints
+
+Set a free-layout child’s horizontal and vertical fields to start, center, end, stretch or scale. Use constrainChild for a single geometry calculation or constrainedEdits for a preview. Board.edit applies frame resize constraints in one undo step. Explicit edits and locked children take precedence. Nested free-layout frames propagate their resized geometry.
+
+### Named color styles
+
+Call `board.saveColor(name, fill, targetIds)` to create a named color, optionally linking existing shapes. The returned ID can be assigned as shape.style. Use the fourth argument to update an existing definition. Use board.removeColor to detach all links and retain the displayed colors. Style definitions appear once in the graph, with style relations from the linked shapes. Text objects use the ink field. Compatible shapes use fill.
 
 ### Appearance
 
@@ -282,13 +296,3 @@ A frame may contain frames and ordinary objects, with a maximum of 32 ancestors.
 ## License and attribution
 
 MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/pinraft/pinraft) for a complete integration.
-
-Use Shift+F10 to open the canvas action menu. Navigate with Up, Down, Home and End. Enter activates the focused action, and Escape returns to the editor. Shortcut hints reflect platform modifiers.
-
-### Resize constraints
-
-Set a free-layout child’s horizontal and vertical fields to start, center, end, stretch or scale. Use constrainChild for a single geometry calculation or constrainedEdits for a preview. Board.edit applies frame resize constraints in one undo step. Explicit edits and locked children take precedence. Nested free-layout frames propagate their resized geometry.
-
-### Named color styles
-
-Call `board.saveColor(name, fill, targetIds)` to create a named color, optionally linking existing shapes. The returned ID can be assigned as shape.style. Use the fourth argument to update an existing definition. Use board.removeColor to detach all links and retain the displayed colors. Style definitions appear once in the graph, with style relations from the linked shapes. Text objects use the ink field. Compatible shapes use fill.

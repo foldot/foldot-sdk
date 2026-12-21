@@ -2215,3 +2215,8 @@
   min-width: 130px;
   flex: 1;
 }
+
+.pr-stage .pr-item.pr-embed.pr-picked [data-pinraft-control] {
+  pointer-events: auto;
+  cursor: pointer;
+}

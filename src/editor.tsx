@@ -158,7 +158,10 @@ import {
   tableCSV,
 } from './canvas-table';
 
-export type Components = Record<string, ComponentType<{ shape: Shape; playing: boolean }>>;
+export type Components = Record<
+  string,
+  ComponentType<{ shape: Shape; playing: boolean; editorBoard?: Board }>
+>;
 export interface PictureExport {
   label: string;
   run: (data: { scene: Shape[]; frames: Shape[]; title: string }) => Promise<void>;
@@ -862,6 +865,7 @@ export function Pinraft({
     mode('frame');
   }
   function begin(e: Pointer) {
+    if ((e.target as Element).closest('[data-pinraft-control]') && e.button === 0) return;
     measure(undefined);
     hoverId.current = undefined;
     if (penPointer.current !== undefined && e.pointerId !== penPointer.current) return;
@@ -1591,6 +1595,12 @@ export function Pinraft({
           !(e.target === document.body && document.querySelectorAll('.pr-root').length === 1))
       )
         return;
+      if (
+        (e.target as HTMLElement).closest?.('[data-pinraft-control]') &&
+        e.key !== 'Escape' &&
+        !((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()))
+      )
+        return;
       if ((e.target as HTMLElement).matches('input,textarea,[contenteditable],select')) {
         if (e.key === 'Escape' && panel) {
           e.preventDefault();
@@ -2156,6 +2166,7 @@ export function Pinraft({
           presence?.move(null);
         }}
         onDoubleClick={(e) => {
+          if ((e.target as Element).closest('[data-pinraft-control]')) return;
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
           if ((e.target as HTMLElement).dataset.wire) return;
           const id = (e.target as HTMLElement).closest<HTMLElement>('[data-shape]')?.dataset.shape;
@@ -2319,7 +2330,20 @@ export function Pinraft({
                       }}
                     />
                   ) : (
-                    <Visual s={s} components={components} />
+                    <Visual
+                      s={s}
+                      components={components}
+                      editorBoard={
+                        s.kind === 'embed' &&
+                        only?.id === s.id &&
+                        !locked &&
+                        !play &&
+                        !port &&
+                        (tool === 'select' || tool === 'pan')
+                          ? board
+                          : undefined
+                      }
+                    />
                   )}
                   {only?.id === s.id && !ed && !locked && (
                     <>

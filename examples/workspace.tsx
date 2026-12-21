@@ -69,11 +69,23 @@ const task = defineWidget<Task>({
       }),
     ];
   },
-  render: ({ value: v }) => (
+  render: ({ value: v, set }) => (
     <div className="task-card">
       <div>
         <span style={{ color: v.tint }}>{v.team}</span>
-        {v.percent === 100 && <Check size={16} color={v.tint} />}
+        {set && v.percent < 100 ? (
+          <button
+            type="button"
+            data-pinraft-control=""
+            className="task-finish"
+            aria-label={'Complete ' + v.title}
+            onClick={() => set({ percent: 100 })}
+          >
+            <Check size={16} /> Done
+          </button>
+        ) : (
+          v.percent === 100 && <Check size={16} color={v.tint} />
+        )}
       </div>
       <strong>{v.title}</strong>
       <div>
@@ -237,7 +249,19 @@ function Workspace() {
               <button
                 key={item.id}
                 aria-pressed={item.id === active?.id}
-                onClick={() => editor.current?.reveal(item.id)}
+                onClick={() => {
+                  const api = editor.current;
+                  if (!api) return;
+                  const { center, zoom, width, height } = api.viewport;
+                  if (
+                    !item.parent &&
+                    (item.page ?? 'first') === api.page &&
+                    (Math.abs(item.x + item.width / 2 - center.x) + item.width / 2) * zoom < width / 2 - 62 &&
+                    (Math.abs(item.y + item.height / 2 - center.y) + item.height / 2) * zoom < height / 2 - 78
+                  )
+                    api.select([item.id]);
+                  else api.reveal(item.id);
+                }}
               >
                 <i style={{ background: v.tint }} />
                 {v.title}

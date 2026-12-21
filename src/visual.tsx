@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { WidgetBoundary } from './widgets';
 import { memo } from 'react';
 import { decoration, textRuns } from './runs';
-import type { Shape } from './contract';
+import type { Shape, Board } from './model';
 import type { Components } from './editor';
 import { cellKey } from './canvas-table';
 import { Photo } from './crop';
@@ -30,10 +30,12 @@ export const Visual = memo(function Visual({
   s,
   components,
   playing = false,
+  editorBoard,
 }: {
   s: Shape;
   components?: Components;
   playing?: boolean;
+  editorBoard?: Board;
 }) {
   const gradientId = 'paint' + useId().replaceAll(':', '');
   if (s.kind === 'stack')
@@ -173,7 +175,7 @@ export const Visual = memo(function Visual({
     const C = components[s.component];
     return (
       <WidgetBoundary item={s}>
-        <C shape={s} playing={playing} />
+        <C shape={s} playing={playing} editorBoard={editorBoard} />
       </WidgetBoundary>
     );
   }

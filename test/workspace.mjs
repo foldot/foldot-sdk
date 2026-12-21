@@ -18,6 +18,21 @@ try {
     .locator('.task-list')
     .getByRole('button', { name: /Flow prototype/ })
     .click();
+  const direct = p.getByRole('button', { name: 'Complete Flow prototype', exact: true });
+  await direct.waitFor();
+  if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'widget-control.png') });
+  await click('Lock');
+  await direct.waitFor({ state: 'detached' });
+  await click('Unlock');
+  await direct.waitFor();
+  await direct.click();
+  await p.getByText('2 of 5 tasks complete').waitFor();
+  await click('Undo');
+  await p.getByText('1 of 5 tasks complete').waitFor();
+  await direct.press('Enter');
+  await p.getByText('2 of 5 tasks complete').waitFor();
+  await click('Undo');
+  await p.getByText('1 of 5 tasks complete').waitFor();
   await click('Mark complete');
   await p.getByText('2 of 5 tasks complete').waitFor();
   await click('Undo');
@@ -49,6 +64,13 @@ try {
     } else assert.equal(item.toString('ascii', 1, 4), 'PNG');
     if (process.env.SHOTS) await file.saveAs(join(process.env.SHOTS, 'export.' + format.toLowerCase()));
   }
+  await p.keyboard.press('Escape');
+  await p.locator('.pr-embed').filter({ hasText: 'Flow prototype' }).click({ button: 'right' });
+  await p.getByRole('menuitem', { name: /Create frame/ }).click();
+  await click('Present');
+  await p.locator('.pr-screen').getByText('Flow prototype', { exact: true }).waitFor();
+  assert.equal(await p.locator('.pr-screen [data-pinraft-control]').count(), 0);
+  await click('Exit presentation');
   await click('New task');
   await p.getByText('1 of 6 tasks complete').waitFor();
   await p.setViewportSize({ width: 390, height: 844 });

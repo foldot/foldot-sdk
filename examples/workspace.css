@@ -168,3 +168,17 @@ body {
     padding: 8px;
   }
 }
+
+.pr-root .task-card .task-finish {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 7px;
+  padding: 4px 8px;
+  background: #e1f4ef;
+  color: #075f52;
+  font: 600 13px/20px system-ui;
+}
+.pr-root .task-card .task-finish:hover {
+  background: #bef1df;
+}
