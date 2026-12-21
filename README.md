@@ -295,6 +295,10 @@ Zoom ranges from 1% to 3000%. The viewport includes rotated bounds when culling 
 
 Run `npm run build` then `node bench/edit.mjs 2000` for a local data-layer benchmark. Append `style` to link the notes to a shared color, or `component` to make every fourth note an instance. It measures movement, batches and undo and compares the result with a fresh checkpoint. Browser layout, network and persistence are excluded. Unchanged rows may retain identity between commits. Never mutate the result of board.get().
 
+### Checking merge memory
+
+After building, run `node --expose-gc bench/merge.mjs 4000`. The benchmark streams edits between two boards, compares their graphs every 250 changes, and reports resident, external and JavaScript heap memory. Run the same workload in a fresh process for each version. Memory includes retained operation history. External memory includes the WebAssembly heap and may stay allocated after its contents are released.
+
 ## Limits
 
 A frame may contain frames and ordinary objects, with a maximum of 32 ancestors. Inline text supports four formatting marks. New tables merge individual cells. Concurrent structural table changes can conflict. PNG and SVG are static approximations. Custom React code is never serialized. Large image-heavy boards increase snapshot size. No performance guarantee is implied.

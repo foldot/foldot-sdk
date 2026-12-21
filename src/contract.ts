@@ -1,6 +1,7 @@
 import type { BoardTable } from './canvas-table.js';
 type Source = {
   getMap(name: string): {
+    free?(): void;
     get(key: string): unknown;
     getLastEditor?(key: string): string | undefined;
     toJSON(): Record<string, unknown>;
@@ -363,8 +364,9 @@ export function validate(data: DocumentData) {
   }
   return data;
 }
-function readPages(doc: Source) {
-  const pages = Object.entries(doc.getMap('pages').toJSON()).map(([id, row]) => ({
+type RootMap = ReturnType<Source['getMap']>;
+function readPages(map: RootMap) {
+  const pages = Object.entries(map.toJSON()).map(([id, row]) => ({
     id,
     ...(row as { name: string; position: number }),
   }));
@@ -377,7 +379,11 @@ function readPages(doc: Source) {
     : {};
 }
 type RichRow = {
-  get: (key: string) => { toDelta?: () => { insert: string; attributes?: Record<string, unknown> }[] };
+  free?(): void;
+  get: (key: string) => {
+    free?(): void;
+    toDelta?: () => { insert: string; attributes?: Record<string, unknown> }[];
+  };
 };
 export function projectShape(id: string, obj: unknown, lookup?: () => unknown) {
   const { geometry, rich, ...fields } = obj as Record<string, unknown>;
@@ -386,7 +392,13 @@ export function projectShape(id: string, obj: unknown, lookup?: () => unknown) {
     result.overrides = Object.keys(fields.overrides).sort();
   }
   if (rich) {
-    const deltas = (lookup?.() as RichRow)?.get('text')?.toDelta?.();
+    const text = (lookup?.() as RichRow)?.get('text');
+    let deltas;
+    try {
+      deltas = text?.toDelta?.();
+    } finally {
+      text?.free?.();
+    }
     if (!deltas) throw Error('Missing formatted text');
     let offset = 0;
     const marks: Mark[] = [];
@@ -416,17 +428,38 @@ export function compareShapes(a: Shape, b: Shape) {
 const projectedConflicts = new WeakSet<DocumentData>();
 export const hasProjectedConflicts = (data: DocumentData) => projectedConflicts.has(data);
 export function project(doc: Source): DocumentData {
-  const meta = doc.getMap('meta'),
-    rows = doc.getMap('shapes');
+  // Each Loro map handle retains its backing document, including validation
+  // forks. Release only handles acquired by this projection, even on errors.
+  const roots: RootMap[] = [];
+  const open = (name: string) => {
+    const map = doc.getMap(name);
+    roots.push(map);
+    return map;
+  };
+  try {
+    return projectMaps(open('meta'), open('shapes'), open('styles'), open('pages'));
+  } finally {
+    for (const map of roots) map.free?.();
+  }
+}
+
+function projectMaps(meta: RootMap, rows: RootMap, styleRows: RootMap, pageRows: RootMap): DocumentData {
   const shapes = Object.entries(rows.toJSON())
-    .map(([id, obj]) => projectShape(id, obj, () => rows.get(id)))
+    .map(([id, obj]) => {
+      let row: RichRow | undefined;
+      try {
+        return projectShape(id, obj, () => (row = rows.get(id) as RichRow));
+      } finally {
+        row?.free?.();
+      }
+    })
     .sort(compareShapes);
-  const styles = Object.entries(doc.getMap('styles').toJSON())
+  const styles = Object.entries(styleRows.toJSON())
     .map(([id, value]) => ({ ...(value as { name: string; fill: string }), id }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   const data = validate({
     ...(styles.length ? { styles } : {}),
-    ...readPages(doc),
+    ...readPages(pageRows),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
     ...(meta.get('paper') ? { paper: meta.get('paper') as string } : {}),
     title: (meta.get('title') ?? 'Untitled') as string,
@@ -461,7 +494,7 @@ export function project(doc: Source): DocumentData {
       repaired = true;
     }
     const page = s.page ?? firstSheet.id;
-    if (!pageIds.has(page) && doc.getMap('pages').getLastEditor?.(page) !== undefined) {
+    if (!pageIds.has(page) && pageRows.getLastEditor?.(page) !== undefined) {
       pages.push({ id: page, name: 'Recovered page' });
       pageIds.add(page);
       data.pages = pages;

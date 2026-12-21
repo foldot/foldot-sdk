@@ -216,7 +216,12 @@ export class Board {
     this.refreshHistory(new Set([id]));
   }
   isReady() {
-    return this.doc.getMap('meta').get('version') === 1;
+    const meta = this.doc.getMap('meta');
+    try {
+      return meta.get('version') === 1;
+    } finally {
+      meta.free();
+    }
   }
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -386,7 +391,7 @@ export class Board {
     });
     checkRelations(next, pages ?? this.current.pages);
     if (next.size > 50000) throw Error('Board is full');
-    if (this.doc.getMap('meta').get('version') !== 1) throw Error('Waiting for initial sync');
+    if (!this.isReady()) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
     if (styles) {
       const palette = this.doc.getMap('styles'),
@@ -534,8 +539,14 @@ export class Board {
     try {
       peer.import(snapshot);
       this.merge(snapshot);
-      if (this.doc.version().compare(peer.version()) !== 0)
-        return this.doc.export({ mode: 'update', from: peer.version() });
+      const local = this.doc.version(),
+        remote = peer.version();
+      try {
+        if (local.compare(remote) !== 0) return this.doc.export({ mode: 'update', from: remote });
+      } finally {
+        local.free();
+        remote.free();
+      }
     } finally {
       peer.free();
     }
