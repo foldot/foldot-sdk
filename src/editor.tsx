@@ -18,6 +18,7 @@ import { fitPeerViewport } from './viewport';
 import { Users } from 'lucide-react';
 import { ancestors, descendants } from './contract';
 import { paintOrder, unframe } from './scene';
+import { instantiateGroup } from './component-groups';
 import { ComponentLibrary, instantiate } from './library';
 import { Boxes } from 'lucide-react';
 import { FindPanel } from './search';
@@ -2801,6 +2802,13 @@ export function Pinraft({
           board={board}
           reveal={reveal}
           close={() => panelTo('')}
+          insertGroup={(id) => {
+            try {
+              insert(instantiateGroup(board, id, ctx.center.x, ctx.center.y, ctx.page));
+            } catch {
+              tell('Cannot insert the group. Check the source and available board space.');
+            }
+          }}
           insert={(master) => {
             const s = instantiate(master, ctx.center.x, ctx.center.y, ctx.page);
             insert([place(s)]);

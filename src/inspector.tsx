@@ -1,3 +1,4 @@
+import { publishGroup, canGroupComponents } from './component-groups';
 import { Colors } from './colors';
 import { constraints, type Constraint } from './contract';
 import { ancestors } from './contract';
@@ -148,6 +149,40 @@ export function Inspector({
         <p>Unlock to edit</p>
       ) : selection.length > 1 ? (
         <>
+          {free &&
+            canGroupComponents(selection, board.get().shapes) &&
+            (selection.every((item) => item.library && item.group && item.group === s.group) ? (
+              <button onClick={() => board.edit(selection.map((item) => ({ ...item, library: undefined })))}>
+                Remove group from library
+              </button>
+            ) : (
+              <button
+                onClick={() =>
+                  publishGroup(
+                    board,
+                    selection.map((item) => item.id),
+                  )
+                }
+              >
+                Save as component group
+              </button>
+            ))}
+          {selection.every((item) => item.instanceOf) && (
+            <>
+              <button onClick={() => board.edit(selection.map((item) => ({ ...item, overrides: [] })))}>
+                Reset selected overrides
+              </button>
+              <button
+                onClick={() =>
+                  board.edit(
+                    selection.map((item) => ({ ...item, instanceOf: undefined, overrides: undefined })),
+                  )
+                }
+              >
+                Detach selected instances
+              </button>
+            </>
+          )}
           <b>Align</b>
           {!free && <p>Select siblings in a free layout.</p>}
           <div className="pr-inspect-grid">

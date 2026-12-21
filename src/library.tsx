@@ -1,3 +1,4 @@
+import { canGroupComponents } from './component-groups';
 import { ancestors } from './contract';
 import { useState } from 'react';
 import { X, LocateFixed } from 'lucide-react';
@@ -55,20 +56,50 @@ export function swapInstance(board: Board, id: string, masterId: string) {
 export function ComponentLibrary({
   board,
   insert,
+  insertGroup,
   close,
   reveal,
 }: {
   board: Board;
   insert: (s: Shape) => void;
+  insertGroup: (id: string) => void;
   close: () => void;
   reveal: (id: string) => boolean;
 }) {
   const [query, search] = useState('');
-  const matches = componentLibrary(board).filter((s) =>
-    [s.kind, s.name, s.text].some((value) =>
-      value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-    ),
-  );
+  const groups = new Map<string, Shape[]>();
+  for (const s of board.get().shapes)
+    if (s.group) {
+      if (!groups.has(s.group)) groups.set(s.group, []);
+      groups.get(s.group)!.push(s);
+    }
+  for (const [id, items] of groups)
+    if (!canGroupComponents(items) || items.some((s) => !s.library)) groups.delete(id);
+  const membership = new Map<string, string>();
+  const wires = new Map<string, Shape[]>();
+  for (const [id, items] of groups) {
+    for (const item of items) membership.set(item.id, id);
+    wires.set(id, []);
+  }
+  for (const edge of board.get().shapes) {
+    if (edge.kind !== 'wire' || !edge.from || !edge.to) continue;
+    const group = membership.get(edge.from);
+    if (group && membership.get(edge.to) === group) wires.get(group)!.push(edge);
+  }
+  const matches = componentLibrary(board).flatMap((s) => {
+    const group = s.group ? groups.get(s.group) : undefined;
+    if (group && group[0] !== s) return [];
+    const items = group ?? [s];
+    if (
+      !items.some((item) =>
+        [item.kind, item.name, item.text].some((v) =>
+          v?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+        ),
+      )
+    )
+      return [];
+    return [{ s, group }];
+  });
   const [limit, more] = useState(40);
   return (
     <aside className="pr-pop pr-library">
@@ -92,12 +123,20 @@ export function ComponentLibrary({
         <p>{query ? 'No matching components' : 'Select an object and choose Properties → Add to library.'}</p>
       )}
       <div className="pr-library-grid">
-        {matches.slice(0, limit).map((s) => {
-          const name = s.name || s.text || s.kind;
-          const preview = vector([{ ...s, x: 0, y: 0, to: undefined }]);
+        {matches.slice(0, limit).map(({ s, group }) => {
+          const name = (s.name || s.text || s.kind) + (group ? ' · ' + group.length + ' objects' : '');
+          const preview = vector(
+            group
+              ? [...group.map((item) => ({ ...item, parent: undefined })), ...wires.get(s.group!)!]
+              : [{ ...s, x: 0, y: 0, to: undefined, parent: undefined }],
+          );
           return (
             <div key={s.id}>
-              <button className="pr-library-card" aria-label={'Insert ' + name} onClick={() => insert(s)}>
+              <button
+                className="pr-library-card"
+                aria-label={'Insert ' + name}
+                onClick={() => (group ? insertGroup(s.group!) : insert(s))}
+              >
                 <img alt="" src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(preview.svg)} />
                 <span>{name}</span>
               </button>

@@ -150,7 +150,11 @@ Use `selectionSpacing(items, 'horizontal')` or `selectionSpacing(items, 'vertica
 
 ### Board-local component library
 
-Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded. Call `swapInstance(board, instanceId, masterId)` to switch to a visible library component of the same kind. Embedded widgets must use the same renderer. Local overrides and geometry stay with the instance, and instance color edits leave shared palette definitions unchanged. Upgrade all editors and the service together for field-level instance overrides.
+Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded.
+
+Use `const group = publishGroup(board, ids)` with two or more unlocked originals in the same free layout. Each original receives the same group ID and becomes a library item. Pass `instantiateGroup(board, group, x, y, pageId)` to board.edit to insert them in one undo step. Each member has its own instanceOf relation. Internal wires and relative positions are copied once, without linking subsequent layout edits or external links. Frames, comments, topics, stacks, tables and instances cannot be group sources. Use a complete group when selecting existing grouped shapes.
+
+Call `swapInstance(board, instanceId, masterId)` to switch to a visible library component of the same kind. Embedded widgets must use the same renderer. Local overrides and geometry stay with the instance, and instance color edits leave shared palette definitions unchanged. Upgrade all editors and the service together for field-level instance overrides.
 
 ### Resize constraints
 
