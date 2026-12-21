@@ -147,7 +147,8 @@ import {
   mouseWheelDetector,
 } from './viewport';
 import { arrangeFlow, readingOrder } from './layout';
-import { arrangeBoxes, noteLines } from './arrange';
+import { gridSelection } from './align';
+import { noteLines } from './arrange';
 import { projectScene, copyShapes, connector, download, savePicture } from './scene';
 import {
   copyBoardTableRange,
@@ -3677,7 +3678,11 @@ export function Pinraft({
                     )}
                     <Btn
                       label="Arrange grid"
-                      run={() => insert([...arrangeBoxes(picked, 'grid', 0, 24).values()] as Shape[])}
+                      disabled={!!container?.layout && container.layout !== 'free'}
+                      run={() => {
+                        const changes = gridSelection(picked);
+                        if (changes.length) board.edit(changes);
+                      }}
                     >
                       <Grid2X2 />
                     </Btn>

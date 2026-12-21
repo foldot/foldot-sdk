@@ -211,7 +211,7 @@ test('polygon geometry fits exact bounds and exports independent stroke properti
   for (const sides of [1, 2.5, 33])
     assert.throws(() => validate({ version: 1, title: 'bad', shapes: [shape('star', 0, 0, { sides })] }));
 });
-import { alignSelection } from '../src/align';
+import { alignSelection, gridSelection, selectionSpacing } from '../src/align';
 import { rotatedBounds } from '../src/viewport';
 test('align and distribute by rotated edges while preserving endpoints', () => {
   const a = shape('rect', 100, 5, { width: 60, height: 100, angle: Math.PI / 2 }),
@@ -291,4 +291,43 @@ test('ellipse geometry ignores rectangle corner radii in playback, canvas and SV
     assert.match(vector([oval]).svg, /<ellipse cx="90" cy="30" rx="90" ry="30"/);
     assert.equal(box(shape('rect', 0, 0, { radius })).borderRadius, radius);
   }
+});
+test('exact spacing orders rotated siblings and keeps the first visual edge fixed', () => {
+  const a = shape('rect', 100, 50, { width: 60, height: 100, angle: Math.PI / 2 });
+  const b = shape('rect', 220, 90, { width: 20, height: 20 });
+  const c = shape('rect', 400, 120, { width: 40, height: 80 });
+  const x = selectionSpacing([c, a, b], 'horizontal')!;
+  assert.equal(x.gap, undefined);
+  const changes = x.edits(24.5);
+  assert.deepEqual(
+    changes.map((s) => [s.id, s.x, s.y]),
+    [
+      [b.id, 204.5, 90],
+      [c.id, 249, 120],
+    ],
+  );
+  assert.equal(selectionSpacing([a, ...changes], 'horizontal')?.gap, 24.5);
+  assert.deepEqual(x.edits(-1), []);
+  assert.deepEqual(x.edits(1e8), []);
+  assert.equal(selectionSpacing([a, { ...b, locked: true }], 'vertical'), undefined);
+  assert.equal(selectionSpacing([a, { ...b, page: 'two' }], 'vertical'), undefined);
+  assert.equal(selectionSpacing([a, { ...b, parent: 'f' }], 'horizontal'), undefined);
+  assert.equal(selectionSpacing([b, c], 'vertical')?.edits(0)[0].y, 110);
+});
+
+test('grid uses rotated extents, preserves bindings and keeps paint order', () => {
+  const a = shape('rect', 100, 50, { width: 60, height: 100, angle: Math.PI / 2 });
+  const b = shape('rect', 220, 90, { width: 20, height: 20, to: a.id });
+  const c = shape('rect', 400, 120, { width: 40, height: 80 });
+  const result = gridSelection([c, a, b], 2, 12);
+  assert.deepEqual(
+    result.map((s) => s.id),
+    [c.id, b.id],
+  );
+  assert.equal(result[0].x, 80);
+  assert.equal(result[0].y, 142);
+  assert.equal(result[1].x, 192);
+  assert.equal(result[1].to, a.id);
+  assert.deepEqual(gridSelection([a, { ...b, locked: true }], 1, 20), []);
+  assert.deepEqual(gridSelection([a, b], 2, -1), []);
 });

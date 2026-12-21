@@ -4,7 +4,7 @@ import { ancestors } from './contract';
 import { instantiate } from './library';
 import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
-import { alignSelection, type Alignment } from './align';
+import { alignSelection, gridSelection, selectionSpacing, type Alignment } from './align';
 import { isPolygon } from './geometry';
 import { frameLayout } from './frame-layout';
 import { type Board, type Shape } from './model';
@@ -172,6 +172,88 @@ export function Inspector({
               );
             })}
           </div>
+          {free && (
+            <>
+              <b>Exact spacing</b>
+              <div className="pr-inspect-grid">
+                {(['horizontal', 'vertical'] as const).map((direction) => {
+                  const spacing = selectionSpacing(selection, direction);
+                  if (!spacing) return null;
+                  const label = direction === 'horizontal' ? 'Horizontal gap' : 'Vertical gap';
+                  const initial = spacing.gap === undefined || spacing.gap < 0 ? '' : String(spacing.gap);
+                  return (
+                    <label key={direction}>
+                      {label}
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        key={initial + ':' + s.id}
+                        aria-label={label}
+                        placeholder={spacing.gap === undefined ? 'Mixed' : 'Overlap'}
+                        defaultValue={initial}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') e.currentTarget.value = initial;
+                          if (e.key === 'Escape' || e.key === 'Enter') e.currentTarget.blur();
+                        }}
+                        onBlur={(e) => {
+                          const value = e.currentTarget.valueAsNumber;
+                          if (value === spacing.gap) return;
+                          const changes = spacing.edits(value);
+                          if (changes.length) board.edit(changes);
+                          else e.currentTarget.value = initial;
+                        }}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+              <small>Keep the leftmost or topmost object in place.</small>
+              <hr />
+              <b>Grid</b>
+              <form
+                key={selection.length}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const number = (name: string) =>
+                    (e.currentTarget.elements.namedItem(name) as HTMLInputElement).valueAsNumber;
+                  const changes = gridSelection(selection, number('columns'), number('spacing'));
+                  if (changes.length) board.edit(changes);
+                }}
+              >
+                <div className="pr-inspect-grid">
+                  <label>
+                    Columns
+                    <input
+                      aria-label="Grid columns"
+                      name="columns"
+                      type="number"
+                      min={1}
+                      max={selection.length}
+                      required
+                      defaultValue={Math.ceil(Math.sqrt(selection.length))}
+                    />
+                  </label>
+                  <label>
+                    Gap
+                    <input
+                      aria-label="Grid spacing"
+                      name="spacing"
+                      type="number"
+                      min={0}
+                      max={999999}
+                      step="any"
+                      required
+                      defaultValue={24}
+                    />
+                  </label>
+                  <button type="submit" style={{ gridColumn: '1/-1' }}>
+                    Apply grid
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
         </>
       ) : (
         <>

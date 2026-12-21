@@ -146,6 +146,8 @@ Use `duplicatePage(board, pageId)`, `movePage(board, pageId, position)` and `del
 
 `transformSelection(items, origin, scale, radians)` returns transformed unlocked siblings. Pass the result to board.edit once per gesture. The editor exposes these handles for non-frame siblings in free layouts.
 
+Use `selectionSpacing(items, 'horizontal')` or `selectionSpacing(items, 'vertical')` with unlocked siblings in a free layout. The result contains the common gap (undefined for mixed gaps) and an edits function. Apply `board.edit(result.edits(24))` for an exact gap or `board.edit(gridSelection(items, 3, 24))` to pack three columns. Both use rotated bounds. A locked or mixed-parent selection returns no spacing result and an empty grid edit list.
+
 ### Board-local component library
 
 Set library to true on an original object to list it in the component library. `componentLibrary(board)` returns visible sources and `instantiate(master, x, y, pageId)` returns an instance centered at a world position. Insert it with board.edit. Placement and prototype links remain local to the instance. Text, formatting, compatible appearance and widget props follow the master until overridden. Reset overrides by setting overrides to an empty array. Remove instanceOf and overrides together to detach. Frames, wires and comments are excluded. Upgrade all editors and the service together for field-level instance overrides.
