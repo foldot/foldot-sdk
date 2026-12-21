@@ -2172,3 +2172,32 @@
   height: 16px;
   accent-color: #00796d;
 }
+
+.pr-comment-message,
+.pr-comment-edit {
+  margin-bottom: 10px;
+}
+.pr-comment-message > div,
+.pr-comment-edit > div:last-child {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.pr-comment-message button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.pr-comment-message .pr-remove {
+  color: #ab2835;
+}
+.pr-root .pr-comment-edit button[type='button'] {
+  background: #edf2f4;
+  color: #294354;
+}
+
+@media (pointer: coarse) {
+  .pr-discussion button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

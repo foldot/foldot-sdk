@@ -54,6 +54,100 @@ export function Pins({
     </>
   );
 }
+function ThreadMessage({ item, board, close }: { item: Shape; board: Board; close: () => void }) {
+  const [draft, edit] = useState<{ base: string; text: string }>();
+  const [pending, ask] = useState<string>();
+  const signature = () =>
+    JSON.stringify(
+      board
+        .get()
+        .shapes.filter((s) => s.id === item.id || s.replyTo === item.id)
+        .map((s) => [s.id, s.text]),
+    );
+  const confirm = pending !== undefined && pending === signature();
+  const label = item.replyTo ? 'reply' : 'comment';
+  const stale = draft && item.text !== draft.base;
+  if (draft)
+    return (
+      <form
+        className="pr-comment-edit"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!draft.text.trim() || stale) return;
+          if (board.get().shapes.find((s) => s.id === item.id)?.text !== draft.base) return;
+          if (draft.text.trim() !== draft.base) board.update(item.id, { text: draft.text.trim() });
+          edit(undefined);
+        }}
+      >
+        <textarea
+          autoFocus
+          aria-label={'Edit ' + label}
+          value={draft.text}
+          maxLength={4000}
+          onChange={(e) => edit({ ...draft, text: e.target.value })}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'Escape') edit(undefined);
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+        {stale && (
+          <div role="status">
+            Changed by another editor. Copy your draft before cancelling.<p>{item.text}</p>
+          </div>
+        )}
+        <div>
+          <button type="button" onClick={() => edit(undefined)}>
+            Cancel
+          </button>
+          <button disabled={!!stale || !draft.text.trim()}>Save changes</button>
+        </div>
+      </form>
+    );
+  return (
+    <section className="pr-comment-message">
+      <p>{item.text}</p>
+      {confirm ? (
+        <>
+          <small>{item.replyTo ? 'Delete this reply?' : 'Delete this thread and all replies?'}</small>
+          <div>
+            <button onClick={() => ask(undefined)}>Cancel</button>
+            <button
+              className="pr-remove"
+              onClick={() => {
+                if (pending !== signature()) {
+                  ask(undefined);
+                  return;
+                }
+                board.edit([], [item.id]);
+                if (!item.replyTo) close();
+              }}
+            >
+              Confirm deletion
+            </button>
+          </div>
+        </>
+      ) : (
+        <div>
+          <button aria-label={'Edit ' + label} onClick={() => edit({ base: item.text, text: item.text })}>
+            Edit
+          </button>
+          <button
+            aria-label={item.replyTo ? 'Delete reply' : 'Delete thread'}
+            onClick={() => ask(signature())}
+          >
+            Delete
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function DiscussionPanel({
   items,
   active,
@@ -106,7 +200,7 @@ export function DiscussionPanel({
                 </button>
               </div>
               {[root, ...items.filter((s) => s.replyTo === root.id)].map((s) => (
-                <p key={s.id}>{s.text}</p>
+                <ThreadMessage key={s.id} item={s} board={board} close={close} />
               ))}
             </>
           )}
