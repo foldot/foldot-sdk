@@ -1,3 +1,5 @@
+import { pageFragment, placeFragment, PageImport } from './transfer';
+import { parseBoard, toGraph } from './contract';
 import { Distances, GapLines } from './measure';
 import { exportWidgets } from './export-widgets';
 import { constrainedEdits } from './constraints';
@@ -176,6 +178,8 @@ export type CanvasViewport = {
   height: number;
 };
 export interface EditorHandle extends EditorContext {
+  insertDocument: (data: DocumentData, at?: Point) => void;
+  insertFile: (file: File, at?: Point) => Promise<void>;
   viewport: CanvasViewport;
   setViewport: (center: { x: number; y: number }, zoom?: number) => void;
   clientToBoard: (point: { x: number; y: number }) => { x: number; y: number };
@@ -271,6 +275,7 @@ export function Pinraft({
   onExportHTML,
   onChange,
 }: PinraftProps) {
+  const [incoming, requestPage] = useState<{ data: DocumentData; at?: Point; destination: string }>();
   const [pictureScale, setPictureScale] = useState(2);
   const [usePaper, includePaper] = useState(false);
   const [exporting, exportBusy] = useState(false);
@@ -719,6 +724,39 @@ export function Pinraft({
     insert(items);
     return true;
   }
+  function insertPage(data: DocumentData, page: string, at?: Point) {
+    try {
+      const part = pageFragment(data, page);
+      if (!part.shapes.length) {
+        tell('No visible objects to insert.');
+        return;
+      }
+      const items = placeFragment(part, scene, ctx.center, at);
+      if (!importItems(items)) return;
+      select(items.filter((s) => !s.parent && s.kind !== 'wire').map((s) => s.id));
+      if (!at) fit(projectScene(items).filter((s) => s.kind !== 'wire'));
+    } catch {
+      tell('Cannot insert these objects. Check the document and available board space.');
+    }
+  }
+  function insertDocument(data: DocumentData, at?: Point) {
+    if ((data.pages?.length ?? 0) > 1) requestPage({ data, at, destination: current.id });
+    else insertPage(data, data.pages?.[0]?.id ?? firstSheet.id, at);
+  }
+  async function insertFile(file: File, at?: Point) {
+    try {
+      if (file.size > 32 * 1024 * 1024) throw Error();
+      const data = parseBoard(JSON.parse(await file.text()));
+      if (!root.current || currentBoard.current !== board) return;
+      if (sheetRef.current !== current.id) {
+        tell('Page changed. Import again on the desired page.');
+        return;
+      }
+      insertDocument(data, at);
+    } catch {
+      tell('Choose a valid .pinraft file under 32 MiB.');
+    }
+  }
   function addSVG(text: string, at?: Point) {
     try {
       const pos = at ?? { x: size.width / 2 / z - cam.scrollX, y: size.height / 2 / z - cam.scrollY };
@@ -733,6 +771,8 @@ export function Pinraft({
       tell('Unable to import SVG. Use simple shapes and single paths with solid colors.');
     }
   }
+  const currentBoard = useRef(board);
+  currentBoard.current = board;
   const sheetRef = useRef(current.id);
   sheetRef.current = current.id;
   async function addImages(files: File[], at?: Point) {
@@ -1901,6 +1941,8 @@ export function Pinraft({
     ready
       ? {
           ...ctx,
+          insertDocument,
+          insertFile,
           viewport,
           setViewport: (p, value = z) => {
             if (![p.x, p.y, value].every(Number.isFinite) || value <= 0) throw Error('Invalid viewport');
@@ -2160,7 +2202,16 @@ export function Pinraft({
         }}
         onDrop={(e) => {
           e.preventDefault();
-          void addImages([...e.dataTransfer.files], world(pt(e)));
+          const files = [...e.dataTransfer.files];
+          if (files.some((file) => /\.pinraft$/i.test(file.name))) {
+            if (files.length !== 1) {
+              tell('Drop one .pinraft file at a time.');
+              return;
+            }
+            void insertFile(files[0], world(pt(e)));
+            return;
+          }
+          void addImages(files, world(pt(e)));
         }}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={begin}
@@ -4085,6 +4136,20 @@ export function Pinraft({
           }}
         />
       )}
+      {incoming && (
+        <PageImport
+          data={incoming.data}
+          close={() => requestPage(undefined)}
+          choose={(page) => {
+            requestPage(undefined);
+            if (current.id !== incoming.destination) {
+              tell('Page changed. Import again on the desired page.');
+              return;
+            }
+            insertPage(incoming.data, page, incoming.at);
+          }}
+        />
+      )}
       {panel === 'export' && (
         <div className="pr-pop pr-export">
           <button
@@ -4097,6 +4162,27 @@ export function Pinraft({
           >
             Save .pinraft
           </button>
+          {picked.length > 0 && (
+            <button
+              onClick={() => {
+                const part = pageFragment(
+                  all,
+                  current.id,
+                  picked.map((s) => s.id),
+                );
+                if (!part.shapes.length) {
+                  tell('No visible objects to export.');
+                  return;
+                }
+                download(
+                  new Blob([JSON.stringify(toGraph(part))], { type: 'application/json' }),
+                  name + '-selection.pinraft',
+                );
+              }}
+            >
+              Selection .pinraft
+            </button>
+          )}
           {onExportHTML && <button onClick={() => onExportHTML(all)}>Editable HTML</button>}
           <hr />
           <label>

@@ -2285,3 +2285,48 @@
   width: 100%;
   text-overflow: ellipsis;
 }
+.pr-root .pr-import-page {
+  width: min(390px, 92vw);
+  margin: auto;
+  padding: 22px;
+  border: 0;
+  border-radius: 16px;
+  background: white;
+  color: #192838;
+  box-shadow: 0 16px 54px #22334724;
+}
+.pr-import-page::backdrop {
+  background: #17263466;
+}
+.pr-import-page form,
+.pr-import-page label {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pr-import-page strong {
+  font-size: 20px;
+}
+.pr-import-page p,
+.pr-import-page small {
+  line-height: 1.5;
+  color: #485b70;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pr-root .pr-import-page select {
+  padding: 10px;
+  background: #f1f5f8;
+  border-radius: 8px;
+  width: 100%;
+}
+.pr-import-page footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.pr-root .pr-import-page button[type='submit'] {
+  background: #08796f;
+  color: white;
+}

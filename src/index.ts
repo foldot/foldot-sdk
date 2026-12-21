@@ -38,3 +38,4 @@ export { constrainChild, constrainedEdits } from './constraints';
 export { exportWidgets } from './export-widgets';
 export { measureGaps } from './measure';
 export { publishGroup, instantiateGroup } from './component-groups';
+export { pageFragment } from './transfer';

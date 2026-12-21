@@ -1,6 +1,6 @@
 {
   "name": "@pinraft/react",
-  "version": "0.1.0-alpha.61",
+  "version": "0.1.0-alpha.62",
   "type": "module",
   "license": "MIT",
   "description": "An embeddable, local-first infinite canvas for React. Connect frames and play your prototype.",

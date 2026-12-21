@@ -221,6 +221,10 @@ Use `parsePathData(d, transform)` for a single SVG contour or `importSVG(text, {
 
 ### Clipboard and batch imports
 
+Use `pageFragment(data, pageId, ids)` on a projected document to build an editable selection. Omit ids for the whole page. Hidden layers, comments, outside links and shared style bindings are excluded. Embedded image data and custom widget properties remain in the result. Serialize `toGraph(fragment)` to save the same .pinraft format the editor exports.
+
+Use `editorRef.current?.insertDocument(data)` or `await editorRef.current?.insertFile(file)` to offer a page picker for multi-page boards and insert onto the active page. An optional second argument sets the drop point in board coordinates. File reads accept up to 32 MiB. The file promise resolves after reading and opening any required picker. Observe document changes for the actual insertion.
+
 Use copyFragment(shapes, ids) to build a portable document with remapped internal relationships. pasteFragment(document, center) returns new objects ready to insert. Child objects copied without their frame retain projected coordinates. External references and discussions are omitted.
 
 In a browser, importImages(files, center) decodes a batch and returns arranged shapes. The editor accepts up to 50 files and 12 MB per batch, subject to per-file limits. maxImportSnapshotBytes enables a speculative snapshot check before importing files, SVG or structured clipboard items. Concurrent updates can still change the final server size.
