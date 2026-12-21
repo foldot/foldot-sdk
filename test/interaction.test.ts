@@ -331,3 +331,22 @@ test('grid uses rotated extents, preserves bindings and keeps paint order', () =
   assert.deepEqual(gridSelection([a, { ...b, locked: true }], 1, 20), []);
   assert.deepEqual(gridSelection([a, b], 2, -1), []);
 });
+test('match base styles without conflating gradients, tracking or unrelated components', async () => {
+  const { matchesAttribute } = await import('../src/paint');
+  const a = shape('text', 0, 0, { text: 'A', lineHeight: 1.7, letterSpacing: 0.04 });
+  const b = shape('text', 100, 100, { text: 'B' });
+  assert.equal(matchesAttribute(a, b, 'text style'), false);
+  const c = applyAppearance(a, b);
+  assert.equal(matchesAttribute(a, c, 'text style'), true);
+  assert.equal(c.text, 'B');
+  assert.equal(c.x, 100);
+  assert.equal(matchesAttribute(a, b, 'component'), false);
+  assert.equal(matchesAttribute(a, { ...b, instanceOf: a.id }, 'component'), true);
+  const red = shape('rect', 0, 0, { fill: '#FF0000' });
+  const circle = shape('ellipse', 0, 0, { fill: '#ff0000' });
+  assert.ok(matchesAttribute(red, circle, 'fill'));
+  assert.ok(
+    !matchesAttribute(red, { ...circle, gradient: { type: 'linear', color: '#ffffff', angle: 0 } }, 'fill'),
+  );
+  assert.ok(!matchesAttribute(red, { ...circle, outline: true }, 'fill'));
+});

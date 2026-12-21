@@ -23,7 +23,7 @@ export { importSVG, parsePathData } from './import-svg';
 export { defineWidget, type WidgetSpec } from './widgets';
 export { copyFragment, pasteFragment } from './fragment';
 export { importImages } from './images';
-export { applyAppearance, gradientGeometry, paintCSS } from './paint';
+export { applyAppearance, matchesAttribute, type MatchAttribute, gradientGeometry, paintCSS } from './paint';
 export { searchBoard, replaceBoardText, type SearchOptions } from './search';
 export { componentLibrary, instantiate, swapInstance } from './library';
 export { unframe } from './scene';

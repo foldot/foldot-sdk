@@ -32,6 +32,8 @@ export function applyAppearance(source: Shape, target: Shape): Shape {
     ...target,
     ink: source.ink,
     size: source.size,
+    lineHeight: source.lineHeight,
+    letterSpacing: source.letterSpacing,
     align: source.align,
     font: source.font,
     bold: source.bold,
@@ -51,4 +53,35 @@ export function applyAppearance(source: Shape, target: Shape): Shape {
   )
     result.fill = source.fill;
   return result;
+}
+
+export type MatchAttribute = 'type' | 'fill' | 'text style' | 'component';
+/** Compare resolved base styles, independent of position, content and named palette IDs. */
+export function matchesAttribute(a: Shape, b: Shape, attribute: MatchAttribute): boolean {
+  switch (attribute) {
+    case 'type':
+      return a.kind === b.kind;
+    case 'component':
+      return (a.instanceOf ?? a.id) === (b.instanceOf ?? b.id);
+    case 'fill':
+      return (
+        canPaint(a.kind) &&
+        canPaint(b.kind) &&
+        !a.outline &&
+        !b.outline &&
+        paintCSS(a).toLowerCase() === paintCSS(b).toLowerCase()
+      );
+    case 'text style':
+      return (
+        a.kind === 'text' &&
+        b.kind === 'text' &&
+        a.font === b.font &&
+        a.size === b.size &&
+        !!a.bold === !!b.bold &&
+        (a.align ?? 'center') === (b.align ?? 'center') &&
+        (a.lineHeight ?? 1.25) === (b.lineHeight ?? 1.25) &&
+        (a.letterSpacing ?? -0.025) === (b.letterSpacing ?? -0.025) &&
+        a.ink.toLowerCase() === b.ink.toLowerCase()
+      );
+  }
 }

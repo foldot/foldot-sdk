@@ -24,7 +24,7 @@ import { instantiateGroup } from './component-groups';
 import { ComponentLibrary, instantiate } from './library';
 import { Boxes } from 'lucide-react';
 import { FindPanel } from './search';
-import { applyAppearance } from './paint';
+import { applyAppearance, matchesAttribute, type MatchAttribute } from './paint';
 import { importImages } from './images';
 import { copyFragment, pasteFragment } from './fragment';
 import { importSVG } from './import-svg';
@@ -665,6 +665,29 @@ export function Pinraft({
     insert(copy);
     const copiedIds = new Set<string>(copy.map((s) => s.id));
     select(copy.filter((c) => !c.parent || !copiedIds.has(c.parent)).map((c) => c.id));
+  }
+  const matchActions: QuickAction[] = [];
+  if (only && !locked && !ed && !['wire', 'comment'].includes(only.kind)) {
+    for (const attribute of ['type', 'fill', 'text style', 'component'] as MatchAttribute[]) {
+      if (attribute === 'component' && !only.instanceOf && !only.library) continue;
+      if (!matchesAttribute(only, only, attribute)) continue;
+      matchActions.push({
+        label: 'Select same ' + attribute,
+        run: () => {
+          const matches = scene.filter(
+            (s) => matchesAttribute(only, s, attribute) && shown(s) && !lockedBy(s),
+          );
+          select(matches.map((s) => s.id));
+          context(undefined);
+          panelTo('');
+          tell(
+            matches.length === 1
+              ? 'No other editable matches on this page'
+              : matches.length + ' objects selected',
+          );
+        },
+      });
+    }
   }
   function copyAppearance() {
     if (!only) return;
@@ -2382,7 +2405,12 @@ export function Pinraft({
                           set(s, {
                             text: value,
                             ...(s.kind === 'text'
-                              ? { height: Math.max(s.height, value.split('\n').length * s.size * 1.25) }
+                              ? {
+                                  height: Math.max(
+                                    s.height,
+                                    value.split('\n').length * s.size * (s.lineHeight ?? 1.25),
+                                  ),
+                                }
                               : {}),
                           });
                         if (s.kind === 'text' && !value && !s.text) board.edit([], [s.id]);
@@ -2978,6 +3006,7 @@ export function Pinraft({
             ...(votes ? [{ label: 'Voting', run: toggle('vote') }] : []),
             { label: 'Timer', run: toggle('timer') },
             { label: 'Pages', run: toggle('pages') },
+            ...matchActions,
             { label: 'Copy style', disabled: !only, run: copyAppearance },
             { label: 'Paste style', disabled: locked || !appearance || !picked.length, run: pasteAppearance },
             { label: 'Fit all', run: () => fit() },
@@ -3982,6 +4011,11 @@ export function Pinraft({
                     <Action disabled={!appearance || locked} run={pasteAppearance} hint="Ctrl Alt V">
                       Paste style
                     </Action>
+                    {matchActions.map(({ label, run }) => (
+                      <Action key={label} run={run}>
+                        {label}
+                      </Action>
+                    ))}
                     {commands
                       ?.filter((c) => c.contextMenu)
                       .map((c) => (
