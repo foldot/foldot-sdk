@@ -312,3 +312,7 @@ A frame may contain frames and ordinary objects, with a maximum of 32 ancestors.
 ## License and attribution
 
 MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/pinraft/pinraft) for a complete integration.
+
+### Typography
+
+Use `board.update(id, { lineHeight: 1.6, letterSpacing: -0.025 })` for 160% line height and −2.5% tracking. The graph stores a font-size multiplier (0.5–5) and em units (−0.2–2). Omit both to keep the defaults by shape type. Use matching editor and server builds for rooms with these fields.

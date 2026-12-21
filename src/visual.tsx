@@ -188,6 +188,8 @@ export function box(s: Shape) {
     width: s.width,
     height: s.height,
     fontSize: s.size,
+    lineHeight: s.lineHeight,
+    letterSpacing: s.letterSpacing === undefined ? undefined : s.letterSpacing + 'em',
     color: s.ink,
     fontFamily: s.font,
     fontWeight: s.bold ? 700 : undefined,

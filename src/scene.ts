@@ -230,7 +230,7 @@ export function vector(
         const font = s.font ?? (note ? 'Helvetica, Arial, sans-serif' : 'system-ui, sans-serif');
         const weight = frame ? 600 : s.bold ? 700 : s.kind === 'button' ? 600 : 500;
         const align = frame ? 'left' : (s.align ?? 'center');
-        const spacing = s.kind === 'text' ? -0.025 : -0.02;
+        const spacing = s.letterSpacing ?? (s.kind === 'text' ? -0.025 : -0.02);
         const label = (t: string, u: number, v: number, size = s.size, offset = 0) =>
           `<text xml:space="preserve" text-anchor="${align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'}" font-weight="${weight}" fill="${frame ? '#68697f' : s.ink}" x="${u}" y="${v}" font-family="${esc(font)}" letter-spacing="${spacing}em" font-size="${size}">${
             s.marks?.length
@@ -373,7 +373,7 @@ export function vector(
         } else if (s.text && s.kind !== 'image') {
           const pad = note ? 10 : 0,
             size = frame ? 13 : s.size,
-            lh = size * (note ? 1.4 : 1.25);
+            lh = size * (s.lineHeight ?? (note ? 1.4 : 1.25));
           const lines = wrapLines(
             s.text,
             x - 2 * pad,

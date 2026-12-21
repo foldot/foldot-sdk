@@ -69,26 +69,42 @@ export function Inspector({
   const update = (patch: Partial<Shape>) => board.update(s.id, patch);
   const numeric = (
     key:
-      'x' | 'y' | 'width' | 'height' | 'size' | 'angle' | 'weight' | 'gap' | 'padding' | 'radius' | 'opacity',
+      | 'x'
+      | 'y'
+      | 'width'
+      | 'height'
+      | 'size'
+      | 'lineHeight'
+      | 'letterSpacing'
+      | 'angle'
+      | 'weight'
+      | 'gap'
+      | 'padding'
+      | 'radius'
+      | 'opacity',
     label: string,
     min = -999999,
     max = 999999,
   ) => {
     const v =
-      key === 'angle'
-        ? (s.angle * 180) / Math.PI
-        : key === 'opacity'
-          ? (s.opacity ?? 1) * 100
-          : (s[key] ??
-            (key === 'weight'
-              ? s.kind === 'path'
-                ? 3
-                : 2
-              : key === 'gap'
-                ? 12
-                : key === 'padding'
-                  ? 16
-                  : 0));
+      key === 'lineHeight'
+        ? (s.lineHeight ?? (s.kind === 'note' ? 1.4 : 1.25)) * 100
+        : key === 'letterSpacing'
+          ? (s.letterSpacing ?? (s.kind === 'text' ? -0.025 : -0.02)) * 100
+          : key === 'angle'
+            ? (s.angle * 180) / Math.PI
+            : key === 'opacity'
+              ? (s.opacity ?? 1) * 100
+              : (s[key] ??
+                (key === 'weight'
+                  ? s.kind === 'path'
+                    ? 3
+                    : 2
+                  : key === 'gap'
+                    ? 12
+                    : key === 'padding'
+                      ? 16
+                      : 0));
     const val = Math.round(v * 100) / 100;
     return (
       <label>
@@ -97,6 +113,7 @@ export function Inspector({
           type="number"
           key={s.id + key + val}
           aria-label={label}
+          step={key === 'letterSpacing' || key === 'lineHeight' ? 0.1 : undefined}
           min={min}
           max={max}
           defaultValue={val}
@@ -115,7 +132,12 @@ export function Inspector({
                 ...(key === 'weight' && ['rect', 'ellipse', 'compound'].includes(s.kind)
                   ? { stroke: s.stroke ?? s.ink }
                   : {}),
-                [key]: key === 'angle' ? (n * Math.PI) / 180 : key === 'opacity' ? n / 100 : n,
+                [key]:
+                  key === 'angle'
+                    ? (n * Math.PI) / 180
+                    : ['opacity', 'lineHeight', 'letterSpacing'].includes(key)
+                      ? n / 100
+                      : n,
               });
           }}
         />
@@ -608,6 +630,12 @@ export function Inspector({
               />
             </label>
             {numeric('size', 'Font size', 6, 300)}
+            {['text', 'note', 'button', 'rect', 'ellipse'].includes(s.kind) && (
+              <>
+                {numeric('lineHeight', 'Line height (%)', 50, 500)}
+                {numeric('letterSpacing', 'Letter spacing (%)', -20, 200)}
+              </>
+            )}
           </div>
           {s.kind !== 'frame' && (
             <>

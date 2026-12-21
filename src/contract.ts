@@ -69,6 +69,10 @@ export type Shape = {
   text: string;
   marks?: Mark[];
   size: number;
+  /** Unitless multiplier of font size. */
+  lineHeight?: number;
+  /** Tracking in em. */
+  letterSpacing?: number;
   parent?: string;
   to?: string;
   from?: string;
@@ -180,7 +184,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library horizontal vertical kind x y width height angle z fill gradient ink text marks size parent to from routing replyTo branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library horizontal vertical kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to from routing replyTo branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -278,6 +282,9 @@ export function validate(data: DocumentData) {
       ![s.x, s.y, s.width, s.height, s.size, s.angle].every(number) ||
       Math.min(s.size, s.width, s.height) <= 0 ||
       s.size > 500 ||
+      (s.lineHeight !== undefined && (!number(s.lineHeight) || s.lineHeight < 0.5 || s.lineHeight > 5)) ||
+      (s.letterSpacing !== undefined &&
+        (!number(s.letterSpacing) || s.letterSpacing < -0.2 || s.letterSpacing > 2)) ||
       !color(s.fill) ||
       !color(s.ink) ||
       (s.gradient !== undefined &&
@@ -537,6 +544,8 @@ export const inherited: string[] = [
   'gradient',
   'ink',
   'size',
+  'lineHeight',
+  'letterSpacing',
   'bold',
   'font',
   'align',

@@ -25,6 +25,7 @@
 .pr-root input,
 .pr-root select,
 .pr-root textarea {
+  letter-spacing: inherit;
   color: inherit;
   font: inherit;
   border: 0;

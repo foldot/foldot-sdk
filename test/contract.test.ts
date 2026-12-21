@@ -285,3 +285,26 @@ test('component swap preserves local overrides and position, validates kind, and
   assert.equal(board.query({ instanceOf: b.id })[0].text, 'B');
   board.destroy();
 });
+test('typography survives graph, snapshot and SVG layout with bounded values', async () => {
+  const { vector } = await import('../src/scene');
+  const b = new Board();
+  const item = shape('text', 0, 0, {
+    text: 'AB\nCD',
+    size: 20,
+    height: 120,
+    width: 300,
+    lineHeight: 1.6,
+    letterSpacing: 0.05,
+  });
+  b.edit([item]);
+  const restored = fromGraph(b.graph()).shapes[0];
+  assert.equal(restored.letterSpacing, 0.05);
+  assert.equal(new Board(b.snapshot()).get().shapes[0].lineHeight, 1.6);
+  const svg = vector([restored]).svg;
+  assert.match(svg, /letter-spacing="0.05em"/);
+  const y = [...svg.matchAll(/<text [^>]* y="([0-9.]+)"/g)].map((m) => Number(m[1]));
+  assert.equal(y[1] - y[0], 32);
+  for (const patch of [{ lineHeight: 0 }, { lineHeight: 6 }, { letterSpacing: -0.3 }, { letterSpacing: 3 }])
+    assert.throws(() => b.update(item.id, patch));
+  assert.match(vector([shape('text', 0, 0, { text: 'old' })]).svg, /letter-spacing="-0.025em"/);
+});
