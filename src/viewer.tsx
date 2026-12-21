@@ -1,5 +1,5 @@
 import { Player } from './player';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { firstSheet, fromGraph, type DocumentData } from './contract';
 import { projectScene, vector } from './scene';
 import type { SyncStatus } from './sync';
@@ -52,8 +52,9 @@ export function BoardViewer({ data, status }: { data: DocumentData; status?: Syn
   const scroller = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [size, resize] = useState({ width: 1, height: 1 });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scroller.current!;
+    resize({ width: el.clientWidth, height: el.clientHeight });
     const observer = new ResizeObserver(() => resize({ width: el.clientWidth, height: el.clientHeight }));
     observer.observe(el);
     return () => observer.disconnect();

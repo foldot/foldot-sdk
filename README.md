@@ -275,6 +275,8 @@ Use `const root = comment(x, y, text, pageId)` and `board.edit([root])`. Add an 
 
 ### Shared room checkpoints
 
+Use `compareGraphs(saved, current)` on two board graphs. It returns sorted entity IDs under added, changed and removed. A relationship change counts against its source entity. Entity order and property key order do not count as changes. Compare snapshots of the same board because IDs are local to a document.
+
 `sharedVersions('/versions', room)` returns list(), save(name) and read(id) methods. Save captures the most recent committed server graph. Wait for Live before saving. The read method returns DocumentData suitable for a new Board. Keep the edit key private.
 
 ### Workshop timer
