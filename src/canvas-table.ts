@@ -96,8 +96,10 @@ export function parseBoardClipboard(text: string): string[][] {
 }
 
 export function pasteBoardTableRange(table: BoardTable, range: BoardCellRange, text: string): BoardTable {
-  const rows = parseBoardClipboard(text);
   const { top, left } = rangeBounds(range);
+  return pasteRows(table, top, left, parseBoardClipboard(text));
+}
+function pasteRows(table: BoardTable, top: number, left: number, rows: string[][]): BoardTable {
   const columns = [...table.columns];
   const width = Math.min(100, left + Math.max(...rows.map((row) => row.length)));
   while (columns.length < width) columns.push({ id: `column-${crypto.randomUUID()}`, title: '' });
@@ -202,4 +204,35 @@ export function deleteTableColumn(t: BoardTable, column: number): BoardTable {
   const cells = { ...t.cells };
   for (let row = 0; row < t.rowCount; row++) delete cells[cellKey(row, t.columns[column].id)];
   return { ...t, cells, columns: t.columns.filter((_, i) => i !== column) };
+}
+
+// Paste into the rows a user can see, preserving the stored order and hidden cells.
+export function pasteTableView(
+  table: BoardTable,
+  view: TableView,
+  row: number,
+  column: number,
+  text: string,
+): BoardTable {
+  const data = parseBoardClipboard(text);
+  const rows = tableRows(table, view);
+  const start = rows.indexOf(row);
+  if (start < 0 || !Number.isInteger(column) || column < 0 || !table.columns[column])
+    throw Error('Cell outside table');
+  if (!view.query?.trim() && !view.sort) {
+    if (row + data.length > 1000 || data.some((r) => column + r.length > 100))
+      throw Error('Paste exceeds the table limit of 1,000 rows or 100 columns.');
+    return pasteRows(table, row, column, data);
+  }
+  if (start + data.length > rows.length || data.some((r) => column + r.length > table.columns.length))
+    throw Error('Paste does not fit. Clear sorting and filters or paste a smaller range.');
+  const cells = { ...table.cells };
+  data.forEach((line, i) =>
+    line.forEach((value, j) => {
+      const key = cellKey(rows[start + i], table.columns[column + j].id);
+      if (value) cells[key] = value;
+      else delete cells[key];
+    }),
+  );
+  return { ...table, cells };
 }

@@ -347,3 +347,15 @@ test('aspect cropping preserves center and area and pans into the original margi
   const board = new Board({ title: 'photo', version: 1, shapes: [square] });
   assert.deepEqual(new Board(board.graph()).query()[0], board.query()[0]);
 });
+import { pasteTableView } from '../src/canvas-table';
+test('view paste maps to stored rows, leaves filtered rows untouched and rejects overflow atomically', () => {
+  const t = pasteTableView(normalizeBoardTable({}), {}, 0, 0, 'Task 3\tBob\nOther\tSam\nTask 1\tLee');
+  const view = { query: 'Task', sort: { column: 0 } };
+  const next = pasteTableView(t, view, 2, 1, 'First\nLast');
+  assert.equal(next.cells['2:column-2'], 'First');
+  assert.equal(next.cells['0:column-2'], 'Last');
+  assert.equal(next.cells['1:column-2'], 'Sam');
+  assert.throws(() => pasteTableView(t, view, 2, 1, 'A\nB\nC'), /does not fit/);
+  assert.equal(t.cells['2:column-2'], 'Lee');
+  assert.equal(pasteTableView(t, {}, 3, 1, 'A\tB\nC\tD').rowCount, 5);
+});

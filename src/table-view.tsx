@@ -5,6 +5,7 @@ import {
   deleteBoardTableRows,
   deleteTableColumn,
   tableRows,
+  pasteTableView,
   cellKey,
   rowKey,
   setTableCell,
@@ -31,10 +32,42 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
   const [sort, order] = useState<TableView['sort']>();
   const [wrap, toggle] = useState(false);
   const [error, warn] = useState('');
+  const [recovery, recover] = useState<string>();
+  const draft = useRef<{ row: string; column: string; base: string; text: string } | undefined>(undefined);
   const [page, go] = useState(0);
   const matches = tableRows(t, { query, column, sort });
   const index = Math.min(page, Math.max(0, Math.ceil(matches.length / 50) - 1));
   const visible = matches.slice(index * 50, index * 50 + 50);
+  // Preserve unsaved input even when a remote edit remounts or filters out the cell.
+  useLayoutEffect(() => {
+    const active = draft.current;
+    if (!active) return;
+    const row = visible.find((i) => rowKey(t, i) === active.row);
+    const current = row === undefined ? undefined : (t.cells[cellKey(row, active.column)] ?? '');
+    if (row === undefined || !t.columns.some((c) => c.id === active.column) || current !== active.base) {
+      if (active.text !== current && active.text !== active.base) recover(active.text);
+      draft.current = undefined;
+    }
+  }, [t]);
+  const [destination, moveTo] = useState<{ row: string; column: string }>();
+  useLayoutEffect(() => {
+    if (!destination) return;
+    const pos = matches.findIndex((i) => rowKey(t, i) === destination.row);
+    const col = t.columns.findIndex((c) => c.id === destination.column);
+    if (pos >= 0 && col >= 0) {
+      const page = Math.floor(pos / 50);
+      if (page !== index) {
+        go(page);
+        return;
+      }
+      const input = modal.current?.querySelector<HTMLTextAreaElement>(
+        'textarea[data-cell="' + matches[pos] + '-' + col + '"]',
+      );
+      input?.focus();
+      input?.select();
+    }
+    moveTo(undefined);
+  }, [destination, index, t, query, sort, column]);
   const title = (i: number) => t.columns[i].title || 'Column ' + (i + 1);
   const heading = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
@@ -44,6 +77,7 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
     return () => d.close();
   }, []);
   function update(run: (t: BoardTable) => BoardTable) {
+    warn('');
     const shapes = board.get().shapes;
     const s = shapes.find((item) => item.id === shape.id);
     if (!s?.table || s.locked || ancestors(s, new Map(shapes.map((v) => [v.id, v]))).some((f) => f.locked)) {
@@ -123,6 +157,18 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
         <button onClick={() => download(new Blob([tableCSV(t)]), 'table.csv')}>Download CSV</button>
       </div>
       {error && <p role="alert">{error}</p>}
+      {recovery !== undefined && (
+        <div className="pr-recovered-cell" role="alert">
+          <span>Cell changed. Copy your unsaved edit before closing.</span>
+          <textarea
+            aria-label="Unsaved cell edit"
+            readOnly
+            value={recovery}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <button onClick={() => recover(undefined)}>Dismiss</button>
+        </div>
+      )}
       <div className="pr-grid-scroll">
         <table>
           <thead>
@@ -213,6 +259,32 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
                     <td key={c.id}>
                       <textarea
                         key={value}
+                        data-cell={row + '-' + j}
+                        onInput={(e) => {
+                          draft.current = {
+                            row: rowKey(t, row),
+                            column: c.id,
+                            base: value,
+                            text: e.currentTarget.value,
+                          };
+                        }}
+                        onPaste={(e) => {
+                          const text = e.clipboardData.getData('text/plain');
+                          if (!text.includes('\t') && !/[\r\n]/.test(text)) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          try {
+                            update((cur) => {
+                              if (rowKey(cur, row) !== rowKey(t, row) || cur.columns[j]?.id !== c.id)
+                                throw Error('Table changed. Select the cell again.');
+                              const result = pasteTableView(cur, { query, column, sort }, row, j, text);
+                              draft.current = undefined;
+                              return result;
+                            });
+                          } catch (error) {
+                            warn(error instanceof Error ? error.message : 'Unable to paste cells.');
+                          }
+                        }}
                         aria-label={'Row ' + (row + 1) + ' column ' + (j + 1)}
                         rows={wrap ? 3 : 1}
                         wrap={wrap ? 'soft' : 'off'}
@@ -224,13 +296,28 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
                             e.currentTarget.value = value;
                             e.currentTarget.blur();
                           }
-                          if (e.key === 'Enter' && !e.shiftKey) {
+                          if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                            const width = t.columns.length;
+                            const next =
+                              matches.indexOf(row) * width +
+                              j +
+                              (e.key === 'Enter' ? width : e.shiftKey ? -1 : 1);
+                            if (next < 0 || next >= matches.length * width) {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.currentTarget.blur();
+                              }
+                              return;
+                            }
                             e.preventDefault();
+                            const nextRow = matches[Math.floor(next / width)];
+                            moveTo({ row: rowKey(t, nextRow), column: t.columns[next % width].id });
                             e.currentTarget.blur();
                           }
                         }}
                         onBlur={(e) => {
                           const next = e.target.value;
+                          draft.current = undefined;
                           if (next === value) return;
                           update((cur) => {
                             if (
@@ -238,7 +325,7 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
                               cur.columns[j]?.id !== c.id ||
                               (cur.cells[cellKey(row, c.id)] ?? '') !== value
                             ) {
-                              warn('Cell changed. Reopen it before editing.');
+                              recover(next);
                               return cur;
                             }
                             return setTableCell(cur, row, j, next);

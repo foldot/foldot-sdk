@@ -223,7 +223,7 @@ Use `setTableCell(table, row, column, value)` for literal text, or `pasteBoardTa
 
 ### Table views
 
-Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })` to get source indices for a filtered, naturally sorted view. Omit column for global search. Filtering and sorting are local. Apply `growTable`, `deleteBoardTableRows` or `deleteTableColumn` to the original table. Structural edits are shared and undoable.
+Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })` to get source indices for a filtered, naturally sorted view. Omit column for global search. Filtering and sorting are local. Apply `growTable`, `deleteBoardTableRows` or `deleteTableColumn` to the original table. Structural edits are shared and undoable. Use `pasteTableView(table, view, row, column, text)` to paste tab-separated cells in display order. Supply zero-based source indices for the starting cell. Sorted or filtered views reject out-of-range pastes. A plain view can expand up to 1,000 rows and 100 columns. The returned table can be applied as a single edit.
 
 ### Branching diagrams
 
