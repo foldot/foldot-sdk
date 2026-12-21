@@ -3026,7 +3026,20 @@ export function Pinraft({
         </div>
       )}
       {panel === 'properties' && picked.length > 0 && (
-        <Inspector reveal={reveal} ctx={ctx} extensions={extensions} close={() => panelTo('')} />
+        <Inspector
+          showCluster={() => {
+            panelTo('');
+            fit(
+              projectScene(board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id)).filter(
+                (s) => selection.has(s.id),
+              ),
+            );
+          }}
+          reveal={reveal}
+          ctx={ctx}
+          extensions={extensions}
+          close={() => panelTo('')}
+        />
       )}
       {presence && !play && (
         <FollowControls

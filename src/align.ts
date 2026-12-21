@@ -82,3 +82,40 @@ export function selectionSpacing(items: readonly Shape[], direction: 'horizontal
   };
   return { gap, edits };
 }
+
+// Stable category order and visual bounds keep a repeated clustering action idempotent.
+export function clusterNotes(items: readonly Shape[], by: 'color' | 'tag') {
+  if (!siblings(items) || items.some((s) => s.kind !== 'note' || s.group)) return [];
+  const entries = items
+    .map((item) => ({ item, box: rotatedBounds(item) }))
+    .sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+  const groups = new Map<string, typeof entries>();
+  for (const row of entries) {
+    const s = row.item;
+    const key =
+      by === 'color'
+        ? s.fill.toLowerCase()
+        : (s.text.match(/(?:^|\s)#([\p{L}\p{M}\p{N}_-]+)/u)?.[1] ?? '').normalize().toLowerCase();
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  if (groups.size < 2) return [];
+  const edits: Shape[] = [];
+  let left = Math.min(...entries.map((row) => row.box.x));
+  const top = entries[0].box.y;
+  for (const [, group] of [...groups].sort(([a], [b]) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? -1 : 1))) {
+    let nextY = top,
+      width = 0;
+    for (const { item, box } of group) {
+      const x = item.x + (left - box.x),
+        y = item.y + (nextY - box.y);
+      if (Math.abs(x) >= 1e8 || Math.abs(y) >= 1e8) return [];
+      if (Math.abs(x - item.x) > 1e-6 || Math.abs(y - item.y) > 1e-6) edits.push({ ...item, x, y });
+      nextY += box.height + 24;
+      width = Math.max(width, box.width);
+    }
+    left += width + 72;
+  }
+  return edits;
+}

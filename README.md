@@ -318,3 +318,5 @@ MIT. Adapted viewport, arrangement, table, reading order, graph layout and perso
 Use `board.update(id, { lineHeight: 1.6, letterSpacing: -0.025 })` for 160% line height and −2.5% tracking. The graph stores a font-size multiplier (0.5–5) and em units (−0.2–2). Omit both to keep the defaults by shape type. Use matching editor and server builds for rooms with these fields.
 
 Use `matchesAttribute(source, candidate, 'fill')` with a projected scene to build custom selection tools. Other modes are `'type'`, `'text style'` and `'component'`. The predicate compares two shapes only. Filter for page, visibility and edit permissions in the host. Text style compares base typography and ink, independent of inline marks. Component matching includes the source and direct instances.
+
+For workshop layouts, call `clusterNotes(selection, 'tag')` or `clusterNotes(selection, 'color')`. Pass ungrouped, editable sticky notes from one free-layout parent. The result contains only changed shapes. Apply a nonempty result with one `board.edit(changes)` call for a single undo step. The host controls permissions and viewport.

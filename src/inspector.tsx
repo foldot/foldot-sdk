@@ -5,7 +5,7 @@ import { ancestors } from './contract';
 import { instantiate, componentLibrary, swapInstance } from './library';
 import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
-import { alignSelection, gridSelection, selectionSpacing, type Alignment } from './align';
+import { alignSelection, clusterNotes, gridSelection, selectionSpacing, type Alignment } from './align';
 import { isPolygon } from './geometry';
 import { frameLayout } from './frame-layout';
 import { type Board, type Shape } from './model';
@@ -55,10 +55,12 @@ function CustomPanel({
 export function Inspector({
   ctx,
   reveal,
+  showCluster,
   close,
   extensions,
 }: {
   ctx: EditorContext;
+  showCluster: () => void;
   reveal: (id: string) => boolean;
   close: () => void;
   extensions?: Record<string, Extension>;
@@ -203,6 +205,30 @@ export function Inspector({
               >
                 Detach selected instances
               </button>
+            </>
+          )}
+          {free && !locked && selection.every((v) => v.kind === 'note' && !v.group) && (
+            <>
+              <b>Cluster notes</b>
+              <div className="pr-inspect-grid">
+                {(['color', 'tag'] as const).map((by) => {
+                  const edits = clusterNotes(selection, by);
+                  return (
+                    <button
+                      key={by}
+                      disabled={!edits.length}
+                      onClick={() => {
+                        board.edit(edits);
+                        showCluster();
+                      }}
+                    >
+                      {by === 'color' ? 'By color' : 'By #tag'}
+                    </button>
+                  );
+                })}
+              </div>
+              <small>One column per color or first #tag. Untagged notes come last.</small>
+              <hr />
             </>
           )}
           <b>Align</b>

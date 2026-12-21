@@ -350,3 +350,26 @@ test('match base styles without conflating gradients, tracking or unrelated comp
   );
   assert.ok(!matchesAttribute(red, { ...circle, outline: true }, 'fill'));
 });
+test('cluster notes by color or first Unicode tag without changing identities or grouping', async () => {
+  const { clusterNotes } = await import('../src/align');
+  const a = shape('note', 0, 0, { text: '#UX #second', fill: '#ff0000', angle: 0.3 });
+  const b = shape('note', 200, 0, { text: '第二 #体验', fill: '#00ff00' });
+  const c = shape('note', 450, 0, { text: 'also #ux', fill: '#00FF00' });
+  const d = shape('note', 50, 250, { text: 'none', fill: '#FF0000' });
+  const items = [a, b, c, d];
+  for (const mode of ['tag', 'color'] as const) {
+    const edits = clusterNotes(items, mode);
+    const next = items.map((s) => edits.find((v) => v.id === s.id) ?? s);
+    assert.deepEqual(clusterNotes(next, mode), []);
+    assert.deepEqual(
+      next.map((s) => s.text),
+      items.map((s) => s.text),
+    );
+    if (mode === 'tag') {
+      assert.ok(next[2].y > next[0].y);
+      assert.ok(next[3].x > next[1].x);
+    } else assert.equal(next[1].x, next[2].x);
+  }
+  for (const patch of [{ locked: true }, { parent: 'another' }, { group: 'set' }, { page: 'elsewhere' }])
+    assert.deepEqual(clusterNotes([{ ...a, ...patch }, b], 'tag'), []);
+});
