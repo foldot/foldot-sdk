@@ -1,6 +1,6 @@
 import type { Shape } from './contract';
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 export type Endpoints = Point & { tx: number; ty: number; vertical?: boolean; below?: number };
 const subdivisions = 24;
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
@@ -16,6 +16,7 @@ export function traceWire(
   via: Shape['waypoints'] = [],
   labelPercent?: number,
   measure = false,
+  detour?: Point[] | null,
 ) {
   const { x, y, tx, ty, vertical } = ends;
   const center = point((x + tx) / 2, (y + ty) / 2);
@@ -25,7 +26,7 @@ export function traceWire(
   const vertices = [start, ...points, end];
   const grips: Point[] = [];
   const samples = [start];
-  const sample = measure || points.length > 0 || labelPercent !== undefined;
+  const sample = measure || points.length > 0 || labelPercent !== undefined || !!detour;
   let d = 'M ' + x + ' ' + y;
   const line = (p: Point, axis?: 'H' | 'V') => {
     d += axis === 'H' ? ' H ' + p.x : axis === 'V' ? ' V ' + p.y : ' L ' + p.x + ' ' + p.y;
@@ -65,7 +66,25 @@ export function traceWire(
     return point((next.x - prev.x) * scale, (next.y - prev.y) * scale);
   }
   const mid = point(center.x + (vertical ? bend : 0), center.y + (vertical ? 0 : bend));
-  if (routing === 'curve' && !via.length) {
+  if (detour) {
+    // Round only the corners of the collision-free polyline. A radius of
+    // 32 keeps each quarter turn within the obstacle clearance.
+    let last = start;
+    for (let i = 0; i < detour.length; i++) {
+      const c = detour[i],
+        prev = detour[i - 1] ?? start,
+        next = detour[i + 1] ?? end;
+      const before = distance(c, prev),
+        after = distance(c, next);
+      const radius = routing === 'curve' ? Math.min(32, before / 2, after / 2) : 0;
+      const enter = radius ? mix(c, prev, radius / before) : c;
+      const leave = radius ? mix(c, next, radius / after) : c;
+      if (distance(enter, last) > 0.00001) line(enter, enter.y === last.y ? 'H' : 'V');
+      if (radius) cubic(enter, mix(enter, c, 0.55228475), mix(leave, c, 0.55228475), leave);
+      last = leave;
+    }
+    line(end, last.y === end.y ? 'H' : 'V');
+  } else if (routing === 'curve' && !via.length) {
     // Preserve the single-bend route when there are no explicit waypoints.
     const main = vertical ? ty - y : tx - x;
     const across = vertical ? tx - x : ty - y;
@@ -106,22 +125,24 @@ export function traceWire(
   }
   let length = 0;
   for (let i = 1; i < samples.length; i++) length += distance(samples[i - 1], samples[i]);
-  let label = mid;
-  if ((via.length || labelPercent !== undefined) && length) {
-    let remaining = (length * (labelPercent ?? 50)) / 100;
+  function atPercent(percent: number) {
+    let remaining = (length * percent) / 100;
     for (let i = 1; i < samples.length; i++) {
       const a = samples[i - 1],
         b = samples[i],
         span = distance(a, b);
       if (span && remaining <= span) {
-        label = mix(a, b, remaining / span);
-        break;
+        return mix(a, b, remaining / span);
       }
       remaining -= span;
     }
+    return mid;
   }
+  if (detour) grips.push(atPercent(50));
+  const label =
+    (via.length || detour || labelPercent !== undefined) && length ? atPercent(labelPercent ?? 50) : mid;
   let bounds;
-  if (via.length) {
+  if (via.length || detour) {
     const xs = samples.map((p) => p.x),
       ys = samples.map((p) => p.y);
     const left = Math.min(...xs),
@@ -130,6 +151,7 @@ export function traceWire(
   }
   return {
     ...ends,
+    detour,
     d,
     mx: label.x,
     my: label.y,
@@ -138,7 +160,7 @@ export function traceWire(
     grips,
     bounds,
     length:
-      via.length || measure
+      via.length || measure || detour
         ? length
         : routing === 'elbow'
           ? Math.abs(tx - x) + Math.abs(ty - y)
@@ -148,8 +170,20 @@ export function traceWire(
 }
 
 /** Nearest position along the rendered wire, expressed as a whole percent. */
-export function wireLabelPercent(w: Shape, ends: Endpoints & { bend: number }, target: Point) {
-  const { samples, length } = traceWire(ends, w.routing, ends.bend, w.waypoints, undefined, true);
+export function wireLabelPercent(
+  w: Shape,
+  ends: Endpoints & { bend: number; detour?: Point[] | null },
+  target: Point,
+) {
+  const { samples, length } = traceWire(
+    ends,
+    w.routing,
+    ends.bend,
+    w.autoRoute && w.routing !== 'straight' ? undefined : w.waypoints,
+    undefined,
+    true,
+    ends.detour,
+  );
   if (!samples || !length) return w.labelPercent ?? 50;
   let closest = Infinity,
     at = 0,

@@ -1,3 +1,6 @@
+import { autoRouting } from './obstacles';
+import { traceWire } from './waypoints';
+import { Route as RouteSymbol } from 'lucide-react';
 import { wireOffset, wireLabelPercent } from './waypoints';
 import { routes as routeTypes, RouteIcon, WaypointTools, WaypointHandles } from './route-controls';
 import { LineSettings, dashChoices, ends } from './line-settings';
@@ -450,10 +453,19 @@ export function Foldot({
   const activePath = activeWire && routes.get(activeWire.id);
   const latestRoutes = useRef(routes);
   latestRoutes.current = routes;
-  const pointCount = activeWire?.waypoints?.length ?? 0;
+  const automatic = !!activeWire && autoRouting(activeWire);
+  const pointCount = automatic ? 0 : (activeWire?.waypoints?.length ?? 0);
   const selectedPoint = Math.max(0, Math.min(pointCount - 1, pointIndex));
   const [bending, previewBend] = useState<number>();
-  const bendValue = bending ?? activePath?.bend ?? 0;
+  const bendValue =
+    bending ??
+    (activePath?.detour
+      ? Math.round(
+          activePath.vertical
+            ? activePath.grips[0].x - (activePath.x + activePath.tx) / 2
+            : activePath.grips[0].y - (activePath.y + activePath.ty) / 2,
+        )
+      : (activePath?.bend ?? 0));
   function styleWire(patch: Partial<Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads' | 'routing'>>) {
     if (!activeWire) return;
     const current = board.get().shapes.find((s) => s.id === activeWire.id);
@@ -461,7 +473,7 @@ export function Foldot({
   }
   function saveRoute(
     w: Shape,
-    patch: Partial<Pick<Shape, 'waypoints' | 'bend' | 'routing' | 'labelPercent'>>,
+    patch: Partial<Pick<Shape, 'waypoints' | 'bend' | 'routing' | 'labelPercent' | 'autoRoute'>>,
   ) {
     const current = board.get().shapes.find((s) => s.id === w.id);
     const original = routes.get(w.id);
@@ -474,6 +486,7 @@ export function Foldot({
       current.to !== w.to ||
       current.routing !== w.routing ||
       current.bend !== w.bend ||
+      current.autoRoute !== w.autoRoute ||
       current.labelPercent !== w.labelPercent ||
       latestRoutes.current.get(w.id)?.d !== original.d ||
       JSON.stringify(current.waypoints) !== JSON.stringify(w.waypoints)
@@ -487,21 +500,31 @@ export function Foldot({
       return;
     board.update(w.id, patch);
   }
+  function toggleRouting() {
+    if (!activeWire || activeWire.routing === 'straight') return;
+    saveRoute(activeWire, { autoRoute: automatic ? undefined : true });
+    setPointIndex(0);
+  }
   function setBend(w: Shape, bend?: number) {
-    saveRoute(w, { bend, routing: 'curve' });
+    saveRoute(w, {
+      bend,
+      routing: 'curve',
+      autoRoute: undefined,
+      waypoints: automatic ? undefined : w.waypoints,
+    });
   }
   function savePoints(w: Shape, points: NonNullable<Shape['waypoints']>, i: number) {
-    saveRoute(w, { waypoints: points.length ? points : undefined });
+    saveRoute(w, { waypoints: points.length ? points : undefined, autoRoute: undefined });
     setPointIndex(Math.max(0, Math.min(i, points.length - 1)));
   }
   function addPoint(i = pointCount ? selectedPoint + 1 : 0) {
     if (!activeWire || !activePath || pointCount >= 32) return;
-    const points = [...(activeWire.waypoints ?? [])];
+    const points = automatic ? [] : [...(activeWire.waypoints ?? [])];
     points.splice(i, 0, wireOffset(activePath, activePath.grips[i]));
     savePoints(activeWire, points, i);
   }
   function removePoint(i = selectedPoint) {
-    if (!activeWire?.waypoints) return;
+    if (automatic || !activeWire?.waypoints) return;
     savePoints(
       activeWire,
       activeWire.waypoints.filter((_, k) => i !== k),
@@ -513,7 +536,7 @@ export function Foldot({
     setPointIndex(0);
   }
   function nudgePoint(dx: number, dy: number) {
-    if (!activeWire?.waypoints) return;
+    if (automatic || !activeWire?.waypoints) return;
     const points = [...activeWire.waypoints];
     const [x, y] = points[selectedPoint];
     points[selectedPoint] = [x + dx, y + dy];
@@ -944,6 +967,7 @@ export function Foldot({
       edgeId,
       rule: currentRule.current,
       routing: nextRouting,
+      autoRoute: true,
     });
     if (!result.ok) {
       tell(result.reason);
@@ -1473,11 +1497,11 @@ export function Foldot({
       track(
         (p) => {
           const delta = (activePath.vertical ? p.x - at.x : p.y - at.y) / z;
-          next = Math.max(-10000, Math.min(10000, Math.round(activePath.bend + delta)));
+          next = Math.max(-10000, Math.min(10000, Math.round(bendValue + delta)));
           previewBend(next);
         },
         () => {
-          if (next === undefined || next === activePath.bend) return;
+          if (next === undefined || next === bendValue) return;
           const latest = board.get();
           if (latest !== all) {
             const now = new Map(latest.shapes.map((s) => [s.id, s]));
@@ -2729,7 +2753,7 @@ export function Foldot({
   const bendBy = (delta: number) => {
     if (!activeWire || !activePath) return;
     if (pointCount) nudgePoint(activePath.vertical ? delta : 0, activePath.vertical ? 0 : delta);
-    else setBend(activeWire, Math.max(-10000, Math.min(10000, activePath.bend + delta)));
+    else setBend(activeWire, Math.max(-10000, Math.min(10000, bendValue + delta)));
   };
   const wireCommands: QuickAction[] =
     activeWire && activePath && !activeWire.locked
@@ -2776,6 +2800,12 @@ export function Foldot({
                     (ends.findIndex(([k]) => k === (activeWire.arrowheads ?? 'end')) + 1) % ends.length
                   ][0],
               }),
+          },
+          {
+            label: 'Auto route',
+            hint: 'Shift Q',
+            disabled: activeWire.routing === 'straight',
+            run: toggleRouting,
           },
           { label: 'Decrease bend', hint: '[', run: () => bendBy(-10) },
           { label: 'Increase bend', hint: ']', run: () => bendBy(10) },
@@ -2962,7 +2992,12 @@ export function Foldot({
           }
           if (addPoint !== undefined) return;
           if (bend) {
-            if (activeWire?.id === bend && !activeWire.locked && activeWire.routing !== 'straight')
+            if (
+              activeWire?.id === bend &&
+              !automatic &&
+              !activeWire.locked &&
+              activeWire.routing !== 'straight'
+            )
               setBend(activeWire);
             return;
           }
@@ -3421,6 +3456,21 @@ export function Foldot({
                 );
               } else if (active && bending !== undefined)
                 route = routeWire(route, 'curve', bending, undefined, w.labelPercent);
+              else if (
+                active &&
+                wirePreview?.id === w.id &&
+                wirePreview.labelPercent !== undefined &&
+                autoRouting(w)
+              )
+                route = traceWire(
+                  route,
+                  w.routing,
+                  route.bend,
+                  undefined,
+                  wirePreview.labelPercent,
+                  false,
+                  route.detour,
+                );
               else if (active && wirePreview?.id === w.id)
                 route = routeWire(
                   route,
@@ -3449,6 +3499,15 @@ export function Foldot({
                   />
                   <path
                     data-wire={w.id}
+                    data-route={
+                      autoRouting(w)
+                        ? route.detour === null
+                          ? 'blocked'
+                          : route.detour
+                            ? 'detour'
+                            : 'clear'
+                        : undefined
+                    }
                     d={path}
                     stroke="transparent"
                     strokeWidth={14 / z}
@@ -3746,6 +3805,27 @@ export function Foldot({
             </button>
           ))}
           <em />
+          <button
+            type="button"
+            className="pr-auto-route"
+            aria-label="Auto route"
+            aria-pressed={automatic}
+            disabled={activeWire.routing === 'straight'}
+            onClick={toggleRouting}
+            title={
+              activeWire.routing === 'straight'
+                ? 'Choose a curve or elbow to route around objects'
+                : 'Auto route · Shift Q'
+            }
+          >
+            <RouteSymbol />
+            <span>Auto</span>
+          </button>
+          {automatic && activePath?.detour === null && (
+            <div className="pr-route-alert" role="status">
+              No clear route. Move a shape or add a waypoint.
+            </div>
+          )}
           <LineSettings key={activeWire.id} wire={activeWire} change={styleWire} />
           <em />
           <WaypointTools
@@ -3786,7 +3866,7 @@ export function Foldot({
               </label>
               <Btn
                 label="Reset connector bend"
-                disabled={activeWire.bend === undefined || activeWire.routing === 'straight'}
+                disabled={automatic || activeWire.bend === undefined || activeWire.routing === 'straight'}
                 run={() => setBend(activeWire)}
               >
                 <RotateCcw />

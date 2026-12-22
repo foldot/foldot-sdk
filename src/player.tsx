@@ -1,3 +1,4 @@
+import { autoRouting, obstacleIndex, type Obstacles } from './obstacles';
 import { ArrowMarker, DiagramLine } from './visual';
 import { inletOffsets, type Ports, wirePath } from './connector';
 import { ancestors, isOverlay, usesDestination, type Overlay, type PrototypeTransition } from './contract';
@@ -318,6 +319,12 @@ function Playback({
         b = ids.get(to)!;
       return [{ s, a, b, pinnedA: !!fixed(a), pinnedB: !!fixed(b) }];
     });
+    // Fixed items live on a separate surface. Reuse two sorted indexes
+    // and translate only the queried rectangles when the viewport scrolls.
+    const auto = links.some(({ s }) => autoRouting(s));
+    const stationary = auto && slide.some(fixed);
+    const blocks = auto ? obstacleIndex(slide, (s) => !fixed(s)) : undefined;
+    const pinnedBlocks = stationary ? obstacleIndex(slide, (s) => !!fixed(s)) : undefined;
     const inlets = inletOffsets(
       links.filter(({ s }) => s.kind === 'wire').map(({ s }) => s),
       ids,
@@ -479,6 +486,8 @@ function Playback({
                 ids={ids}
                 marker={marker}
                 inlet={inlets.get(s.id)}
+                blocks={pinned ? pinnedBlocks : blocks}
+                otherBlocks={pinned ? blocks : pinnedBlocks}
                 pinnedA={pinnedA}
                 pinnedB={pinnedB}
               />
@@ -490,7 +499,7 @@ function Playback({
     return (
       <Screen
         pinned={surface(true)}
-        trackEdges={links.some((e) => e.pinnedA !== e.pinnedB)}
+        trackEdges={stationary || links.some((e) => e.pinnedA !== e.pinnedB)}
         key={frame.id}
         frame={frame}
         factor={factor}
@@ -700,6 +709,8 @@ function PlaybackLink({
   end,
   marker,
   inlet,
+  blocks,
+  otherBlocks,
   ids,
   pinnedA,
   pinnedB,
@@ -709,6 +720,8 @@ function PlaybackLink({
   end: Shape;
   marker: string;
   inlet?: Ports;
+  blocks?: Obstacles;
+  otherBlocks?: Obstacles;
   ids: Map<string, Shape>;
   pinnedA: boolean;
   pinnedB: boolean;
@@ -718,7 +731,31 @@ function PlaybackLink({
   const a = pinnedA && !pinnedB ? shift(start) : start;
   const b = pinnedB && !pinnedA ? shift(end) : end;
   const wire = s.kind === 'wire';
-  const path = wirePath(s, a, b, ids, inlet);
+  const obstacles: Obstacles | undefined =
+    blocks && otherBlocks
+      ? (area) => {
+          const sign = pinnedA && pinnedB ? -1 : 1;
+          const x = sign * offset.x,
+            y = sign * offset.y;
+          const moved = otherBlocks({
+            left: area.left - x,
+            right: area.right - x,
+            top: area.top - y,
+            bottom: area.bottom - y,
+          });
+          return [
+            ...blocks(area),
+            ...moved.map((b) => ({
+              ...b,
+              left: b.left + x,
+              right: b.right + x,
+              top: b.top + y,
+              bottom: b.bottom + y,
+            })),
+          ];
+        }
+      : blocks;
+  const path = wirePath(s, a, b, ids, inlet, obstacles);
   const { mx, my, d } = path;
   return (
     <g>

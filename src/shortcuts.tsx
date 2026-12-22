@@ -62,6 +62,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Straight path', '1'],
     ['Bézier curve', '2'],
     ['Elbow path', '3'],
+    ['Auto route', 'Shift Q'],
     ['Cycle line pattern', 'Shift D'],
     ['Cycle arrowheads', 'Shift E'],
     ['Reverse connector', 'Shift R'],

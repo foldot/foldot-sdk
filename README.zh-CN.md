@@ -99,6 +99,10 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
 
+## 自动避障
+
+在 main 上使用 `connectShapes(board, from, to, { routing: 'curve', autoRoute: true })`，或用 `board.update(id, { autoRoute: true })` 开启。编辑器对新建曲线和折线默认开启。SDK 创建函数需要显式开启。将当前页可见物体的投影坐标传给 `diagramPaths`。结果中的 `detour` 在无需绕行时为 undefined，绕行时为临时拐点列表，受阻时为 null。请直接渲染 `d`，避免把临时拐点写入画板。[接入示例](README.md#automatic-connector-routing)需要配套的 main 版本。
+
 ## 途经点和沿线标签
 
 在 main 上，`waypoints` 保存 1 至 32 对坐标，原点为两端落点的中点。`diagramPaths` 返回途经点和各段可插入新点的位置。用 `wireOffset` 将画布坐标转换为偏移，用 `wireLabelPercent` 将指针位置投影到连线上。`labelPercent` 是从起点量起的整数百分比，范围 5 至 95。反向时会同步翻转点序和标签位置。删除途经点属性会恢复单弯曲线。多个点作为一组同步，离线同时修改同一组点时需要协调。[可编译示例](README.md#waypoints-and-labels)需要三端配套的 main 版本。

@@ -96,7 +96,7 @@ export function Screen({
         {pinned && (
           <div className="pr-stationary">
             <div className="pr-world" style={{ transform: 'scale(' + factor + ')' }}>
-              {pinned}
+              <ScrollOffset.Provider value={offset}>{pinned}</ScrollOffset.Provider>
             </div>
           </div>
         )}

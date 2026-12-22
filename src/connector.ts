@@ -1,3 +1,4 @@
+import { autoRouting, detourFor, obstacleIndex, type Obstacles } from './obstacles';
 import { traceWire, type Endpoints as Ends } from './waypoints';
 import { isPolygon, polygonPoints } from './geometry';
 import { rotatedBounds } from './viewport';
@@ -184,10 +185,23 @@ export function connector(a: Shape, b: Shape, ids: ReadonlyMap<string, Shape>, r
   return connectorPath(connectionEnds(a, b, ids), routing);
 }
 
-export function wirePath(w: Shape, a: Shape, b: Shape, ids: ReadonlyMap<string, Shape>, ports?: Ports) {
+export function wirePath(
+  w: Shape,
+  a: Shape,
+  b: Shape,
+  ids: ReadonlyMap<string, Shape>,
+  ports?: Ports,
+  blocks?: Obstacles,
+) {
   const ends = connectionEnds(a, b, ids, ports, true);
-  const bend = (w.routing ?? 'curve') === 'curve' ? (w.bend ?? ports?.bend ?? 0) : 0;
-  return routeWire(ends, w.routing, bend, w.waypoints, w.labelPercent);
+  const auto = autoRouting(w);
+  const bend = (w.routing ?? 'curve') === 'curve' ? ((auto ? undefined : w.bend) ?? ports?.bend ?? 0) : 0;
+  if (auto && blocks) {
+    const direct = traceWire(ends, w.routing, bend, undefined, w.labelPercent, true);
+    const turns = detourFor(w, a, b, ends, direct.samples!, ids, blocks);
+    return traceWire(ends, w.routing, turns ? 0 : bend, undefined, w.labelPercent, false, turns);
+  }
+  return routeWire(ends, w.routing, bend, auto ? undefined : w.waypoints, w.labelPercent);
 }
 export function routeWire(
   ends: Ends,
@@ -212,12 +226,13 @@ export function diagramPaths(
   shown: (s: Shape) => boolean = () => true,
 ) {
   const offsets = inletOffsets(wires, ids, shown);
+  const blocks = wires.some(autoRouting) ? obstacleIndex(ids.values(), shown) : undefined;
   const paths = new Map<string, ReturnType<typeof wirePath>>();
   for (const w of wires) {
     const a = ids.get(w.from!),
       b = ids.get(w.to!);
     if (w.kind === 'wire' && !w.hidden && a && b && shown(a) && shown(b))
-      paths.set(w.id, wirePath(w, a, b, ids, offsets.get(w.id)));
+      paths.set(w.id, wirePath(w, a, b, ids, offsets.get(w.id), blocks));
   }
   return paths;
 }

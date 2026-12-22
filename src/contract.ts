@@ -197,6 +197,8 @@ export type Shape = {
   from?: string;
   /** Curve midpoint offset in board units. Positive is down for horizontal links, right for vertical. */
   bend?: number;
+  /** Recompute a clear path for a curved or elbow wire. Manual controls stay stored. */
+  autoRoute?: boolean;
   /** Ordered offsets from the midpoint of the two attachment points, in board units. */
   waypoints?: [number, number][];
   /** Label distance along the route, in whole percentages from the source. */
@@ -368,7 +370,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing bend waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -752,6 +754,7 @@ export function validate(data: DocumentData) {
           !Number.isInteger(s.labelPercent) ||
           s.labelPercent < 5 ||
           s.labelPercent > 95)) ||
+      (s.autoRoute !== undefined && (s.kind !== 'wire' || typeof s.autoRoute !== 'boolean')) ||
       (s.bend !== undefined && (s.kind !== 'wire' || !number(s.bend) || Math.abs(s.bend) > 10000)) ||
       (s.routing !== undefined &&
         (s.kind !== 'wire' || !['straight', 'elbow', 'curve'].includes(s.routing))) ||

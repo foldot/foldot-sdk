@@ -118,6 +118,28 @@ On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dot
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
 
+### Automatic connector routing
+
+On main, use `connectShapes(board, sourceId, targetId, { routing: 'curve', autoRoute: true })`. Set autoRoute on a new wire or use `board.update(edgeId, { autoRoute: true })` on an existing one. The editor enables it on new links. SDK helpers keep the earlier default unless the caller opts in. Straight links ignore this setting.
+
+~~~tsx
+import { Board, connectShapes, diagramPaths, projectScene, shape } from '@foldot/react'
+
+const a = shape('rect', 0, 0)
+const stop = shape('note', 280, -30)
+const b = shape('rect', 600, 0)
+const board = new Board({version: 1, title: 'Dispatch', shapes: [a, stop, b]})
+const created = connectShapes(board, a.id, b.id, {routing: 'curve', autoRoute: true})
+const nodes = projectScene(board.get().shapes)
+const paths = diagramPaths(board.query({kind: 'wire'}), new Map(nodes.map(s => [s.id, s])))
+export const route = created.ok ? paths.get(created.edge.id) : undefined
+board.destroy()
+~~~
+
+Pass the visible projected scene, including possible obstacles, for a single page. Provide a visibility predicate when your map contains hidden groups. `route.detour` is undefined for the ordinary path, an array of generated corners for a detour, or null when the limited search could not route around a blockage. Use `route.d` for the actual rounded or orthogonal SVG path. Generated corners are transient. Keep only the Boolean preference in the graph.
+
+To restore the previous manual settings, clear `autoRoute` with `undefined`. A host taking control with new waypoints should clear it in the same update. The [Dispatch example](examples/dispatch.mjs) generates a portable graph. [Routing limits](https://github.com/foldot/foldot/blob/main/docs/guide.md#automatic-connector-routing) apply. This requires matching main builds.
+
 ### Waypoints and labels
 
 On main, a wire can store up to 32 ordered `waypoints`. Each pair is an offset in board units from the midpoint of the two attachment points. This lets a translated copy keep its shape. `diagramPaths` returns the absolute point coordinates in `points` and insertion positions in `grips`. Use `wireOffset` to turn a board position into a stored pair. `wireLabelPercent` projects a board position onto the route. Store the result as an integer `labelPercent` from 5 to 95.
