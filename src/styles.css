@@ -194,6 +194,12 @@
   border-left: 1px solid #d6d6e0;
   border-top: 1px solid #d6d6e0;
 }
+.pr-cells b {
+  background: #e4f2ee;
+  color: #11453d;
+  font-weight: 600;
+}
+.pr-cells b,
 .pr-cells span {
   display: grid;
   align-content: center;

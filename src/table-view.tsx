@@ -2,6 +2,7 @@ import { ancestors } from './contract';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Trash2, Undo2, Redo2, ArrowDown, ArrowUp, ArrowUpDown, X } from 'lucide-react';
 import {
+  tableHeaderRows,
   deleteBoardTableRows,
   deleteTableColumn,
   tableRows,
@@ -21,7 +22,7 @@ export function resizeTable(s: Shape, t: BoardTable) {
   return {
     table: t,
     width: (s.width * t.columns.length) / before.columns.length,
-    height: (s.height * t.rowCount) / before.rowCount,
+    height: (s.height * (t.rowCount + tableHeaderRows(t))) / (before.rowCount + tableHeaderRows(before)),
   };
 }
 export function TableFocus({ shape, board, close }: { shape: Shape; board: Board; close: () => void }) {

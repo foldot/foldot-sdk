@@ -1,5 +1,6 @@
 import { importedResources, pageFragment, placePage, PageImport, type PageResources } from './transfer';
-import { parseBoard, toGraph } from './contract';
+import { toGraph } from './contract';
+import { FileImportError, importerFor, readBoardFile, type FileImporters } from './importers';
 import { Distances, GapLines } from './measure';
 import { exportWidgets } from './export-widgets';
 import { constrainedEdits } from './constraints';
@@ -160,6 +161,7 @@ import { gridSelection } from './align';
 import { noteLines } from './arrange';
 import { projectScene, copyShapes, connector, download, savePicture } from './scene';
 import {
+  tableHeaderRows,
   copyBoardTableRange,
   growTable,
   cellKey,
@@ -220,6 +222,7 @@ export interface PinraftProps {
   start?: ReactNode;
   end?: ReactNode;
   exporters?: PictureExport[];
+  importers?: FileImporters;
   onExportHTML?: (doc: DocumentData) => void;
   onExportPresentation?: (presentation: Presentation) => void;
   onChange?: (doc: DocumentData) => void;
@@ -284,6 +287,7 @@ export function Pinraft({
   start,
   end,
   exporters,
+  importers,
   onExportHTML,
   onExportPresentation,
   onChange,
@@ -947,16 +951,22 @@ export function Pinraft({
   }
   async function insertFile(file: File, at?: Point) {
     try {
-      if (file.size > 32 * 1024 * 1024) throw Error();
-      const data = parseBoard(JSON.parse(await file.text()));
+      const data = await readBoardFile(file, importers);
       if (!root.current || currentBoard.current !== board) return;
       if (sheetRef.current !== current.id) {
         tell('Page changed. Import again on the desired page.');
         return;
       }
       insertDocument(data, at);
-    } catch {
-      tell('Choose a valid .pinraft file under 32 MiB.');
+    } catch (error) {
+      if (!root.current || currentBoard.current !== board) return;
+      if (importerFor(file.name, importers))
+        tell(
+          error instanceof FileImportError
+            ? error.message.slice(0, 200)
+            : 'Could not import this file. Check its format and size.',
+        );
+      else tell('Choose a valid .pinraft file under 32 MiB.');
     }
   }
   function addSVG(text: string, at?: Point) {
@@ -2504,9 +2514,10 @@ export function Pinraft({
         onDrop={(e) => {
           e.preventDefault();
           const files = [...e.dataTransfer.files];
-          if (files.some((file) => /\.pinraft$/i.test(file.name))) {
+          const custom = files.some((file) => importerFor(file.name, importers));
+          if (custom || files.some((file) => /\.pinraft$/i.test(file.name))) {
             if (files.length !== 1) {
-              tell('Drop one .pinraft file at a time.');
+              tell(custom ? 'Drop one document at a time.' : 'Drop one .pinraft file at a time.');
               return;
             }
             void insertFile(files[0], world(pt(e)));
@@ -2552,10 +2563,17 @@ export function Pinraft({
               t.columns.length - 1,
               Math.max(0, Math.floor(((x * cos + y * sin) / item.width + 0.5) * t.columns.length)),
             );
+            const header = tableHeaderRows(t);
             const row = Math.min(
               t.rowCount - 1,
-              Math.max(0, Math.floor(((y * cos - x * sin) / item.height + 0.5) * t.rowCount)),
+              Math.max(0, Math.floor(((y * cos - x * sin) / item.height + 0.5) * (t.rowCount + header))) -
+                header,
             );
+            if (row < 0) {
+              select([item.id]);
+              focusTable(item.id);
+              return;
+            }
             select([]);
             setTool('select');
             focusCell({ id: item.id, row, column });

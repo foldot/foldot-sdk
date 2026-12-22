@@ -1,6 +1,13 @@
 import { ancestors } from './contract';
 import { useRef } from 'react';
-import { cellKey, rowKey, setTableCell, pasteBoardTableRange, type BoardTable } from './canvas-table';
+import {
+  tableHeaderRows,
+  cellKey,
+  rowKey,
+  setTableCell,
+  pasteBoardTableRange,
+  type BoardTable,
+} from './canvas-table';
 import type { Board } from './model';
 export type Cell = { id: string; row: number; column: number };
 export function CellEditor({
@@ -18,6 +25,7 @@ export function CellEditor({
 }) {
   const { id, row, column } = cell;
   const start = useRef(table).current;
+  const header = tableHeaderRows(table);
   const first = start.cells[cellKey(row, start.columns[column].id)] ?? '';
   const finished = useRef(false);
   function finish(value: string, next?: Cell, paste = false) {
@@ -53,7 +61,8 @@ export function CellEditor({
           ...s,
           table: updated,
           width: (s.width * updated.columns.length) / t.columns.length,
-          height: (s.height * updated.rowCount) / t.rowCount,
+          height:
+            (s.height * (updated.rowCount + tableHeaderRows(updated))) / (t.rowCount + tableHeaderRows(t)),
         },
       ]);
     }
@@ -67,9 +76,9 @@ export function CellEditor({
       className="pr-cell-input"
       style={{
         left: (100 * column) / table.columns.length + '%',
-        top: (100 * row) / table.rowCount + '%',
+        top: (100 * (row + header)) / (table.rowCount + header) + '%',
         width: 100 / table.columns.length + '%',
-        height: 100 / table.rowCount + '%',
+        height: 100 / (table.rowCount + header) + '%',
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}

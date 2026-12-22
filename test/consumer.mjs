@@ -191,6 +191,32 @@ try {
     await click('Place metric');
     await p.mouse.click(450, 300);
     assert.equal(await p.locator('.pr-embed').count(), 3);
+    const drop = async (page, file, text) =>
+      page.locator('.pr-stage').evaluate(
+        (el, [name, input]) => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(new File([input], name));
+          el.dispatchEvent(
+            new DragEvent('drop', {
+              bubbles: true,
+              cancelable: true,
+              dataTransfer,
+              clientX: 560,
+              clientY: 360,
+            }),
+          );
+        },
+        [file, text],
+      );
+    await drop(p, 'report.METRIC', JSON.stringify({ count: 18, label: 'Backlog' }));
+    await p.getByText('Backlog · 18').waitFor();
+    await click('Undo');
+    await p.getByText('Backlog · 18').waitFor({ state: 'detached' });
+    await click('Redo');
+    await p.getByText('Backlog · 18').waitFor();
+    await drop(p, 'bad.metric', 'invalid input');
+    await p.getByText('Could not import this file. Check its format and size.').waitFor();
+    assert.equal(await p.getByText('Backlog · 18').count(), 1);
     const invalid = await b.newPage({ offline: true });
     invalid.setDefaultTimeout(5000);
     await invalid.goto(pathToFileURL(join(cwd, 'index.html')).href + '#invalid');

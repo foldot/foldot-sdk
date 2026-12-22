@@ -45,6 +45,12 @@ export default function Example() {
         components={components}
         extensions={extensions}
         commands={commands}
+        importers={{
+          metric: async (file) => {
+            const value = JSON.parse(await file.text());
+            return { version: 1, title: 'Imported metric', shapes: [metric.create(0, 0, value)] };
+          },
+        }}
         renderToolbar={({ selection }) => (
           <output style={{ position: 'absolute', bottom: 16, left: 16 }}>{selection.length} selected</output>
         )}

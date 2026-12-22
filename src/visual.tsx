@@ -6,7 +6,7 @@ import { memo } from 'react';
 import { decoration, textRuns } from './runs';
 import type { Shape, Board } from './model';
 import type { Components } from './editor';
-import { cellKey } from './canvas-table';
+import { cellKey, tableHeaderRows } from './canvas-table';
 import { Photo } from './crop';
 import { linePath } from './scene';
 import { pathData } from './curves';
@@ -165,6 +165,7 @@ export const Visual = memo(function Visual({
     const t = s.table;
     return (
       <div className="pr-cells" style={{ gridTemplateColumns: 'repeat(' + t.columns.length + ',1fr)' }}>
+        {tableHeaderRows(t) > 0 && t.columns.map((c) => <b key={c.id}>{c.title}</b>)}
         {Array.from({ length: t.rowCount }, (_, i) =>
           t.columns.map((c, j) => <span key={i + ':' + j}>{t.cells[cellKey(i, c.id)]}</span>),
         )}

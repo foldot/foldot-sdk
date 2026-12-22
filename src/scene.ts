@@ -1,3 +1,4 @@
+import { tableHeaderRows } from './canvas-table';
 import { exportWidgets } from './export-widgets';
 import type { Extension } from './inspector';
 import { foldedTopics } from './contract';
@@ -391,19 +392,21 @@ export function vector(
         if (s.table) {
           const t = s.table,
             cw = x / t.columns.length,
-            rh = y / t.rowCount;
+            header = tableHeaderRows(t),
+            rh = y / (t.rowCount + header);
           body = `<rect width="${x}" height="${y}" fill="white" stroke="#d6d6e0"/>`;
+          if (header) body += `<rect width="${x}" height="${rh}" fill="#e4f2ee"/>`;
           let grid = '';
           for (let i = 1; i < t.columns.length; i++) grid += 'M ' + i * cw + ' 0 V ' + y + ' ';
-          for (let i = 1; i < t.rowCount; i++) grid += 'M 0 ' + i * rh + ' H ' + x + ' ';
+          for (let i = 1; i < t.rowCount + header; i++) grid += 'M 0 ' + i * rh + ' H ' + x + ' ';
           body += `<path stroke="#d6d6e0" d="${grid}"/>`;
           t.columns.forEach((c, i) => {
-            for (let r = 0; r < t.rowCount; r++) {
-              const text = t.cells[r + ':' + c.id];
+            for (let r = -header; r < t.rowCount; r++) {
+              const text = r < 0 ? c.title : t.cells[r + ':' + c.id];
               if (!text) continue;
               const lines = wrapLines(text, cw - 2, 14, font, weight, spacing, rh / 17.5);
               body +=
-                `<svg x="${i * cw}" y="${r * rh}" width="${cw}" height="${rh}" overflow="hidden">` +
+                `<svg x="${i * cw}" y="${(r + header) * rh}" width="${cw}" height="${rh}" overflow="hidden">` +
                 lines
                   .map((l, n) =>
                     label(

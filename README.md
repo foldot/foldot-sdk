@@ -370,6 +370,41 @@ Coordinates are fractions of the fitted image frame from its top left. Zoom rang
 
 Use `parsePathData(d, transform)` for a single SVG contour or `importSVG(text, { x, y })` in a browser for primitive shapes, solid paints, groups and paths. Both return native geometry. The second API returns an array centered on the given point. Stroke-only compound paths split into editable paths. The parser uses svgpath (MIT) for command normalization. The imported DOM is never inserted into the document. Unsupported effects, filled compound paths, text nodes, external references and embedded images are outside this subset. Use .pinraft for lossless interchange.
 
+### Custom file importers
+
+On main, register a trusted reader by lowercase extension without the dot. It receives a browser File and returns a DocumentData or a `pinraft.board/1` graph, directly or through a Promise. The host can offer a file picker, and the same reader handles a drop on the canvas.
+
+~~~tsx
+import { useRef } from 'react'
+import { Foldot, shape, FileImportError, type EditorHandle, type FileImporter } from '@pinraft/react'
+import '@pinraft/react/styles.css'
+
+const readNotes: FileImporter = async file => {
+  const lines = (await file.text()).split(/\r?\n/).filter(line => line.trim())
+  if (!lines.length || lines.length > 40) throw new FileImportError('Choose 1 to 40 notes.')
+  return {
+    version: 1, title: 'Imported notes',
+    shapes: lines.map((text, i) => shape('note', i % 5 * 220, Math.floor(i / 5) * 220, {text}))
+  }
+}
+
+export function Workshop() {
+  const ref = useRef<EditorHandle | null>(null)
+  return <>
+    <input type="file" accept=".notes" onChange={event => {
+      const file = event.currentTarget.files?.[0]
+      event.currentTarget.value = ''
+      if (file) void ref.current?.insertFile(file)
+    }} />
+    <div style={{height: '80vh'}}><Foldot editorRef={ref} importers={{notes: readNotes}} /></div>
+  </>
+}
+~~~
+
+Try dropping a file named ideas.notes with one line per note. The editor checks the graph, remaps IDs, offers the page picker for multiple pages and inserts the chosen page in one undo step. Only visible artwork is inserted. A page switch during reading cancels insertion. The native .pinraft format stays reserved. Files over 32 MiB are rejected before invoking a reader. Set `maxImportSnapshotBytes` for the resulting shared document limit. Readers must bound their own expansion and validate their input. Throw `FileImportError` only with guidance suitable for display. Other errors show a generic message.
+
+Use `readBoardFile(file, importers)` to read separately without editing. The [widget host](examples/extension.tsx) accepts a .metric file containing JSON such as `{"label":"Backlog","count":18}`. The [Canvas CSV and TSV reader](https://github.com/pinraft/pinraft/blob/main/src/spreadsheet.ts) returns editable tables.
+
 ### Clipboard and batch imports
 
 Use `pageFragment(data, pageId, ids)` on a projected document to build an editable selection. Omit ids for the whole page. Hidden layers, comments, outside links and shared style bindings are excluded. Embedded image data and custom widget properties remain in the result. Serialize `toGraph(fragment)` to save the same .pinraft format the editor exports.

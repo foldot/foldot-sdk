@@ -5,6 +5,7 @@ export type BoardTable = {
   cells: Record<string, string>;
 };
 export type BoardCellRange = { row: number; column: number; endRow: number; endColumn: number };
+export const tableHeaderRows = (table: BoardTable) => (table.columns.some((c) => c.title) ? 1 : 0);
 export const cellKey = (row: number, columnId: string) => `${row}:${columnId}`;
 
 // Original rows have deterministic keys, so commenting alone never mutates a legacy table.
