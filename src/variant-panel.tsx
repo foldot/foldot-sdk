@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Boxes, Plus, X } from 'lucide-react';
-import { canBeVariant, type Shape, type VariantSet, type Board } from './model';
+import { hasVariantConflict, canBeVariant, type Shape, type VariantSet, type Board } from './model';
 import {
   availableVariants,
   createVariantSet,
@@ -238,6 +238,29 @@ function Choices({
           </label>
         );
       })}
+      {selection.some(hasVariantConflict) && (
+        <>
+          <small role="alert">
+            These changes don’t match a single variant. Showing the original until you choose a combination.
+          </small>
+          <button
+            onClick={() => {
+              try {
+                switchVariant(
+                  board,
+                  selection.map((s) => s.id),
+                  {},
+                );
+                report('');
+              } catch (e) {
+                report(e instanceof Error ? e.message : 'Choose another combination.');
+              }
+            }}
+          >
+            Keep displayed variant
+          </button>
+        </>
+      )}
       {duplicate && <small>Duplicate combinations. Use Swap component to choose an original.</small>}
       {error && <small role="alert">{error}</small>}
     </>

@@ -1,4 +1,4 @@
-import { ancestors, canBeVariant, uid, type Shape, type VariantSet } from './contract';
+import { hasVariantConflict, ancestors, canBeVariant, uid, type Shape, type VariantSet } from './contract';
 import type { Board } from './model';
 
 export type VariantMember = { id: string; values: readonly string[] };
@@ -138,8 +138,11 @@ export function availableVariants(board: Board, setId: string) {
 // Only use exact matches. Concurrent creation of identical combinations must
 // stay editable, without silently choosing one designer's master over another.
 export function switchVariant(board: Board, ids: readonly string[], patch: Readonly<Record<string, string>>) {
+  board.switchVariant(ids, patch);
+}
+export function resolveSwitch(board: Board, ids: readonly string[], patch: Readonly<Record<string, string>>) {
   const items = index(board);
-  const changes: Shape[] = [];
+  const changes: { id: string; set: string; fields: [number, string][] }[] = [];
   const catalogs = new Map<string, Map<string, Shape | null>>();
   for (const id of new Set(ids)) {
     const instance = editable(items, id);
@@ -166,7 +169,14 @@ export function switchVariant(board: Board, ids: readonly string[], patch: Reado
         'Multiple components have these values. Choose a specific component or edit its properties.',
       );
     if (!target) throw Error('No visible variant has this combination.');
-    if (target.id !== master.id) changes.push({ ...instance, instanceOf: target.id, style: undefined });
+    if (target.id !== master.id || hasVariantConflict(instance))
+      changes.push({
+        id,
+        set: set.id,
+        fields: desired.flatMap((v, i) =>
+          v === master.variantValues![i] && !hasVariantConflict(instance) ? [] : [[i, v] as [number, string]],
+        ),
+      });
   }
-  if (changes.length) board.edit(changes);
+  return changes;
 }

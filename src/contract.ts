@@ -555,8 +555,33 @@ type RichRow = {
     toDelta?: () => { insert: string; attributes?: Record<string, unknown> }[];
   };
 };
-export function projectShape(id: string, obj: unknown, lookup?: () => unknown) {
-  const { geometry, rich, ...fields } = obj as Record<string, unknown>;
+const variantConflicts = new WeakSet<Shape>();
+export const hasVariantConflict = (s: Shape) => variantConflicts.has(s);
+type Choices = Record<string, [setId: string, value: string]>;
+export function projectShape(
+  id: string,
+  obj: unknown,
+  lookup?: () => unknown,
+  choices?: Map<string, Choices>,
+) {
+  const { geometry, rich, variantPicks, ...fields } = obj as Record<string, unknown>;
+  if (variantPicks !== undefined) {
+    if (
+      !variantPicks ||
+      typeof variantPicks !== 'object' ||
+      Array.isArray(variantPicks) ||
+      Object.entries(variantPicks).some(
+        ([axis, pick]) =>
+          !/^[0-5]$/.test(axis) ||
+          !Array.isArray(pick) ||
+          pick.length !== 2 ||
+          !key(pick[0]) ||
+          !variantLabel(pick[1]),
+      )
+    )
+      throw Error('Invalid variant picks');
+    if (Object.keys(variantPicks).length) choices?.set(id, variantPicks as Choices);
+  }
   const result = { ...fields, ...(geometry as object), id } as Shape;
   if (fields.overrides && typeof fields.overrides === 'object' && !Array.isArray(fields.overrides)) {
     result.overrides = Object.keys(fields.overrides).sort();
@@ -628,11 +653,12 @@ function projectMaps(
   typeRows: RootMap,
   setRows: RootMap,
 ): DocumentData {
+  const choices = new Map<string, Choices>();
   const shapes = Object.entries(rows.toJSON())
     .map(([id, obj]) => {
       let row: RichRow | undefined;
       try {
-        return projectShape(id, obj, () => (row = rows.get(id) as RichRow));
+        return projectShape(id, obj, () => (row = rows.get(id) as RichRow), choices);
       } finally {
         row?.free?.();
       }
@@ -741,6 +767,31 @@ function projectMaps(
   }
   const sources = new Map(data.shapes.map((s) => [s.id, s]));
   checkRelations(sources, data.pages, textStyles, variantSets);
+  // Individual property picks are collaboration history. Public snapshots keep
+  // a single concrete instanceOf relation, just as an explicit swap does.
+  if (choices.size) {
+    const members = new Map<string, Shape | null>();
+    for (const s of data.shapes) {
+      if (!s.variantSet) continue;
+      const key = JSON.stringify([s.variantSet, s.variantValues]);
+      members.set(key, members.has(key) ? null : s);
+    }
+    for (const [id, picks] of choices) {
+      const s = sources.get(id);
+      if (!s?.instanceOf) continue;
+      const base = sources.get(s.instanceOf)!;
+      if (!base.variantSet || !base.variantValues) continue;
+      const values = base.variantValues.map((value, i) =>
+        picks[i]?.[0] === base.variantSet ? picks[i][1] : value,
+      );
+      const target = members.get(JSON.stringify([base.variantSet, values]));
+      if (target) s.instanceOf = target.id;
+      else {
+        variantConflicts.add(s);
+        projectedConflicts.add(data);
+      }
+    }
+  }
   // Resolve inherited values without copying edits into a second CRDT text.
   // A concurrent local override then remains independent of master updates.
   for (const s of data.shapes) {

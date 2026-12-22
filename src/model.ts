@@ -1,3 +1,4 @@
+import { resolveSwitch } from './variants';
 import { projectScene } from './projection';
 import { constrainedEdits } from './constraints';
 import { ancestors } from './contract';
@@ -275,7 +276,15 @@ export class Board {
     const row = this.doc.getMap('shapes').get(s.id) as LoroMap;
     if (s.instanceOf && !s.overrides?.includes('marks')) {
       const raw = projectShape(id, row.toJSON(), () => row);
-      write(row, { ...s, overrides: [...new Set([...(s.overrides ?? []), 'text', 'marks'])] }, raw);
+      write(
+        row,
+        {
+          ...s,
+          instanceOf: raw.instanceOf,
+          overrides: [...new Set([...(s.overrides ?? []), 'text', 'marks'])],
+        },
+        raw,
+      );
     }
     const text = row.ensureMergeableText('text');
     if (enabled) text.mark({ start, end }, key, true);
@@ -301,6 +310,32 @@ export class Board {
   private refresh() {
     this.current = project(this.doc);
     this.listeners.forEach((fn) => fn());
+  }
+  switchVariant(ids: readonly string[], patch: Readonly<Record<string, string>>) {
+    if (!this.isReady()) throw Error('Waiting for initial sync');
+    const changes = resolveSwitch(this, ids, patch);
+    if (!changes.length) return;
+    const rows = this.doc.getMap('shapes');
+    try {
+      for (const change of changes) {
+        const row = rows.get(change.id) as LoroMap;
+        try {
+          const picks = row.ensureMergeableMap('variantPicks');
+          try {
+            for (const [axis, value] of change.fields) picks.set(String(axis), [change.set, value]);
+          } finally {
+            picks.free();
+          }
+          if (row.get('style') !== undefined) row.delete('style');
+        } finally {
+          row.free();
+        }
+      }
+    } finally {
+      rows.free();
+    }
+    this.doc.commit();
+    this.refresh();
   }
   saveColor(name: string, fill: string, targets: readonly string[] = [], id: string = uid()) {
     const styles = [
@@ -485,6 +520,23 @@ export class Board {
       next.set(item.id, item);
     }
     const edits = new Map(changes.map((s) => [s.id, s]));
+    // Before changing membership, freeze the selected masters of that set.
+    // Later renames or removals must not silently retarget other instances.
+    const rebase = new Set<string>();
+    for (const s of changes) {
+      const old = before.get(s.id);
+      if (
+        old?.variantSet !== s.variantSet ||
+        JSON.stringify(old?.variantValues) !== JSON.stringify(s.variantValues)
+      ) {
+        if (old?.variantSet) rebase.add(old.variantSet);
+        if (s.variantSet) rebase.add(s.variantSet);
+      }
+    }
+    for (const id of gone) {
+      const family = before.get(id)?.variantSet;
+      if (family) rebase.add(family);
+    }
     let world: Map<string, Shape> | undefined;
     for (const item of next.values()) {
       let s = item;
@@ -512,6 +564,8 @@ export class Board {
         s = { ...s, x, y, parent };
       }
       if (s.instanceOf) {
+        const family = before.get(s.instanceOf)?.variantSet;
+        if (family && rebase.has(family)) edits.set(s.id, s);
         const master = next.get(s.instanceOf);
         if (!master && gone.has(s.instanceOf)) s = { ...s, instanceOf: undefined, overrides: undefined };
         else if (master) {
@@ -596,6 +650,17 @@ export class Board {
       if (row && prev?.instanceOf) {
         const raw = projectShape(s.id, row.toJSON(), () => row);
         const next = { ...s };
+        const family = before.get(prev.instanceOf)?.variantSet;
+        if (prev.instanceOf !== s.instanceOf || (family && rebase.has(family))) {
+          const picks = row.get('variantPicks');
+          if (picks instanceof LoroMap) {
+            try {
+              for (const k of picks.keys()) picks.delete(k);
+            } finally {
+              picks.free();
+            }
+          }
+        } else next.instanceOf = raw.instanceOf;
         if (s.instanceOf) {
           for (const field of inherited) {
             if (s.overrides?.includes(field) || (field === 'marks' && s.overrides?.includes('text')))

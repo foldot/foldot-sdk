@@ -13,9 +13,9 @@ test('fill shares remaining width after insets, gaps and fixed children while hi
     insets: { top: 3, left: 20, right: 30, bottom: 7 },
     crossAlign: 'center',
   });
-  const item = shape('rect', 0, 0, { width: 100, height: 60 });
-  const first = shape('rect', 0, 0, { sizingX: 'fill', sizingY: 'fill' });
-  const second = shape('rect', 0, 0, { sizingX: 'fill', width: 90, height: 50 });
+  const item = shape('rect', 0, 0, { z: 2, width: 100, height: 60 });
+  const first = shape('rect', 0, 0, { z: 1, sizingX: 'fill', sizingY: 'fill' });
+  const second = shape('rect', 0, 0, { z: 3, sizingX: 'fill', width: 90, height: 50 });
   const result = frameLayout(row, [first, item, { ...item, hidden: true, id: 'skip' }, second]);
   const a = result.placed.get(first.id)!,
     b = result.placed.get(second.id)!;
