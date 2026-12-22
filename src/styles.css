@@ -2486,3 +2486,32 @@
   flex: none;
   white-space: nowrap;
 }
+
+@container (min-width:681px) {
+  .pr-root[data-density='standard'] .pr-tools {
+    left: 16px;
+    gap: clamp(4px, calc((100dvh - 570px) / 20), 10px);
+  }
+  .pr-root[data-density='standard'] .pr-tools button {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+  }
+  .pr-root[data-density='standard'] .pr-tools svg {
+    width: 19px;
+    height: 19px;
+  }
+  .pr-root[data-density='standard'] .pr-fly {
+    left: 72px;
+    transform: none;
+    bottom:auto;
+  }
+}
+.pr-root .pr-layer-name[aria-current='true'] {
+  color: #07584f;
+  background: #dcf4ef;
+}
+.pr-root .pr-layer-name:focus-visible {
+  outline: 2px solid #0b7b72;
+  outline-offset: -2px;
+}

@@ -108,7 +108,7 @@ The handle exposes the command context, viewport, setViewport, clientToBoard, bo
 
 Use `measureGaps(a, b)` with two axis-aligned board bounds (x, y, width and height). It returns horizontal and vertical segments with x, y, dx and dy in board units. For nested or rotated objects, pass projected shapes through canvasOverviewBounds first. The editor shows these distances while Alt or Option is held over a second object.
 
-For embedded workspaces set `density="compact"` on Pinraft to use a smaller desktop tool rail. The default uses 32px creation buttons. Compact mode uses 29px creation and navigation controls on desktop and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
+For embedded workspaces set `density="compact"` on Pinraft to use a smaller desktop tool rail. The standard desktop rail is 48px wide with 40px creation buttons. Compact mode uses 29px creation and navigation controls on desktop and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
 
 ### Export extensions
 

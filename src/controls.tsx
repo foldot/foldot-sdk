@@ -20,6 +20,7 @@ import { canvasToolbarObstacles, canvasToolbarPosition, noteColors } from './pap
 import { canvasOverviewBounds } from './viewport';
 export function Btn({
   label,
+  flyout,
   description,
   run,
   active,
@@ -27,6 +28,7 @@ export function Btn({
   children,
 }: {
   label: string;
+  flyout?: string;
   description?: string;
   run: () => void;
   active?: boolean;
@@ -38,6 +40,7 @@ export function Btn({
       type="button"
       className={active ? 'pr-active' : ''}
       title={label}
+      data-flyout={flyout}
       aria-label={description ? label + ' · ' + description : label}
       aria-pressed={active}
       disabled={disabled}

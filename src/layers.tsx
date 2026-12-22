@@ -1,5 +1,5 @@
 import { ancestors } from './contract';
-import { useState } from 'react';
+import { useState, useLayoutEffect, useRef } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -18,6 +18,7 @@ import type { Board, Shape } from './model';
 
 export function Layers({
   frames,
+  selected,
   items,
   board,
   close,
@@ -25,6 +26,7 @@ export function Layers({
   clear,
 }: {
   frames: boolean;
+  selected: ReadonlySet<string>;
   items: Shape[];
   board: Board;
   close: () => void;
@@ -34,6 +36,7 @@ export function Layers({
   const [query, search] = useState('');
   const [renaming, rename] = useState<string>();
   const [collapsed, fold] = useState<Set<string>>(new Set());
+  const [start, begin] = useState(0);
   const [limit, more] = useState(100);
   const children = new Map<string, Shape[]>();
   const ordered = frames ? items : items.slice().reverse();
@@ -52,6 +55,7 @@ export function Layers({
     return matches(s) || nested.length ? [s, ...nested] : [];
   }
   const rows = ordered.filter((s) => !s.parent).flatMap(visit);
+  const first = start < rows.length ? start : 0;
   const names = new Map(items.map((item) => [item.id, item]));
   const originals = board.get().shapes.filter((s) => names.has(s.id));
   const neighbors = new Map<string, { up?: Shape; down?: Shape }>();
@@ -85,8 +89,85 @@ export function Layers({
     if (ordered.some((v) => v.locked)) return;
     board.edit(ordered.map((v, z) => ({ ...v, z })));
   };
+  const panel = useRef<HTMLDivElement>(null);
+  const pending = useRef<string | undefined>(undefined);
+  const jump = (s: Shape) => {
+    const index = rows.indexOf(s);
+    if (index < 0) return;
+    if (index < first || index >= first + limit) {
+      pending.current = s.id;
+      begin(Math.floor(index / 100) * 100);
+      more(100);
+    } else panel.current?.querySelector<HTMLButtonElement>('[data-layer-key="' + s.id + '"]')?.focus();
+  };
+  useLayoutEffect(() => {
+    const id = pending.current;
+    if (!id) return;
+    pending.current = undefined;
+    panel.current?.querySelector<HTMLButtonElement>('[data-layer-key="' + id + '"]')?.focus();
+  }, [first, limit]);
+  const navigable = (s: Shape) => !s.hidden && !ancestors(s, names).some((parent) => parent.hidden);
   return (
-    <div className="pr-pop pr-layers">
+    <div
+      ref={panel}
+      className="pr-pop pr-layers"
+      role="region"
+      aria-label={frames ? 'Board frames' : 'Board layers'}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        const target = e.target as HTMLElement;
+        const fromSearch = target.matches('[aria-label="Search layers"]');
+        const id = target.dataset.layerKey;
+        if (!fromSearch && !id) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          close();
+          return;
+        }
+        const current = id && names.get(id);
+        if (!current && !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
+        if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End', 'Enter'].includes(e.key))
+          return;
+        e.preventDefault();
+        e.stopPropagation();
+        const list = rows.filter(navigable);
+        if (!current) {
+          const matchesOnly = term ? list.filter(matches) : list;
+          const match = e.key === 'ArrowUp' ? matchesOnly.at(-1) : matchesOnly[0];
+          if (match) {
+            if (e.key === 'Enter') focus(match);
+            else jump(match);
+          }
+          return;
+        }
+        if (e.key === 'Enter') {
+          focus(current);
+          return;
+        }
+        const i = list.indexOf(current);
+        if (e.key === 'ArrowUp' && !i) {
+          panel.current?.querySelector('input')?.focus();
+          return;
+        }
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          const expand = e.key === 'ArrowRight';
+          if (!term && children.has(current.id) && expand === collapsed.has(current.id)) {
+            const next = new Set(collapsed);
+            if (expand) next.delete(current.id);
+            else next.add(current.id);
+            fold(next);
+          } else if (expand && list[i + 1]?.parent === id) jump(list[i + 1]);
+          else if (!expand && current.parent) jump(names.get(current.parent)!);
+          return;
+        }
+        const next =
+          list[
+            e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1)
+          ];
+        if (next) jump(next);
+      }}
+    >
       <header>
         <b>{frames ? 'Frames' : 'Layers'}</b>
         <Btn label="Close panel" run={close}>
@@ -102,12 +183,23 @@ export function Layers({
           value={query}
           onChange={(e) => {
             search(e.target.value);
+            begin(0);
             more(100);
           }}
         />
       </label>
       {!rows.length && <p>No matches</p>}
-      {rows.slice(0, limit).map((s) => {
+      {first > 0 && (
+        <button
+          onClick={() => {
+            begin(Math.max(0, first - 100));
+            more(100);
+          }}
+        >
+          Show previous layers
+        </button>
+      )}
+      {rows.slice(first, first + limit).map((s) => {
         const title = s.name || s.text || s.kind;
         const parentLocked = ancestors(s, names).some((v) => v.locked);
         const hidden = s.hidden || ancestors(s, names).some((v) => v.hidden);
@@ -154,7 +246,22 @@ export function Layers({
                 }}
               />
             ) : (
-              <button title={title} className="pr-layer-name" disabled={hidden} onClick={() => focus(s)}>
+              <button
+                title={title}
+                data-layer-key={s.id}
+                aria-current={selected.has(s.id) ? 'true' : undefined}
+                aria-expanded={children.has(s.id) && !term ? !collapsed.has(s.id) : undefined}
+                aria-description={[
+                  s.kind,
+                  disabled ? 'Locked' : '',
+                  s.parent ? names.get(s.parent)?.text : '',
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+                className="pr-layer-name"
+                disabled={hidden}
+                onClick={() => focus(s)}
+              >
                 {title}
               </button>
             )}
@@ -201,7 +308,7 @@ export function Layers({
           </div>
         );
       })}
-      {limit < rows.length && <button onClick={() => more(limit + 100)}>Show more layers</button>}
+      {first + limit < rows.length && <button onClick={() => more(limit + 100)}>Show more layers</button>}
     </div>
   );
 }

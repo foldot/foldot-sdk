@@ -530,6 +530,29 @@ export function Pinraft({
     )
       fit([layoutTarget], { width, height: size.height });
   }, [layoutTarget?.id, layoutTarget?.width, layoutTarget?.height]);
+  useLayoutEffect(() => {
+    const host = root.current;
+    if (!host || !interfaceVisible || density !== 'standard' || size.width <= 680) return;
+    const flyout = host.querySelector<HTMLElement>('.pr-fly');
+    const tools = host.querySelector<HTMLElement>('.pr-tools');
+    const trigger = tools?.querySelector<HTMLElement>('[data-flyout="' + panel + '"]');
+    if (!flyout || !tools || !trigger) return;
+    const placeMenu = () => {
+      const anchor = trigger.offsetTop - tools.scrollTop + tools.offsetTop - tools.offsetHeight / 2;
+      const maxTop = host.clientHeight - flyout.offsetHeight - 70;
+      flyout.style.top = Math.max(68, Math.min(maxTop, anchor)) + 'px';
+    };
+    placeMenu();
+    const observer = new ResizeObserver(placeMenu);
+    observer.observe(flyout);
+    observer.observe(tools);
+    tools.addEventListener('scroll', placeMenu);
+    return () => {
+      observer.disconnect();
+      tools.removeEventListener('scroll', placeMenu);
+      flyout.style.top = '';
+    };
+  }, [panel, size.width, size.height, density, interfaceVisible]);
   const world = (p: Point) => {
     const r = root.current!.getBoundingClientRect();
     return { x: (p.x - r.left) / z - cam.scrollX, y: (p.y - r.top) / z - cam.scrollY };
@@ -1897,6 +1920,11 @@ export function Pinraft({
         setInterfaceVisible(!interfaceVisible);
         return;
       }
+      if (!mod && e.altKey && !e.shiftKey && !drag.current && (key === 'o' || e.code === 'KeyO')) {
+        e.preventDefault();
+        openPanel('layers');
+        return;
+      }
       if (mod && key === 'k' && !drag.current) {
         e.preventDefault();
         openPanel('palette');
@@ -3244,6 +3272,7 @@ export function Pinraft({
               hint: 'Ctrl \\',
               run: () => setInterfaceVisible(!interfaceVisible),
             },
+            { label: 'Layers', hint: 'Alt O', run: toggle('layers') },
             { label: 'Find and replace', run: toggle('find') },
             { label: 'Components', run: toggle('library') },
             ...(votes ? [{ label: 'Voting', run: toggle('vote') }] : []),
@@ -3369,16 +3398,23 @@ export function Pinraft({
           {held ? <Hand /> : <MousePointer2 />}
         </Btn>
         <Btn
+          flyout="formats"
           label="Formats"
           active={panel === 'formats' || ['table', 'button', 'topic'].includes(tool)}
           run={toggle('formats')}
         >
           <LayoutPanelTop />
         </Btn>
-        <Btn label="Frame (F)" run={activate('frame')} active={panel === 'frame' || tool === 'frame'}>
+        <Btn
+          flyout="frame"
+          label="Frame (F)"
+          run={activate('frame')}
+          active={panel === 'frame' || tool === 'frame'}
+        >
           <Frame />
         </Btn>
         <Btn
+          flyout="note"
           label="Sticky note (N)"
           run={activate('note')}
           active={panel === 'note' || tool === 'note' || tool === 'stack'}
@@ -3389,6 +3425,7 @@ export function Pinraft({
           <Type />
         </Btn>
         <Btn
+          flyout="shapes"
           label="Shapes and lines"
           run={toggle('shapes')}
           active={!!pickShape || panel === 'shapes' || tool === 'connect'}
@@ -3397,6 +3434,7 @@ export function Pinraft({
           <i />
         </Btn>
         <Btn
+          flyout="path"
           label="Pen (P)"
           run={() => {
             if (tool === 'path') {
@@ -3423,7 +3461,7 @@ export function Pinraft({
           <MessageCircle />
         </Btn>
         <em />
-        <Btn label="More tools" run={toggle('more')} active={panel === 'more'}>
+        <Btn flyout="more" label="More tools" run={toggle('more')} active={panel === 'more'}>
           <Plus />
         </Btn>
       </div>
@@ -3788,6 +3826,10 @@ export function Pinraft({
           <Action run={() => setInterfaceVisible(!interfaceVisible)} hint={'Ctrl \\'}>
             <Expand />
             {interfaceVisible ? 'Hide interface' : 'Show interface'}
+          </Action>
+          <Action run={toggle('layers')} hint="Alt O">
+            <Layers />
+            Layers
           </Action>
           <Action run={fitAll} hint="Shift 1">
             <Scan />
@@ -4542,15 +4584,20 @@ export function Pinraft({
       )}
       {(panel === 'layers' || panel === 'frames') && (
         <LayerPanel
+          selected={selection}
           frames={panel === 'frames'}
           items={panel === 'frames' ? frames : scene}
           board={board}
-          close={() => panelTo('')}
+          close={() => {
+            panelTo('');
+            root.current?.focus({ preventScroll: true });
+          }}
           clear={() => select([])}
           focus={(s) => {
             fit([s]);
             select([s.id]);
             panelTo('');
+            root.current?.focus({ preventScroll: true });
           }}
         />
       )}
