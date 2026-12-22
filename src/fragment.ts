@@ -14,12 +14,19 @@ export function copyFragment(shapes: Shape[], ids: readonly string[]): DocumentD
     const parent = inside(s.parent);
     const item = s.parent && !parent ? world.get(s.id)! : s;
     const master = inside(s.instanceOf);
+    // Without a palette, preserve a difference between two scoped paints as
+    // an ordinary instance override. Other fields still follow the original.
+    const paint = s.kind === 'text' ? 'ink' : 'fill';
+    let overrides = master ? s.overrides : undefined;
+    if (master && world.get(master)![paint] !== s[paint] && !overrides?.includes(paint))
+      overrides = [...(overrides ?? []), paint];
     return [
       {
         ...item,
         parent,
         branchOf: inside(s.branchOf),
         page: undefined,
+        style: undefined,
         textStyle: undefined,
         colorMode: undefined,
         variantSet: undefined,
@@ -27,7 +34,7 @@ export function copyFragment(shapes: Shape[], ids: readonly string[]): DocumentD
         to: inside(s.to),
         interaction: s.to && !inside(s.to) ? undefined : s.interaction,
         instanceOf: master,
-        overrides: master ? s.overrides : undefined,
+        overrides,
       },
     ];
   });

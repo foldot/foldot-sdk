@@ -33,7 +33,6 @@ export function pageFragment(data: DocumentData, page: string, selection?: reado
       const member = source.variantSet && complete.has(source.variantSet);
       return {
         ...s,
-        style: undefined,
         library: member ? true : undefined,
         variantSet: member ? source.variantSet : undefined,
         variantValues: member ? source.variantValues : undefined,
@@ -113,8 +112,12 @@ export function placePage(
     shapes: shapes.map((s, i) => {
       const item = data.shapes[i];
       const raw = source.get(item.id);
+      // A full page can restore the original mode binding and drop the
+      // fallback paint override that portable fragments need.
+      const linked = raw?.instanceOf ? source.get(raw.instanceOf)?.style : undefined;
       return {
         ...s,
+        overrides: s.instanceOf && linked && colors.has(linked) ? raw?.overrides : s.overrides,
         style: raw?.style ? colors.get(raw.style) : undefined,
         colorMode: raw?.colorMode ? modes.get(raw.colorMode) : undefined,
         ...(item.variantSet

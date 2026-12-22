@@ -843,8 +843,9 @@ function projectMaps(
     }
     const field = s.kind === 'text' ? 'ink' : 'fill';
     if (knownModes.size && master.style && palette.has(master.style) && !s.overrides?.includes(field)) {
-      const mode = frameColorMode(s, sources);
-      if (mode) s[field] = scopedColor(mode, master.style);
+      // A component instance resolves the named paint where it is used.
+      // No enclosing mode means base, even if the original sits in a themed frame.
+      s[field] = scopedColor(frameColorMode(s, sources), master.style);
     }
   }
   return data;

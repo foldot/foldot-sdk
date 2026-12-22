@@ -145,3 +145,82 @@ test('a pasted page remaps modes and referenced colors while omitting unbound pa
     true,
   );
 });
+test('instances use the palette at the destination, even when the master is inside a different mode', () => {
+  const { board, mode, find } = kit();
+  board.setModeColor(mode, 'accent', '#f9d326');
+  board.applyColorMode(mode, ['left']);
+  board.applyColorMode(undefined, ['right']);
+  assert.equal(find('button').fill, '#f9d326');
+  assert.equal(find('copy').fill, '#005599');
+  board.update('copy', { parent: 'left' });
+  assert.equal(find('copy').fill, '#f9d326');
+  board.update('copy', { parent: undefined });
+  assert.equal(find('copy').fill, '#005599');
+  board.undo();
+  assert.equal(find('copy').fill, '#f9d326');
+  board.redo();
+  const replica = new Board(board.snapshot());
+  assert.deepEqual(replica.graph(), board.graph());
+  replica.update('copy', { text: 'Destination' });
+  board.removeColor('accent');
+  board.merge(replica.snapshot());
+  replica.merge(board.snapshot());
+  assert.deepEqual(replica.graph(), board.graph());
+  assert.equal(find('copy').fill, '#005599');
+  assert.equal(find('copy').text, 'Destination');
+  assert.deepEqual(find('copy').overrides?.slice().sort(), ['fill', 'text']);
+  board.undo();
+  assert.equal(find('copy').fill, '#005599');
+  assert.equal(find('copy').text, 'Destination');
+  assert.deepEqual(find('copy').overrides, ['text']);
+});
+
+test('removing a named paint preserves each appearance and keeps same-color instances linked', () => {
+  const { board, mode, find } = kit();
+  board.setModeColor(mode, 'accent', '#dd4455');
+  const sibling = { ...instantiate(find('button'), 0, 0), id: 'sibling' };
+  const heading = { ...instantiate(find('caption'), 0, 0), parent: 'right', id: 'heading' };
+  board.edit([sibling, heading]);
+  board.removeColor('accent');
+  assert.equal(find('copy').fill, '#dd4455');
+  assert.equal(find('heading').ink, '#dd4455');
+  assert.deepEqual(find('copy').overrides, ['fill']);
+  assert.deepEqual(find('heading').overrides, ['ink']);
+  assert.deepEqual(find('sibling').overrides, []);
+  board.update('button', { fill: '#446699', text: 'Press' });
+  assert.equal(find('sibling').fill, '#446699');
+  assert.equal(find('copy').fill, '#dd4455');
+  assert.equal(find('copy').text, 'Press');
+  board.undo();
+  board.undo();
+  assert.equal(find('copy').fill, '#dd4455');
+  assert.deepEqual(find('copy').overrides, []);
+  assert.deepEqual(new Board(board.snapshot()).graph(), board.graph());
+});
+test('clipboard copies keep themed paints across colliding palettes and full page insertion stays linked', async () => {
+  const { board, mode } = kit();
+  board.setModeColor(mode, 'accent', '#ee1199');
+  const { copyFragment, pasteFragment } = await import('../src/fragment');
+  const { placePage } = await import('../src/transfer');
+  const part = copyFragment(board.query(), ['left', 'right']);
+  assert.ok(part.shapes.every((s) => !s.style && !s.colorMode));
+  const destination = new Board({
+    version: 1,
+    title: 'New',
+    shapes: [],
+    styles: [{ id: 'accent', name: 'Existing', fill: '#ffffff' }],
+  });
+  destination.edit(pasteFragment(part));
+  const copy = destination.query().find((s) => s.instanceOf)!;
+  assert.equal(copy.fill, '#ee1199');
+  assert.equal(destination.query().find((s) => s.id === copy.instanceOf)?.fill, '#005599');
+  assert.deepEqual(copy.overrides, ['fill']);
+  const source = board.get();
+  const added = placePage(pageFragment(source, 'first'), [], { x: 0, y: 0 }, undefined, source);
+  const target = new Board({ version: 1, title: 'New', ...added });
+  const inserted = target.query().find((s) => s.instanceOf)!;
+  assert.equal(inserted.fill, '#ee1199');
+  assert.deepEqual(inserted.overrides, []);
+  target.setModeColor(added.colorModes![0].id, added.styles!.find((s) => s.name === 'Accent')!.id, '#887700');
+  assert.equal(target.query().find((s) => s.id === inserted.id)?.fill, '#887700');
+});

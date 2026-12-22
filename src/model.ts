@@ -679,6 +679,17 @@ export class Board {
         else if (master) {
           const old = before.get(s.id);
           const overrides = new Set(s.overrides);
+          // Detaching the master's named color freezes its local paint. Only
+          // instances showing a different mode need an explicit paint override.
+          const paint = s.kind === 'text' ? 'ink' : 'fill';
+          if (
+            old?.instanceOf === master.id &&
+            before.get(master.id)?.style &&
+            !master.style &&
+            !overrides.has(paint) &&
+            s[paint] !== master[paint]
+          )
+            overrides.add(paint);
           if (
             old?.instanceOf === master.id &&
             edits.has(s.id) &&
