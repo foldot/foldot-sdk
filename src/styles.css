@@ -2414,3 +2414,30 @@
   color: #07675d;
   background: #e4f5f1;
 }
+.pr-player .pr-scroll-screen {
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+  scrollbar-width: none;
+}
+.pr-scroll-screen::-webkit-scrollbar {
+  display: none;
+}
+.pr-scroll-screen:focus-visible {
+  outline: 3px solid #71dacf;
+  outline-offset: -3px;
+}
+.pr-viewport-outline {
+  position: absolute;
+  border: dashed #6356db;
+  z-index: 5;
+  pointer-events: none;
+}
+/* Sticky positioning keeps the fixed group in sync with native touch scrolling. */
+.pr-stationary {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 2;
+}

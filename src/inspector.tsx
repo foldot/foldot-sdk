@@ -94,6 +94,8 @@ export function Inspector({
       | 'weight'
       | 'gap'
       | 'rowGap'
+      | 'viewportWidth'
+      | 'viewportHeight'
       | 'padding'
       | 'radius'
       | 'opacity',
@@ -420,6 +422,56 @@ export function Inspector({
                 );
               })}
             </div>
+          )}
+          {s.kind === 'frame' && !s.parent && (
+            <>
+              <hr />
+              <b>Prototype</b>
+              <label className="pr-swap">
+                Scrolling
+                <select
+                  aria-label="Scrolling"
+                  value={
+                    s.viewportWidth
+                      ? s.viewportHeight
+                        ? 'both'
+                        : 'horizontal'
+                      : s.viewportHeight
+                        ? 'vertical'
+                        : 'none'
+                  }
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const size = displayed ?? s;
+                    const initial = (n: number) => Math.max(1, Math.min(800, Math.floor(n * 0.65)));
+                    update({
+                      viewportWidth:
+                        value === 'horizontal' || value === 'both'
+                          ? (s.viewportWidth ?? initial(size.width))
+                          : undefined,
+                      viewportHeight:
+                        value === 'vertical' || value === 'both'
+                          ? (s.viewportHeight ?? initial(size.height))
+                          : undefined,
+                    });
+                  }}
+                >
+                  <option value="none">Entire frame</option>
+                  <option value="vertical">Vertical</option>
+                  <option value="horizontal">Horizontal</option>
+                  <option value="both">Both directions</option>
+                </select>
+              </label>
+              {(s.viewportWidth || s.viewportHeight) && (
+                <>
+                  <div className="pr-inspect-grid">
+                    {s.viewportWidth && numeric('viewportWidth', 'View W', 1, 1000000)}
+                    {s.viewportHeight && numeric('viewportHeight', 'View H', 1, 1000000)}
+                  </div>
+                  <small>The dashed area opens in Present. Scroll to see the rest of the frame.</small>
+                </>
+              )}
+            </>
           )}
           <PrototypeSettings item={s} items={index} update={update} />
           {parent && free && (
@@ -870,6 +922,14 @@ function PrototypeSettings({
 }) {
   const owner = ancestors(item, items).at(-1);
   if (!owner || item.kind === 'wire' || item.kind === 'comment') return null;
+  const scrollable = !!(owner.viewportWidth || owner.viewportHeight);
+  const targets = scrollable
+    ? [...items.values()].filter((s) => {
+        if (!s.parent || s.id === item.id || s.hidden || s.fixedOnScroll) return false;
+        const parents = ancestors(s, items);
+        return parents.at(-1)?.id === owner.id && !parents.some((p) => p.hidden || p.fixedOnScroll);
+      })
+    : [];
   const frames = [...items.values()].filter(
     (f) =>
       f.kind === 'frame' &&
@@ -879,10 +939,10 @@ function PrototypeSettings({
       (f.page ?? firstSheet.id) === (item.page ?? firstSheet.id),
   );
   const dest = item.to && items.get(item.to);
-  const extra = dest && !frames.includes(dest) ? dest : undefined;
+  const extra = dest && !frames.includes(dest) && !targets.includes(dest) ? dest : undefined;
   const overlay = item.interaction && usesDestination(item.interaction) ? item.interaction : undefined;
   const value = item.interaction?.action ?? (item.to ? 'navigate' : 'none');
-  const first = item.to ?? frames[0]?.id;
+  const first = item.to ?? frames[0]?.id ?? targets[0]?.id;
   const root = dest && (ancestors(dest, items).at(-1) ?? dest);
   const sheet = root && frames.includes(root) ? root.id : frames[0]?.id;
   function change(action: Interaction['action'] | 'none' | 'navigate') {
@@ -895,6 +955,16 @@ function PrototypeSettings({
     <>
       <hr />
       <b>Prototype</b>
+      {scrollable && (
+        <label className="pr-outside">
+          <input
+            type="checkbox"
+            checked={!!item.fixedOnScroll}
+            onChange={(e) => update({ fixedOnScroll: e.currentTarget.checked || undefined })}
+          />
+          Fix position when scrolling
+        </label>
+      )}
       <label className="pr-swap">
         On click
         <select aria-label="On click" value={value} onChange={(e) => change(e.target.value as typeof value)}>
@@ -916,6 +986,15 @@ function PrototypeSettings({
         <label className="pr-swap">
           Destination
           <select aria-label="Destination" value={item.to} onChange={(e) => update({ to: e.target.value })}>
+            {!overlay && targets.length > 0 && (
+              <optgroup label="Scroll to layer">
+                {targets.map((t, i) => (
+                  <option key={t.id} value={t.id}>
+                    {(t.name || t.text || t.kind + ' ' + (i + 1)).slice(0, 65)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
             {extra && <option value={extra.id}>{extra.name || extra.text || extra.kind}</option>}
             {frames.map((f, i) => (
               <option key={f.id} value={f.id}>

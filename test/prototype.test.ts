@@ -91,3 +91,20 @@ test('relinking after a concurrent deletion does not revive a stale overlay', ()
   assert.equal(loaded.query().find((s) => s.id === trigger.id)?.interaction, undefined);
   assert.deepEqual(loaded.graph(), b.graph());
 });
+test('playback sizing clamps the viewport without changing artwork and rejects invalid dimensions', async () => {
+  const { playbackSize } = await import('../src/scroll-screen');
+  const { board, screen, trigger } = fixture();
+  board.update(screen.id, { viewportWidth: 180, viewportHeight: 285 });
+  board.update(trigger.id, { fixedOnScroll: true });
+  const graph = board.graph(),
+    copy = new Board(graph);
+  const frame = copy.query().find((s) => s.id === screen.id)!;
+  assert.deepEqual(playbackSize(frame), { width: 180, height: 285 });
+  assert.deepEqual(playbackSize({ ...frame, width: 75, height: 80 }), { width: 75, height: 80 });
+  assert.equal(frame.height, screen.height);
+  assert.equal(copy.query().find((s) => s.id === trigger.id)?.fixedOnScroll, true);
+  for (const value of [-1, 0, Infinity, 1000001])
+    assert.throws(() => board.update(screen.id, { viewportHeight: value }));
+  assert.throws(() => board.update(trigger.id, { viewportWidth: 33 }));
+  assert.deepEqual(board.graph(), graph);
+});

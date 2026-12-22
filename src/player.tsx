@@ -1,7 +1,7 @@
 import { ancestors, usesDestination, type Overlay } from './contract';
 import { paintOrder, frameScene, connectionEnds, connector } from './scene';
-import { paintCSS } from './paint';
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ScrollOffset, Screen, playbackSize, type Visit, type Positions } from './scroll-screen';
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Undo2, RotateCcw, X, MousePointerClick } from 'lucide-react';
 import { Btn } from './controls';
 import { Visual, box } from './visual';
@@ -22,12 +22,13 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
     [scene],
   );
   const [layers, layer] = useState<(Overlay & { id: string; trigger: string })[]>([]);
-  const [trail, set] = useState([initial ?? frames[0]?.id]);
+  const positions = useRef<Positions>(new WeakMap());
+  const [trail, set] = useState<Visit[]>([{ id: initial ?? frames[0]?.id }]);
   const [hints, toggle] = useState(false);
   const screen = useRef<HTMLDivElement>(null);
   const [size, resize] = useState({ width: 0, height: 0 });
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
-  const page = frames.find((s) => s.id === trail.at(-1)) ?? frames[0];
+  const page = frames.find((s) => s.id === trail.at(-1)?.id) ?? frames[0];
   const index = frames.indexOf(page);
   const byId = useMemo(() => new Map(frames.map((f) => [f.id, f])), [frames]);
   const missing = layers.findIndex((l) => !byId.has(l.id) || page?.id === l.id);
@@ -61,7 +62,7 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
   }
   function jump(id: string) {
     if (depth) layer([]);
-    if (id !== page?.id) set((history) => [...history.slice(-199), id]);
+    if (id !== page?.id) set((history) => [...history.slice(-199), { id }]);
   }
   function step(delta: number) {
     jump(frames[(index + delta + frames.length) % frames.length].id);
@@ -101,85 +102,106 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
   }, [page?.id, index]);
   const markerPrefix = useId();
   if (!page) return null;
-  const scale = Math.max(0.001, Math.min((size.width - 48) / page.width, (size.height - 132) / page.height));
+  const viewport = playbackSize(page);
+  const scale = Math.max(
+    0.001,
+    Math.min((size.width - 48) / viewport.width, (size.height - 132) / viewport.height),
+  );
   function renderFrame(frame: Shape, level: number, factor: number) {
-    const marker = markerPrefix + '-' + level;
     const slide = frameScene(scene, frame);
     const slideIds = new Set(slide.map((s) => s.id));
     const enabledLayer = level === depth;
-    return (
-      <div
-        key={frame.id}
-        ref={(node) => {
-          if (node) node.inert = !enabledLayer;
-        }}
-        aria-hidden={!enabledLayer || undefined}
-        className={'pr-screen' + (hints ? ' pr-hints' : '')}
-        style={{
-          pointerEvents: enabledLayer ? 'auto' : 'none',
-          width: frame.width * factor,
-          height: frame.height * factor,
-          background: paintCSS(frame),
-        }}
-      >
-        <div className="pr-world" style={{ transform: 'scale(' + factor + ')' }}>
-          {paintOrder(slide)
-            .filter((s) => s.id !== frame.id && s.kind !== 'wire')
-            .map((s) => {
-              const dest = s.to ? ids.get(s.to) : undefined;
-              const parents = dest ? ancestors(dest, ids) : [];
-              const target = dest ? (parents.at(-1) ?? dest) : undefined;
-              const action = s.interaction;
-              const overlay = action && usesDestination(action) ? action : undefined;
-              const available = target && !dest?.hidden && !parents.some((f) => f.hidden);
-              const enabled =
-                enabledLayer &&
-                (action?.action === 'back'
-                  ? depth > 0 || trail.length > 1
-                  : action?.action === 'close'
-                    ? depth > 0
-                    : available &&
-                      (!overlay ||
-                        (target.kind === 'frame' &&
-                          target.id !== page.id &&
-                          !active.some((l) => l.id === target.id) &&
-                          (depth < 12 || overlay.action === 'swap'))));
-              const activate = () => {
-                if (!enabled) return;
-                if (action?.action === 'back') return back();
-                if (action?.action === 'close') return dismiss();
-                if (!target) return;
-                if (!overlay) return target.kind === 'frame' ? jump(target.id) : onClose(target);
-                const swap = overlay.action === 'swap' && depth > 0;
-                const trigger = swap ? active[depth - 1].trigger : s.id;
-                layer([...(swap ? active.slice(0, -1) : active), { ...overlay, id: target.id, trigger }]);
-              };
-              return (
-                <div
-                  key={s.id}
-                  className={'pr-item pr-' + s.kind}
-                  role={enabled ? 'button' : undefined}
-                  tabIndex={enabled ? 0 : undefined}
-                  data-hotspot={enabled ? s.id : undefined}
-                  aria-label={enabled && !s.text.trim() ? s.name || target?.text || 'Activate' : undefined}
-                  style={{
-                    ...box(s),
-                    left: s.x - frame.x,
-                    top: s.y - frame.y,
-                    cursor: enabled ? 'pointer' : 'default',
-                  }}
-                  onClick={activate}
-                  onKeyDown={(e) => {
-                    if (enabled && ['Enter', ' '].includes(e.key)) {
-                      e.preventDefault();
-                      activate();
-                    }
-                  }}
-                >
-                  {s.kind !== 'frame' && <Visual s={s} components={components} playing />}
-                </div>
-              );
-            })}
+    const fixed = (v: Shape) =>
+      (frame.viewportWidth || frame.viewportHeight) &&
+      (v.fixedOnScroll || ancestors(v, ids).some((a) => a.fixedOnScroll && a.id !== frame.id));
+    const links = slide.flatMap((s) => {
+      const from = s.kind === 'wire' ? s.from : s.branchOf;
+      const to = s.kind === 'wire' ? s.to : s.id;
+      if (!from || !to || !slideIds.has(from) || !slideIds.has(to)) return [];
+      const a = ids.get(from)!,
+        b = ids.get(to)!;
+      return [{ s, a, b, pinnedA: !!fixed(a), pinnedB: !!fixed(b) }];
+    });
+    const ordered = paintOrder(slide).filter((s) => s.id !== frame.id && s.kind !== 'wire');
+    function surface(pinned: boolean) {
+      if (pinned && !frame.viewportWidth && !frame.viewportHeight) return null;
+      const items = ordered.filter((s) => !!fixed(s) === pinned);
+      if (!items.length && pinned) return null;
+      const edges = links.filter((link) => (link.pinnedA && link.pinnedB) === pinned);
+      const marker = markerPrefix + '-' + level + (pinned ? '-fixed' : '');
+      return (
+        <>
+          {items.map((s) => {
+            const dest = s.to ? ids.get(s.to) : undefined;
+            const parents = dest ? ancestors(dest, ids) : [];
+            const target = dest ? (parents.at(-1) ?? dest) : undefined;
+            const action = s.interaction;
+            const overlay = action && usesDestination(action) ? action : undefined;
+            const available = target && !dest?.hidden && !parents.some((f) => f.hidden);
+            const enabled =
+              enabledLayer &&
+              (action?.action === 'back'
+                ? depth > 0 || trail.length > 1
+                : action?.action === 'close'
+                  ? depth > 0
+                  : available &&
+                    (!overlay ||
+                      (target.kind === 'frame' &&
+                        target.id !== page.id &&
+                        !active.some((l) => l.id === target.id) &&
+                        (depth < 12 || overlay.action === 'swap'))));
+            const activate = () => {
+              if (!enabled) return;
+              if (action?.action === 'back') return back();
+              if (action?.action === 'close') return dismiss();
+              if (!target) return;
+              if (
+                !overlay &&
+                dest &&
+                target.id === frame.id &&
+                (frame.viewportHeight || frame.viewportWidth) &&
+                dest.id !== frame.id
+              ) {
+                const scroll = screen.current?.querySelector<HTMLElement>('[data-active-screen]');
+                if (scroll)
+                  scroll.scrollTo({
+                    left: frame.viewportWidth ? (dest.x - frame.x) * factor : 0,
+                    top: frame.viewportHeight ? (dest.y - frame.y) * factor : 0,
+                  });
+                return;
+              }
+              if (!overlay) return target.kind === 'frame' ? jump(target.id) : onClose(target);
+              const swap = overlay.action === 'swap' && depth > 0;
+              const trigger = swap ? active[depth - 1].trigger : s.id;
+              layer([...(swap ? active.slice(0, -1) : active), { ...overlay, id: target.id, trigger }]);
+            };
+            return (
+              <div
+                key={s.id}
+                className={'pr-item pr-' + s.kind}
+                role={enabled ? 'button' : undefined}
+                tabIndex={enabled ? 0 : undefined}
+                data-hotspot={enabled ? s.id : undefined}
+                aria-label={enabled && !s.text.trim() ? s.name || target?.text || 'Activate' : undefined}
+                style={{
+                  ...box(s),
+
+                  left: s.x - frame.x,
+                  top: s.y - frame.y,
+                  cursor: enabled ? 'pointer' : 'default',
+                }}
+                onClick={activate}
+                onKeyDown={(e) => {
+                  if (enabled && ['Enter', ' '].includes(e.key)) {
+                    e.preventDefault();
+                    activate();
+                  }
+                }}
+              >
+                {s.kind !== 'frame' && <Visual s={s} components={components} playing />}
+              </div>
+            );
+          })}
           <svg
             aria-hidden="true"
             viewBox={[frame.x, frame.y, frame.width, frame.height].join(' ')}
@@ -197,44 +219,36 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
                 <path fill="#6757ea" d="M0 0L8 4 0 8Z" />
               </marker>
             </defs>
-            {slide.map((s) => {
-              const wire = s.kind === 'wire';
-              const from = wire ? s.from : s.branchOf;
-              const to = wire ? s.to : s.id;
-              if (!from || !to || !slideIds.has(from) || !slideIds.has(to)) return null;
-              const a = ids.get(from)!,
-                b = ids.get(to)!;
-              const { x, y, tx, ty } = connectionEnds(a, b, ids);
-              return (
-                <g key={s.id}>
-                  <path
-                    d={connector(a, b, ids, s.routing)}
-                    fill="none"
-                    stroke={wire ? '#6757ea' : '#54988e'}
-                    strokeWidth="2"
-                    markerEnd={wire ? 'url(#' + marker + ')' : undefined}
-                  />
-                  {wire && s.text && (
-                    <text
-                      x={(x + tx) / 2}
-                      y={(y + ty) / 2}
-                      dominantBaseline="middle"
-                      textAnchor="middle"
-                      fontSize="14"
-                      fill="#302858"
-                      stroke="white"
-                      strokeWidth="6"
-                      paintOrder="stroke"
-                    >
-                      {s.text}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+            {edges.map(({ s, a, b, pinnedA, pinnedB }) => (
+              <PlaybackLink
+                key={s.id}
+                s={s}
+                start={a}
+                end={b}
+                ids={ids}
+                marker={marker}
+                pinnedA={pinnedA}
+                pinnedB={pinnedB}
+              />
+            ))}
           </svg>
-        </div>
-      </div>
+        </>
+      );
+    }
+    return (
+      <Screen
+        pinned={surface(true)}
+        trackEdges={links.some((e) => e.pinnedA !== e.pinnedB)}
+        key={frame.id}
+        frame={frame}
+        factor={factor}
+        visit={level ? active[level - 1] : trail[trail.length - 1]}
+        positions={positions.current}
+        enabled={enabledLayer}
+        hints={hints}
+      >
+        {surface(false)}
+      </Screen>
     );
   }
   return (
@@ -280,6 +294,19 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
           return;
         }
         if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
+        if (['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+          const node = screen.current?.querySelector<HTMLElement>('.pr-scroll-screen[data-active-screen]');
+          if (node) {
+            e.preventDefault();
+            const horizontal = e.shiftKey || node.scrollHeight <= node.clientHeight;
+            const distance = e.key.startsWith('Page')
+              ? (horizontal ? node.clientWidth : node.clientHeight) * 0.85
+              : 48;
+            const delta = e.key.endsWith('Up') ? -distance : distance;
+            node.scrollBy(horizontal ? delta : 0, horizontal ? 0 : delta);
+          }
+          return;
+        }
         if (['ArrowLeft', 'ArrowRight', 'Backspace', 'Home', 'End'].includes(e.key)) e.preventDefault();
         if (e.key === 'ArrowLeft') step(-1);
         if (e.key === 'ArrowRight') step(1);
@@ -298,8 +325,14 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
           {renderFrame(page, 0, scale)}
           {active.map((entry, i) => {
             const frame = byId.get(entry.id)!;
+            const windowSize = playbackSize(frame);
             const factor =
-              scale * Math.min(1, (0.9 * page.width) / frame.width, (0.9 * page.height) / frame.height);
+              scale *
+              Math.min(
+                1,
+                (0.9 * viewport.width) / windowSize.width,
+                (0.9 * viewport.height) / windowSize.height,
+              );
             return (
               <div
                 className={'pr-overlay pr-overlay-' + (entry.position ?? 'center')}
@@ -325,7 +358,7 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
             label="Restart prototype"
             run={() => {
               layer([]);
-              set([initial && byId.has(initial) ? initial : frames[0].id]);
+              set([{ id: initial && byId.has(initial) ? initial : frames[0].id }]);
             }}
           >
             <RotateCcw />
@@ -349,5 +382,56 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
         </div>
       </div>
     </div>
+  );
+}
+
+function PlaybackLink({
+  s,
+  start,
+  end,
+  marker,
+  ids,
+  pinnedA,
+  pinnedB,
+}: {
+  s: Shape;
+  start: Shape;
+  end: Shape;
+  marker: string;
+  ids: Map<string, Shape>;
+  pinnedA: boolean;
+  pinnedB: boolean;
+}) {
+  const offset = useContext(ScrollOffset);
+  const shift = (v: Shape) => ({ ...v, x: v.x + offset.x, y: v.y + offset.y });
+  const a = pinnedA && !pinnedB ? shift(start) : start;
+  const b = pinnedB && !pinnedA ? shift(end) : end;
+  const wire = s.kind === 'wire';
+  const { x, y, tx, ty } = connectionEnds(a, b, ids);
+  return (
+    <g>
+      <path
+        d={connector(a, b, ids, s.routing)}
+        fill="none"
+        stroke={wire ? '#6757ea' : '#54988e'}
+        strokeWidth="2"
+        markerEnd={wire ? 'url(#' + marker + ')' : undefined}
+      />
+      {wire && s.text && (
+        <text
+          x={(x + tx) / 2}
+          y={(y + ty) / 2}
+          dominantBaseline="middle"
+          textAnchor="middle"
+          fontSize="14"
+          fill="#302858"
+          stroke="white"
+          strokeWidth="6"
+          paintOrder="stroke"
+        >
+          {s.text}
+        </text>
+      )}
+    </g>
   );
 }

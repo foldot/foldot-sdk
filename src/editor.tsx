@@ -2916,6 +2916,23 @@ export function Pinraft({
               {Math.round(limits.width)} × {Math.round(limits.height)}
             </div>
           )}
+          {only?.kind === 'frame' &&
+            !only.parent &&
+            !play &&
+            (only.viewportWidth || only.viewportHeight) &&
+            pickedScene[0] && (
+              <div
+                aria-hidden="true"
+                className="pr-viewport-outline"
+                style={{
+                  left: pickedScene[0].x,
+                  top: pickedScene[0].y,
+                  width: Math.min(pickedScene[0].width, only.viewportWidth ?? Infinity),
+                  height: Math.min(pickedScene[0].height, only.viewportHeight ?? Infinity),
+                  borderWidth: 2 / z,
+                }}
+              />
+            )}
           {!play && (
             <Pins
               drop={(item, pt) => {

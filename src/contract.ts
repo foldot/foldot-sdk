@@ -72,6 +72,9 @@ function validInteraction(value: Interaction) {
 }
 export type Sizing = 'fixed' | 'fill' | 'hug';
 export type Shape = {
+  viewportWidth?: number;
+  viewportHeight?: number;
+  fixedOnScroll?: boolean;
   sizingX?: Sizing;
   sizingY?: Sizing;
   insets?: { top: number; right: number; bottom: number; left: number };
@@ -238,7 +241,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library horizontal vertical sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library horizontal vertical viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -402,6 +405,11 @@ export function validate(data: DocumentData) {
             ['wire', 'comment', 'path', 'arrow', 'line'].includes(s.kind) ||
             (v === 'hug' && s.kind !== 'frame')),
       ) ||
+      [s.viewportWidth, s.viewportHeight].some(
+        (n) => n !== undefined && (s.kind !== 'frame' || !number(n) || n < 1 || n > 1000000),
+      ) ||
+      (s.fixedOnScroll !== undefined &&
+        (typeof s.fixedOnScroll !== 'boolean' || s.kind === 'wire' || s.kind === 'comment')) ||
       (s.rowGap !== undefined &&
         (s.kind !== 'frame' || !number(s.rowGap) || s.rowGap < 0 || s.rowGap > 10000)) ||
       (s.insets !== undefined &&

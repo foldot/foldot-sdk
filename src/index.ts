@@ -42,3 +42,4 @@ export { publishGroup, instantiateGroup } from './component-groups';
 export { pageFragment } from './transfer';
 export { compareGraphs } from './compare';
 export { useBoardSelector, subscribeSelector } from './selector';
+export { playbackSize } from './scroll-screen';

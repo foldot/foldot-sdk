@@ -130,6 +130,10 @@ The `to` relation is the sole destination. A plain link navigates. To open a she
 
 `Player` accepts `onOverlayChange(stack)` with the displayed overlay frames in order, including an empty stack on mount. Playback state belongs to the viewer. It never writes to the board. Frames already in the displayed stack cannot recursively reopen themselves. The player limits the stack to twelve overlays. Upgrade all room clients and the server together for these actions.
 
+For a scrollable screen, use `shape('frame', 0, 0, { width: 400, height: 1210, viewportHeight: 605 })`. An optional `viewportWidth` enables horizontal scrolling. `playbackSize(frame)` clamps both dimensions to the frame bounds. The active top-level frame defines the viewport. Its child layers can set `fixedOnScroll: true`, including nested groups of content inside a frame. Use a regular `to` link to a layer in the same screen to jump to it. Only the viewer tracks the scroll position, independently for each visit. Artwork geometry stays in document units.
+
+Run `npm run build` then `node examples/weekend-guide.mjs > weekend-guide.pinraft` to build [Northline](examples/weekend-guide.mjs). The example uses a fixed navigation frame, section anchors and independent detail overlays.
+
 ## Document contract
 
 The SDK owns [pinraft.board/1](https://github.com/pinraft/pinraft-sdk/blob/main/src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
