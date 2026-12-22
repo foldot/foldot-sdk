@@ -12,6 +12,11 @@ try {
   await p.goto(pathToFileURL(resolve(process.env.DEMO || 'demo/index.html')).href);
   const click = (name) => p.getByRole('button', { name, exact: true }).click();
   await p.getByText('1 of 5 tasks complete').waitFor();
+  assert.equal(await p.title(), 'Foldot SDK · Release plan');
+  assert.equal(
+    await p.locator('.host-bar strong svg').evaluate((svg) => svg.getBoundingClientRect().width > 0),
+    true,
+  );
   assert.equal(await p.locator('.task-card').count(), 5);
   if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'workspace.png') });
   await p

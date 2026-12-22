@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Board, Pinraft, shape, defineWidget, type Command, type EditorHandle } from '@pinraft/react';
+import { Board, Foldot, shape, defineWidget, type Command, type EditorHandle } from '@pinraft/react';
 import '@pinraft/react/styles.css';
 
 const board = new Board();
@@ -38,7 +38,7 @@ export default function Example() {
   const [scale, zoom] = useState(1);
   return (
     <div style={{ height: '100dvh' }}>
-      <Pinraft
+      <Foldot
         board={board}
         editorRef={editor}
         onViewportChange={(view) => zoom(view.zoom)}

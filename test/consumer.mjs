@@ -47,7 +47,8 @@ try {
   import {useRef} from 'react'
   import type {EditorHandle} from '@pinraft/react'
   import App from './extension'
-  import {Pinraft,Board,shape,defineWidget,Player,projectScene,useBoardSelector} from '@pinraft/react'
+  import {Foldot,Pinraft,Board,shape,defineWidget,Player,projectScene,useBoardSelector} from '@pinraft/react'
+  if (Foldot !== Pinraft) throw Error('Both editor names must resolve to the same component')
   const example=defineWidget<{count:number}>({
     id:'metric',label:'Metric',
     parse(value){

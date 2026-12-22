@@ -45,7 +45,9 @@ const notices = [
 mkdirSync('demo', { recursive: true });
 writeFileSync(
   'demo/index.html',
-  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pinraft SDK · Release plan</title><style>' +
+  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:image/svg+xml;base64,' +
+    readFileSync('examples/foldot.svg').toString('base64') +
+    '"><title>Foldot SDK · Release plan</title><style>' +
     file('.css') +
     '</style></head><body><main></main><script type="text/plain">' +
     notices +

@@ -1,6 +1,10 @@
-# Pinraft SDK
+# <img src="https://raw.githubusercontent.com/pinraft/pinraft-sdk/main/examples/foldot.svg" width="40" height="40" alt=""> Foldot SDK
 
-Embed an infinite canvas in a React application. Use local documents, bring your own persistence, or connect to a [Pinraft server](https://github.com/pinraft/pinraft-server).
+**Unfold your ideas.** The open-source canvas you can build on.
+
+[简体中文](https://github.com/pinraft/pinraft-sdk/blob/main/README.zh-CN.md) · [Canvas](https://github.com/pinraft/pinraft) · [Roadmap and licensing](https://github.com/pinraft/pinraft/blob/main/docs/roadmap.md) · MIT · Alpha
+
+Embed an infinite canvas in a React application. Use local documents, bring your own persistence, or connect to a [Foldot server](https://github.com/pinraft/pinraft-server).
 
 [Download the React package](https://github.com/pinraft/pinraft-sdk/releases) and install its .tgz attachment with `npm install ./pinraft-react-VERSION.tgz`, replacing VERSION with the downloaded version. Use a React 18.3 or 19 application with a bundler that handles CSS imports.
 
@@ -15,20 +19,22 @@ npm run build
 npm pack ./dist
 ~~~
 
-Install the resulting tarball in a React 18 or 19 app. No registry release is required.
+Install the resulting tarball in a React 18.3.1 or 19 app. No registry release is required.
+
+**Compatibility.** Main exports `Foldot` and `FoldotProps` as aliases of `Pinraft` and `PinraftProps`. Both names refer to the same editor. The package is still `@pinraft/react`. When following the examples with the [alpha.79 package](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.79), use `import { Pinraft as Foldot } from '@pinraft/react'` for the editor and omit main-only features such as color modes.
 
 ~~~tsx
-import { Pinraft } from '@pinraft/react'
+import { Foldot } from '@pinraft/react'
 import '@pinraft/react/styles.css'
 
 export default function App() {
-  return <div style={{height: '100dvh'}}><Pinraft /></div>
+  return <div style={{height: '100dvh'}}><Foldot /></div>
 }
 ~~~
 
 ## Try the release planner
 
-Download **pinraft-workspace** from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.72) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
+Download **pinraft-workspace** (earlier branding) from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.79) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
 
 ![Release planner built with the React SDK](https://raw.githubusercontent.com/pinraft/pinraft-sdk/main/docs/workspace.png)
 
@@ -37,14 +43,14 @@ Build it from this repository with `npm ci` and `npm run demo`. Open demo/index.
 ## Bring a document
 
 ~~~tsx
-import { Board, Pinraft, shape, type Components } from '@pinraft/react'
+import { Board, Foldot, shape, type Components } from '@pinraft/react'
 
 const board = new Board({
   version: 1, title: 'Launch',
   shapes: [shape('embed', 0, 0, { component: 'metric', text: '42 orders' })]
 })
 const components: Components = { metric: ({ shape }) => <strong>{shape.text}</strong> }
-const editor = <Pinraft board={board} components={components} />
+const editor = <Foldot board={board} components={components} />
 ~~~
 
 The editor includes tools, selection, history, layout, presentation and export. Use the start and end slots for host actions. Only register trusted React components. In edit mode pointer gestures move objects. In presentation mode the component receives pointer events. Unknown components use their text fallback.
@@ -88,18 +94,18 @@ Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an insta
 
 ## Host controls
 
-Use an editorRef to control Pinraft from outside the canvas. Read the current ref at the time of each action. It is null while the initial replica is loading and after unmount.
+Use an editorRef to control Foldot from outside the canvas. Read the current ref at the time of each action. It is null while the initial replica is loading and after unmount.
 
 ~~~tsx
 import { useRef } from 'react'
-import { Pinraft, type EditorHandle } from '@pinraft/react'
+import { Foldot, type EditorHandle } from '@pinraft/react'
 import '@pinraft/react/styles.css'
 
 export default function Canvas() {
   const editor = useRef<EditorHandle | null>(null)
   return <div style={{height: '80dvh'}}>
     <button onClick={() => editor.current?.focusSelection()}>Fit selection</button>
-    <Pinraft editorRef={editor} />
+    <Foldot editorRef={editor} />
   </div>
 }
 ~~~
@@ -108,7 +114,7 @@ The handle exposes the command context, viewport, setViewport, clientToBoard, bo
 
 Use `measureGaps(a, b)` with two axis-aligned board bounds (x, y, width and height). It returns horizontal and vertical segments with x, y, dx and dy in board units. For nested or rotated objects, pass projected shapes through canvasOverviewBounds first. The editor shows these distances while Alt or Option is held over a second object.
 
-For embedded workspaces set `density="compact"` on Pinraft to use a smaller desktop tool rail. The standard desktop rail is 48px wide with 40px creation buttons. Compact mode uses 29px creation and navigation controls on desktop and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
+For embedded workspaces set `density="compact"` on Foldot to use a smaller desktop tool rail. The standard desktop rail is 48px wide with 40px creation buttons. Compact mode uses 29px creation and navigation controls on desktop and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
 
 ### Export extensions
 
@@ -124,7 +130,7 @@ Render `<BoardViewer data={document} />` for a zoomable scene with page navigati
 
 Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.
 
-Use the [print shop generator](examples/print-shop.mjs) for a six-frame example. Run `npm run build`, then `node examples/print-shop.mjs > print-shop.pinraft`. Open the file in Pinraft or pass the parsed graph to `new Board(graph)`.
+Use the [print shop generator](examples/print-shop.mjs) for a six-frame example. Run `npm run build`, then `node examples/print-shop.mjs > print-shop.pinraft`. Open the file in Foldot or pass the parsed graph to `new Board(graph)`.
 
 The `to` relation is the sole destination. A plain link navigates. To open a sheet from an object inside a frame, call `board.update(id, { to: sheetId, interaction: { action: 'overlay', position: 'bottom', dismissOutside: true } })`. Position defaults to center and also accepts top, right and left. Swap replaces the active overlay or opens one if none is active. Set `{ to: undefined, interaction: { action: 'close' } }` to dismiss one overlay. Use `'back'` to dismiss one or retrace a navigation. Removing a destination drops its associated overlay settings.
 
@@ -292,7 +298,7 @@ Use Board.replica() for the first connection to an existing room. The editor wai
 
 ### Live guest cursors
 
-Create one stable `new Presence()` per editor and pass it both to `connect(board, endpoint, room, status, { presence })` and the Pinraft component's `presence` prop. Use server alpha.7 or newer. Omit it to opt out. Coordinates are transient. On server alpha.50 or newer, supply an optional session nickname with `new Presence('Sam')` or `presence.setName('Sam')`. Use an empty string to return to Guest. Nicknames are unverified and never written to the board. Use `presence.sharePointer(false)` to stop broadcasting pointer movements while continuing to receive updates. Sharing a viewport remains independent. Disconnect by calling the cleanup function returned by connect.
+Create one stable `new Presence()` per editor and pass it both to `connect(board, endpoint, room, status, { presence })` and the Foldot component's `presence` prop. Use server alpha.7 or newer. Omit it to opt out. Coordinates are transient. On server alpha.50 or newer, supply an optional session nickname with `new Presence('Sam')` or `presence.setName('Sam')`. Use an empty string to return to Guest. Nicknames are unverified and never written to the board. Use `presence.sharePointer(false)` to stop broadcasting pointer movements while continuing to receive updates. Sharing a viewport remains independent. Disconnect by calling the cleanup function returned by connect.
 
 ### Follow a collaborator
 

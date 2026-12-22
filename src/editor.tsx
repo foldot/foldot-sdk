@@ -2332,7 +2332,7 @@ export function Pinraft({
   const sizeText = (delta: number) => {
     if (only) patch({ size: Math.min(300, Math.max(6, only.size + delta)) });
   };
-  const name = doc.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff -]/g, '').slice(0, 90) || 'Pinraft';
+  const name = doc.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff -]/g, '').slice(0, 90) || 'Foldot';
   return (
     <div
       className="pr-root"

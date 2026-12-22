@@ -3,14 +3,14 @@ import { createRoot } from 'react-dom/client';
 import {
   ancestors,
   Board,
-  Pinraft,
+  Foldot,
   defineWidget,
   shape,
   wire,
   type Shape,
   type EditorHandle,
 } from '@pinraft/react';
-import { Plus, Crosshair, Check, Boxes, Code2, ArrowUpRight } from 'lucide-react';
+import { Plus, Crosshair, Check, Code2, ArrowUpRight } from 'lucide-react';
 import '@pinraft/react/styles.css';
 import './workspace.css';
 
@@ -201,7 +201,13 @@ function Workspace() {
     <div className="workspace">
       <header className="host-bar">
         <strong>
-          <Boxes size={23} /> Pinraft <span>React SDK</span>
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 32 32" fill="none">
+            <path d="M3 11 11 3h19l-8 8H3Z" fill="#12AD95" />
+            <path d="M3 11h9v12l-9 7Z" fill="#00665F" />
+            <path d="M3 21 11 13h12l-8 8Z" fill="#45CFAC" />
+            <circle cx="23.5" cy="24.5" r="4.5" fill="#FC693D" />
+          </svg>{' '}
+          Foldot <span>React SDK</span>
         </strong>
         <button onClick={() => editor.current?.fit()}>
           <Crosshair size={16} />
@@ -218,7 +224,7 @@ function Workspace() {
       </header>
       <div className="work">
         <section>
-          <Pinraft
+          <Foldot
             density="compact"
             board={board}
             editorRef={editor}

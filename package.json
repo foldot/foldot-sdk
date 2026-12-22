@@ -3,7 +3,7 @@
   "version": "0.1.0-alpha.79",
   "type": "module",
   "license": "MIT",
-  "description": "An embeddable, local-first infinite canvas for React. Connect frames and play your prototype.",
+  "description": "Foldot SDK brings an open-source, extensible canvas to React with local-first editing and collaboration.",
   "repository": "github:pinraft/pinraft-sdk",
   "exports": {
     ".": "./src/index.ts",
