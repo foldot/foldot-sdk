@@ -32,6 +32,7 @@ import { canPrototype, prototypeFromNotes } from './storyboard';
 import { type Presentation } from './presentation';
 import { PresentationExport } from './presentation-export';
 import { Player } from './player';
+import { linkedFrame } from './linked-frame';
 import { Visual, box } from './visual';
 import { Spline } from 'lucide-react';
 import { createPath, moveControl, toggleSmooth } from './vertices';
@@ -3377,6 +3378,20 @@ export function Pinraft({
         <Inspector
           displayed={pickedScene[0]}
           createPrototype={canPrototype(picked) ? createPrototype : undefined}
+          linkCopy={(id) => {
+            try {
+              const next = linkedFrame(board.get(), id);
+              if (!importItems(next.edits)) return;
+              const pair = projectScene(board.get().shapes).filter(
+                (s) => s.id === next.source || s.id === next.target,
+              );
+              fit(pair);
+              select([next.target]);
+              tell('Linked both screens. Edit the new frame and choose Present.');
+            } catch {
+              tell('Could not link a copy. Check the selection and available board space.');
+            }
+          }}
           showCluster={() => {
             panelTo('');
             fit(
@@ -4704,6 +4719,7 @@ export function Pinraft({
           scene={play.preview ? projectScene(play.preview.data.shapes) : [...scene, ...wires]}
           initial={play.preview?.initial ?? play.start}
           flowOnly={play.preview?.flowOnly}
+          layerKeys={play.preview?.layerKeys}
           components={play.preview ? undefined : components}
           onClose={(target) => {
             show(undefined);

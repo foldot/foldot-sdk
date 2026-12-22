@@ -1,3 +1,4 @@
+import { matchPrototypeLayers } from './smart-animate';
 import { VariantPanel } from './variant-panel';
 import { variantCaption } from './variants';
 import { publishGroup, canGroupComponents } from './component-groups';
@@ -72,6 +73,7 @@ export function Inspector({
   reveal,
   showCluster,
   createPrototype,
+  linkCopy,
   revealVariant,
   displayed,
   close,
@@ -80,6 +82,7 @@ export function Inspector({
   ctx: EditorContext;
   showCluster: () => void;
   createPrototype?: () => void;
+  linkCopy: (id: string) => void;
   revealVariant: (id: string) => boolean;
   displayed?: Shape;
   reveal: (id: string) => boolean;
@@ -416,6 +419,7 @@ export function Inspector({
       ) : (
         <>
           <hr />
+          {s.parent && <NameField key={s.id} board={board} frame={s} field="name" />}
           <b>Position and size</b>
           <div className="pr-inspect-grid">
             {numeric('x', 'X')}
@@ -461,7 +465,7 @@ export function Inspector({
             <>
               <hr />
               <b>Prototype</b>
-              <FlowName key={s.id} frame={s} board={board} />
+              <NameField key={s.id} board={board} frame={s} field="flowName" />
               <label className="pr-swap">
                 Scrolling
                 <select
@@ -508,7 +512,13 @@ export function Inspector({
               )}
             </>
           )}
-          <PrototypeSettings item={s} items={index} update={update} />
+          <PrototypeSettings
+            item={s}
+            items={index}
+            update={update}
+            linkCopy={linkCopy}
+            reveal={revealVariant}
+          />
           {parent && free && (
             <>
               <hr />
@@ -956,35 +966,36 @@ export function Inspector({
   );
 }
 
-function FlowName({ frame, board }: { frame: Shape; board: Board }) {
+function NameField({ frame, board, field }: { frame: Shape; board: Board; field: 'flowName' | 'name' }) {
+  const flow = field === 'flowName';
   const [draft, setDraft] = useState<{ original?: string; text: string }>();
   const [error, warn] = useState('');
   function commit(value: string, expected?: string) {
     const current = board.get().shapes.find((s) => s.id === frame.id);
     setDraft(undefined);
-    if (!current || current.parent || current.locked || current.flowName !== expected) {
-      warn('The flow changed. Check the latest name and try again.');
+    if (!current || (flow && current.parent) || current.locked || current[field] !== expected) {
+      warn((flow ? 'The flow' : 'The layer') + ' changed. Check the latest name and try again.');
       return;
     }
     const name = value.trim() || undefined;
-    if (name !== expected) board.update(current.id, { flowName: name });
+    if (name !== expected) board.update(current.id, { [field]: name });
     warn('');
   }
   return (
     <>
       <label className="pr-flow-name">
-        Flow starting point
+        {flow ? 'Flow starting point' : 'Layer name'}
         <input
-          aria-label="Flow name"
-          placeholder="Name this flow"
-          maxLength={80}
-          value={draft?.text ?? frame.flowName ?? ''}
+          aria-label={flow ? 'Flow name' : 'Layer name'}
+          placeholder={flow ? 'Name this flow' : 'Name for matching'}
+          maxLength={flow ? 80 : 160}
+          value={draft?.text ?? frame[field] ?? ''}
           onFocus={() => {
-            setDraft({ original: frame.flowName, text: frame.flowName ?? '' });
+            setDraft({ original: frame[field], text: frame[field] ?? '' });
             warn('');
           }}
           onChange={(e) =>
-            setDraft({ original: draft ? draft.original : frame.flowName, text: e.target.value })
+            setDraft({ original: draft ? draft.original : frame[field], text: e.target.value })
           }
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
@@ -1007,22 +1018,27 @@ function FlowName({ frame, board }: { frame: Shape; board: Board }) {
         />
       </label>
       {error && <small role="alert">{error}</small>}
-      {frame.flowName ? (
-        <button onClick={() => commit('', frame.flowName)}>Remove flow start</button>
-      ) : (
-        <small>Name this frame to start a flow in Present and Export.</small>
-      )}
+      {flow &&
+        (frame[field] ? (
+          <button onClick={() => commit('', frame[field])}>Remove flow start</button>
+        ) : (
+          <small>Name this frame to start a flow in Present and Export.</small>
+        ))}
     </>
   );
 }
 
 function PrototypeSettings({
+  linkCopy,
+  reveal,
   item,
   items,
   update,
 }: {
   item: Shape;
   items: Map<string, Shape>;
+  linkCopy: (id: string) => void;
+  reveal: (id: string) => boolean;
   update: (patch: Partial<Shape>) => void;
 }) {
   const owner = ancestors(item, items).at(-1);
@@ -1067,7 +1083,14 @@ function PrototypeSettings({
     else if (action === 'navigate')
       update({ to: first, interaction: transition ? { action, transition } : undefined });
     else if (sheet)
-      update({ to: sheet, interaction: { ...overlay, action, ...(transition && { transition }) } });
+      update({
+        to: sheet,
+        interaction: {
+          ...overlay,
+          action,
+          ...(transition && transition.effect !== 'smart' && { transition }),
+        },
+      });
   }
   return (
     <>
@@ -1171,13 +1194,20 @@ function PrototypeSettings({
               }}
             >
               <option value="instant">Instant</option>
-              {transitionEffects.map((effect) => (
-                <option key={effect} value={effect}>
-                  {effect[0].toUpperCase() + effect.slice(1).replace('-', ' ')}
-                </option>
-              ))}
+              {transitionEffects
+                .filter((effect) => !overlay || effect !== 'smart')
+                .map((effect) => (
+                  <option key={effect} value={effect}>
+                    {effect === 'smart'
+                      ? 'Smart animate'
+                      : effect[0].toUpperCase() + effect.slice(1).replace('-', ' ')}
+                  </option>
+                ))}
             </select>
           </label>
+          {transition?.effect === 'smart' && (
+            <MatchedLayers items={items} source={owner} target={root} reveal={reveal} />
+          )}
           {transition && (
             <div className="pr-motion">
               <label>
@@ -1222,7 +1252,56 @@ function PrototypeSettings({
           )}
         </>
       )}
-      {!first && value === 'none' && <small>Add another frame on this page for a destination.</small>}
+      {value === 'none' && (
+        <>
+          <button className="pr-linked-frame" onClick={() => linkCopy(item.id)}>
+            Create linked screen
+          </button>
+          <small>Copy this screen, name unnamed layers and link both directions with Smart animate.</small>
+        </>
+      )}
     </>
+  );
+}
+
+function MatchedLayers({
+  reveal,
+  items,
+  source,
+  target,
+}: {
+  items: Map<string, Shape>;
+  source: Shape;
+  target: Shape;
+  reveal: (id: string) => boolean;
+}) {
+  if (target.gradient) return <small>Gradient backgrounds use a fade.</small>;
+  const pairs = matchPrototypeLayers([...items.values()], source.id, target.id);
+  if (!pairs.length)
+    return (
+      <small role="status">
+        No matches. Use the same unique layer name and type in both frames. This link will fade.
+      </small>
+    );
+  return (
+    <details className="pr-matches">
+      <summary>
+        {pairs.length} matched {pairs.length === 1 ? 'layer' : 'layers'}
+      </summary>
+      <ul>
+        {pairs.map(({ from, to }) => (
+          <li key={from.id}>
+            <button
+              type="button"
+              aria-label={'Show destination layer ' + from.name + ' ' + from.kind + ' ↗'}
+              onClick={() => reveal(to.id)}
+            >
+              <span>{from.name}</span> <small>{from.kind} ↗</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <small>Select a match to edit its destination. Other layers fade.</small>
+    </details>
   );
 }

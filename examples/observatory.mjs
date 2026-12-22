@@ -28,13 +28,22 @@ for (const [i, name] of ['Daylight', 'Midnight'].entries()) {
     colorMode: i ? 'night' : undefined,
     radius: 20,
   });
-  const part = (kind, x, y, w, h, style, options) =>
-    add(kind, x, y, w, h, style, { parent: frame.id, ...options });
+  const counters = new Map();
+  const part = (kind, x, y, w, h, style, options) => {
+    const index = (counters.get(style) ?? 0) + 1;
+    counters.set(style, index);
+    const label = styles.find((c) => c.id === style).name;
+    return add(kind, x, y, w, h, style, {
+      parent: frame.id,
+      name: index === 1 ? label : label + ' ' + index,
+      ...options,
+    });
+  };
   const text = (x, y, w, h, label, size, style, options) =>
     part('text', x, y, w, h, style, { text: label, size, align: 'left', ...options });
   text(26, 26, 390, 26, 'SOLSTICE   /   OBSERVATORY', 13, 'accent', { letterSpacing: 0.14, bold: true });
   part('rect', 26, 82, 404, 254, 'sky', { radius: 16 });
-  part('ellipse', 244, 112, 115, 115, 'sun');
+  part('ellipse', i ? 272 : 114, i ? 106 : 124, i ? 88 : 115, i ? 88 : 115, 'sun');
   for (const [x, y, s] of [
     [63, 142, 8],
     [91, 126, 5],
@@ -46,7 +55,7 @@ for (const [i, name] of ['Daylight', 'Midnight'].entries()) {
     [168, 127, 3],
     [391, 169, 6],
   ])
-    part('ellipse', x, y, s, s, 'light');
+    part('ellipse', i ? x : x - 10, y, s, s, 'light', { opacity: i ? 1 : 0.22 });
   function mountain(y, h, fill, pts) {
     part('compound', 26, y, 404, h, fill, { contours: [[[...pts, [1, 1], [0, 1], pts[0]]]] });
   }
@@ -71,8 +80,19 @@ for (const [i, name] of ['Daylight', 'Midnight'].entries()) {
   part('rect', 130, 231, 116, 69, 'light');
   part('rect', 130, 233, 116, 8, 'accent');
   part('rect', 176, 263, 24, 37, 'sky');
-  part('rect', 192, 161, 13, 68, 'dark', { angle: 0.49 });
-  part('rect', 206, 152, 21, 14, 'dark', { angle: 0.49 });
+  const angle = i ? 0.65 : -0.32;
+  const tube = (length, w, h, name) =>
+    part(
+      'rect',
+      181 + Math.sin(angle) * length - w / 2,
+      224 - Math.cos(angle) * length - h / 2,
+      w,
+      h,
+      'dark',
+      { angle, name },
+    );
+  tube(34, 13, 68, 'Telescope');
+  tube(72, 21, 14, 'Lens');
   text(26, 364, 402, 60, 'A sky full of stars', 39, 'ink', { font: 'Georgia' });
   text(26, 437, 402, 36, 'Guided skywatch    /    Saturday at 20:30', 17, 'label');
   text(26, 479, 402, 32, 'Hilltop dome     ·     45 minutes', 16, 'label');
@@ -82,6 +102,10 @@ for (const [i, name] of ['Daylight', 'Midnight'].entries()) {
     ink: '#ffffff',
     size: 17,
     to: 'screen-' + (1 - i),
+    interaction: {
+      action: 'navigate',
+      transition: { effect: 'smart', duration: 550, easing: 'ease-in-out' },
+    },
   });
 }
 const b = new Board({

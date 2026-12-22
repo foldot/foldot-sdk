@@ -51,7 +51,15 @@ export function validRange(text: string, start: number, end: number) {
 export const constraints = ['start', 'center', 'end', 'stretch', 'scale'] as const;
 export type Constraint = (typeof constraints)[number];
 export const overlayPositions = ['center', 'top', 'right', 'bottom', 'left'] as const;
-export const transitionEffects = ['fade', 'move-left', 'move-right', 'move-up', 'move-down', 'zoom'] as const;
+export const transitionEffects = [
+  'fade',
+  'move-left',
+  'move-right',
+  'move-up',
+  'move-down',
+  'zoom',
+  'smart',
+] as const;
 export type PrototypeTransition = {
   effect: (typeof transitionEffects)[number];
   duration: number;
@@ -91,7 +99,8 @@ function validInteraction(value: Interaction) {
   if (value.action === 'navigate')
     return Object.keys(value).length === 2 && validTransition(value.transition);
   return (
-    (value.transition === undefined || validTransition(value.transition)) &&
+    (value.transition === undefined ||
+      (validTransition(value.transition) && value.transition.effect !== 'smart')) &&
     Object.keys(value).every((k) => ['action', 'position', 'dismissOutside', 'transition'].includes(k)) &&
     (value.position === undefined || overlayPositions.includes(value.position)) &&
     (value.dismissOutside === undefined || typeof value.dismissOutside === 'boolean')

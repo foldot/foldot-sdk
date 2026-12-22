@@ -1,6 +1,12 @@
 import { ancestors, isOverlay, firstSheet, reviewDocument, type DocumentData, type Shape } from './contract';
 
-export type Presentation = { data: DocumentData; initial?: string; flowOnly?: boolean };
+import type { LayerKeys } from './smart-animate';
+export type Presentation = {
+  data: DocumentData;
+  initial?: string;
+  flowOnly?: boolean;
+  layerKeys?: LayerKeys;
+};
 
 /** Walk the prototype from one starting frame. Overlay-only frames have no slide number. */
 export function prototypeFlow(shapes: readonly Shape[], start: string) {
@@ -65,6 +71,25 @@ export function presentationDocument(
   // IDs and layer names can carry author notes. Keep only links between playback items.
   const keys = new Map(visible.map((s, i) => [s.id, 'p' + i]));
   const key = (id?: string) => (id ? keys.get(id) : undefined);
+  // Local equality keys are enough for smart transitions. Never include the raw layer names.
+  const names = new Map<string, number>();
+  const layerKeys: Record<string, number> = {};
+  if (
+    visible.some(
+      (s) =>
+        s.to &&
+        key(s.to) &&
+        s.interaction?.action === 'navigate' &&
+        s.interaction.transition.effect === 'smart',
+    )
+  ) {
+    for (const s of visible) {
+      const name = s.name?.trim();
+      if (!name || !s.parent) continue;
+      if (!names.has(name)) names.set(name, names.size + 1);
+      layerKeys[keys.get(s.id)!] = names.get(name)!;
+    }
+  }
   const items = visible.map((s, i): Shape => ({
     ...s,
     id: keys.get(s.id)!,
@@ -83,5 +108,6 @@ export function presentationDocument(
     data: { version: 1, title: 'Presentation', shapes: items },
     initial: start ? key(frames.get(start)) : undefined,
     ...(flow && { flowOnly: true }),
+    ...(names.size && { layerKeys }),
   };
 }

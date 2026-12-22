@@ -65,3 +65,5 @@ export {
   type ConnectionContext,
   type ConnectionResult,
 } from './connections';
+export { matchPrototypeLayers, type LayerMatch, type LayerKeys } from './smart-animate';
+export { linkedFrame } from './linked-frame';

@@ -9,11 +9,19 @@ import type { Components } from './editor';
 import type { Shape } from './contract';
 import { readingOrder } from './layout';
 import { prototypeFlow } from './presentation';
+import {
+  captureLayers,
+  animateLayers,
+  matchPrototypeLayers,
+  type LayerKeys,
+  type LayerCapture,
+} from './smart-animate';
 export interface PlayerProps {
   scene: Shape[];
   initial?: string;
   /** Lock playback to the screens and overlays reachable from initial. */
   flowOnly?: boolean;
+  layerKeys?: LayerKeys;
   components?: Components;
   onOverlayChange?: (stack: readonly Shape[]) => void;
   onNavigate?: (frame: Shape, index: number) => void;
@@ -78,6 +86,7 @@ function Playback({
   included,
   picker,
   scoped,
+  layerKeys,
 }: PlayerProps & {
   frames: Shape[];
   included: Shape[];
@@ -165,48 +174,74 @@ function Playback({
   }, [page?.id, index]);
   // The outgoing screen stays inert until this pointer transition ends.
   // No timeout can advance history or restore a stale screen.
-  const [motion, move] = useState<{ target: string; transition: PrototypeTransition; prior?: Visit }>();
+  const [motion, move] = useState<{
+    target: string;
+    transition: PrototypeTransition;
+    prior?: Visit;
+    smart?: LayerCapture;
+    scale: number;
+    viewport: typeof size;
+  }>();
   const currentScreen = active.at(-1)?.id ?? page?.id;
+  function fitScale(frame: Shape) {
+    const viewport = playbackSize(frame);
+    return Math.max(
+      0.001,
+      Math.min((size.width - 48) / viewport.width, (size.height - (picker ? 182 : 132)) / viewport.height),
+    );
+  }
   useLayoutEffect(() => {
     if (!motion) return;
     const element = screen.current?.querySelector<HTMLElement>('[data-active-screen]');
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (motion.target !== currentScreen || preference.matches || !element?.animate) {
+    if (
+      motion.target !== currentScreen ||
+      motion.viewport !== size ||
+      preference.matches ||
+      !element?.animate
+    ) {
       move(undefined);
       return;
     }
     const { effect, duration, easing } = motion.transition;
-    const [enter, exit] = {
-      'move-left': ['translateX(100%)', 'translateX(-100%)'],
-      'move-right': ['translateX(-100%)', 'translateX(100%)'],
-      'move-up': ['translateY(100%)', 'translateY(-100%)'],
-      'move-down': ['translateY(-100%)', 'translateY(100%)'],
-      zoom: ['scale(0.9)', 'none'],
-      fade: ['none', 'none'],
-    }[effect];
     const timing = { duration, easing: easing === 'ease-out' ? 'cubic-bezier(0.25, 1, 0.5, 1)' : easing };
-    const animation = element.animate(
-      [
-        { transform: enter, opacity: effect === 'fade' || effect === 'zoom' ? 0 : 1 },
-        { transform: 'none', opacity: 1 },
-      ],
-      timing,
-    );
-    const outgoing = screen.current?.querySelector<HTMLElement>('[data-leaving]');
-    const previous =
-      outgoing && exit !== 'none'
-        ? outgoing.animate([{ transform: 'none' }, { transform: exit }], { ...timing, fill: 'forwards' })
-        : undefined;
+    const animations: Animation[] = [];
+    if (effect === 'smart' && motion.smart) {
+      animations.push(...animateLayers(element, motion.smart, motion.scale, timing));
+    } else {
+      const [enter, exit] = {
+        smart: ['none', 'none'],
+        'move-left': ['translateX(100%)', 'translateX(-100%)'],
+        'move-right': ['translateX(-100%)', 'translateX(100%)'],
+        'move-up': ['translateY(100%)', 'translateY(-100%)'],
+        'move-down': ['translateY(-100%)', 'translateY(100%)'],
+        zoom: ['scale(0.9)', 'none'],
+        fade: ['none', 'none'],
+      }[effect];
+      const animation = element.animate(
+        [
+          { transform: enter, opacity: effect === 'fade' || effect === 'zoom' || effect === 'smart' ? 0 : 1 },
+          { transform: 'none', opacity: 1 },
+        ],
+        timing,
+      );
+      const outgoing = screen.current?.querySelector<HTMLElement>('[data-leaving]');
+      const previous =
+        outgoing && exit !== 'none'
+          ? outgoing.animate([{ transform: 'none' }, { transform: exit }], { ...timing, fill: 'forwards' })
+          : undefined;
+      animations.push(animation);
+      if (previous) animations.push(previous);
+    }
     const finish = () => move((state) => (state === motion ? undefined : state));
-    animation.onfinish = finish;
+    animations[0].onfinish = finish;
     preference.addEventListener('change', finish);
     return () => {
       preference.removeEventListener('change', finish);
-      animation.onfinish = null;
-      animation.cancel();
-      previous?.cancel();
+      animations[0].onfinish = null;
+      for (const effect of animations) effect.cancel();
     };
-  }, [motion, currentScreen]);
+  }, [motion, currentScreen, size]);
   const prior =
     motion?.prior && currentScreen === motion.target && motion.prior.id !== page?.id
       ? byId.get(motion.prior.id)
@@ -214,10 +249,7 @@ function Playback({
   const markerPrefix = useId();
   if (!page) return null;
   const viewport = playbackSize(page);
-  const scale = Math.max(
-    0.001,
-    Math.min((size.width - 48) / viewport.width, (size.height - (picker ? 182 : 132)) / viewport.height),
-  );
+  const scale = fitScale(page);
   function renderFrame(frame: Shape, level: number, factor: number, leaving?: Visit) {
     const slide = frameScene(scene, frame);
     const slideIds = new Set(slide.map((s) => s.id));
@@ -243,6 +275,7 @@ function Playback({
       return (
         <>
           {items.map((s) => {
+            if (leaving && motion?.smart?.leaving.has(s.id)) return null;
             const dest = s.to ? ids.get(s.to) : undefined;
             const parents = dest ? ancestors(dest, ids) : [];
             const target = dest ? (parents.at(-1) ?? dest) : undefined;
@@ -288,9 +321,22 @@ function Playback({
                 target.id !== currentScreen &&
                 action &&
                 usesDestination(action) &&
-                action.transition
+                action.transition &&
+                !window.matchMedia('(prefers-reduced-motion: reduce)').matches
               ) {
+                const smartTarget =
+                  action.transition.effect === 'smart' &&
+                  !depth &&
+                  !target.gradient &&
+                  screen.current?.querySelector<HTMLElement>('[data-active-screen]');
+                const pairs = smartTarget && matchPrototypeLayers(scene, frame.id, target.id, layerKeys);
                 move({
+                  smart:
+                    smartTarget && pairs && pairs.length
+                      ? captureLayers(smartTarget, pairs, factor)
+                      : undefined,
+                  scale: fitScale(target),
+                  viewport: size,
                   target: target.id,
                   transition: action.transition,
                   prior: !overlay && !depth ? trail.at(-1) : undefined,
@@ -308,6 +354,7 @@ function Playback({
                 role={enabled ? 'button' : undefined}
                 tabIndex={enabled ? 0 : undefined}
                 data-hotspot={enabled ? s.id : undefined}
+                data-slide-item={s.id}
                 aria-label={enabled && !s.text.trim() ? s.name || target?.text || 'Activate' : undefined}
                 style={{
                   ...box(s),
@@ -330,6 +377,7 @@ function Playback({
           })}
           <svg
             aria-hidden="true"
+            data-slide-wires=""
             viewBox={[frame.x, frame.y, frame.width, frame.height].join(' ')}
             style={{
               width: frame.width,
@@ -451,7 +499,7 @@ function Playback({
       >
         {picker}
         <div className="pr-prototype-stage">
-          {prior && renderFrame(prior, -1, scale, motion?.prior)}
+          {prior && renderFrame(prior, -1, fitScale(prior), motion?.prior)}
           {renderFrame(page, 0, scale)}
           {active.map((entry, i) => {
             const frame = byId.get(entry.id)!;

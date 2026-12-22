@@ -162,7 +162,7 @@ const board = new Board({ version: 1, title: 'Boarding', shapes: [start, pass, o
 export const route = prototypeFlow(board.get().shapes, start.id)
 const cut = presentationDocument(board.get(), 'first', start.id, 'flow')
 export const player = <Player scene={projectScene(cut.data.shapes)} initial={cut.initial}
-  flowOnly={cut.flowOnly} onClose={() => {}} />
+  flowOnly={cut.flowOnly} layerKeys={cut.layerKeys} onClose={() => {}} />
 ~~~
 
 `prototypeFlow(shapes, start)` returns the reachable frames and the subset of screens used by keyboard navigation, or undefined for a missing, hidden or nested start. It follows prototype links, including links inside overlays. Diagram wires cannot expand the flow. `presentationDocument` defaults to the whole page for existing callers. Its fourth argument `'flow'` requires a visible starting frame on the requested page. The projection strips flow names and remaps identifiers. Pass the remapped initial ID and flowOnly flag to Player. For a live review, `<BoardViewer initialFlow={frameId} data={document} />` opens at a named starting frame. A starting point does not narrow review access.
@@ -185,7 +185,28 @@ const trigger = shape('button', 20, 20, {
 export const board = new Board({ version: 1, title: 'Steps', shapes: [one, two, trigger] })
 ~~~
 
-Supported effects are `fade`, `zoom`, `move-left`, `move-right`, `move-up` and `move-down`. Duration is an integer from 50 to 2,000 ms. Easing accepts `ease-out`, `ease-in-out` or `linear`. Player respects reduced motion and skips animation on keyboard navigation. Navigation callbacks describe the active destination immediately. Animations never write to the board. Cross-frame interpolation of individual layers remains outside this implementation.
+Supported effects are `fade`, `zoom`, `move-left`, `move-right`, `move-up` and `move-down`. Duration is an integer from 50 to 2,000 ms. Easing accepts `ease-out`, `ease-in-out` or `linear`. Player respects reduced motion and skips animation on keyboard navigation. Navigation callbacks describe the active destination immediately. Animations never write to the board. Ordinary screen navigation also supports the smart effect below.
+
+### Smart animate
+
+Use `{ action: 'navigate', transition: { effect: 'smart', duration: 350, easing: 'ease-in-out' } }` with the usual `to` relation. The player matches unique, case-sensitive layer names by type and parent hierarchy. It interpolates position, scale, rotation, opacity and solid paints using the projected layout. Duplicate names, changed images, gradient layers, tables and embeds fall back to a fade. Overlay and swap actions reject the smart effect.
+
+~~~tsx
+import { Board, shape, linkedFrame, matchPrototypeLayers, presentationDocument } from '@pinraft/react'
+
+const screen = shape('frame', 0, 0)
+const dial = shape('ellipse', 20, 40, { parent: screen.id, name: 'Dial' })
+const toggle = shape('button', 20, 260, { parent: screen.id, text: 'Switch' })
+const board = new Board({ version: 1, title: 'Modes', shapes: [screen, dial, toggle] })
+const pair = linkedFrame(board.get(), toggle.id)
+board.edit(pair.edits)
+const match = matchPrototypeLayers(board.query(), pair.source, pair.target)
+  .find(item => item.from.id === dial.id)!
+board.update(match.to.id, { x: 138, fill: '#f18538' })
+export const demo = presentationDocument(board.get(), 'first', screen.id, 'flow')
+~~~
+
+`linkedFrame` prepares a copy of the visible screen and a pair of reversible links. It requires an unlocked trigger without an existing action. Apply its edits once for a single undo step. A standalone presentation uses `layerKeys` keyed by remapped shape IDs to match layers without including their original names. Pass this map to Player along with the projected scene, initial and flowOnly. Full editable boards match on the name field directly. See the [Solstice generator](https://github.com/pinraft/pinraft-sdk/blob/main/examples/observatory.mjs).
 
 ### Standalone prototype playback
 
@@ -545,7 +566,7 @@ const board = new Board({ version: 1, title: 'Walks', shapes: [a, b, edge] })
 const screens = prototypeFromNotes([a, b], board.get().shapes)
 board.edit(screens)
 const playback = presentationDocument(board.get(), 'first', screens[0].id, 'flow')
-export const payload = { graph: toGraph(playback.data), initial: playback.initial, flowOnly: playback.flowOnly }
+export const payload = { graph: toGraph(playback.data), initial: playback.initial, flowOnly: playback.flowOnly, layerKeys: playback.layerKeys }
 ~~~
 
 One undo removes the generated screens. Pass the current page’s shapes and wires in the second argument. With a custom host, provide `onExportHTML` for the whole editable document and `onExportPresentation` for the chosen flow or visible frames. The latter receives a filtered snapshot and a remapped starting frame. See the [standalone player](https://github.com/pinraft/pinraft/blob/main/src/presentation.tsx). Original image pixels and playback data remain readable in the file. The projection omits off-frame notes, comments, other pages, hidden layers, palette definitions and custom widget properties. Unknown widgets show fallback text.

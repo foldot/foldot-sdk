@@ -57,4 +57,8 @@ main 的 React 编辑器支持 `connectionRule`。创建连线、拖动任一端
 
 ## 原型过渡
 
-main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 transition。时长取 50 至 2,000 毫秒的整数，支持六种效果和三种缓动。即时跳转沿用原来的 to 关系。判断是否为弹层请用 isOverlay，usesDestination 还包括带动效的普通跳转。键盘导航与减少动态效果模式即时切换。[类型和接入示例](README.md#prototype-transitions)
+main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 transition。时长取 50 至 2,000 毫秒的整数，支持三种缓动。即时跳转沿用原来的 to 关系。判断是否为弹层请用 isOverlay，usesDestination 还包括带动效的普通跳转。键盘导航与减少动态效果模式即时切换。[类型和接入示例](README.md#prototype-transitions)
+
+### 智能动画
+
+主分支的 navigate 动作支持 `effect: 'smart'`。同一嵌套位置、同类型且在同层内名称唯一的图层可以在两个画框之间移动、缩放、旋转、调整不透明度和实色。用 `linkedFrame` 准备可撤销的一组编辑，`matchPrototypeLayers` 读取配对结果。播放独立演示时，除了 initial 和 flowOnly，也要把返回的 layerKeys 传给 Player，用匿名编号匹配。详见[接入示例](README.md#smart-animate)。
