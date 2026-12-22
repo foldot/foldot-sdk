@@ -121,18 +121,17 @@ export function reconnect(
     b = items.get(target);
   const locked = (s: Shape) => s.locked || ancestors(s, items).some((f) => f.locked);
   if (!a?.to || !b || locked(a) || a.id === target || a.to === target || a.page !== b.page) return [];
-  if (end === 'end')
-    return [
-      {
-        ...a,
-        to: b.kind !== 'frame' && a.kind === 'button' && b.parent && b.parent !== a.parent ? b.parent : b.id,
-      },
-    ];
-  if (locked(b) || b.to || b.interaction) return [];
-  const { interaction, ...source } = a;
+  if (end === 'end') {
+    const to =
+      b.kind !== 'frame' && a.kind === 'button' && b.parent && b.parent !== a.parent ? b.parent : b.id;
+    if (a.condition && (to === a.condition.otherwise || items.get(to)?.kind !== 'frame')) return [];
+    return [{ ...a, to }];
+  }
+  if (locked(b) || b.to || b.interaction || a.condition?.otherwise === b.id) return [];
+  const { interaction, condition, ...source } = a;
   return [
     { ...source, to: undefined },
-    { ...b, to: a.to, ...(interaction && { interaction }) },
+    { ...b, to: a.to, ...(condition && { condition }), ...(interaction && { interaction }) },
   ];
 }
 

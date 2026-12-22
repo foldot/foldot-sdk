@@ -31,6 +31,7 @@ try {
   );
   copyFileSync('examples/extension.tsx', join(cwd, 'extension.tsx'));
   const prototype = execFileSync(process.execPath, ['examples/print-shop.mjs'], { encoding: 'utf8' });
+  const pulp = execFileSync(process.execPath, ['examples/pulp.mjs'], { encoding: 'utf8' });
   const snippets = [...readFileSync('README.md', 'utf8').matchAll(/~~~tsx\n([\s\S]*?)~~~(?!tsx)/g)].map(
     (match, index) => {
       const file = 'guide' + index + '.tsx';
@@ -44,7 +45,7 @@ try {
     join(cwd, 'main.tsx'),
     `
   import {createRoot} from 'react-dom/client'
-  import {useRef} from 'react'
+  import {useRef,useState} from 'react'
   import type {EditorHandle} from '@pinraft/react'
   import App from './extension'
   import {Foldot,Pinraft,Board,shape,defineWidget,Player,projectScene,useBoardSelector} from '@pinraft/react'
@@ -87,8 +88,15 @@ try {
       document.body.dataset.order=selected.join(',')
     }}>Pick behind</button></>
   }
+  const juice=new Board(JSON.parse(${JSON.stringify(pulp)})).get()
+  function Order(){
+    const [values,set]=useState<ReadonlyMap<string,number|boolean|string>>(new Map())
+    return <div style={{position:'relative',height:'100dvh'}}><Player scene={projectScene(juice.shapes)} variables={juice.variables!.map(v=>({...v}))}
+      onValuesChange={next=>{set(next);document.body.dataset.quantity=String(next.get('quantity'))}}
+      onClose={()=>{}}/></div>
+  }
   const broken=location.hash==='#invalid'
-  const app=location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
+  const app=location.hash==='#order'?<Order/>:location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
     scene={projectScene(new Board(JSON.parse(${JSON.stringify(prototype)})).get().shapes)}
     onNavigate={frame=>document.body.dataset.frame=frame.id}
     onOverlayChange={stack=>document.body.dataset.overlays=stack.map(s=>s.id).join('/')}
@@ -250,6 +258,20 @@ try {
     await clickAction('Preview confirmation');
     assert.equal(await stack(), '');
     assert.equal(await player.locator('body').getAttribute('data-frame'), 'complete');
+    const order = await b.newPage({ offline: true });
+    order.setDefaultTimeout(4500);
+    const errors = [];
+    order.on('pageerror', (e) => errors.push(e.message));
+    await order.goto(pathToFileURL(join(cwd, 'index.html')).href + '#order');
+    await order.locator('body[data-quantity="1"]').waitFor({ state: 'attached' });
+    await order.getByRole('button', { name: 'Berry' }).click();
+    await order.getByRole('button', { name: '+ 1' }).click();
+    await order.locator('body[data-quantity="2"]').waitFor({ state: 'attached' });
+    await order.getByRole('button', { name: 'Find my counter' }).click();
+    await order.getByText('Counter B').waitFor();
+    await order.getByRole('button', { name: 'Restart prototype' }).click();
+    await order.locator('body[data-quantity="1"]').waitFor({ state: 'attached' });
+    assert.deepEqual(errors, []);
     console.log('independent SDK extension and prototype passed');
   } finally {
     await b.close();

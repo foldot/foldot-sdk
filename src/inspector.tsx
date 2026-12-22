@@ -1,3 +1,4 @@
+import { VariablePanel } from './variable-panel';
 import { matchPrototypeLayers } from './smart-animate';
 import { VariantPanel } from './variant-panel';
 import { variantCaption } from './variants';
@@ -466,6 +467,7 @@ export function Inspector({
               <hr />
               <b>Prototype</b>
               <NameField key={s.id} board={board} frame={s} field="flowName" />
+              <VariablePanel key={s.id} board={board} item={s} />
               <label className="pr-swap">
                 Scrolling
                 <select
@@ -513,6 +515,7 @@ export function Inspector({
             </>
           )}
           <PrototypeSettings
+            board={board}
             item={s}
             items={index}
             update={update}
@@ -1029,6 +1032,7 @@ function NameField({ frame, board, field }: { frame: Shape; board: Board; field:
 }
 
 function PrototypeSettings({
+  board,
   linkCopy,
   reveal,
   item,
@@ -1037,6 +1041,7 @@ function PrototypeSettings({
 }: {
   item: Shape;
   items: Map<string, Shape>;
+  board: Board;
   linkCopy: (id: string) => void;
   reveal: (id: string) => boolean;
   update: (patch: Partial<Shape>) => void;
@@ -1078,13 +1083,15 @@ function PrototypeSettings({
   const root = dest && (ancestors(dest, items).at(-1) ?? dest);
   const sheet = root && frames.includes(root) ? root.id : frames[0]?.id;
   function change(action: Interaction['action'] | 'none' | 'navigate') {
-    if (action === 'none') update({ to: undefined, interaction: undefined });
-    else if (action === 'back' || action === 'close') update({ to: undefined, interaction: { action } });
+    if (action === 'none') update({ to: undefined, interaction: undefined, condition: undefined });
+    else if (action === 'back' || action === 'close')
+      update({ to: undefined, interaction: { action }, condition: undefined });
     else if (action === 'navigate')
       update({ to: first, interaction: transition ? { action, transition } : undefined });
     else if (sheet)
       update({
         to: sheet,
+        condition: undefined,
         interaction: {
           ...overlay,
           action,
@@ -1109,7 +1116,7 @@ function PrototypeSettings({
       <label className="pr-swap">
         On click
         <select aria-label="On click" value={value} onChange={(e) => change(e.target.value as typeof value)}>
-          <option value="none">None</option>
+          <option value="none">{item.assignment ? 'Stay here' : 'None'}</option>
           <option value="navigate" disabled={!first}>
             Navigate to
           </option>
@@ -1126,8 +1133,20 @@ function PrototypeSettings({
       {item.to && (
         <label className="pr-swap">
           Destination
-          <select aria-label="Destination" value={item.to} onChange={(e) => update({ to: e.target.value })}>
-            {!overlay && targets.length > 0 && (
+          <select
+            aria-label="Destination"
+            value={item.to}
+            onChange={(e) => {
+              const to = e.target.value;
+              update({
+                to,
+                ...(item.condition?.otherwise === to && {
+                  condition: { ...item.condition, otherwise: item.to! },
+                }),
+              });
+            }}
+          >
+            {!overlay && !item.condition && targets.length > 0 && (
               <optgroup label="Scroll to layer">
                 {targets.map((t, i) => (
                   <option key={t.id} value={t.id}>
@@ -1145,6 +1164,7 @@ function PrototypeSettings({
           </select>
         </label>
       )}
+      <VariablePanel key={item.id} board={board} item={item} frames={frames} />
       {overlay && (
         <>
           <label className="pr-swap">

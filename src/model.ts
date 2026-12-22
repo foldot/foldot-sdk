@@ -20,6 +20,9 @@ import {
   type Graph,
   type ColorStyle,
   type ColorMode,
+  type PrototypeVariable,
+  type VariableValue,
+  variableBindings,
   frameColorMode,
   type VariantSet,
   type TextStyle,
@@ -45,6 +48,8 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
   const { id, x, y, width, height, angle, text, ...rest } = s;
   // Projected tombstones hide obsolete settings without modifying history.
   // A fresh link or standalone action must replace the old pair explicitly.
+  if (before && !before.condition && !s.condition && s.to && map.get('condition') !== undefined)
+    map.delete('condition');
   if (before && !before.to && !before.interaction) {
     if (s.to && !s.interaction && map.get('interaction') !== undefined) map.delete('interaction');
     if (!s.to && s.interaction && map.get('to') !== undefined) map.delete('to');
@@ -197,6 +202,27 @@ function writeColorModes(doc: LoroDoc, modes: ColorMode[], previous: ColorMode[]
     root.free();
   }
 }
+function writeVariables(doc: LoroDoc, variables: PrototypeVariable[], prior: PrototypeVariable[] = []) {
+  const root = doc.getMap('variables');
+  const before = new Map(prior.map((v) => [v.id, v]));
+  try {
+    for (const v of variables) {
+      const old = before.get(v.id);
+      before.delete(v.id);
+      if (v === old) continue;
+      const row = root.ensureMergeableMap(v.id);
+      try {
+        if (v.name !== old?.name) row.set('name', v.name);
+        if (v.initial !== old?.initial) row.set('initial', v.initial);
+      } finally {
+        row.free();
+      }
+    }
+    for (const id of before.keys()) root.delete(id);
+  } finally {
+    root.free();
+  }
+}
 function writeSets(doc: LoroDoc, sets: VariantSet[], previous: VariantSet[] = []) {
   const rows = doc.getMap('variantSets');
   const before = new Map(previous.map((set) => [set.id, set]));
@@ -232,6 +258,7 @@ export class Board {
     else {
       if ('contract' in initial) initial = fromGraph(initial);
       validate(initial);
+      if (initial.variables) writeVariables(this.doc, initial.variables);
       if (initial.colorModes) writeColorModes(this.doc, initial.colorModes);
       if (initial.variantSets) writeSets(this.doc, initial.variantSets);
       if (initial.textStyles) writeTextStyles(this.doc, initial.textStyles);
@@ -297,7 +324,7 @@ export class Board {
   update(id: string, patch: Partial<Omit<Shape, 'id' | 'kind'>>) {
     const s = this.current.shapes.find((item) => item.id === id);
     if (!s) throw Error('Unknown shape');
-    const unlink = s.to && 'to' in patch && !patch.to ? { interaction: undefined } : {};
+    const unlink = s.to && 'to' in patch && !patch.to ? { interaction: undefined, condition: undefined } : {};
     this.edit([{ ...s, ...unlink, ...patch, id, kind: s.kind }]);
   }
 
@@ -492,6 +519,41 @@ export class Board {
       styles.filter((t) => t.id !== id),
     );
   }
+  private editVariables(variables: PrototypeVariable[], changes: Shape[] = []) {
+    this.edit(changes, [], undefined, undefined, undefined, undefined, undefined, undefined, variables);
+  }
+  createVariable(name: string, initial: VariableValue, id = uid()) {
+    const current = this.current.variables ?? [];
+    if (current.some((v) => v.name === name.trim() || v.id === id)) throw Error('Variable already exists');
+    this.editVariables([...current, { id, name: name.trim(), initial }]);
+    return id;
+  }
+  updateVariable(id: string, patch: Partial<Pick<PrototypeVariable, 'name' | 'initial'>>) {
+    const variables = this.current.variables ?? [];
+    const old = variables.find((v) => v.id === id);
+    if (!old) throw Error('Unknown variable');
+    const next = {
+      id,
+      name: patch.name === undefined ? old.name : patch.name.trim(),
+      initial: patch.initial === undefined ? old.initial : patch.initial,
+    };
+    if (typeof next.initial !== typeof old.initial) throw Error('Variable type cannot change');
+    if (variables.some((v) => v.id !== id && v.name === next.name)) throw Error('Variable already exists');
+    this.editVariables(variables.map((v) => (v === old ? next : v)));
+  }
+  removeVariable(id: string) {
+    const variables = this.current.variables ?? [];
+    if (!variables.some((v) => v.id === id)) throw Error('Unknown variable');
+    const changes = this.current.shapes
+      .filter(
+        (s) => s.assignment?.variable === id || s.condition?.variable === id || s.displayVariable === id,
+      )
+      .map((s) => ({ ...s, ...variableBindings(s, (key) => (key === id ? undefined : key)) }));
+    this.editVariables(
+      variables.filter((v) => v.id !== id),
+      changes,
+    );
+  }
   edit(
     changes: Shape[],
     removed: string[] = [],
@@ -501,6 +563,7 @@ export class Board {
     textStyles?: TextStyle[],
     variantSets?: VariantSet[],
     colorModes?: ColorMode[],
+    variables?: PrototypeVariable[],
   ) {
     const before = new Map(this.current.shapes.map((s) => [s.id, s]));
     // Marks carried through a text replacement use the previous coordinate system.
@@ -523,6 +586,7 @@ export class Board {
       !textStyles &&
       !variantSets &&
       !colorModes &&
+      !variables &&
       !pages &&
       !hasProjectedConflicts(this.current) &&
       constrained.every((s) => geometryOnly(before.get(s.id), s))
@@ -606,7 +670,7 @@ export class Board {
         return { ...m, values: Object.fromEntries(values.filter(([id]) => valid.has(id))) };
       });
     }
-    if (styles || textStyles || variantSets || colorModes)
+    if (styles || textStyles || variantSets || colorModes || variables)
       validate({
         version: 1,
         title: this.current.title,
@@ -615,6 +679,7 @@ export class Board {
         textStyles,
         variantSets,
         colorModes,
+        variables,
       });
     const next = new Map(before);
     const gone = new Set(removed);
@@ -654,7 +719,16 @@ export class Board {
         s = { ...s, x: point.x, y: point.y, anchor: undefined, pin: undefined };
       }
       if (s.branchOf && gone.has(s.branchOf)) s = { ...s, branchOf: undefined };
-      if (s.to && gone.has(s.to)) s = { ...s, to: undefined, interaction: undefined };
+      if ((s.to && gone.has(s.to)) || (s.condition && gone.has(s.condition.otherwise)))
+        s = { ...s, to: undefined, interaction: undefined, condition: undefined };
+      if (
+        s.condition &&
+        !s.to &&
+        before.get(s.id)?.to &&
+        !item.to &&
+        before.get(s.id)?.condition === s.condition
+      )
+        s = { ...s, condition: undefined };
       if (s.parent && gone.has(s.parent)) {
         const f = before.get(s.parent);
         const outer = f ? [f, ...ancestors(f, before)] : [];
@@ -732,10 +806,12 @@ export class Board {
       textStyles ?? this.current.textStyles,
       variantSets ?? this.current.variantSets,
       colorModes ?? this.current.colorModes,
+      variables ?? this.current.variables,
     );
     if (next.size > 50000) throw Error('Board is full');
     if (!this.isReady()) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
+    if (variables) writeVariables(this.doc, variables, this.current.variables);
     if (colorModes) writeColorModes(this.doc, colorModes, this.current.colorModes);
     if (variantSets) writeSets(this.doc, variantSets, this.current.variantSets);
     if (textStyles) writeTextStyles(this.doc, textStyles, this.current.textStyles);
@@ -799,11 +875,13 @@ export class Board {
     // For history, remote merges and page changes the affected set isn't known here.
     if (
       colorModes ||
+      variables ||
       variantSets ||
       styles ||
       textStyles ||
       this.current.styles?.length ||
       this.current.colorModes?.length ||
+      this.current.variables?.length ||
       this.current.textStyles?.length ||
       pages ||
       hasProjectedConflicts(this.current) ||
@@ -863,6 +941,7 @@ export class Board {
       changed === true ||
       this.current.styles?.length ||
       this.current.colorModes?.length ||
+      this.current.variables?.length ||
       this.current.textStyles?.length ||
       hasProjectedConflicts(this.current) ||
       this.current.shapes.some((s) => s.instanceOf)

@@ -1,4 +1,14 @@
-import { ancestors, isOverlay, firstSheet, reviewDocument, type DocumentData, type Shape } from './contract';
+import {
+  ancestors,
+  isOverlay,
+  portableLinks,
+  variableSubset,
+  variableBindings,
+  firstSheet,
+  reviewDocument,
+  type DocumentData,
+  type Shape,
+} from './contract';
 
 import type { LayerKeys } from './smart-animate';
 export type Presentation = {
@@ -25,11 +35,17 @@ export function prototypeFlow(shapes: readonly Shape[], start: string) {
   for (const s of shapes) {
     // A frame's own link is not a hotspot in its slide. Diagram wires do not navigate.
     if (!s.parent || !s.to || s.kind === 'wire' || s.kind === 'comment') continue;
-    const from = owner(s),
-      target = owner(ids.get(s.to));
-    if (!from || !target || from === target) continue;
-    if (!destinations.has(from.id)) destinations.set(from.id, []);
-    destinations.get(from.id)!.push({ frame: target, overlay: !!s.interaction && isOverlay(s.interaction) });
+    const from = owner(s);
+    if (!from) continue;
+    const targets = [s.to, ...(s.condition ? [s.condition.otherwise] : [])].map((id) => owner(ids.get(id)));
+    if (s.condition && targets.includes(undefined)) continue;
+    for (const target of targets) {
+      if (!target || from === target) continue;
+      if (!destinations.has(from.id)) destinations.set(from.id, []);
+      destinations
+        .get(from.id)!
+        .push({ frame: target, overlay: !!s.interaction && isOverlay(s.interaction) });
+    }
   }
   const included = new Set([entry]);
   const screens = new Set([entry]);
@@ -90,7 +106,10 @@ export function presentationDocument(
       layerKeys[keys.get(s.id)!] = names.get(name)!;
     }
   }
-  const items = visible.map((s, i): Shape => ({
+  const filtered = visible.map((s) => ({ ...s, ...portableLinks(s, key) }));
+  const variables = variableSubset(data.variables, filtered);
+  const local = new Map(variables?.map((v, i) => [v.id, 'v' + i]));
+  const items = filtered.map((s, i): Shape => ({
     ...s,
     id: keys.get(s.id)!,
     z: i,
@@ -101,11 +120,21 @@ export function presentationDocument(
     locked: undefined,
     parent: key(s.parent),
     from: key(s.from),
-    to: key(s.to),
-    interaction: s.to && !key(s.to) ? undefined : s.interaction,
+    ...variableBindings(s, (id) => local.get(id)),
   }));
   return {
-    data: { version: 1, title: 'Presentation', shapes: items },
+    data: {
+      version: 1,
+      title: 'Presentation',
+      shapes: items,
+      ...(variables?.length && {
+        variables: variables.map((v, i) => ({
+          id: local.get(v.id)!,
+          name: 'Value ' + (i + 1),
+          initial: v.initial,
+        })),
+      }),
+    },
     initial: start ? key(frames.get(start)) : undefined,
     ...(flow && { flowOnly: true }),
     ...(names.size && { layerKeys }),

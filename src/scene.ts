@@ -39,6 +39,9 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       replyTo: s.replyTo ? (ids.get(s.replyTo) ?? s.replyTo) : undefined,
       from: s.from ? (ids.get(s.from) ?? s.from) : undefined,
       to: s.to ? (ids.get(s.to) ?? s.to) : undefined,
+      condition: s.condition
+        ? { ...s.condition, otherwise: ids.get(s.condition.otherwise) ?? s.condition.otherwise }
+        : undefined,
       parent: s.parent ? (ids.get(s.parent) ?? s.parent) : undefined,
     };
   });

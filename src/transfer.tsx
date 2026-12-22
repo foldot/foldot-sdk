@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { descendants, firstSheet, uid, type Shape, type DocumentData } from './contract';
+import { descendants, firstSheet, uid, variableBindings, type Shape, type DocumentData } from './contract';
 import { copyFragment, pasteFragment } from './fragment';
 import { projectScene } from './scene';
 import { canvasOverviewBounds } from './viewport';
@@ -14,7 +14,7 @@ export function pageFragment(data: DocumentData, page: string, selection?: reado
     shapes.filter((s) => s.hidden).map((s) => s.id),
   );
   const visible = shapes.filter((s) => !hidden.has(s.id) && s.kind !== 'comment');
-  const copy = copyFragment(visible, selection ?? visible.map((s) => s.id));
+  const copy = copyFragment(visible, selection ?? visible.map((s) => s.id), data.variables);
   const included = new Set(copy.shapes.map((s) => s.id));
   const complete = new Set<string>();
   const originals = new Map(data.shapes.map((s) => [s.id, s]));
@@ -60,13 +60,30 @@ function uniqueNames<T extends { name: string }>(
 export function importedResources(prior: DocumentData, incoming: PageResources): PageResources {
   return {
     styles: uniqueNames(prior.styles, incoming.styles, 100),
+    variables: uniqueNames(prior.variables, incoming.variables, 80),
     colorModes: uniqueNames(prior.colorModes, incoming.colorModes, 80),
     variantSets: uniqueNames(prior.variantSets, incoming.variantSets, 80),
   };
 }
 // Full-page insertion keeps only the palettes bound to visible artwork. A
 // plain selection stays portable and never carries the surrounding library.
-export type PageResources = Pick<DocumentData, 'variantSets' | 'styles' | 'colorModes'>;
+export type PageResources = Pick<DocumentData, 'variantSets' | 'styles' | 'colorModes' | 'variables'>;
+/** Reuse current definitions only for a copy from this editor. Other boards may use the same IDs. */
+export function bindPastedVariables(data: DocumentData, shapes: Shape[], local?: DocumentData) {
+  if (!data.variables?.length) return { shapes };
+  const known = new Map(local?.variables?.map((v) => [v.id, v.initial]));
+  const mapping = new Map<string, string>();
+  const variables = data.variables.flatMap((v) => {
+    const existing = typeof known.get(v.id) === typeof v.initial;
+    const id = existing ? v.id : uid();
+    mapping.set(v.id, id);
+    return existing ? [] : [{ ...v, id }];
+  });
+  return {
+    variables,
+    shapes: shapes.map((s) => ({ ...s, ...variableBindings(s, (id) => mapping.get(id)) })),
+  };
+}
 export function placePage(
   data: DocumentData,
   scene: Shape[],
@@ -74,8 +91,9 @@ export function placePage(
   at?: Point,
   original?: DocumentData,
 ): PageResources & { shapes: Shape[] } {
-  const shapes = placeFragment(data, scene, center, at);
-  if (!data.variantSets?.length && !original?.colorModes?.length) return { shapes };
+  const { shapes, variables } = bindPastedVariables(data, placeFragment(data, scene, center, at));
+  if (!data.variantSets?.length && !original?.colorModes?.length && !data.variables?.length)
+    return { shapes };
   if (shapes.length !== data.shapes.length) throw Error('Incomplete page fragment');
   const sets = new Map(data.variantSets?.map((set) => [set.id, uid()]));
   const variantSets = data.variantSets?.map((set) => ({ ...set, id: sets.get(set.id)! }));
@@ -108,6 +126,7 @@ export function placePage(
   return {
     variantSets,
     styles,
+    variables,
     colorModes,
     shapes: shapes.map((s, i) => {
       const item = data.shapes[i];

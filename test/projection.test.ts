@@ -39,6 +39,7 @@ test('projection releases each borrowed handle on success and invalid rich text'
       'styles',
       'text',
       'textStyles',
+      'variables',
       'variantSets',
     ]);
   }

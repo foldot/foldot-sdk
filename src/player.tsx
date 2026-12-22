@@ -7,6 +7,8 @@ import { Btn } from './controls';
 import { Visual, box } from './visual';
 import type { Components } from './editor';
 import type { Shape } from './contract';
+import type { PrototypeVariable, VariableValue } from './contract';
+import { prototypeValues, prototypeLabel, prototypeAction, type PrototypeState } from './prototype-state';
 import { readingOrder } from './layout';
 import { prototypeFlow } from './presentation';
 import {
@@ -18,6 +20,8 @@ import {
 } from './smart-animate';
 export interface PlayerProps {
   scene: Shape[];
+  variables?: readonly PrototypeVariable[];
+  onValuesChange?: (values: PrototypeState) => void;
   initial?: string;
   /** Lock playback to the screens and overlays reachable from initial. */
   flowOnly?: boolean;
@@ -87,6 +91,8 @@ function Playback({
   picker,
   scoped,
   layerKeys,
+  variables,
+  onValuesChange,
 }: PlayerProps & {
   frames: Shape[];
   included: Shape[];
@@ -97,6 +103,21 @@ function Playback({
   const positions = useRef<Positions>(new WeakMap());
   const [trail, set] = useState<Visit[]>([{ id: initial ?? frames[0]?.id }]);
   const [hints, toggle] = useState(false);
+  const [choices, write] = useState<Map<string, VariableValue>>(() => new Map());
+  const values = useMemo(() => prototypeValues(variables, choices), [variables, choices]);
+  const previousValues = useRef<PrototypeState | undefined>(undefined);
+  const report = useRef(onValuesChange);
+  report.current = onValuesChange;
+  useLayoutEffect(() => {
+    const previous = previousValues.current;
+    if (previous?.size === values.size && [...values].every(([id, value]) => previous.get(id) === value))
+      return;
+    previousValues.current = values;
+    // Forget a retired binding even if its definition is later restored by undo.
+    if ([...choices].some(([id, value]) => values.get(id) !== value))
+      write(new Map([...choices].filter(([id, value]) => values.get(id) === value)));
+    report.current?.(new Map(values));
+  }, [values]);
   const screen = useRef<HTMLDivElement>(null);
   const [size, resize] = useState({ width: 0, height: 0 });
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
@@ -276,27 +297,41 @@ function Playback({
         <>
           {items.map((s) => {
             if (leaving && motion?.smart?.leaving.has(s.id)) return null;
-            const dest = s.to ? ids.get(s.to) : undefined;
+            const result = prototypeAction(s, values);
+            const label = prototypeLabel(s, values);
+            const dest = result.to ? ids.get(result.to) : undefined;
             const parents = dest ? ancestors(dest, ids) : [];
             const target = dest ? (parents.at(-1) ?? dest) : undefined;
             const action = s.interaction;
             const overlay = action && isOverlay(action) ? action : undefined;
             const available =
               target && !dest?.hidden && !parents.some((f) => f.hidden) && (!scoped || byId.has(target.id));
+            const complete =
+              !s.condition ||
+              [s.to, s.condition.otherwise].every((id) => {
+                const frame = id && ids.get(id);
+                return frame && !frame.hidden && !ancestors(frame, ids).some((f) => f.hidden);
+              });
             const enabled =
+              complete &&
               enabledLayer &&
-              (action?.action === 'back'
-                ? depth > 0 || trail.length > 1
-                : action?.action === 'close'
-                  ? depth > 0
-                  : available &&
-                    (!overlay ||
-                      (target.kind === 'frame' &&
-                        target.id !== page.id &&
-                        !active.some((l) => l.id === target.id) &&
-                        (depth < 12 || overlay.action === 'swap'))));
+              result.valid &&
+              (!s.to && !action
+                ? !!s.assignment
+                : action?.action === 'back'
+                  ? depth > 0 || trail.length > 1
+                  : action?.action === 'close'
+                    ? depth > 0
+                    : available &&
+                      (!overlay ||
+                        (target.kind === 'frame' &&
+                          target.id !== page.id &&
+                          !active.some((l) => l.id === target.id) &&
+                          (depth < 12 || overlay.action === 'swap'))));
             const activate = (pointer = false) => {
               if (!enabled) return;
+              const change = result.write;
+              if (change) write((old) => new Map(old).set(change.variable, change.value));
               if (action?.action === 'back') return back();
               if (action?.action === 'close') return dismiss();
               if (!target) return;
@@ -355,7 +390,7 @@ function Playback({
                 tabIndex={enabled ? 0 : undefined}
                 data-hotspot={enabled ? s.id : undefined}
                 data-slide-item={s.id}
-                aria-label={enabled && !s.text.trim() ? s.name || target?.text || 'Activate' : undefined}
+                aria-label={enabled && !label.text.trim() ? s.name || target?.text || 'Activate' : undefined}
                 style={{
                   ...box(s),
 
@@ -371,7 +406,7 @@ function Playback({
                   }
                 }}
               >
-                {s.kind !== 'frame' && <Visual s={s} components={components} playing />}
+                {s.kind !== 'frame' && <Visual s={label} components={components} playing />}
               </div>
             );
           })}
@@ -536,6 +571,7 @@ function Playback({
             label="Restart prototype"
             run={() => {
               layer([]);
+              write(new Map());
               set([{ id: initial && byId.has(initial) ? initial : frames[0].id }]);
             }}
           >

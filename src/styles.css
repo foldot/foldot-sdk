@@ -2855,3 +2855,106 @@
 .pr-matches li button small {
   flex-shrink: 0;
 }
+
+.pr-root .pr-inspector .pr-variables {
+  border-radius: 9px;
+  background: #eef6f5;
+  color: #174542;
+}
+.pr-root .pr-inspector .pr-variables summary {
+  display: list-item;
+  list-style: disclosure-closed;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pr-root .pr-inspector .pr-variables[open] summary {
+  list-style: disclosure-open;
+}
+.pr-variables summary span {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+.pr-variables > div,
+.pr-variables form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 0 10px 12px;
+}
+.pr-root .pr-inspector .pr-variables label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  gap: 4px;
+}
+.pr-root .pr-inspector .pr-variables select,
+.pr-root .pr-inspector .pr-variables input {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  color: #182337;
+  padding: 7px;
+  border-radius: 6px;
+  height: 32px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.pr-root .pr-inspector .pr-variable-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.pr-variables .pr-variable-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.pr-variables .pr-variable-row small {
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-variables .pr-variable-row small:first-child {
+  max-width: 100%;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pr-root .pr-inspector .pr-variables button {
+  font-size: 12px;
+  height: 32px;
+  background: #d9ece8;
+  color: #084f49;
+  justify-content: center;
+  padding: 0 7px;
+  gap: 5px;
+  min-width: 30px;
+}
+.pr-root .pr-inspector .pr-variables button:hover {
+  background: #cae5df;
+}
+.pr-root .pr-inspector .pr-variable-row button {
+  width: auto;
+  flex-shrink: 1;
+}
+.pr-root .pr-variable-row button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+}
+.pr-variable-row button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pr-root .pr-inspector .pr-variables form {
+  padding: 0;
+}
+.pr-root .pr-inspector .pr-variables button[type='submit'] {
+  background: #09695e;
+  color: white;
+  flex: 1;
+}
+.pr-variables [role='alert'] {
+  color: #963526;
+}

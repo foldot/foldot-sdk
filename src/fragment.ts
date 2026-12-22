@@ -1,10 +1,21 @@
-import { descendants, topicBranch } from './contract';
+import {
+  descendants,
+  topicBranch,
+  portableLinks,
+  variableSubset,
+  variableBindings,
+  type PrototypeVariable,
+} from './contract';
 import { validate, type Shape, type DocumentData } from './contract';
 import { copyShapes, projectScene } from './scene';
 import { canvasOverviewBounds } from './viewport';
 
 // Clipboard fragments are portable between pages and unrelated boards.
-export function copyFragment(shapes: Shape[], ids: readonly string[]): DocumentData {
+export function copyFragment(
+  shapes: Shape[],
+  ids: readonly string[],
+  variables?: PrototypeVariable[],
+): DocumentData {
   const selected = topicBranch(shapes, descendants(shapes, ids));
   const world = new Map(projectScene(shapes).map((s) => [s.id, s]));
   const inside = (id?: string) => (id && selected.has(id) && world.has(id) ? id : undefined);
@@ -31,19 +42,31 @@ export function copyFragment(shapes: Shape[], ids: readonly string[]): DocumentD
         colorMode: undefined,
         variantSet: undefined,
         variantValues: undefined,
-        to: inside(s.to),
-        interaction: s.to && !inside(s.to) ? undefined : s.interaction,
+        ...portableLinks(s, inside),
         instanceOf: master,
         overrides,
       },
     ];
   });
-  return validate({ version: 1, title: 'Clipboard', shapes: items });
+  const definitions = variableSubset(variables, items);
+  const available = new Set(definitions?.map((v) => v.id));
+  const safe = items.map((s) =>
+    s.assignment || s.condition || s.displayVariable
+      ? { ...s, ...variableBindings(s, (id) => (available.has(id) ? id : undefined)) }
+      : s,
+  );
+  return validate({
+    version: 1,
+    title: 'Clipboard',
+    shapes: safe,
+    ...(definitions?.length && { variables: definitions }),
+  });
 }
 export function pasteFragment(data: DocumentData, center?: { x: number; y: number }) {
   const items = copyFragment(
     validate(data).shapes,
     data.shapes.map((s) => s.id),
+    data.variables,
   ).shapes;
   const bounds = canvasOverviewBounds(projectScene(items).filter((s) => s.kind !== 'wire'));
   return copyShapes(

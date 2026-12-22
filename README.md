@@ -162,12 +162,46 @@ const board = new Board({ version: 1, title: 'Boarding', shapes: [start, pass, o
 export const route = prototypeFlow(board.get().shapes, start.id)
 const cut = presentationDocument(board.get(), 'first', start.id, 'flow')
 export const player = <Player scene={projectScene(cut.data.shapes)} initial={cut.initial}
-  flowOnly={cut.flowOnly} layerKeys={cut.layerKeys} onClose={() => {}} />
+  flowOnly={cut.flowOnly} variables={cut.data.variables} layerKeys={cut.layerKeys} onClose={() => {}} />
 ~~~
 
 `prototypeFlow(shapes, start)` returns the reachable frames and the subset of screens used by keyboard navigation, or undefined for a missing, hidden or nested start. It follows prototype links, including links inside overlays. Diagram wires cannot expand the flow. `presentationDocument` defaults to the whole page for existing callers. Its fourth argument `'flow'` requires a visible starting frame on the requested page. The projection strips flow names and remaps identifiers. Pass the remapped initial ID and flowOnly flag to Player. For a live review, `<BoardViewer initialFlow={frameId} data={document} />` opens at a named starting frame. A starting point does not narrow review access.
 
 Build [Night ferry](https://github.com/pinraft/pinraft-sdk/blob/main/examples/night-ferry.mjs) with `npm run build` and `node examples/night-ferry.mjs > night-ferry.pinraft`. It includes two independent journeys and a gate overlay. Upgrade the editor and server together before sharing named flows.
+
+### Prototype variables
+
+Build main to use [Pulp juice bar](examples/pulp.mjs). Run `node examples/pulp.mjs > pulp.pinraft` after `npm run build`. The two juices share one order screen. Flavor decides which counter opens. Count and temperature carry over when the viewer goes back.
+
+~~~tsx
+import { Board, Player, shape, projectScene } from '@pinraft/react'
+import '@pinraft/react/styles.css'
+
+const menu = shape('frame', 0, 0, { flowName: 'Order' })
+const one = shape('frame', 420, 0, { text: 'Single' })
+const many = shape('frame', 840, 0, { text: 'Group' })
+const board = new Board({ version: 1, title: 'Order', shapes: [menu, one, many] })
+const count = board.createVariable('Tickets', 1)
+board.edit([
+  shape('text', 20, 20, { parent: menu.id, text: 'Tickets · {{value}}', displayVariable: count }),
+  shape('button', 20, 90, {
+    parent: menu.id, text: 'Add ticket', assignment: { variable: count, op: 'add', value: 1 }
+  }),
+  shape('button', 20, 170, {
+    parent: menu.id, text: 'Continue', to: many.id,
+    condition: { variable: count, op: 'gt', value: 1, otherwise: one.id }
+  })
+])
+const data = board.get()
+export const preview = <Player scene={projectScene(data.shapes)} variables={data.variables}
+  onValuesChange={values => console.log(values.get(count))} onClose={() => {}} />
+~~~
+
+Each player owns its choices. `onValuesChange` receives a separate map on mount and when the values change. Back keeps choices. Restart and switching flows restore defaults. Pass `cut.data.variables` for a presentation created by `presentationDocument`, since both variable and layer IDs are remapped.
+
+- `createVariable(name, initial, id?)` returns the ID. `updateVariable(id, {name, initial})` preserves its type. `removeVariable(id)` clears dependent bindings and conditional links in one undo step.
+- A click can set a typed value, add a number or toggle a Boolean. It then tests the result. Equality uses matching types. Numbers also accept `lt`, `lte`, `gt` and `gte`. The true path uses `to` and the false path uses `condition.otherwise`. Both must reference different frames on the same page. This version supports one write and one comparison per activation.
+- Use `prototypeValues`, `prototypeAction` and `prototypeLabel` to implement a custom player. The caller applies a valid write to its own state. The board keeps only author definitions, bindings and actions. Names and values should never contain secrets. Update the server and clients together before sharing.
 
 ### Prototype transitions
 
@@ -214,7 +248,7 @@ Render Player with a projected single-page scene, an optional initial frame ID, 
 
 Use the [print shop generator](examples/print-shop.mjs) for a six-frame example. Run `npm run build`, then `node examples/print-shop.mjs > print-shop.pinraft`. Open the file in Foldot or pass the parsed graph to `new Board(graph)`.
 
-The `to` relation is the sole destination. A plain link navigates. To open a sheet from an object inside a frame, call `board.update(id, { to: sheetId, interaction: { action: 'overlay', position: 'bottom', dismissOutside: true } })`. Position defaults to center and also accepts top, right and left. Swap replaces the active overlay or opens one if none is active. Set `{ to: undefined, interaction: { action: 'close' } }` to dismiss one overlay. Use `'back'` to dismiss one or retrace a navigation. Removing a destination drops its associated overlay settings.
+The `to` relation stores the primary destination. A plain link navigates. To open a sheet from an object inside a frame, call `board.update(id, { to: sheetId, interaction: { action: 'overlay', position: 'bottom', dismissOutside: true } })`. Position defaults to center and also accepts top, right and left. Swap replaces the active overlay or opens one if none is active. Set `{ to: undefined, interaction: { action: 'close' } }` to dismiss one overlay. Use `'back'` to dismiss one or retrace a navigation. Removing a destination drops its associated overlay settings.
 
 `Player` accepts `onOverlayChange(stack)` with the displayed overlay frames in order, including an empty stack on mount. Playback state belongs to the viewer. It never writes to the board. Frames already in the displayed stack cannot recursively reopen themselves. The player limits the stack to twelve overlays. Upgrade all room clients and the server together for these actions.
 
@@ -368,7 +402,7 @@ Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })
 
 ### Branching diagrams
 
-Use `board.edit([wire(source, target, 'elbow')])` for a diagram edge. Route choices are curve, straight and elbow. Multiple edges may share a source. Each wire is an independent entity with from and to relations, label text and routing. Deleting an endpoint removes its incident wires. Use the original shape.to for a single prototype destination. Upgrade the editor and service together to alpha.13 or newer before using branches.
+Use `board.edit([wire(source, target, 'elbow')])` for a diagram edge. Route choices are curve, straight and elbow. Multiple edges may share a source. Each wire is an independent entity with from and to relations, label text and routing. Deleting an endpoint removes its incident wires. Use shape.to and an optional condition for prototype navigation. Upgrade the editor and service together to alpha.13 or newer before using branches.
 
 ### Mind maps
 

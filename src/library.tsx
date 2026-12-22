@@ -31,6 +31,9 @@ export function instantiate(master: Shape, x: number, y: number, page = firstShe
     hidden: undefined,
     to: undefined,
     interaction: undefined,
+    assignment: undefined,
+    condition: undefined,
+    displayVariable: undefined,
     z: Date.now(),
   };
 }

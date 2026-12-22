@@ -67,3 +67,10 @@ export {
 } from './connections';
 export { matchPrototypeLayers, type LayerMatch, type LayerKeys } from './smart-animate';
 export { linkedFrame } from './linked-frame';
+export {
+  prototypeValues,
+  prototypeAction,
+  prototypeLabel,
+  meetsCondition,
+  type PrototypeState,
+} from './prototype-state';

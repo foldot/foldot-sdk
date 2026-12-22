@@ -26,6 +26,7 @@ import { Boxes } from 'lucide-react';
 import { FindPanel } from './search';
 import { applyAppearance, matchesAttribute, type MatchAttribute } from './paint';
 import { importImages } from './images';
+import { bindPastedVariables } from './transfer';
 import { copyFragment, pasteFragment } from './fragment';
 import { importSVG } from './import-svg';
 import { canPrototype, prototypeFromNotes } from './storyboard';
@@ -366,7 +367,7 @@ export function Pinraft({
   const touch = useRef(new Map<number, Point>()),
     pinching = useRef(false),
     laserTimer = useRef<number>(undefined);
-  const cached = useRef<Shape[]>([]);
+  const cached = useRef<DocumentData>({ version: 1, title: 'Clipboard', shapes: [] });
   const [appearance, rememberStyle] = useState<Shape>();
   const [confirmPage, askDelete] = useState<string>();
   const [sheetName, rename] = useState<string>();
@@ -687,18 +688,21 @@ export function Pinraft({
     return copyFragment(
       [...doc.shapes, ...wires],
       group().map((s) => s.id),
-    ).shapes;
+      all.variables,
+    );
   }
-  function pasteItems(items: Shape[], at?: Point) {
-    const pasted = pasteFragment({ version: 1, title: 'Clipboard', shapes: items }, at);
+  function pasteItems(items: DocumentData, at?: Point) {
+    const pasted = pasteFragment(items, at);
     if (!pasted.length) return;
     const bounds = canvasOverviewBounds(projectScene(pasted).filter((s) => s.kind !== 'wire'));
     const inside = canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z }, 0);
-    const results =
-      !at && !inside(bounds)
-        ? pasteFragment({ version: 1, title: 'Clipboard', shapes: items }, ctx.center)
-        : pasted;
-    if (!importItems(results)) return;
+    const results = !at && !inside(bounds) ? pasteFragment(items, ctx.center) : pasted;
+    const { shapes, variables } = bindPastedVariables(
+      items,
+      results,
+      items === cached.current ? all : undefined,
+    );
+    if (!importItems(shapes, { variables })) return;
     select(results.filter((s) => !s.parent && s.kind !== 'wire').map((s) => s.id));
   }
   function remove() {
@@ -712,7 +716,7 @@ export function Pinraft({
     board.edit(
       doc.shapes
         .filter((s) => s.to && gone.has(s.to) && !gone.has(s.id))
-        .map((s) => ({ ...s, to: undefined, interaction: undefined })),
+        .map((s) => ({ ...s, to: undefined, interaction: undefined, condition: undefined })),
       [...gone],
     );
     select([]);
@@ -734,6 +738,7 @@ export function Pinraft({
       undefined,
       append(prior.variantSets, resources.variantSets),
       append(prior.colorModes, resources.colorModes),
+      append(prior.variables, resources.variables),
     );
   }
   function insert(items: Shape[], resources?: PageResources) {
@@ -1401,7 +1406,7 @@ export function Pinraft({
         board.edit(
           doc.shapes
             .filter((s) => s.to && gone.has(s.to) && !gone.has(s.id))
-            .map((s) => ({ ...s, to: undefined, interaction: undefined })),
+            .map((s) => ({ ...s, to: undefined, interaction: undefined, condition: undefined })),
           [...gone],
         );
         select([]);
@@ -1442,6 +1447,13 @@ export function Pinraft({
             mode('select');
             chooseWire(wires.find((w) => w.from === source.id && w.to === item.id)?.id);
           }
+          return;
+        }
+        if (
+          source.condition &&
+          (source.condition.otherwise === destination || ids.get(destination)?.kind !== 'frame')
+        ) {
+          tell('Choose a different destination frame for this branch.');
           return;
         }
         set(source, { to: destination, interaction: source.to ? source.interaction : undefined });
@@ -2388,11 +2400,8 @@ export function Pinraft({
         )
           return;
         const items = fragment();
-        e.clipboardData.setData('text/plain', items.map((s) => s.text).join('\n'));
-        e.clipboardData.setData(
-          'application/x-pinraft',
-          JSON.stringify({ version: 1, title: 'Clipboard', shapes: items }),
-        );
+        e.clipboardData.setData('text/plain', items.shapes.map((s) => s.text).join('\n'));
+        e.clipboardData.setData('application/x-pinraft', JSON.stringify(items));
         cached.current = items;
         e.preventDefault();
         remove();
@@ -2401,11 +2410,8 @@ export function Pinraft({
         if (!picked.length || (e.target as Element).matches('textarea,input')) return;
         const copied = fragment();
         cached.current = copied;
-        e.clipboardData.setData('text/plain', copied.map((s) => s.text).join('\n'));
-        e.clipboardData.setData(
-          'application/x-pinraft',
-          JSON.stringify({ version: 1, title: 'Clipboard', shapes: copied }),
-        );
+        e.clipboardData.setData('text/plain', copied.shapes.map((s) => s.text).join('\n'));
+        e.clipboardData.setData('application/x-pinraft', JSON.stringify(copied));
         e.preventDefault();
       }}
       onPaste={(e) => {
@@ -2414,7 +2420,8 @@ export function Pinraft({
         if (clip) {
           e.preventDefault();
           try {
-            const items = validate(JSON.parse(clip)).shapes;
+            const items =
+              clip === JSON.stringify(cached.current) ? cached.current : validate(JSON.parse(clip));
             pasteItems(items);
           } catch {
             tell('Invalid clipboard contents');
@@ -2451,7 +2458,7 @@ export function Pinraft({
           ]);
           return;
         }
-        if (cached.current.length && text === cached.current.map((s) => s.text).join('\n')) {
+        if (cached.current.shapes.length && text === cached.current.shapes.map((s) => s.text).join('\n')) {
           pasteItems(cached.current);
           return;
         }
@@ -2915,6 +2922,22 @@ export function Pinraft({
                 />
               ) : null,
             )}
+            {linked.map((s) => {
+              const other = s.condition && ids.get(s.condition.otherwise);
+              if (!other || !shown(s) || !shown(other)) return null;
+              return (
+                <path
+                  key={'otherwise-' + s.id}
+                  data-otherwise={s.id}
+                  fill="none"
+                  stroke="#6757ea"
+                  strokeDasharray="7 5"
+                  strokeWidth={Math.min(3, 2 / z)}
+                  d={connector(s, other, ids)}
+                  markerEnd={'url(#' + arrow + ')'}
+                />
+              );
+            })}
             {wires.map((w) => {
               let a = ids.get(w.from!),
                 b = ids.get(w.to!);
@@ -4010,7 +4033,10 @@ export function Pinraft({
                   </Btn>
                 )}
                 {only?.to && (
-                  <Btn label="Remove link" run={() => set(only, { to: undefined, interaction: undefined })}>
+                  <Btn
+                    label="Remove link"
+                    run={() => set(only, { to: undefined, interaction: undefined, condition: undefined })}
+                  >
                     <Unlink />
                   </Btn>
                 )}
@@ -4344,7 +4370,7 @@ export function Pinraft({
                 <Action
                   run={async () => {
                     context(undefined);
-                    if (cached.current.length)
+                    if (cached.current.shapes.length)
                       pasteItems(cached.current, {
                         x: menu.x / z - cam.scrollX,
                         y: menu.y / z - cam.scrollY,
@@ -4408,7 +4434,7 @@ export function Pinraft({
                       run={() => {
                         cached.current = fragment();
                         navigator.clipboard
-                          ?.writeText(cached.current.map((s) => s.text).join('\n'))
+                          ?.writeText(cached.current.shapes.map((s) => s.text).join('\n'))
                           .catch(() => {});
                         context(undefined);
                       }}
@@ -4717,6 +4743,7 @@ export function Pinraft({
       {play && (
         <Player
           scene={play.preview ? projectScene(play.preview.data.shapes) : [...scene, ...wires]}
+          variables={play.preview ? play.preview.data.variables : all.variables}
           initial={play.preview?.initial ?? play.start}
           flowOnly={play.preview?.flowOnly}
           layerKeys={play.preview?.layerKeys}

@@ -130,7 +130,12 @@ export function BoardViewer({
         <img draggable={false} alt={page.name} src={url} style={{ width: w * factor, height: h * factor }} />
       </div>
       {playing !== undefined && (
-        <Player scene={scene} initial={playing || undefined} onClose={() => play(undefined)} />
+        <Player
+          variables={data.variables}
+          scene={scene}
+          initial={playing || undefined}
+          onClose={() => play(undefined)}
+        />
       )}
     </section>
   );

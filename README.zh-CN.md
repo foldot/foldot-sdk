@@ -33,7 +33,7 @@ export default function App() {
 }
 ~~~
 
-main 中 Foldot 和 Pinraft 指向同一组件，FoldotProps 和 PinraftProps 也兼容。使用 [alpha.79 附件](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.79)时请改用 `import { Pinraft as Foldot } from '@pinraft/react'`。旧版不能读取带有画框颜色模式的文件。
+main 中 Foldot 和 Pinraft 指向同一组件，FoldotProps 和 PinraftProps 也兼容。使用 [alpha.79 附件](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.79)时请改用 `import { Pinraft as Foldot } from '@pinraft/react'`。旧版不能读取带有画框颜色模式或原型变量的文件。
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `pinraft.board/1`，接入协作请使用配套的[服务端](https://github.com/pinraft/pinraft-server)。
 
@@ -62,3 +62,11 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 ### 智能动画
 
 主分支的 navigate 动作支持 `effect: 'smart'`。同一嵌套位置、同类型且在同层内名称唯一的图层可以在两个画框之间移动、缩放、旋转、调整不透明度和实色。用 `linkedFrame` 准备可撤销的一组编辑，`matchPrototypeLayers` 读取配对结果。播放独立演示时，除了 initial 和 flowOnly，也要把返回的 layerKeys 传给 Player，用匿名编号匹配。详见[接入示例](README.md#smart-animate)。
+
+## 原型变量与条件跳转
+
+在 main 运行 `npm run build` 和 `node examples/pulp.mjs > pulp.pinraft`。打开[果汁店示例](examples/pulp.mjs)，选择两种不同的口味，同一张定制页会把你带到不同的取餐台。
+
+用 `board.createVariable('Tickets', 1)` 建立数字变量，返回值是绑定使用的 ID。通过 `updateVariable` 改名或调整同类型初值。调用 `removeVariable` 会一并清除相关绑定和条件跳转，可以撤销。
+
+把 `variables={data.variables}` 传给 Player。使用演示数据时，传演示文档中重新编号的变量。每次点击最多先赋值、加减或切换一次，再比较一次。匹配时进入 `to`，否则进入 `condition.otherwise`。两者指向同页不同画框。`displayVariable` 将值显示在标签中。`onValuesChange` 在初始化和数值变化时收到独立的 Map 副本。返回上一步保留选择，重新开始或切换流程重置选择。访客操作只影响自己的播放器。见[完整 React 示例](README.md#prototype-variables)。

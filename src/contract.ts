@@ -107,7 +107,21 @@ function validInteraction(value: Interaction) {
   );
 }
 export type Sizing = 'fixed' | 'fill' | 'hug';
+export type VariableValue = string | number | boolean;
+export type PrototypeVariable = { id: string; name: string; initial: VariableValue };
+export type Assignment = { variable: string } & (
+  { op: 'set'; value: VariableValue } | { op: 'add'; value: number } | { op: 'toggle' }
+);
+export type Condition = {
+  variable: string;
+  op: 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte';
+  value: VariableValue;
+  otherwise: string;
+};
 export type Shape = {
+  assignment?: Assignment;
+  condition?: Condition;
+  displayVariable?: string;
   /** Optional starting point while a frame is at the top level. */
   flowName?: string;
   viewportWidth?: number;
@@ -244,6 +258,7 @@ export function supportsTextStyle(s: Shape) {
 export type ColorMode = { id: string; name: string; values: Record<string, string> };
 export type ColorStyle = { id: string; name: string; fill: string };
 export type DocumentData = {
+  variables?: PrototypeVariable[];
   styles?: ColorStyle[];
   colorModes?: ColorMode[];
   textStyles?: TextStyle[];
@@ -311,7 +326,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library variantSet variantValues horizontal vertical flowName viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -341,7 +356,93 @@ function validContours(value: unknown) {
     )
   );
 }
+function scalar(value: unknown) {
+  return typeof value === 'string' ? value.length <= 256 : typeof value === 'boolean' || number(value);
+}
+function validAssignment(a: Assignment) {
+  if (!a || typeof a !== 'object' || Array.isArray(a) || !key(a.variable)) return false;
+  if (a.op === 'toggle') return Object.keys(a).length === 2;
+  return (
+    Object.keys(a).length === 3 && (a.op === 'add' ? number(a.value) : a.op === 'set' && scalar(a.value))
+  );
+}
+function validCondition(c: Condition) {
+  return (
+    !!c &&
+    typeof c === 'object' &&
+    !Array.isArray(c) &&
+    Object.keys(c).length === 4 &&
+    key(c.variable) &&
+    key(c.otherwise) &&
+    scalar(c.value) &&
+    (c.op === 'eq' || c.op === 'ne' || (['lt', 'lte', 'gt', 'gte'].includes(c.op) && number(c.value)))
+  );
+}
+
+export function variableSubset(variables: PrototypeVariable[] | undefined, shapes: readonly Shape[]) {
+  if (!variables?.length) return;
+  const used = new Set<string>();
+  for (const s of shapes) {
+    if (s.assignment) used.add(s.assignment.variable);
+    if (s.condition) used.add(s.condition.variable);
+    if (s.displayVariable) used.add(s.displayVariable);
+  }
+  return used.size ? variables.filter((v) => used.has(v.id)) : undefined;
+}
+
+// A partial branch must never become an unconditional jump.
+export function portableLinks(s: Shape, lookup: (id: string) => string | undefined) {
+  const to = s.to && lookup(s.to);
+  const otherwise = s.condition && lookup(s.condition.otherwise);
+  if (s.condition && (!otherwise || !to))
+    return { to: undefined, interaction: undefined, condition: undefined, assignment: undefined };
+  return {
+    to,
+    interaction: s.to && !to ? undefined : s.interaction,
+    condition: s.condition && otherwise ? { ...s.condition, otherwise } : undefined,
+  };
+}
+export function variableBindings(s: Shape, lookup: (id: string) => string | undefined) {
+  const assign = s.assignment && lookup(s.assignment.variable);
+  const test = s.condition && lookup(s.condition.variable);
+  return {
+    assignment:
+      s.assignment && assign
+        ? assign === s.assignment.variable
+          ? s.assignment
+          : { ...s.assignment, variable: assign }
+        : undefined,
+    displayVariable: s.displayVariable && lookup(s.displayVariable),
+    condition:
+      s.condition && test
+        ? test === s.condition.variable
+          ? s.condition
+          : { ...s.condition, variable: test }
+        : undefined,
+    ...(s.condition && !test && { to: undefined, interaction: undefined }),
+  };
+}
+
 export function validate(data: DocumentData) {
+  if (
+    data?.variables !== undefined &&
+    (!Array.isArray(data.variables) ||
+      data.variables.length > 1000 ||
+      data.variables.some(
+        (v) =>
+          !v ||
+          Object.keys(v).length !== 3 ||
+          !key(v.id) ||
+          typeof v.name !== 'string' ||
+          !v.name ||
+          v.name !== v.name.trim() ||
+          v.name.length > 80 ||
+          /[\r\n]/.test(v.name) ||
+          !scalar(v.initial),
+      ) ||
+      new Set(data.variables.map((v) => v.id)).size !== data.variables.length)
+  )
+    throw Error('Invalid variables');
   if (
     !data ||
     data.version !== 1 ||
@@ -459,6 +560,12 @@ export function validate(data: DocumentData) {
       (s.name !== undefined && (typeof s.name !== 'string' || s.name.length > 160)) ||
       [s.gap, s.padding, s.radius].some((n) => n !== undefined && (!number(n) || n < 0 || n > 10000)) ||
       (s.opacity !== undefined && (!number(s.opacity) || s.opacity < 0 || s.opacity > 1)) ||
+      (s.assignment !== undefined &&
+        (s.kind === 'wire' || s.kind === 'comment' || !validAssignment(s.assignment))) ||
+      (s.condition !== undefined &&
+        (s.kind === 'wire' || s.kind === 'comment' || !validCondition(s.condition))) ||
+      (s.displayVariable !== undefined &&
+        (!key(s.displayVariable) || !['text', 'button', 'note', 'rect', 'ellipse'].includes(s.kind))) ||
       (s.interaction !== undefined &&
         (s.kind === 'wire' || s.kind === 'comment' || !validInteraction(s.interaction))) ||
       (s.hidden !== undefined && typeof s.hidden !== 'boolean') ||
@@ -706,6 +813,7 @@ export function project(doc: Source): DocumentData {
       open('textStyles'),
       open('variantSets'),
       open('colorModes'),
+      open('variables'),
     );
   } finally {
     for (const map of roots) map.free?.();
@@ -720,6 +828,7 @@ function projectMaps(
   typeRows: RootMap,
   setRows: RootMap,
   modeRows: RootMap,
+  variableRows: RootMap,
 ): DocumentData {
   const choices = new Map<string, Choices>();
   const shapes = Object.entries(rows.toJSON())
@@ -744,6 +853,10 @@ function projectMaps(
   const colorModes = Object.entries(modeRows.toJSON())
     .map(([id, v]) => ({ ...(v as Omit<ColorMode, 'id'>), id }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const variables = Object.entries(variableRows.toJSON())
+    .map(([id, v]) => ({ ...(v as Omit<PrototypeVariable, 'id'>), id }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const variableIds = new Set(variables.map((v) => v.id));
   const knownModes = new Map(colorModes.map((mode) => [mode.id, mode]));
   const knownSets = new Map(variantSets.map((v) => [v.id, v]));
   const typography = new Map(textStyles.map((style) => [style.id, style]));
@@ -751,6 +864,7 @@ function projectMaps(
     ...(textStyles.length ? { textStyles } : {}),
     ...(variantSets.length ? { variantSets } : {}),
     ...(colorModes.length ? { colorModes } : {}),
+    ...(variables.length ? { variables } : {}),
     ...(styles.length ? { styles } : {}),
     ...readPages(pageRows),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
@@ -759,7 +873,7 @@ function projectMaps(
     version: meta.get('version') as 1,
     shapes,
   });
-  const ids = new Set(shapes.map((s) => s.id));
+  const ids = new Map(shapes.map((s) => [s.id, s.kind]));
   const deleted = (id?: string) => !!id && !ids.has(id) && rows.getLastEditor?.(id) !== undefined;
   const pages = data.pages ?? [firstSheet];
   const pageIds = new Set(pages.map((p) => p.id));
@@ -795,6 +909,47 @@ function projectMaps(
     if (deleted(s.branchOf)) {
       delete s.branchOf;
       repaired = true;
+    }
+    const goneVariable = (id?: string) =>
+      !!id && !variableIds.has(id) && variableRows.getLastEditor?.(id) !== undefined;
+    if (goneVariable(s.displayVariable)) {
+      delete s.displayVariable;
+      repaired = true;
+    }
+    if (goneVariable(s.assignment?.variable)) {
+      delete s.assignment;
+      repaired = true;
+    }
+    if (
+      s.condition &&
+      (goneVariable(s.condition.variable) || deleted(s.condition.otherwise) || deleted(s.to))
+    ) {
+      delete s.condition;
+      delete s.to;
+      delete s.interaction;
+      repaired = true;
+    }
+    // A second editor may unlink or switch to a scroll/overlay action while a
+    // branch is being authored. Preserve that edit without rewriting history.
+    if (s.condition) {
+      const conflict =
+        s.interaction && s.interaction.action !== 'navigate'
+          ? 'interaction'
+          : !s.to || s.to === s.condition.otherwise || (ids.has(s.to) && ids.get(s.to) !== 'frame')
+            ? 'to'
+            : undefined;
+      if (conflict) {
+        const row = rows.get(s.id) as RootMap;
+        try {
+          const author = row.getLastEditor?.(conflict);
+          if (author !== undefined && (!s.to || author !== row.getLastEditor?.('condition'))) {
+            delete s.condition;
+            repaired = true;
+          }
+        } finally {
+          row.free?.();
+        }
+      }
     }
     if (deleted(s.to)) {
       delete s.to;
@@ -849,7 +1004,7 @@ function projectMaps(
       else s.fill = fill;
     }
   }
-  checkRelations(sources, data.pages, textStyles, variantSets, colorModes);
+  checkRelations(sources, data.pages, textStyles, variantSets, colorModes, variables);
   // Individual property picks are collaboration history. Public snapshots keep
   // a single concrete instanceOf relation, just as an explicit swap does.
   if (choices.size) {
@@ -936,12 +1091,16 @@ export type Relation = {
     | 'colorMode'
     | 'variantSet'
     | 'textStyle'
+    | 'assignVariable'
+    | 'testVariable'
+    | 'displayVariable'
+    | 'otherwise'
     | 'instanceOf';
   target: string;
 };
 export type Entity = {
   id: string;
-  type: 'board' | 'page' | 'group' | 'style' | 'textStyle' | 'variantSet' | 'colorMode' | Kind;
+  type: 'board' | 'page' | 'group' | 'style' | 'textStyle' | 'variantSet' | 'colorMode' | 'variable' | Kind;
   properties: Record<string, unknown>;
 };
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
@@ -993,7 +1152,9 @@ export function checkRelations(
   textStyles: TextStyle[] = [],
   variantSets: VariantSet[] = [],
   colorModes: ColorMode[] = [],
+  variables: PrototypeVariable[] = [],
 ) {
+  const values = new Map(variables.map((v) => [v.id, v.initial]));
   const modes = new Set(colorModes.map((mode) => mode.id));
   const sets = new Map(variantSets.map((set) => [set.id, set]));
   const names = new Set(textStyles.map((t) => t.id));
@@ -1016,6 +1177,28 @@ export function checkRelations(
     if (!known.has(page)) throw Error('Missing page');
     if (s.interaction && usesDestination(s.interaction) !== !!s.to)
       throw Error('Invalid interaction destination');
+    if (s.displayVariable && !values.has(s.displayVariable)) throw Error('Missing display variable');
+    if (s.assignment) {
+      const a = s.assignment;
+      if (typeof values.get(a.variable) !== (a.op === 'toggle' ? 'boolean' : typeof a.value))
+        throw Error('Invalid variable assignment');
+    }
+    if (s.condition) {
+      const c = s.condition;
+      const fallback = ids.get(c.otherwise);
+      if (
+        !s.to ||
+        ids.get(s.to)?.kind !== 'frame' ||
+        s.to === c.otherwise ||
+        (s.interaction && s.interaction.action !== 'navigate') ||
+        !fallback ||
+        fallback.kind !== 'frame' ||
+        fallback.id === s.id ||
+        (fallback.page ?? firstSheet.id) !== page ||
+        typeof values.get(c.variable) !== typeof c.value
+      )
+        throw Error('Invalid conditional destination');
+    }
     if (s.parent) ancestors(s, ids);
     if (s.branchOf) {
       let item: Shape | undefined = s;
@@ -1047,7 +1230,7 @@ export function checkRelations(
 }
 export function toGraph(data: DocumentData): Graph {
   validate(data);
-  const { shapes, pages, styles, textStyles, variantSets, colorModes, ...root } = data;
+  const { shapes, pages, styles, textStyles, variantSets, colorModes, variables, ...root } = data;
   const entities: Entity[] = [{ id: 'board', type: 'board', properties: root }];
   const relations: Relation[] = [];
   const known = new Set<string>();
@@ -1061,9 +1244,17 @@ export function toGraph(data: DocumentData): Graph {
   for (const { id, ...properties } of textStyles ?? []) add('textStyle:' + id, 'textStyle', properties);
   for (const { id, ...properties } of variantSets ?? []) add('variantSet:' + id, 'variantSet', properties);
   for (const { id, name, values } of colorModes ?? []) add('colorMode:' + id, 'colorMode', { name, values });
-  checkRelations(new Map(shapes.map((s) => [s.id, s])), pages, textStyles, variantSets, colorModes);
+  for (const { id, name, initial } of variables ?? []) add('variable:' + id, 'variable', { name, initial });
+  checkRelations(
+    new Map(shapes.map((s) => [s.id, s])),
+    pages,
+    textStyles,
+    variantSets,
+    colorModes,
+    variables,
+  );
   for (const s of shapes) {
-    const { id, kind, ...props } = s;
+    const { id, kind, assignment, condition, displayVariable, ...props } = s;
     const from = 'shape:' + id;
     for (const field of refs) {
       const value = s[field] ?? (field === 'page' ? 'first' : undefined);
@@ -1080,7 +1271,23 @@ export function toGraph(data: DocumentData): Graph {
       if (field === 'style' || field === 'group') add(target, field, {});
       relations.push({ from, kind: field, target });
     }
-    add(from, kind, props);
+    const properties: Record<string, unknown> = props;
+    if (assignment) {
+      const { variable, ...operation } = assignment;
+      properties.assignment = operation;
+      relations.push({ from, kind: 'assignVariable', target: 'variable:' + variable });
+    }
+    if (condition) {
+      const { variable, otherwise, ...test } = condition;
+      properties.condition = test;
+      relations.push(
+        { from, kind: 'testVariable', target: 'variable:' + variable },
+        { from, kind: 'otherwise', target: 'shape:' + otherwise },
+      );
+    }
+    if (displayVariable)
+      relations.push({ from, kind: 'displayVariable', target: 'variable:' + displayVariable });
+    add(from, kind, properties);
   }
   return { contract, entities, relations };
 }
@@ -1090,6 +1297,7 @@ export function fromGraph(graph: Graph): DocumentData {
   const ids = new Set<string>(),
     items = new Map<string, Shape>(),
     pages: Sheet[] = [],
+    variables: PrototypeVariable[] = [],
     variantSets: VariantSet[] = [],
     colorModes: ColorMode[] = [],
     textStyles: TextStyle[] = [],
@@ -1116,7 +1324,16 @@ export function fromGraph(graph: Graph): DocumentData {
       variantSets.push({ ...p, id: k } as VariantSet);
     } else if (prefix === 'colorMode' && type === 'colorMode' && !('id' in p)) {
       colorModes.push({ ...p, id: k } as ColorMode);
+    } else if (prefix === 'variable' && type === 'variable' && !('id' in p)) {
+      variables.push({ ...p, id: k } as PrototypeVariable);
     } else if (prefix === 'shape' && kinds.includes(type as Kind)) {
+      if (
+        'displayVariable' in p ||
+        (p.assignment && (typeof p.assignment !== 'object' || 'variable' in p.assignment)) ||
+        (p.condition &&
+          (typeof p.condition !== 'object' || 'variable' in p.condition || 'otherwise' in p.condition))
+      )
+        throw Error('Duplicate variable relation');
       if (refs.some((r) => r in p) || 'id' in p || 'kind' in p) throw Error('Duplicate identity');
       items.set(id, { ...p, id: k, kind: type } as Shape);
     } else if (prefix !== type || !['style', 'group'].includes(type)) throw Error('Unknown entity');
@@ -1132,12 +1349,15 @@ export function fromGraph(graph: Graph): DocumentData {
   for (const { from, kind, target } of graph.relations) {
     const item = items.get(from),
       slot = from + ':' + kind;
-    const prefix = ['page', 'style', 'textStyle', 'variantSet', 'colorMode', 'group'].includes(kind)
-      ? kind
-      : 'shape';
+    const variable = ['assignVariable', 'testVariable', 'displayVariable'].includes(kind);
+    const prefix = variable
+      ? 'variable'
+      : ['page', 'style', 'textStyle', 'variantSet', 'colorMode', 'group'].includes(kind)
+        ? kind
+        : 'shape';
     if (
       !item ||
-      !refs.includes(kind) ||
+      (!variable && kind !== 'otherwise' && !refs.includes(kind as (typeof refs)[number])) ||
       !ids.has(target) ||
       !target.startsWith(prefix + ':') ||
       used.has(slot)
@@ -1145,7 +1365,13 @@ export function fromGraph(graph: Graph): DocumentData {
       throw Error('Invalid edge');
     used.add(slot);
     const v = target.slice(prefix.length + 1);
-    if (kind !== 'page' || v !== 'first') item[kind] = v;
+    if (kind === 'assignVariable') {
+      if (!item.assignment) throw Error('Missing assignment');
+      item.assignment = { ...item.assignment, variable: v };
+    } else if (kind === 'testVariable' || kind === 'otherwise') {
+      if (!item.condition) throw Error('Missing condition');
+      item.condition = { ...item.condition, [kind === 'testVariable' ? 'variable' : 'otherwise']: v };
+    } else if (kind !== 'page' || v !== 'first') item[kind] = v;
   }
   for (const id of items.keys()) if (!used.has(id + ':page')) throw Error('Missing page relation');
   const result = validate({
@@ -1155,6 +1381,7 @@ export function fromGraph(graph: Graph): DocumentData {
     ...(textStyles.length ? { textStyles } : {}),
     ...(variantSets.length ? { variantSets } : {}),
     ...(colorModes.length ? { colorModes } : {}),
+    ...(variables.length ? { variables } : {}),
     shapes: [...items.values()],
   } as DocumentData);
   const normalized = toGraph(result);
@@ -1229,8 +1456,7 @@ export function reviewDocument(data: DocumentData): DocumentData {
     .filter((s) => !hidden.has(s.id) && !(s.kind === 'wire' && (hidden.has(s.from!) || hidden.has(s.to!))))
     .map((s) => ({
       ...s,
-      to: s.to && hidden.has(s.to) ? undefined : s.to,
-      interaction: s.to && hidden.has(s.to) ? undefined : s.interaction,
+      ...portableLinks(s, (id) => (hidden.has(id) ? undefined : id)),
       instanceOf: undefined,
       overrides: undefined,
       style: undefined,
@@ -1244,5 +1470,10 @@ export function reviewDocument(data: DocumentData): DocumentData {
     }));
 
   const { version, title, grid, paper, pages } = data;
-  return { version, title, grid, paper, pages, shapes };
+  // Keep stable IDs across live review updates. Variable names belong to the editor.
+  const variables = variableSubset(data.variables, shapes)?.map((v, i) => ({
+    ...v,
+    name: 'Value ' + (i + 1),
+  }));
+  return { version, title, grid, paper, pages, shapes, ...(variables && { variables }) };
 }
