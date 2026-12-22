@@ -44,6 +44,8 @@ try {
     join(cwd, 'main.tsx'),
     `
   import {createRoot} from 'react-dom/client'
+  import {useRef} from 'react'
+  import type {EditorHandle} from '@pinraft/react'
   import App from './extension'
   import {Pinraft,Board,shape,defineWidget,Player,projectScene,useBoardSelector} from '@pinraft/react'
   const example=defineWidget<{count:number}>({
@@ -66,8 +68,26 @@ try {
       <button onClick={()=>{host.update(title.id,{x:42});document.body.dataset.moved='yes'}}>Move</button>
       <button onClick={()=>host.update(title.id,{text:'Edited'})}>Rename</button></section>
   }
+  const stacked=new Board({version:1,title:'Stack',shapes:[
+    shape('rect',100,100,{id:'low',z:1,text:'Low'}),
+    shape('rect',100,100,{id:'high',z:2,text:'High'}),
+    shape('rect',100,100,{id:'hidden',z:3,hidden:true})
+  ]})
+  function Tools(){
+    const api=useRef<EditorHandle|null>(null)
+    return <><div style={{width:760,height:490,margin:60}}><Pinraft board={stacked} editorRef={api}/></div>
+    <button onClick={()=>{
+      const editor=api.current!
+      const point=editor.boardToClient({x:170,y:160})
+      const selected=editor.layerIdsAtPoint(point)
+      if(editor.layerIdsAtPoint({x:-1,y:0}).length!==0)throw Error('Outside the editor')
+      editor.select(selected.slice(-1))
+      editor.setInterfaceVisible(!editor.interfaceVisible)
+      document.body.dataset.order=selected.join(',')
+    }}>Pick behind</button></>
+  }
   const broken=location.hash==='#invalid'
-  const app=location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
+  const app=location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
     scene={projectScene(new Board(JSON.parse(${JSON.stringify(prototype)})).get().shapes)}
     onNavigate={frame=>document.body.dataset.frame=frame.id}
     onOverlayChange={stack=>document.body.dataset.overlays=stack.map(s=>s.id).join('/')}
@@ -193,6 +213,15 @@ try {
     await invalid.waitForFunction(
       () => document.querySelector('.pr-tools button')?.getBoundingClientRect().height === 44,
     );
+    const tools = await b.newPage({ offline: true });
+    tools.setDefaultTimeout(5000);
+    await tools.goto(pathToFileURL(join(cwd, 'index.html')).href + '#tools');
+    await tools.locator('[data-shape=high]').waitFor();
+    await tools.getByText('Pick behind').click();
+    assert.equal(await tools.locator('body').getAttribute('data-order'), 'high,low');
+    await tools.locator('.pr-picked[data-shape=low]').waitFor();
+    await tools.getByRole('button', { name: 'Show interface' }).click();
+    await tools.getByRole('button', { name: 'Properties' }).waitFor();
     const counter = await b.newPage({ offline: true });
     counter.setDefaultTimeout(5000);
     await counter.goto(pathToFileURL(join(cwd, 'index.html')).href + '#selector');

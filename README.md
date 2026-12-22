@@ -408,3 +408,9 @@ board.removeTextStyle(style);
 ~~~
 
 The graph has one textStyle entity per definition, plus a textStyle relation per linked object. Use `board.query({ textStyle: id })` to list linked objects across pages. Edits to size, font, bold, tracking and line height update the linked definition. Independent fields can merge from offline editors. Detaching or removing a definition preserves the current values. Portable fragments and read-only reviews keep the resolved presentation and omit the shared link. Upgrade clients and server together.
+
+### Point selection and focus mode
+
+Use `editorRef.current?.layerIdsAtPoint({ x: event.clientX, y: event.clientY })` for a front-to-back list of visible shape IDs under a pointer in this editor. The hit test includes native DOM shapes and batched sticky notes. Hidden layers, comment pins and wires are excluded. Locked layers are returned for inspection. Hosts should respect locks when offering edits. Call `select([id])` for an individual member.
+
+Read `editorRef.current?.interfaceVisible` and call `setInterfaceVisible(false)` to hide the standard toolbars and renderToolbar content while keeping the canvas editable. The editor provides a restore button. The setting is local to the mounted editor and does not enter graph data or history.

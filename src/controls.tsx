@@ -174,6 +174,7 @@ export function NavigationMenu({
   fitSelection,
   fit,
   fullscreen,
+  hideInterface,
 }: {
   grid: Grid;
   changeGrid: (g: Grid) => void;
@@ -188,12 +189,16 @@ export function NavigationMenu({
   fitSelection?: () => void;
   fit: () => void;
   fullscreen: () => void;
+  hideInterface: () => void;
 }) {
   return (
     <div className="pr-pop pr-navigation">
       <Action run={fullscreen}>
         <Expand />
         Toggle full screen
+      </Action>
+      <Action run={hideInterface} hint={'Ctrl \\'}>
+        <Scan /> Hide interface
       </Action>
       <Action run={toggleMap} hint="M">
         <MapIcon />

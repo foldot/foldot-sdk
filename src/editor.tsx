@@ -179,6 +179,9 @@ export type CanvasViewport = {
   height: number;
 };
 export interface EditorHandle extends EditorContext {
+  interfaceVisible: boolean;
+  setInterfaceVisible: (visible: boolean) => void;
+  layerIdsAtPoint: (client: { x: number; y: number }) => string[];
   insertDocument: (data: DocumentData, at?: Point) => void;
   insertFile: (file: File, at?: Point) => Promise<void>;
   viewport: CanvasViewport;
@@ -343,7 +346,9 @@ export function Pinraft({
   const [pen, penTo] = useState({ fill: '#1e1e1e', weight: 2 });
   const [guides, guide] = useState<ReturnType<typeof alignMove>['guides']>({}),
     [pointer, point] = useState<Point>();
-  const [menu, context] = useState<Point>(),
+  const [interfaceVisible, setVisible] = useState(true);
+  const [underPointer, setUnderPointer] = useState<string[]>([]);
+  const [menu, context] = useState<Point & { layers: string[] }>(),
     [laser, trail] = useState<Point[]>([]);
   const originalText = useRef('');
   const [conflict, recover] = useState<string>();
@@ -976,7 +981,38 @@ export function Pinraft({
     else root.current?.requestFullscreen?.().catch(() => tell('Full screen unavailable'));
     panelTo('');
   }
-  function pointSelect(id: string, add: boolean) {
+  function setInterfaceVisible(visible: boolean) {
+    if (visible === interfaceVisible) return;
+    context(undefined);
+    panelTo('');
+    setVisible(visible);
+    if (!ed) root.current?.focus({ preventScroll: true });
+  }
+  function layerIdsAtPoint(client: Point) {
+    const host = root.current;
+    if (!host || play || !Number.isFinite(client.x) || !Number.isFinite(client.y)) return [];
+    const box = host.getBoundingClientRect();
+    if (client.x < box.left || client.y < box.top || client.x >= box.right || client.y >= box.bottom)
+      return [];
+    const hits = new Set<string>();
+    for (const el of host.ownerDocument.elementsFromPoint(client.x, client.y)) {
+      if (el.closest('.pr-root') !== host || !el.closest('.pr-stage')) continue;
+      const id = el.closest<HTMLElement>('[data-shape]')?.dataset.shape;
+      const item = id && ids.get(id);
+      if (item && shown(item)) hits.add(item.id);
+    }
+    if (batch) {
+      const p = world(client);
+      for (let i = batch.length - 1; i >= 0; i--) {
+        const s = batch[i];
+        if (p.x >= s.x && p.x <= s.x + s.width && p.y >= s.y && p.y <= s.y + s.height && shown(s))
+          hits.add(s.id);
+      }
+    }
+    return [...hits];
+  }
+  function pointSelect(id: string, add: boolean, deep = false) {
+    if (deep) return !add ? [id] : selection.has(id) ? selected.filter((v) => v !== id) : [...selected, id];
     const values = transitiveIds(doc.shapes, [id]);
     return add
       ? selection.has(id)
@@ -990,7 +1026,8 @@ export function Pinraft({
     const r = root.current!.getBoundingClientRect();
     panelTo('');
     link(undefined);
-    context({ x: at.x - r.left, y: at.y - r.top });
+    const layers = layerIdsAtPoint(at);
+    context({ x: at.x - r.left, y: at.y - r.top, layers });
     select(id ? pointSelect(id, false) : []);
   }
   function atMenu(kind: Kind) {
@@ -1236,7 +1273,8 @@ export function Pinraft({
         () => {
           if (moved) return;
           if (e.button === 2) menuAt(at, hit?.id);
-          else if (e.button === 0 && !space.current) select(hit ? pointSelect(hit.id, e.shiftKey) : []);
+          else if (e.button === 0 && !space.current)
+            select(hit ? pointSelect(hit.id, e.shiftKey, e.metaKey || e.ctrlKey) : []);
         },
       );
       return;
@@ -1485,6 +1523,7 @@ export function Pinraft({
     const next = pointSelect(
       item.id,
       e.shiftKey && !target.hasAttribute('data-resize') && !target.hasAttribute('data-turn'),
+      (e.metaKey || e.ctrlKey) && !target.hasAttribute('data-resize') && !target.hasAttribute('data-turn'),
     );
     select(next);
     const setIds = new Set(next);
@@ -1831,6 +1870,10 @@ export function Pinraft({
             show(undefined);
             return;
           }
+          if (!interfaceVisible && !ed && !drag.current && (tool === 'pan' || tool === 'select')) {
+            setInterfaceVisible(true);
+            return;
+          }
           reset();
         });
         return;
@@ -1847,6 +1890,11 @@ export function Pinraft({
         space.current = true;
         hold(true);
         e.preventDefault();
+        return;
+      }
+      if (mod && !e.altKey && !drag.current && !e.shiftKey && (key === '\\' || e.code === 'Backslash')) {
+        e.preventDefault();
+        setInterfaceVisible(!interfaceVisible);
         return;
       }
       if (mod && key === 'k' && !drag.current) {
@@ -2070,6 +2118,9 @@ export function Pinraft({
     ready
       ? {
           ...ctx,
+          interfaceVisible,
+          setInterfaceVisible,
+          layerIdsAtPoint,
           insertDocument,
           insertFile,
           viewport,
@@ -2224,6 +2275,7 @@ export function Pinraft({
     <div
       className="pr-root"
       data-density={density}
+      data-focus-mode={!interfaceVisible || undefined}
       tabIndex={0}
       ref={root}
       onKeyDown={(e) => {
@@ -3002,7 +3054,17 @@ export function Pinraft({
           <ChevronDown />
         </Btn>
       </div>
-      {renderToolbar?.(ctx)}
+      {interfaceVisible && renderToolbar?.(ctx)}
+      {!interfaceVisible && !play && (
+        <button
+          className="pr-restore-tools"
+          onClick={() => setInterfaceVisible(true)}
+          title="Show interface"
+          aria-label="Show interface"
+        >
+          <Expand size={17} />
+        </button>
+      )}
       {votes && !play && (
         <VotePanel votes={votes} ctx={ctx} open={panel === 'vote'} toggle={toggle('vote')} />
       )}
@@ -3134,6 +3196,38 @@ export function Pinraft({
           {movingPin ? 'Click to move the pin' : 'Click an object or the canvas to comment'} · Esc to cancel
         </div>
       )}
+      {panel === 'point-layers' && (
+        <Palette
+          title="Layers at point"
+          prompt="Find a layer"
+          close={() => {
+            panelTo('');
+            root.current?.focus({ preventScroll: true });
+          }}
+          actions={underPointer.flatMap((id, i) => {
+            const s = ids.get(id);
+            if (!s || !shown(s)) return [];
+            const label = (s.name || s.text || s.kind).trim().slice(0, 70);
+            return [
+              {
+                label: i + 1 + '. ' + label,
+                swatch: s.kind === 'text' ? s.ink : s.fill,
+                hint:
+                  (lockedBy(s) ? 'Locked · ' : '') +
+                  s.kind +
+                  ' · ' +
+                  Math.round(s.width) +
+                  ' × ' +
+                  Math.round(s.height),
+                run: () => {
+                  mode('select');
+                  select([id]);
+                },
+              },
+            ];
+          })}
+        />
+      )}
       {panel === 'palette' && (
         <Palette
           close={() => {
@@ -3145,6 +3239,11 @@ export function Pinraft({
               .filter((t) => t[0] !== 'image')
               .map(([id, label, , hint]) => ({ label, hint, run: choice(id) })),
             { label: 'Upload image', run: () => file.current?.click() },
+            {
+              label: interfaceVisible ? 'Hide interface' : 'Show interface',
+              hint: 'Ctrl \\',
+              run: () => setInterfaceVisible(!interfaceVisible),
+            },
             { label: 'Find and replace', run: toggle('find') },
             { label: 'Components', run: toggle('library') },
             ...(votes ? [{ label: 'Voting', run: toggle('vote') }] : []),
@@ -3666,6 +3765,7 @@ export function Pinraft({
           }
           fit={fitAll}
           fullscreen={full}
+          hideInterface={() => setInterfaceVisible(false)}
         />
       )}
       {panel === 'help' && (
@@ -3685,6 +3785,10 @@ export function Pinraft({
               </Action>
             ))}
           <hr />
+          <Action run={() => setInterfaceVisible(!interfaceVisible)} hint={'Ctrl \\'}>
+            <Expand />
+            {interfaceVisible ? 'Hide interface' : 'Show interface'}
+          </Action>
           <Action run={fitAll} hint="Shift 1">
             <Scan />
             Fit to screen
@@ -4179,6 +4283,17 @@ export function Pinraft({
                     >
                       Copy
                     </Action>
+                    {menu.layers.length > 1 && (
+                      <Action
+                        run={() => {
+                          setUnderPointer(menu.layers);
+                          context(undefined);
+                          panelTo('point-layers');
+                        }}
+                      >
+                        Select layer
+                      </Action>
+                    )}
                     <Action disabled={!only} run={copyAppearance} hint="Ctrl Alt C">
                       Copy style
                     </Action>

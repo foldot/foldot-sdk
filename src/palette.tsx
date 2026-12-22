@@ -1,7 +1,23 @@
 import { useRef, useState, useLayoutEffect } from 'react';
 import { Search } from 'lucide-react';
-export type QuickAction = { label: string; hint?: string; run: () => void; disabled?: boolean };
-export function Palette({ actions, close }: { actions: QuickAction[]; close: () => void }) {
+export type QuickAction = {
+  label: string;
+  hint?: string;
+  swatch?: string;
+  run: () => void;
+  disabled?: boolean;
+};
+export function Palette({
+  actions,
+  close,
+  title = 'Quick actions',
+  prompt = 'Find tools and actions',
+}: {
+  actions: QuickAction[];
+  close: () => void;
+  title?: string;
+  prompt?: string;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, search] = useState('');
   const [index, highlight] = useState(0);
@@ -30,7 +46,7 @@ export function Palette({ actions, close }: { actions: QuickAction[]; close: () 
   return (
     <dialog
       ref={dialog}
-      aria-label="Quick actions"
+      aria-label={title}
       className="pr-quick-actions"
       onCancel={close}
       onClick={(e) => {
@@ -53,8 +69,8 @@ export function Palette({ actions, close }: { actions: QuickAction[]; close: () 
         <Search size={18} />
         <input
           autoFocus
-          placeholder="Find tools and actions…"
-          aria-label="Find tools and actions"
+          placeholder={prompt + '…'}
+          aria-label={prompt}
           value={query}
           onChange={(e) => {
             search(e.target.value);
@@ -62,14 +78,21 @@ export function Palette({ actions, close }: { actions: QuickAction[]; close: () 
           }}
         />
       </label>
-      <div role="listbox" aria-label="Available actions">
+      <div role="listbox" aria-label={title === 'Quick actions' ? 'Available actions' : title}>
         {matches.map((a, i) => (
           <button key={a.label + i} role="option" aria-selected={active === i} onClick={() => choose(a)}>
-            {a.label}
+            {a.swatch ? (
+              <span className="pr-layer-pick">
+                <i aria-hidden="true" style={{ background: a.swatch }} />
+                <span>{a.label}</span>
+              </span>
+            ) : (
+              a.label
+            )}
             <kbd>{a.hint}</kbd>
           </button>
         ))}
-        {!matches.length && <p>No matching actions</p>}
+        {!matches.length && <p>{title === 'Quick actions' ? 'No matching actions' : 'No matching layers'}</p>}
       </div>
     </dialog>
   );
