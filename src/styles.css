@@ -2633,3 +2633,56 @@
   color: #52617a;
   font-size: 11px;
 }
+.pr-modes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #dfe7ec;
+  border-radius: 12px;
+}
+.pr-root .pr-modes select,
+.pr-root .pr-modes input[type='search'] {
+  width: 100%;
+  border-radius: 7px;
+  padding: 8px;
+  background: #f3f6f9;
+  font-size: 13px;
+}
+.pr-mode-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.pr-mode-row label {
+  min-width: 0;
+}
+.pr-mode-row span {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-mode-row small {
+  display: block;
+}
+.pr-mode-row input[type='color'] {
+  flex: none;
+  width: 30px;
+  height: 32px;
+  cursor: pointer;
+  padding: 0;
+}
+.pr-root .pr-modes .pr-inspect-grid button {
+  font-size: 12px;
+  justify-content: center;
+  white-space: normal;
+}
+.pr-root .pr-mode-row button {
+  font-size: 12px;
+  height: 29px;
+}
+.pr-modes [role='alert'] {
+  color: #963526;
+}

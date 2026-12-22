@@ -444,3 +444,22 @@ Run `npm run build` then `node examples/ceramics.mjs > ceramics.pinraft` for the
 **Concurrent variant changes.** `board.switchVariant(ids, { State: 'Chosen' })` and the exported `switchVariant` helper update only changed property slots in collaboration history. If a second editor switches Glaze on the same instance while offline, both changes can survive. Each author can undo their own change. Simultaneous changes to the same property resolve using the shared document's ordering. A direct source swap replaces the whole choice.
 
 The graph and editable exports still contain a single resolved `instanceOf` edge. When a combined choice is absent or ambiguous, the original source is displayed. `hasVariantConflict(instance)` is true on the live board. Show a prompt to choose a valid combination, or call `board.switchVariant([id], {})` to accept the displayed source if unique. Resolve conflicts before exporting, as portable files contain only the displayed result. Update server and clients together before editing a shared room with these changes.
+
+### Frame color modes
+
+Use a named color in multiple frames, then change its value per mode. Pick the nearest frame's explicit mode. A nested frame with no assignment inherits the enclosing one. A missing value uses the base color. Fill and text ink resolve on the shared graph projection. A locally overridden component color takes precedence.
+
+~~~tsx
+import { Board, shape } from '@pinraft/react';
+const page = shape('frame', 0, 0);
+const label = shape('text', 20, 20, { parent: page.id, text: 'Open' });
+const board = new Board({version: 1, title: 'Modes', shapes: [page, label]});
+const ink = board.saveColor('Heading', '#153245', [label.id]);
+const night = board.createColorMode('Midnight', [page.id]);
+board.setModeColor(night, ink, '#fff8d2');
+export const displayed = board.query({kind: 'text'})[0].ink;
+~~~
+
+Use `createColorMode(name, frameIds, copyFromId)` to duplicate values under a fresh ID. Use `applyColorMode(modeId, frameIds)` to assign a mode or pass undefined to inherit. Reset a single color with `setModeColor(modeId, colorId, undefined)`. Rename with `renameColorMode`, remove with `removeColorMode`, and query directly assigned frames with `board.query({colorMode: modeId})`. A board can hold up to 100 modes. Run `node examples/observatory.mjs > observatory.pinraft` after building to generate the [Solstice example](examples/observatory.mjs).
+
+This feature is on main. Use matching main commits of the editor and server. Older packages cannot read documents that contain the new mode entities.

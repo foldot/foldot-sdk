@@ -19,6 +19,8 @@ import {
   inherited,
   type Graph,
   type ColorStyle,
+  type ColorMode,
+  frameColorMode,
   type VariantSet,
   type TextStyle,
   typographyFields,
@@ -166,6 +168,35 @@ function writeTextStyles(doc: LoroDoc, next: TextStyle[], previous: TextStyle[] 
     table.free();
   }
 }
+function writeColorModes(doc: LoroDoc, modes: ColorMode[], previous: ColorMode[] = []) {
+  const root = doc.getMap('colorModes');
+  const prior = new Map(previous.map((mode) => [mode.id, mode]));
+  try {
+    for (const mode of modes) {
+      const old = prior.get(mode.id);
+      prior.delete(mode.id);
+      if (old === mode) continue;
+      const row = root.ensureMergeableMap(mode.id);
+      try {
+        if (old?.name !== mode.name) row.set('name', mode.name);
+        const values = row.ensureMergeableMap('values');
+        try {
+          for (const id of new Set([...Object.keys(old?.values ?? {}), ...Object.keys(mode.values)])) {
+            if (!Object.hasOwn(mode.values, id)) values.delete(id);
+            else if (mode.values[id] !== old?.values[id]) values.set(id, mode.values[id]);
+          }
+        } finally {
+          values.free();
+        }
+      } finally {
+        row.free();
+      }
+    }
+    for (const id of prior.keys()) root.delete(id);
+  } finally {
+    root.free();
+  }
+}
 function writeSets(doc: LoroDoc, sets: VariantSet[], previous: VariantSet[] = []) {
   const rows = doc.getMap('variantSets');
   const before = new Map(previous.map((set) => [set.id, set]));
@@ -201,6 +232,7 @@ export class Board {
     else {
       if ('contract' in initial) initial = fromGraph(initial);
       validate(initial);
+      if (initial.colorModes) writeColorModes(this.doc, initial.colorModes);
       if (initial.variantSets) writeSets(this.doc, initial.variantSets);
       if (initial.textStyles) writeTextStyles(this.doc, initial.textStyles);
       const meta = this.doc.getMap('meta');
@@ -233,6 +265,7 @@ export class Board {
         | 'style'
         | 'textStyle'
         | 'group'
+        | 'colorMode'
         | 'variantSet'
         | 'instanceOf'
         | 'anchor'
@@ -337,6 +370,52 @@ export class Board {
     this.doc.commit();
     this.refresh();
   }
+  private editModes(modes: ColorMode[], changes: Shape[] = []) {
+    this.edit(changes, [], undefined, undefined, undefined, undefined, undefined, modes);
+  }
+  renameColorMode(id: string, name: string) {
+    const modes = this.current.colorModes ?? [];
+    if (!modes.some((m) => m.id === id)) throw Error('Unknown color mode');
+    this.editModes(modes.map((m) => (m.id === id ? { ...m, name: name.trim() } : m)));
+  }
+  createColorMode(name: string, frames: readonly string[] = [], from?: string) {
+    const modes = this.current.colorModes ?? [];
+    const copy = from ? modes.find((m) => m.id === from) : undefined;
+    if (from && !copy) throw Error('Unknown color mode');
+    const id = uid();
+    const changes = this.modeTargets(frames, id);
+    this.editModes([...modes, { id, name: name.trim(), values: { ...copy?.values } }], changes);
+    return id;
+  }
+  private modeTargets(ids: readonly string[], mode?: string) {
+    const all = new Map(this.current.shapes.map((s) => [s.id, s]));
+    return [...new Set(ids)].map((id) => {
+      const s = all.get(id);
+      if (!s || s.kind !== 'frame' || s.locked || ancestors(s, all).some((p) => p.locked))
+        throw Error('Choose an unlocked frame');
+      return { ...s, colorMode: mode };
+    });
+  }
+  applyColorMode(id: string | undefined, frames: readonly string[]) {
+    this.edit(this.modeTargets(frames, id));
+  }
+  setModeColor(mode: string, style: string, fill: string | undefined) {
+    const modes = this.current.colorModes ?? [];
+    const current = modes.find((m) => m.id === mode);
+    if (!current || !this.current.styles?.some((s) => s.id === style)) throw Error('Unknown mode or color');
+    const values = { ...current.values };
+    if (fill === undefined) delete values[style];
+    else values[style] = fill;
+    this.editModes(modes.map((m) => (m === current ? { ...m, values } : m)));
+  }
+  removeColorMode(id: string) {
+    const modes = this.current.colorModes ?? [];
+    if (!modes.some((m) => m.id === id)) throw Error('Unknown color mode');
+    this.editModes(
+      modes.filter((m) => m.id !== id),
+      this.query({ colorMode: id }).map((s) => ({ ...s, colorMode: undefined })),
+    );
+  }
   saveColor(name: string, fill: string, targets: readonly string[] = [], id: string = uid()) {
     const styles = [
       ...(this.current.styles ?? []).filter((v) => v.id !== id),
@@ -421,6 +500,7 @@ export class Board {
     styles?: ColorStyle[],
     textStyles?: TextStyle[],
     variantSets?: VariantSet[],
+    colorModes?: ColorMode[],
   ) {
     const before = new Map(this.current.shapes.map((s) => [s.id, s]));
     // Marks carried through a text replacement use the previous coordinate system.
@@ -442,6 +522,7 @@ export class Board {
       !styles &&
       !textStyles &&
       !variantSets &&
+      !colorModes &&
       !pages &&
       !hasProjectedConflicts(this.current) &&
       constrained.every((s) => geometryOnly(before.get(s.id), s))
@@ -481,12 +562,23 @@ export class Board {
     });
     if (!styles && this.current.styles?.length) {
       const fills = new Map<string, string>();
+      const updates = new Map<string, Record<string, string>>();
       for (const item of changes) {
         const old = before.get(item.id);
         if (!old || !item.style || old.style !== item.style) continue;
         const field = item.kind === 'text' ? 'ink' : 'fill';
-        if (old[field] !== item[field]) fills.set(item.style, item[field]);
+        if (old[field] === item[field]) continue;
+        const scope = this.current.colorModes?.length ? frameColorMode(old, before) : undefined;
+        if (!scope) fills.set(item.style, item[field]);
+        else if (this.current.styles.some((t) => t.id === item.style)) {
+          if (!updates.has(scope)) updates.set(scope, {});
+          updates.get(scope)![item.style] = item[field];
+        }
       }
+      if (updates.size)
+        colorModes = this.current.colorModes!.map((m) =>
+          updates.has(m.id) ? { ...m, values: { ...m.values, ...updates.get(m.id) } } : m,
+        );
       if (fills.size)
         styles = this.current.styles.map((v) => (fills.has(v.id) ? { ...v, fill: fills.get(v.id)! } : v));
     }
@@ -506,8 +598,24 @@ export class Board {
           updates.has(t.id) ? { id: t.id, name: t.name, ...updates.get(t.id)! } : t,
         );
     }
-    if (styles || textStyles || variantSets)
-      validate({ version: 1, title: this.current.title, shapes: [], styles, textStyles, variantSets });
+    if (styles && this.current.colorModes?.length) {
+      const valid = new Set(styles.map((v) => v.id));
+      colorModes = (colorModes ?? this.current.colorModes).map((m) => {
+        const values = Object.entries(m.values);
+        if (values.every(([id]) => valid.has(id))) return m;
+        return { ...m, values: Object.fromEntries(values.filter(([id]) => valid.has(id))) };
+      });
+    }
+    if (styles || textStyles || variantSets || colorModes)
+      validate({
+        version: 1,
+        title: this.current.title,
+        shapes: [],
+        styles,
+        textStyles,
+        variantSets,
+        colorModes,
+      });
     const next = new Map(before);
     const gone = new Set(removed);
     if (gone.size) for (const s of before.values()) if (s.replyTo && gone.has(s.replyTo)) gone.add(s.id);
@@ -612,10 +720,12 @@ export class Board {
       pages ?? this.current.pages,
       textStyles ?? this.current.textStyles,
       variantSets ?? this.current.variantSets,
+      colorModes ?? this.current.colorModes,
     );
     if (next.size > 50000) throw Error('Board is full');
     if (!this.isReady()) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
+    if (colorModes) writeColorModes(this.doc, colorModes, this.current.colorModes);
     if (variantSets) writeSets(this.doc, variantSets, this.current.variantSets);
     if (textStyles) writeTextStyles(this.doc, textStyles, this.current.textStyles);
     if (styles) {
@@ -677,10 +787,12 @@ export class Board {
     // Re-read committed rows so Loro text and optional-field normalization stay canonical.
     // For history, remote merges and page changes the affected set isn't known here.
     if (
+      colorModes ||
       variantSets ||
       styles ||
       textStyles ||
       this.current.styles?.length ||
+      this.current.colorModes?.length ||
       this.current.textStyles?.length ||
       pages ||
       hasProjectedConflicts(this.current) ||
@@ -739,6 +851,7 @@ export class Board {
     if (
       changed === true ||
       this.current.styles?.length ||
+      this.current.colorModes?.length ||
       this.current.textStyles?.length ||
       hasProjectedConflicts(this.current) ||
       this.current.shapes.some((s) => s.instanceOf)

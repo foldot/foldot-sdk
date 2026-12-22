@@ -3,7 +3,7 @@ import { variantCaption } from './variants';
 import { publishGroup, canGroupComponents } from './component-groups';
 import { TextStyles, TextStylePicker } from './text-styles';
 import { supportsTextStyle } from './contract';
-import { Colors } from './colors';
+import { Colors, ColorModes } from './colors';
 import { constraints, type Constraint } from './contract';
 import {
   ancestors,
@@ -199,6 +199,13 @@ export function Inspector({
           <X />
         </button>
       </header>
+      {!locked && selection.every((v) => v.kind === 'frame') && (
+        <ColorModes
+          board={board}
+          selection={selection}
+          key={JSON.stringify(selection.map((v) => [v.id, v.colorMode]))}
+        />
+      )}
       {!locked && (
         <VariantPanel
           reveal={revealVariant}

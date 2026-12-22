@@ -130,6 +130,7 @@ export type Shape = {
   component?: string;
   props?: Record<string, string>;
   style?: string;
+  colorMode?: string;
   textStyle?: string;
   page?: string;
   group?: string;
@@ -202,9 +203,11 @@ export function textAppearance(s: Shape): Omit<TextStyle, 'id' | 'name'> {
 export function supportsTextStyle(s: Shape) {
   return !s.instanceOf && ['text', 'note', 'button', 'rect', 'ellipse'].includes(s.kind);
 }
+export type ColorMode = { id: string; name: string; values: Record<string, string> };
 export type ColorStyle = { id: string; name: string; fill: string };
 export type DocumentData = {
   styles?: ColorStyle[];
+  colorModes?: ColorMode[];
   textStyles?: TextStyle[];
   variantSets?: VariantSet[];
   version: 1;
@@ -270,7 +273,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library variantSet variantValues horizontal vertical viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library variantSet variantValues horizontal vertical viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -375,6 +378,23 @@ export function validate(data: DocumentData) {
       new Set(data.variantSets.map((set) => set.id)).size !== data.variantSets.length)
   )
     throw Error('Invalid variant set');
+  if (
+    data.colorModes !== undefined &&
+    (!Array.isArray(data.colorModes) ||
+      data.colorModes.length > 100 ||
+      data.colorModes.some(
+        (mode) =>
+          !mode ||
+          !key(mode.id) ||
+          !variantLabel(mode.name) ||
+          Object.keys(mode).length !== 3 ||
+          !strings(mode.values) ||
+          Object.keys(mode.values).length > 1000 ||
+          Object.entries(mode.values).some(([id, value]) => !key(id) || !color(value)),
+      ) ||
+      new Set(data.colorModes.map((t) => t.id)).size !== data.colorModes.length)
+  )
+    throw Error('Invalid color modes');
   if (data.pages !== undefined) {
     if (
       !Array.isArray(data.pages) ||
@@ -393,6 +413,7 @@ export function validate(data: DocumentData) {
       !key(s.id) ||
       (s.variantSet !== undefined && !key(s.variantSet)) ||
       (s.variantValues !== undefined && !variantList(s.variantValues)) ||
+      (s.colorMode !== undefined && (s.kind !== 'frame' || !key(s.colorMode))) ||
       (s.library !== undefined &&
         (typeof s.library !== 'boolean' ||
           !!s.instanceOf ||
@@ -639,6 +660,7 @@ export function project(doc: Source): DocumentData {
       open('pages'),
       open('textStyles'),
       open('variantSets'),
+      open('colorModes'),
     );
   } finally {
     for (const map of roots) map.free?.();
@@ -652,6 +674,7 @@ function projectMaps(
   pageRows: RootMap,
   typeRows: RootMap,
   setRows: RootMap,
+  modeRows: RootMap,
 ): DocumentData {
   const choices = new Map<string, Choices>();
   const shapes = Object.entries(rows.toJSON())
@@ -673,11 +696,16 @@ function projectMaps(
   const variantSets = Object.entries(setRows.toJSON())
     .map(([id, v]) => ({ ...(v as Omit<VariantSet, 'id'>), id }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const colorModes = Object.entries(modeRows.toJSON())
+    .map(([id, v]) => ({ ...(v as Omit<ColorMode, 'id'>), id }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const knownModes = new Map(colorModes.map((mode) => [mode.id, mode]));
   const knownSets = new Map(variantSets.map((v) => [v.id, v]));
   const typography = new Map(textStyles.map((style) => [style.id, style]));
   const data = validate({
     ...(textStyles.length ? { textStyles } : {}),
     ...(variantSets.length ? { variantSets } : {}),
+    ...(colorModes.length ? { colorModes } : {}),
     ...(styles.length ? { styles } : {}),
     ...readPages(pageRows),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
@@ -704,6 +732,10 @@ function projectMaps(
     ) {
       delete s.variantSet;
       delete s.variantValues;
+      repaired = true;
+    }
+    if (s.colorMode && !knownModes.has(s.colorMode) && modeRows.getLastEditor?.(s.colorMode) !== undefined) {
+      delete s.colorMode;
       repaired = true;
     }
     if (s.textStyle && !typography.has(s.textStyle) && typeRows.getLastEditor?.(s.textStyle) !== undefined) {
@@ -751,7 +783,12 @@ function projectMaps(
     validate(data);
     projectedConflicts.add(data);
   }
+  const sources = new Map(data.shapes.map((s) => [s.id, s]));
   const palette = new Map(styles.map((style) => [style.id, style.fill]));
+  function scopedColor(mode: string | undefined, id: string) {
+    const values = mode && knownModes.get(mode)?.values;
+    return values && Object.hasOwn(values, id) ? values[id] : palette.get(id)!;
+  }
   for (const s of data.shapes) {
     const type = s.textStyle && typography.get(s.textStyle);
     if (type) {
@@ -761,12 +798,13 @@ function projectMaps(
       }
     }
     if (s.style && palette.has(s.style)) {
-      if (s.kind === 'text') s.ink = palette.get(s.style)!;
-      else s.fill = palette.get(s.style)!;
+      const mode = knownModes.size ? frameColorMode(s, sources) : undefined;
+      const fill = scopedColor(mode, s.style);
+      if (s.kind === 'text') s.ink = fill;
+      else s.fill = fill;
     }
   }
-  const sources = new Map(data.shapes.map((s) => [s.id, s]));
-  checkRelations(sources, data.pages, textStyles, variantSets);
+  checkRelations(sources, data.pages, textStyles, variantSets, colorModes);
   // Individual property picks are collaboration history. Public snapshots keep
   // a single concrete instanceOf relation, just as an explicit swap does.
   if (choices.size) {
@@ -802,6 +840,11 @@ function projectMaps(
       const value = master[field as keyof Shape];
       if (value === undefined) delete (s as Record<string, unknown>)[field];
       else Object.assign(s, { [field]: value });
+    }
+    const field = s.kind === 'text' ? 'ink' : 'fill';
+    if (knownModes.size && master.style && palette.has(master.style) && !s.overrides?.includes(field)) {
+      const mode = frameColorMode(s, sources);
+      if (mode) s[field] = scopedColor(mode, master.style);
     }
   }
   return data;
@@ -844,6 +887,7 @@ export type Relation = {
     | 'to'
     | 'group'
     | 'style'
+    | 'colorMode'
     | 'variantSet'
     | 'textStyle'
     | 'instanceOf';
@@ -851,7 +895,7 @@ export type Relation = {
 };
 export type Entity = {
   id: string;
-  type: 'board' | 'page' | 'group' | 'style' | 'textStyle' | 'variantSet' | Kind;
+  type: 'board' | 'page' | 'group' | 'style' | 'textStyle' | 'variantSet' | 'colorMode' | Kind;
   properties: Record<string, unknown>;
 };
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
@@ -867,6 +911,7 @@ const refs = [
   'style',
   'textStyle',
   'variantSet',
+  'colorMode',
   'instanceOf',
 ] as const;
 // Nearest parent first. A missing ancestor is checked by the relation validator.
@@ -880,6 +925,9 @@ export function ancestors(s: Shape, ids: ReadonlyMap<string, Shape>) {
     parent = parent.parent ? ids.get(parent.parent) : undefined;
   }
   return result;
+}
+export function frameColorMode(s: Shape, items: ReadonlyMap<string, Shape>) {
+  return s.colorMode ?? ancestors(s, items).find((parent) => parent.colorMode)?.colorMode;
 }
 export function descendants(items: readonly Shape[], roots: Iterable<string>) {
   const selected = new Set(roots);
@@ -898,7 +946,9 @@ export function checkRelations(
   pages: Sheet[] = [firstSheet],
   textStyles: TextStyle[] = [],
   variantSets: VariantSet[] = [],
+  colorModes: ColorMode[] = [],
 ) {
+  const modes = new Set(colorModes.map((mode) => mode.id));
   const sets = new Map(variantSets.map((set) => [set.id, set]));
   const names = new Set(textStyles.map((t) => t.id));
   const known = new Set(pages.map((p) => p.id));
@@ -915,6 +965,7 @@ export function checkRelations(
       )
         throw Error('Invalid variant membership');
     }
+    if (s.colorMode && !modes.has(s.colorMode)) throw Error('Missing color mode');
     if (s.textStyle && !names.has(s.textStyle)) throw Error('Missing text style');
     if (!known.has(page)) throw Error('Missing page');
     if (s.interaction && usesDestination(s.interaction) !== !!s.to)
@@ -950,7 +1001,7 @@ export function checkRelations(
 }
 export function toGraph(data: DocumentData): Graph {
   validate(data);
-  const { shapes, pages, styles, textStyles, variantSets, ...root } = data;
+  const { shapes, pages, styles, textStyles, variantSets, colorModes, ...root } = data;
   const entities: Entity[] = [{ id: 'board', type: 'board', properties: root }];
   const relations: Relation[] = [];
   const known = new Set<string>();
@@ -963,7 +1014,8 @@ export function toGraph(data: DocumentData): Graph {
   for (const { id, name, fill } of styles ?? []) add('style:' + id, 'style', { name, fill });
   for (const { id, ...properties } of textStyles ?? []) add('textStyle:' + id, 'textStyle', properties);
   for (const { id, ...properties } of variantSets ?? []) add('variantSet:' + id, 'variantSet', properties);
-  checkRelations(new Map(shapes.map((s) => [s.id, s])), pages, textStyles, variantSets);
+  for (const { id, name, values } of colorModes ?? []) add('colorMode:' + id, 'colorMode', { name, values });
+  checkRelations(new Map(shapes.map((s) => [s.id, s])), pages, textStyles, variantSets, colorModes);
   for (const s of shapes) {
     const { id, kind, ...props } = s;
     const from = 'shape:' + id;
@@ -976,7 +1028,8 @@ export function toGraph(data: DocumentData): Graph {
         field === 'group' ||
         field === 'style' ||
         field === 'textStyle' ||
-        field === 'variantSet';
+        field === 'variantSet' ||
+        field === 'colorMode';
       const target = (resource ? field : 'shape') + ':' + value;
       if (field === 'style' || field === 'group') add(target, field, {});
       relations.push({ from, kind: field, target });
@@ -992,6 +1045,7 @@ export function fromGraph(graph: Graph): DocumentData {
     items = new Map<string, Shape>(),
     pages: Sheet[] = [],
     variantSets: VariantSet[] = [],
+    colorModes: ColorMode[] = [],
     textStyles: TextStyle[] = [],
     styles: ColorStyle[] = [];
   let root: Record<string, unknown> | undefined;
@@ -1014,6 +1068,8 @@ export function fromGraph(graph: Graph): DocumentData {
       textStyles.push({ ...p, id: k } as TextStyle);
     } else if (prefix === 'variantSet' && type === 'variantSet' && !('id' in p)) {
       variantSets.push({ ...p, id: k } as VariantSet);
+    } else if (prefix === 'colorMode' && type === 'colorMode' && !('id' in p)) {
+      colorModes.push({ ...p, id: k } as ColorMode);
     } else if (prefix === 'shape' && kinds.includes(type as Kind)) {
       if (refs.some((r) => r in p) || 'id' in p || 'kind' in p) throw Error('Duplicate identity');
       items.set(id, { ...p, id: k, kind: type } as Shape);
@@ -1030,7 +1086,9 @@ export function fromGraph(graph: Graph): DocumentData {
   for (const { from, kind, target } of graph.relations) {
     const item = items.get(from),
       slot = from + ':' + kind;
-    const prefix = ['page', 'style', 'textStyle', 'variantSet', 'group'].includes(kind) ? kind : 'shape';
+    const prefix = ['page', 'style', 'textStyle', 'variantSet', 'colorMode', 'group'].includes(kind)
+      ? kind
+      : 'shape';
     if (
       !item ||
       !refs.includes(kind) ||
@@ -1050,6 +1108,7 @@ export function fromGraph(graph: Graph): DocumentData {
     ...(styles.length ? { styles } : {}),
     ...(textStyles.length ? { textStyles } : {}),
     ...(variantSets.length ? { variantSets } : {}),
+    ...(colorModes.length ? { colorModes } : {}),
     shapes: [...items.values()],
   } as DocumentData);
   const normalized = toGraph(result);

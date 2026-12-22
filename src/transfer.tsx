@@ -42,24 +42,84 @@ export function pageFragment(data: DocumentData, page: string, selection?: reado
   };
 }
 
-// A portable page fragment already excludes hidden layers and comments. Paste
-// assigns new shape IDs in order. Never reuse a definition ID in another board.
-export function placePage(data: DocumentData, scene: Shape[], center: Point, at?: Point) {
+function uniqueNames<T extends { name: string }>(
+  previous: readonly T[] | undefined,
+  additions: T[] | undefined,
+  max: number,
+) {
+  const taken = new Set(previous?.map((s) => s.name));
+  return additions?.map((item) => {
+    let name = item.name;
+    for (let i = 2; taken.has(name); i++) {
+      const suffix = ' (' + i + ')';
+      name = item.name.slice(0, max - suffix.length).trimEnd() + suffix;
+    }
+    taken.add(name);
+    return name === item.name ? item : { ...item, name };
+  });
+}
+export function importedResources(prior: DocumentData, incoming: PageResources): PageResources {
+  return {
+    styles: uniqueNames(prior.styles, incoming.styles, 100),
+    colorModes: uniqueNames(prior.colorModes, incoming.colorModes, 80),
+    variantSets: uniqueNames(prior.variantSets, incoming.variantSets, 80),
+  };
+}
+// Full-page insertion keeps only the palettes bound to visible artwork. A
+// plain selection stays portable and never carries the surrounding library.
+export type PageResources = Pick<DocumentData, 'variantSets' | 'styles' | 'colorModes'>;
+export function placePage(
+  data: DocumentData,
+  scene: Shape[],
+  center: Point,
+  at?: Point,
+  original?: DocumentData,
+): PageResources & { shapes: Shape[] } {
   const shapes = placeFragment(data, scene, center, at);
-  if (!data.variantSets?.length) return { shapes };
-  const keys = new Map(data.variantSets.map((set) => [set.id, uid()]));
-  const variantSets = data.variantSets.map((set) => ({ ...set, id: keys.get(set.id)! }));
+  if (!data.variantSets?.length && !original?.colorModes?.length) return { shapes };
   if (shapes.length !== data.shapes.length) throw Error('Incomplete page fragment');
+  const sets = new Map(data.variantSets?.map((set) => [set.id, uid()]));
+  const variantSets = data.variantSets?.map((set) => ({ ...set, id: sets.get(set.id)! }));
+  const source = new Map(original?.shapes.map((s) => [s.id, s]));
+  const modeIds = new Set(data.shapes.map((s) => source.get(s.id)?.colorMode).filter(Boolean));
+  const styleIds = new Set(data.shapes.map((s) => source.get(s.id)?.style).filter(Boolean));
+  const colors = new Map<string, string>(),
+    modes = new Map<string, string>();
+  const styles = modeIds.size
+    ? original?.styles
+        ?.filter((t) => styleIds.has(t.id))
+        .map((t) => {
+          const id = uid();
+          colors.set(t.id, id);
+          return { ...t, id };
+        })
+    : undefined;
+  const colorModes = original?.colorModes
+    ?.filter((m) => modeIds.has(m.id))
+    .map((m) => {
+      const id = uid();
+      modes.set(m.id, id);
+      const values = Object.fromEntries(
+        Object.entries(m.values)
+          .filter(([id]) => colors.has(id))
+          .map(([id, v]) => [colors.get(id)!, v]),
+      );
+      return { ...m, id, values };
+    });
   return {
     variantSets,
+    styles,
+    colorModes,
     shapes: shapes.map((s, i) => {
-      const source = data.shapes[i];
-      if (!source.variantSet) return s;
+      const item = data.shapes[i];
+      const raw = source.get(item.id);
       return {
         ...s,
-        library: true,
-        variantSet: keys.get(source.variantSet),
-        variantValues: source.variantValues,
+        style: raw?.style ? colors.get(raw.style) : undefined,
+        colorMode: raw?.colorMode ? modes.get(raw.colorMode) : undefined,
+        ...(item.variantSet
+          ? { library: true, variantSet: sets.get(item.variantSet), variantValues: item.variantValues }
+          : {}),
       };
     }),
   };

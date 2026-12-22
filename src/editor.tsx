@@ -1,4 +1,4 @@
-import { pageFragment, placePage, PageImport } from './transfer';
+import { importedResources, pageFragment, placePage, PageImport, type PageResources } from './transfer';
 import { parseBoard, toGraph } from './contract';
 import { Distances, GapLines } from './measure';
 import { exportWidgets } from './export-widgets';
@@ -18,7 +18,7 @@ import { Combine } from 'lucide-react';
 import { FollowControls } from './presence';
 import { fitPeerViewport } from './viewport';
 import { Users } from 'lucide-react';
-import { ancestors, descendants } from './contract';
+import { frameColorMode, ancestors, descendants } from './contract';
 import { paintOrder, unframe } from './scene';
 import { instantiateGroup } from './component-groups';
 import { ComponentLibrary, instantiate } from './library';
@@ -512,7 +512,9 @@ export function Pinraft({
     camera(next);
   };
   const layoutTarget =
-    panel === 'properties' && only?.kind === 'frame' && only.layout && only.layout !== 'free'
+    panel === 'properties' &&
+    only?.kind === 'frame' &&
+    (only.colorMode || (only.layout && only.layout !== 'free'))
       ? pickedScene[0]
       : undefined;
   // Reserve room for the inspector on activation and reflow. Manual pans
@@ -527,8 +529,17 @@ export function Pinraft({
       left + layoutTarget.width * z > width - 48 ||
       top < 90 ||
       top + layoutTarget.height * z > size.height - 76
-    )
-      fit([layoutTarget], { width, height: size.height });
+    ) {
+      const inView = layoutTarget.colorMode ? frames.filter((f) => visible(f)) : [];
+      const area = canvasOverviewBounds(inView);
+      // Keep neighboring frames available for comparisons if doing so
+      // does not require zooming out more than a quarter of the current view.
+      const keep =
+        inView.includes(layoutTarget) &&
+        area.width * z * 0.75 < width - 160 &&
+        area.height * z * 0.75 < size.height - 170;
+      fit(keep ? inView : [layoutTarget], { width, height: size.height });
+    }
   }, [layoutTarget?.id, layoutTarget?.width, layoutTarget?.height]);
   useLayoutEffect(() => {
     const host = root.current;
@@ -700,17 +711,25 @@ export function Pinraft({
     context(undefined);
     link(undefined);
   }
-  function commitInsert(target: Board, items: Shape[], sets?: DocumentData['variantSets']) {
+  function commitInsert(target: Board, items: Shape[], incoming: PageResources = {}) {
     const changes = items.map((s) => ({ ...s, page: current.id === firstSheet.id ? undefined : current.id }));
-    if (sets?.length)
-      target.edit(changes, [], undefined, undefined, undefined, undefined, [
-        ...(target.get().variantSets ?? []),
-        ...sets,
-      ]);
-    else target.edit(changes);
+    const prior = target.get();
+    const resources = importedResources(prior, incoming);
+    const append = <T,>(base: T[] | undefined, extra: T[] | undefined) =>
+      extra?.length ? [...(base ?? []), ...extra] : undefined;
+    target.edit(
+      changes,
+      [],
+      undefined,
+      undefined,
+      append(prior.styles, resources.styles),
+      undefined,
+      append(prior.variantSets, resources.variantSets),
+      append(prior.colorModes, resources.colorModes),
+    );
   }
-  function insert(items: Shape[], sets?: DocumentData['variantSets']) {
-    commitInsert(board, items, sets);
+  function insert(items: Shape[], resources?: PageResources) {
+    commitInsert(board, items, resources);
     mode('select');
     select(items.filter((s) => s.kind !== 'wire').map((s) => s.id));
   }
@@ -823,12 +842,16 @@ export function Pinraft({
     const styles = new Set(
       picked
         .filter((s) => !s.instanceOf)
-        .map((s) => s.style)
-        .filter(Boolean),
+        .filter((s) => s.style)
+        .map((s) => JSON.stringify([s.style, frameColorMode(s, ids)])),
     );
     board.edit(
       doc.shapes
-        .filter((s) => selection.has(s.id) || (!s.instanceOf && s.style && styles.has(s.style)))
+        .filter(
+          (s) =>
+            selection.has(s.id) ||
+            (!s.instanceOf && s.style && styles.has(JSON.stringify([s.style, frameColorMode(s, ids)]))),
+        )
         .map((s) =>
           s.kind === 'path' && s.noStroke
             ? { ...s, fill, interior: fill }
@@ -843,11 +866,11 @@ export function Pinraft({
         ),
     );
   }
-  function importItems(items: Shape[], sets?: DocumentData['variantSets']) {
+  function importItems(items: Shape[], resources?: PageResources) {
     if (maxImportSnapshotBytes !== undefined) {
       const trial = new Board(board.snapshot());
       try {
-        commitInsert(trial, items, sets);
+        commitInsert(trial, items, resources);
         if (trial.snapshot().byteLength > maxImportSnapshotBytes) {
           tell('This import exceeds the shared board limit. Try smaller files or a local board.');
           return false;
@@ -856,7 +879,7 @@ export function Pinraft({
         trial.destroy();
       }
     }
-    insert(items, sets);
+    insert(items, resources);
     return true;
   }
   function insertPage(data: DocumentData, page: string, at?: Point) {
@@ -866,8 +889,8 @@ export function Pinraft({
         tell('No visible objects to insert.');
         return;
       }
-      const { shapes: items, variantSets } = placePage(part, scene, ctx.center, at);
-      if (!importItems(items, variantSets)) return;
+      const { shapes: items, ...resources } = placePage(part, scene, ctx.center, at, data);
+      if (!importItems(items, resources)) return;
       select(items.filter((s) => !s.parent && s.kind !== 'wire').map((s) => s.id));
       if (!at) fit(projectScene(items).filter((s) => s.kind !== 'wire'));
     } catch {
