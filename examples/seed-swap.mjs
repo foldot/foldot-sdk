@@ -1,4 +1,4 @@
-// Run npm run build, then node examples/seed-swap.mjs > seed-swap.pinraft
+// Run npm run build, then node examples/seed-swap.mjs > seed-swap.foldot
 import { Board, recolorSelection, selectionColors, shape } from '../dist/index.js';
 
 const ink = '#163d2f',

@@ -20,11 +20,11 @@ test('trusted importer dispatch handles upper-case suffixes, file data and graph
   assert.deepEqual(await readBoardFile(file, readers), data);
   const graph = toGraph(data);
   assert.deepEqual(toGraph(await readBoardFile(file, { card: () => graph })), graph);
-  for (const name of ['x', 'toString', 'x.CONSTRUCTOR', 'x.pinraft', 'file.PINRAFT'])
-    assert.equal(importerFor(name, { pinraft: () => data }), undefined);
+  for (const name of ['x', 'toString', 'x.CONSTRUCTOR', 'x.foldot', 'file.FOLDOT'])
+    assert.equal(importerFor(name, { foldot: () => data }), undefined);
   assert.deepEqual(
-    await readBoardFile(new File([JSON.stringify(data)], 'work.pinraft'), {
-      pinraft: () => {
+    await readBoardFile(new File([JSON.stringify(data)], 'work.foldot'), {
+      foldot: () => {
         throw Error();
       },
     }),
@@ -54,4 +54,17 @@ test('named headers appear once above cells in vector exports and empty headers 
   const bare = vector([{ ...layer, table: { ...table, columns: [{ id: 'one', title: '' }] } }]).svg;
   assert.doesNotMatch(bare, /SKU|#e4f2ee/);
   assert.match(bare, /y="0" width="160" height="84"/);
+});
+
+test('v1 source files migrate by suffix without accepting arbitrary contract mismatches', async () => {
+  const graph = toGraph(data);
+  const load = async (name: string, source: unknown) =>
+    readBoardFile(new File([JSON.stringify(source)], name));
+  const old = { ...graph, contract: 'studio.board/1' };
+  const migrated = await load('Welcome.studio', old);
+  assert.equal(toGraph(migrated).contract, 'foldot.board/1');
+  assert.deepEqual(toGraph(migrated), graph);
+  await assert.rejects(load('unknown.foldot', old), /Unsupported/);
+  await assert.rejects(load('welcome.studio', { ...old, contract: 'studio.board/2' }));
+  await assert.rejects(load('welcome.studio', { ...old, relations: [] }));
 });

@@ -1,4 +1,4 @@
-// Run npm run build, then node examples/pulp.mjs > pulp.pinraft
+// Run npm run build, then node examples/pulp.mjs > pulp.foldot
 import { Board, shape } from '../dist/index.js';
 
 const ink = '#1c3629',

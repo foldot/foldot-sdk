@@ -2,7 +2,9 @@
 
 **Unfold your ideas.** The open-source canvas you can build on.
 
-[英文 API 文档](README.md) · [画板](https://github.com/pinraft/pinraft) · [产品路线与开源边界](https://github.com/pinraft/pinraft/blob/main/docs/roadmap.zh-CN.md)
+已有本地克隆可以用以下命令更新远端地址。 `git remote set-url origin https://github.com/foldot/foldot-sdk.git`
+
+[英文 API 文档](README.md) · [画板](https://github.com/foldot/foldot) · [产品路线与开源边界](https://github.com/foldot/foldot/blob/main/docs/roadmap.zh-CN.md)
 
 Foldot Canvas 自用的 React 编辑器。它支持本机编辑、自定义组件、属性面板、命令、导出和多人协作。完整自托管所需的基础 SDK 继续以 MIT 开源。
 
@@ -22,20 +24,20 @@ npm run demo
 
 ## 接入 React
 
-运行 `npm run build` 和 `npm pack ./dist`。将生成的 tgz 文件复制到已有的 React 18.3.1 或 19 应用目录，运行 `npm install ./pinraft-react-VERSION.tgz`，将 VERSION 换成实际版本。构建工具需要支持 CSS 导入。无需依赖 npm 公共发布。
+运行 `npm run build` 和 `npm pack ./dist`。将生成的 tgz 文件复制到已有的 React 18.3.1 或 19 应用目录，运行 `npm install ./foldot-react-VERSION.tgz`，将 VERSION 换成实际版本。构建工具需要支持 CSS 导入。无需依赖 npm 公共发布。
 
 ~~~tsx
-import { Foldot } from '@pinraft/react'
-import '@pinraft/react/styles.css'
+import { Foldot } from '@foldot/react'
+import '@foldot/react/styles.css'
 
 export default function App() {
   return <div style={{height: '100dvh'}}><Foldot /></div>
 }
 ~~~
 
-main 中 Foldot 和 Pinraft 指向同一组件，FoldotProps 和 PinraftProps 也兼容。使用 [alpha.79 附件](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.79)时请改用 `import { Pinraft as Foldot } from '@pinraft/react'`。旧版不能读取带有画框颜色模式或原型变量的文件。
+main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotProps`。请从源码打包并更新 CSS 导入。旧发布附件保持当时的包名和接口。使用协作时同步升级服务端。
 
-[组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `pinraft.board/1`，接入协作请使用配套的[服务端](https://github.com/pinraft/pinraft-server)。
+[组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
 ## 把便签生成的原型交给别人
 
@@ -65,22 +67,28 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 ## 原型变量与条件跳转
 
-在 main 运行 `npm run build` 和 `node examples/pulp.mjs > pulp.pinraft`。打开[果汁店示例](examples/pulp.mjs)，选择两种不同的口味，同一张定制页会把你带到不同的取餐台。
+在 main 运行 `npm run build` 和 `node examples/pulp.mjs > pulp.foldot`。打开[果汁店示例](examples/pulp.mjs)，选择两种不同的口味，同一张定制页会把你带到不同的取餐台。
 
 用 `board.createVariable('Tickets', 1)` 建立数字变量，返回值是绑定使用的 ID。通过 `updateVariable` 改名或调整同类型初值。调用 `removeVariable` 会一并清除相关绑定和条件跳转，可以撤销。
 
-把 `variables={data.variables}` 传给 Player。使用演示数据时，传演示文档中重新编号的变量。每次点击最多先赋值、加减或切换一次，再比较一次。匹配时进入 `to`，否则进入 `condition.otherwise`。两者指向同页不同画框。`displayVariable` 将值显示在标签中。`onValuesChange` 在初始化和数值变化时收到独立的 Map 副本。返回上一步保留选择，重新开始或切换流程重置选择。访客操作只影响自己的播放器。见[完整 React 示例](README.md#prototype-variables)。
+把 `variables={data.variables}` 传给 Player。使用演示数据时，传演示文档中重新编号的变量。每次点击最多按顺序执行 16 个变量操作，再对最终值做最多 16 个条件判断。匹配时进入 `to`，否则进入 `condition.otherwise`。两者指向同页不同画框。`displayVariable` 将值显示在标签中。`onValuesChange` 在初始化和数值变化时收到独立的 Map 副本。返回上一步保留选择，重新开始或切换流程重置选择。访客操作只影响自己的播放器。见[完整 React 示例](README.md#prototype-variables)。
 
 在 main 中，可用 `reconnect(board.get().shapes, sourceId, 'otherwise', frameId)` 调整条件跳转的备用目标。拖到子对象时选取该对象所在的顶层画框。用一次 `board.edit` 提交非空结果。两个目标都可见时，`vector` 同时输出实线和虚线。
 
 ## 注册自定义文件格式
 
-主分支的 Foldot 接受 `importers={{metric: readMetric}}`。键为不带点的小写扩展名。拖放文件和 `editorRef.current?.insertFile(file)` 共用同一读取器。读取器可同步或异步返回 DocumentData 或 `pinraft.board/1`，由编辑器校验对象关系、生成新 ID、选择来源页并一次性插入。整个导入可以一步撤销。[完整 React 示例](README.md#custom-file-importers) · [可运行的组件读取器](examples/extension.tsx)
+主分支的 Foldot 接受 `importers={{metric: readMetric}}`。键为不带点的小写扩展名。拖放文件和 `editorRef.current?.insertFile(file)` 共用同一读取器。读取器可同步或异步返回 DocumentData 或 `foldot.board/1`，由编辑器校验对象关系、生成新 ID、选择来源页并一次性插入。整个导入可以一步撤销。[完整 React 示例](README.md#custom-file-importers) · [可运行的组件读取器](examples/extension.tsx)
 
-加载过程中切换目标页面会取消插入。单文件上限为 32 MiB，.pinraft 保留给原生格式。只加载可信读取器，按业务格式校验内容并限制解析后的数据规模。用 FileImportError 返回可公开的纠错提示。只想读取数据时可调用 `readBoardFile(file, importers)`。
+加载过程中切换目标页面会取消插入。单文件上限为 32 MiB，.foldot 保留给原生格式。只加载可信读取器，按业务格式校验内容并限制解析后的数据规模。用 FileImportError 返回可公开的纠错提示。只想读取数据时可调用 `readBoardFile(file, importers)`。
 
 ## 选区颜色
 
 在 main 调用 `selectionColors(board.get(), ids)`，按当前画框的实际配色汇总选区及其子图层。每种颜色返回去重的 layerIds、可绑定为共享样式的 styleTargets、已有样式和实例的数量。可把 styleTargets 传给 `board.saveColor`。调用 `recolorSelection(board, ids, {'#112233': '#ffeebb', '#ffeebb': '#112233'})` 同时互换两种颜色，返回改动的图层 ID，一次撤销即可恢复。
 
 局部替换会解除受影响的颜色样式关联并保留色板。实例保留其他联动属性。隐藏、锁定、折叠分支下的对象、图片、表格、扩展组件以及已被实例引用的原件会跳过。[React 和 TypeScript 示例](README.md#selection-colors)
+
+## 多步操作与复合条件
+
+用 `orderedAssignment` 组合赋值、加减或布尔切换。用 `branchCondition` 设置全部满足（all）或任一满足（any），匹配时进入主目标，否则走备用目标。读取已有文档可用 `assignmentSteps` 和 `conditionTests`。自定义播放器需检查 valid，再一次应用 writes 中的全部值。某一步失败时不会提交部分结果。作者可在 Player 开启 inspectVariables 试填值，默认关闭。详见[可编译的接入示例](README.md#ordered-actions-and-compound-conditions)。
+
+默认连接线使用三次贝塞尔曲线和圆角开放式箭头。旧文件保留原扩展名时可用 `readBoardFile` 导入。新文件和选区使用 .foldot，图谱契约是 `foldot.board/1`。

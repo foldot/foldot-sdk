@@ -2214,7 +2214,7 @@
   flex: 1;
 }
 
-.pr-stage .pr-item.pr-embed.pr-picked [data-pinraft-control] {
+.pr-stage .pr-item.pr-embed.pr-picked [data-foldot-control] {
   pointer-events: auto;
   cursor: pointer;
 }
@@ -3175,4 +3175,130 @@
   top: 0;
   z-index: 1;
   background: #fff;
+}
+
+.pr-rule-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.pr-rule-step:has(.pr-rule-tools) {
+  background: #daeae7;
+  padding: 7px;
+  border-radius: 8px;
+}
+.pr-rule-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+.pr-rule-tools strong {
+  margin-right: auto;
+}
+.pr-root .pr-inspector .pr-rule-tools button {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  background: #fff;
+  padding: 0;
+}
+.pr-root .pr-inspector .pr-rule-tools button:disabled {
+  opacity: 0.5;
+}
+.pr-root .pr-inspector .pr-variables .pr-rule-count {
+  display: block;
+  padding-top: 5px;
+  color: #25635c;
+  font-size: 11px;
+}
+.pr-root .pr-inspector .pr-variables select[aria-label^='Add '] {
+  background: #d9ece8;
+  color: #084f49;
+  font-weight: 600;
+}
+
+.pr-player .pr-play[data-inspectable] .pr-flow-switch {
+  max-width: min(320px, calc(100% - 280px));
+}
+.pr-root.pr-player button.pr-test-toggle {
+  position: absolute;
+  right: 14px;
+  top: 10px;
+  color: white;
+  font-size: 12px;
+  background: #323345;
+  border: 1px solid #52546c;
+  gap: 7px;
+  z-index: 2;
+}
+.pr-root.pr-player button.pr-test-toggle[aria-expanded='true'] {
+  background: #075e55;
+}
+.pr-root.pr-player .pr-test-values {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px;
+  color: #15293d;
+  font-size: 13px;
+}
+.pr-test-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pr-test-heading strong {
+  margin-right: auto;
+}
+.pr-root.pr-player .pr-test-heading button {
+  min-width: 28px;
+  height: 28px;
+  background: #edf5f4;
+  color: #17584c;
+  font-size: 12px;
+  padding: 0 6px;
+}
+.pr-test-values small {
+  font-size: 12px;
+  color: #516174;
+}
+.pr-test-fields {
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 2px;
+}
+.pr-test-fields label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.pr-root.pr-player .pr-test-fields :is(input, select) {
+  height: 33px;
+  padding: 6px 9px;
+  background: #edf2f6;
+  border-radius: 7px;
+  width: 100%;
+  font-size: 14px;
+}
+@container (max-width:680px) {
+  .pr-test-toggle span {
+    display: none;
+  }
+  .pr-player .pr-play[data-inspectable] .pr-flow-switch {
+    max-width: calc(100% - 128px);
+  }
+  .pr-test-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pr-root.pr-player .pr-test-fields :is(input, select) {
+    font-size: 16px;
+  }
 }

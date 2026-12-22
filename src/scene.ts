@@ -1,3 +1,14 @@
+import {
+  connector,
+  connectorPath,
+  connectionEnds,
+  aroundRow,
+  linkColor,
+  svgArrowTip,
+  inletOffsets,
+  dashLength,
+} from './connector';
+export { connector, connectionEnds } from './connector';
 import { tableHeaderRows } from './canvas-table';
 import { exportWidgets } from './export-widgets';
 import type { Extension } from './inspector';
@@ -47,80 +58,6 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
     };
   });
 }
-export function connectionEnds(a: Shape, b: Shape, ids: Map<string, Shape>) {
-  const frame = a.parent && ids.get(a.parent);
-  if (frame && b.kind === 'frame' && b.x < frame.x) {
-    const start = a.x + a.width / 2,
-      end = b.x + b.width / 2;
-    return {
-      x: start,
-      y: a.y + a.height,
-      tx: end,
-      ty: b.y + b.height,
-      below: Math.max(frame.y + frame.height, b.y + b.height) + 30,
-    };
-  }
-  if (Math.abs(a.y + a.height / 2 - b.y - b.height / 2) > Math.abs(a.x + a.width / 2 - b.x - b.width / 2)) {
-    const down = a.y + a.height / 2 < b.y + b.height / 2;
-    return {
-      x: a.x + a.width / 2,
-      y: a.y + (down ? a.height : 0),
-      tx: b.x + b.width / 2,
-      ty: b.y + (down ? 0 : b.height),
-      vertical: true,
-      forward: down,
-    };
-  }
-  const forward = a.x + a.width / 2 <= b.x + b.width / 2;
-  const x = a.x + (forward ? a.width : 0),
-    y = a.y + a.height / 2,
-    tx = b.x + (forward ? 0 : b.width),
-    ty = b.y + b.height / 2;
-  return { x, y, tx, ty, forward };
-}
-export function connector(a: Shape, b: Shape, ids: Map<string, Shape>, routing: Shape['routing'] = 'curve') {
-  return connectorPath(connectionEnds(a, b, ids), routing);
-}
-
-function connectorPath(ends: ReturnType<typeof connectionEnds>, routing: Shape['routing']) {
-  const { x, y, tx, ty, below, forward, vertical } = ends;
-  if (routing === 'straight') return `M ${x} ${y} L ${tx} ${ty}`;
-  if (vertical) {
-    const mid = (y + ty) / 2;
-    return routing === 'elbow'
-      ? `M ${x} ${y} V ${mid} H ${tx} V ${ty}`
-      : `M ${x} ${y} C ${x} ${mid} ${tx} ${mid} ${tx} ${ty}`;
-  }
-  if (routing === 'elbow') return `M ${x} ${y} H ${(x + tx) / 2} V ${ty} H ${tx}`;
-  if (below !== undefined) {
-    const start = x,
-      end = tx;
-    return [
-      'M',
-      start,
-      y,
-      'V',
-      below - 14,
-      'q',
-      0,
-      14,
-      -14,
-      14,
-      'H',
-      end + 14,
-      'q',
-      -14,
-      0,
-      -14,
-      -14,
-      'V',
-      ty,
-    ].join(' ');
-  }
-
-  const c = Math.max(36, Math.abs(tx - x) * 0.55) * (forward ? 1 : -1);
-  return 'M ' + x + ' ' + y + ' C ' + (x + c) + ' ' + y + ' ' + (tx - c) + ' ' + ty + ' ' + tx + ' ' + ty;
-}
 export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -129,34 +66,19 @@ export function download(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-export function linePath(s: Shape) {
+export function lineParts(s: Shape) {
   const x = s.reverse ? s.width : 0,
     y = s.flip ? s.height : 0,
     tx = s.width - x,
     ty = s.height - y;
   const a = Math.atan2(ty - y, tx - x);
-  const cap = Math.min(14, Math.hypot(tx - x, ty - y) * 0.4);
-  return [
-    'M',
-    x,
-    y,
-    'L',
-    tx,
-    ty,
-    ...(s.kind === 'arrow'
-      ? [
-          'M',
-          tx - cap * Math.cos(a - 0.45),
-          ty - cap * Math.sin(a - 0.45),
-          'L',
-          tx,
-          ty,
-          tx - cap * Math.cos(a + 0.45),
-          ty - cap * Math.sin(a + 0.45),
-        ]
-      : []),
-  ].join(' ');
+  const cap = Math.min(8.5 + Math.max(0, (s.weight ?? 2) - 2) * 0.8, Math.hypot(tx - x, ty - y) * 0.4);
+  const shaft = `M ${x} ${y} L ${tx} ${ty}`;
+  if (s.kind !== 'arrow') return { shaft };
+  const tip = `M ${tx - cap * Math.cos(a - 0.57)} ${ty - cap * Math.sin(a - 0.57)} L ${tx} ${ty} L ${tx - cap * Math.cos(a + 0.57)} ${ty - cap * Math.sin(a + 0.57)}`;
+  return { shaft, tip };
 }
+
 // A diagram edge belongs to a slide only when both endpoints are visible on it.
 export function frameScene(scene: Shape[], frame: Shape) {
   const members = descendants(scene, [frame.id]);
@@ -180,8 +102,18 @@ export function prototypePaths(ids: Map<string, Shape>, shown: (s: Shape) => boo
   const frames: Shape[] = [];
   for (const s of ids.values()) if (s.kind === 'frame' && !s.parent && shown(s)) frames.push(s);
   frames.sort((a, b) => a.x - b.x);
-  function route(a: Shape, b: Shape, alternate: boolean) {
-    const ends = connectionEnds(a, b, ids);
+  const links: { id: string; from: string; to: string; alternate: boolean }[] = [];
+  for (const s of ids.values()) {
+    if (!s.to || s.kind === 'wire' || !shown(s)) continue;
+    const primary = ids.get(s.to);
+    const other = s.condition && ids.get(s.condition.otherwise);
+    if (!primary || !shown(primary) || (s.condition && (!other || !shown(other)))) continue;
+    links.push({ id: s.id, from: s.id, to: primary.id, alternate: false });
+    if (other) links.push({ id: s.id + ':else', from: s.id, to: other.id, alternate: true });
+  }
+  const offsets = inletOffsets(links, ids);
+  function route(a: Shape, b: Shape, alternate: boolean, offset: number) {
+    const ends = connectionEnds(a, b, ids, offset);
     const name = { source: a.id, alternate };
     const origin = a.parent && ids.get(a.parent);
     // A forward link can skip a whole screen. Bend around that row rather
@@ -214,26 +146,19 @@ export function prototypePaths(ids: Map<string, Shape>, shown: (s: Shape) => boo
         }
       }
       if (blocked) {
-        const x = a.x + a.width * (alternate ? 0.68 : 0.5),
+        const x = a.x + a.width * (alternate ? 0.32 : 0.5),
           y = a.y + a.height;
         const tx = b.x + b.width * (alternate ? 0.68 : 0.5),
           ty = b.y + b.height;
-        const level = floor + (alternate ? 54 : 42);
-        const r = Math.min(14, (tx - x) / 3);
-        const d = `M ${x} ${y} V ${level - r} q 0 ${r} ${r} ${r} H ${tx - r} q ${r} 0 ${r} ${-r} V ${ty}`;
+        const level = floor + (alternate ? 66 : 56);
+        const d = aroundRow(x, y, tx, ty, level);
         return { ...name, x, y, tx, ty, d, below: level };
       }
     }
     return { ...name, ...ends, d: connectorPath(ends, a.routing) };
   }
-  for (const s of ids.values()) {
-    if (!s.to || s.kind === 'wire' || !shown(s)) continue;
-    const primary = ids.get(s.to);
-    const other = s.condition && ids.get(s.condition.otherwise);
-    if (!primary || !shown(primary) || (s.condition && (!other || !shown(other)))) continue;
-    paths.push(route(s, primary, false));
-    if (other) paths.push(route(s, other, true));
-  }
+  for (const link of links)
+    paths.push(route(ids.get(link.from)!, ids.get(link.to)!, link.alternate, offsets.get(link.id) ?? 0));
   return paths;
 }
 
@@ -259,6 +184,7 @@ export function vector(
   const esc = (text: string) =>
     text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const ids = new Map(scene.map((s) => [s.id, s]));
+  const offsets = inletOffsets(connections, ids);
   const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" width="' +
     w +
@@ -266,7 +192,9 @@ export function vector(
     h +
     '" viewBox="' +
     [b.x - (viewport ? 0 : 32), b.y - (viewport ? 0 : 32), w, h].join(' ') +
-    '"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#6757ea" d="M0 0L8 4 0 8Z"/></marker></defs>' +
+    '"><defs>' +
+    svgArrowTip() +
+    '</defs>' +
     (background && /^#[0-9a-f]{6}$/i.test(background)
       ? `<rect x="${b.x - (viewport ? 0 : 32)}" y="${b.y - (viewport ? 0 : 32)}" width="${w}" height="${h}" fill="${background}"/>`
       : '') +
@@ -348,18 +276,12 @@ export function vector(
               '/>';
             break;
           case 'arrow':
-          case 'line':
-            body =
-              '<path d="' +
-              linePath(s) +
-              '" fill="none" stroke="' +
-              s.fill +
-              '" stroke-width="' +
-              (s.weight ?? 2) +
-              '" stroke-linecap="round" stroke-linejoin="round"' +
-              pattern +
-              '/>';
+          case 'line': {
+            const { shaft, tip } = lineParts(s);
+            const common = `fill="none" stroke="${s.fill}" stroke-width="${s.weight ?? 2}" stroke-linecap="round" stroke-linejoin="round"`;
+            body = `<path d="${shaft}" ${common}${pattern}/>` + (tip ? `<path d="${tip}" ${common}/>` : '');
             break;
+          }
           case 'path':
             body = `<path d="${pathData(s)}" fill="${s.closed && s.interior ? s.interior : 'none'}" stroke="${s.noStroke ? 'none' : s.fill}" stroke-width="${s.weight ?? 3}" stroke-linejoin="round" stroke-linecap="round"${pattern}/>`;
             break;
@@ -480,18 +402,25 @@ export function vector(
     prototypePaths(ids)
       .map(
         (p) =>
-          `<path fill="none" stroke="#6757ea" stroke-width="2"${p.alternate ? ' stroke-dasharray="7 5"' : ''} marker-end="url(#arrow)" d="${p.d}"/>`,
+          `<path fill="none" stroke="${linkColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${p.alternate ? ` stroke-dasharray="7 5" stroke-dashoffset="3.5" pathLength="${dashLength(p)}"` : ''} marker-end="url(#arrow)" d="${p.d}"/>`,
       )
       .join('') +
     connections
       .map((s) =>
         s.to && s.from && ids.has(s.to) && ids.has(s.from)
-          ? '<path fill="none" stroke="#6757ea" stroke-width="2" marker-end="url(#arrow)" d="' +
-            connector(ids.get(s.from)!, ids.get(s.to)!, ids, s.routing) +
+          ? '<path fill="none" stroke="' +
+            linkColor +
+            '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" d="' +
+            connector(ids.get(s.from)!, ids.get(s.to)!, ids, s.routing, offsets.get(s.id)) +
             '"/>' +
             (s.from && s.text
               ? (() => {
-                  const { x, y, tx, ty } = connectionEnds(ids.get(s.from!)!, ids.get(s.to!)!, ids);
+                  const { x, y, tx, ty } = connectionEnds(
+                    ids.get(s.from!)!,
+                    ids.get(s.to!)!,
+                    ids,
+                    offsets.get(s.id),
+                  );
                   return `<text x="${(x + tx) / 2}" y="${(y + ty) / 2}" dominant-baseline="middle" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" fill="#302858" stroke="white" stroke-width="6" paint-order="stroke">${esc(s.text)}</text>`;
                 })()
               : '')

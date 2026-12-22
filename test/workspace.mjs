@@ -114,7 +114,7 @@ try {
   await p.getByRole('menuitem', { name: /Create frame/ }).click();
   await click('Present');
   await p.locator('.pr-screen').getByText('Flow prototype', { exact: true }).waitFor();
-  assert.equal(await p.locator('.pr-screen [data-pinraft-control]').count(), 0);
+  assert.equal(await p.locator('.pr-screen [data-foldot-control]').count(), 0);
   await click('Exit presentation');
   await click('New task');
   await p.getByText('1 of 6 tasks complete').waitFor();

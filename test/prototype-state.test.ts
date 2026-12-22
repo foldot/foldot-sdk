@@ -287,7 +287,8 @@ test('conditional paths avoid intervening frames, match the SVG and omit incompl
   assert.equal(first.alternate, false);
   assert.equal(other.alternate, true);
   assert.match(first.d, / C /);
-  assert.match(other.d, / V .* q .* H .* q /);
+  assert.match(other.d, / C .* C /);
+  assert.ok(other.below! > scene.find((s) => s.id === 'b')!.height);
   const out = vector(scene);
   for (const p of paths) assert.ok(out.svg.includes('d="' + p.d + '"'));
   assert.match(out.svg, /stroke-dasharray="7 5"/);

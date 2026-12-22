@@ -1,4 +1,4 @@
-// Run npm run build, then node examples/night-ferry.mjs > night-ferry.pinraft
+// Run npm run build, then node examples/night-ferry.mjs > night-ferry.foldot
 import { shape, toGraph } from '../dist/index.js';
 
 const navy = '#102345',

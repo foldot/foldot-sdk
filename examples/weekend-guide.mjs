@@ -1,4 +1,4 @@
-// Run npm run build, then node examples/weekend-guide.mjs > weekend-guide.pinraft
+// Run npm run build, then node examples/weekend-guide.mjs > weekend-guide.foldot
 import { shape, toGraph } from '../dist/index.js';
 const layers = [];
 const sea = '#0d4c4b',

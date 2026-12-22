@@ -1,4 +1,4 @@
-// Run npm run build, then node examples/ceramics.mjs > ceramics.pinraft
+// Run npm run build, then node examples/ceramics.mjs > ceramics.foldot
 import { Board, instantiate, shape } from '../dist/index.js';
 
 const layers = [];

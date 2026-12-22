@@ -5,7 +5,7 @@ import { mkdtempSync, copyFileSync, writeFileSync, rmSync, readFileSync } from '
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const cwd = mkdtempSync(join(tmpdir(), 'pinraft-host-'));
+const cwd = mkdtempSync(join(tmpdir(), 'foldot-host-'));
 try {
   const tar = execFileSync('npm', ['pack', './dist', '--silent', '--pack-destination', cwd], {
     encoding: 'utf8',
@@ -32,6 +32,7 @@ try {
   copyFileSync('examples/extension.tsx', join(cwd, 'extension.tsx'));
   const prototype = execFileSync(process.execPath, ['examples/print-shop.mjs'], { encoding: 'utf8' });
   const pulp = execFileSync(process.execPath, ['examples/pulp.mjs'], { encoding: 'utf8' });
+  const sideA = execFileSync(process.execPath, ['examples/side-a.mjs'], { encoding: 'utf8' });
   const snippets = [...readFileSync('README.md', 'utf8').matchAll(/~~~tsx\n([\s\S]*?)~~~(?!tsx)/g)].map(
     (match, index) => {
       const file = 'guide' + index + '.tsx';
@@ -46,10 +47,9 @@ try {
     `
   import {createRoot} from 'react-dom/client'
   import {useRef,useState} from 'react'
-  import type {EditorHandle} from '@pinraft/react'
+  import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {Foldot,Pinraft,Board,shape,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@pinraft/react'
-  if (Foldot !== Pinraft) throw Error('Both editor names must resolve to the same component')
+  import {Foldot,Board,shape,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const colors = new Board({version:1,title:'Palette',shapes:[
     shape('rect',0,0,{id:'a',fill:'#aaccee'}),
     shape('rect',200,0,{id:'b',fill:'#ab1234'})
@@ -88,7 +88,7 @@ try {
   ]})
   function Tools(){
     const api=useRef<EditorHandle|null>(null)
-    return <><div style={{width:760,height:490,margin:60}}><Pinraft board={stacked} editorRef={api}/></div>
+    return <><div style={{width:760,height:490,margin:60}}><Foldot board={stacked} editorRef={api}/></div>
     <button onClick={()=>{
       const editor=api.current!
       const point=editor.boardToClient({x:170,y:160})
@@ -106,12 +106,23 @@ try {
       onValuesChange={next=>{set(next);document.body.dataset.quantity=String(next.get('quantity'))}}
       onClose={()=>{}}/></div>
   }
+  const records = new Board(JSON.parse(${JSON.stringify(sideA)})).get()
+  function Store(){
+    return <main style={{position:'relative',height:'100dvh'}}>
+      <Player scene={projectScene(records.shapes)} variables={records.variables} inspectVariables
+         onValuesChange={values=>{
+          const count=values.get('records'),total=values.get('subtotal')
+          if(Number(count)*24!==Number(total))throw Error('Partial write')
+          document.body.dataset.bag=String(count)+'/'+String(total)
+         }} onClose={()=>{}}/>
+    </main>
+  }
   const broken=location.hash==='#invalid'
-  const app=location.hash==='#order'?<Order/>:location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
+  const app=location.hash==='#store'?<Store/>:location.hash==='#order'?<Order/>:location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
     scene={projectScene(new Board(JSON.parse(${JSON.stringify(prototype)})).get().shapes)}
     onNavigate={frame=>document.body.dataset.frame=frame.id}
     onOverlayChange={stack=>document.body.dataset.overlays=stack.map(s=>s.id).join('/')}
-    onClose={()=>{}} />:broken?<div style={{height:'100dvh'}}><Pinraft
+    onClose={()=>{}} />:broken?<div style={{height:'100dvh'}}><Foldot
     density="compact" components={example.components} extensions={example.extensions} maxImportSnapshotBytes={1}
     initial={{version:1,title:'Invalid widget',shapes:[
       shape('embed',0,0,{component:'metric',props:{count:'null'}}),
@@ -308,6 +319,19 @@ try {
     await order.getByText('Counter B').waitFor();
     await order.getByRole('button', { name: 'Restart prototype' }).click();
     await order.locator('body[data-quantity="1"]').waitFor({ state: 'attached' });
+    assert.deepEqual(errors, []);
+    const store = await b.newPage({ offline: true });
+    store.setDefaultTimeout(5800);
+    store.on('pageerror', (e) => errors.push(e.message));
+    await store.goto(pathToFileURL(join(cwd, 'index.html')).href + '#store');
+    await store.locator('body[data-bag="1/24"]').waitFor({ state: 'attached' });
+    await store.getByRole('button', { name: 'Shop as member' }).click();
+    await store.getByRole('button', { name: 'Add a record' }).click();
+    await store.locator('body[data-bag="2/48"]').waitFor({ state: 'attached' });
+    await store.getByRole('button', { name: 'Check shipping' }).click();
+    await store.getByText('Free shipping', { exact: true }).waitFor();
+    await store.getByRole('button', { name: 'Test variables' }).click();
+    assert.equal(await store.getByLabel('Membership', { exact: true }).inputValue(), 'true');
     assert.deepEqual(errors, []);
     console.log('independent SDK extension and prototype passed');
   } finally {

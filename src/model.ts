@@ -23,6 +23,7 @@ import {
   type PrototypeVariable,
   type VariableValue,
   variableBindings,
+  ruleUses,
   frameColorMode,
   type VariantSet,
   type TextStyle,
@@ -214,6 +215,10 @@ function writeVariables(doc: LoroDoc, variables: PrototypeVariable[], prior: Pro
       try {
         if (v.name !== old?.name) row.set('name', v.name);
         if (v.initial !== old?.initial) row.set('initial', v.initial);
+        if (v.labels?.on !== old?.labels?.on || v.labels?.off !== old?.labels?.off) {
+          if (v.labels) row.set('labels', v.labels);
+          else row.delete('labels');
+        }
       } finally {
         row.free();
       }
@@ -522,13 +527,13 @@ export class Board {
   private editVariables(variables: PrototypeVariable[], changes: Shape[] = []) {
     this.edit(changes, [], undefined, undefined, undefined, undefined, undefined, undefined, variables);
   }
-  createVariable(name: string, initial: VariableValue, id = uid()) {
+  createVariable(name: string, initial: VariableValue, id = uid(), labels?: PrototypeVariable['labels']) {
     const current = this.current.variables ?? [];
     if (current.some((v) => v.name === name.trim() || v.id === id)) throw Error('Variable already exists');
-    this.editVariables([...current, { id, name: name.trim(), initial }]);
+    this.editVariables([...current, { id, name: name.trim(), initial, ...(labels && { labels }) }]);
     return id;
   }
-  updateVariable(id: string, patch: Partial<Pick<PrototypeVariable, 'name' | 'initial'>>) {
+  updateVariable(id: string, patch: Partial<Pick<PrototypeVariable, 'name' | 'initial' | 'labels'>>) {
     const variables = this.current.variables ?? [];
     const old = variables.find((v) => v.id === id);
     if (!old) throw Error('Unknown variable');
@@ -536,6 +541,7 @@ export class Board {
       id,
       name: patch.name === undefined ? old.name : patch.name.trim(),
       initial: patch.initial === undefined ? old.initial : patch.initial,
+      labels: 'labels' in patch ? patch.labels : old.labels,
     };
     if (typeof next.initial !== typeof old.initial) throw Error('Variable type cannot change');
     if (variables.some((v) => v.id !== id && v.name === next.name)) throw Error('Variable already exists');
@@ -545,9 +551,7 @@ export class Board {
     const variables = this.current.variables ?? [];
     if (!variables.some((v) => v.id === id)) throw Error('Unknown variable');
     const changes = this.current.shapes
-      .filter(
-        (s) => s.assignment?.variable === id || s.condition?.variable === id || s.displayVariable === id,
-      )
+      .filter((s) => ruleUses(s, id))
       .map((s) => ({ ...s, ...variableBindings(s, (key) => (key === id ? undefined : key)) }));
     this.editVariables(
       variables.filter((v) => v.id !== id),

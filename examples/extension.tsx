@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { Board, Foldot, shape, defineWidget, type Command, type EditorHandle } from '@pinraft/react';
-import '@pinraft/react/styles.css';
+import { Board, Foldot, shape, defineWidget, type Command, type EditorHandle } from '@foldot/react';
+import '@foldot/react/styles.css';
 
 const board = new Board();
 const metric = defineWidget<{ count: number; label: string }>({

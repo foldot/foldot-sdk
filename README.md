@@ -1,14 +1,16 @@
-# <img src="https://raw.githubusercontent.com/pinraft/pinraft-sdk/main/examples/foldot.svg" width="40" height="40" alt=""> Foldot SDK
+# <img src="https://raw.githubusercontent.com/foldot/foldot-sdk/main/examples/foldot.svg" width="40" height="40" alt=""> Foldot SDK
 
 **Unfold your ideas.** The open-source canvas you can build on.
 
-[简体中文](https://github.com/pinraft/pinraft-sdk/blob/main/README.zh-CN.md) · [Canvas](https://github.com/pinraft/pinraft) · [Roadmap and licensing](https://github.com/pinraft/pinraft/blob/main/docs/roadmap.md) · MIT · Alpha
+For an earlier clone, update the remote. `git remote set-url origin https://github.com/foldot/foldot-sdk.git`
 
-Embed an infinite canvas in a React application. Use local documents, bring your own persistence, or connect to a [Foldot server](https://github.com/pinraft/pinraft-server).
+[简体中文](https://github.com/foldot/foldot-sdk/blob/main/README.zh-CN.md) · [Canvas](https://github.com/foldot/foldot) · [Roadmap and licensing](https://github.com/foldot/foldot/blob/main/docs/roadmap.md) · MIT · Alpha
 
-[Download the React package](https://github.com/pinraft/pinraft-sdk/releases) and install its .tgz attachment with `npm install ./pinraft-react-VERSION.tgz`, replacing VERSION with the downloaded version. Use a React 18.3 or 19 application with a bundler that handles CSS imports.
+Embed an infinite canvas in a React application. Use local documents, bring your own persistence, or connect to a [Foldot server](https://github.com/foldot/foldot-server).
 
-[Typed widget example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx) · [Host controls](#host-controls) · [Document model](#document-contract) · [Collaboration](#live-guest-cursors) · [Playback](#standalone-prototype-playback)
+Build the React package from main with the commands below. The [release archive](https://github.com/foldot/foldot-sdk/releases) contains earlier packages. Use React 18.3 or 19 and a bundler that handles CSS imports.
+
+[Typed widget example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx) · [Host controls](#host-controls) · [Document model](#document-contract) · [Collaboration](#live-guest-cursors) · [Playback](#standalone-prototype-playback)
 
 **Alpha.** The TypeScript source works with modern bundlers. To build a JavaScript package with declarations, run the following in a checkout with Node 22.18+.
 
@@ -21,11 +23,11 @@ npm pack ./dist
 
 Install the resulting tarball in a React 18.3.1 or 19 app. No registry release is required.
 
-**Compatibility.** Main exports `Foldot` and `FoldotProps` as aliases of `Pinraft` and `PinraftProps`. Both names refer to the same editor. The package is still `@pinraft/react`. When following the examples with the [alpha.79 package](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.79), use `import { Pinraft as Foldot } from '@pinraft/react'` for the editor and omit main-only features such as color modes.
+**Migration.** Build from main for `@foldot/react`. Use the `Foldot` component, `FoldotProps` and `@foldot/react/styles.css`. Earlier release archives keep the package and export names they shipped with. Upgrade the editor and server together.
 
 ~~~tsx
-import { Foldot } from '@pinraft/react'
-import '@pinraft/react/styles.css'
+import { Foldot } from '@foldot/react'
+import '@foldot/react/styles.css'
 
 export default function App() {
   return <div style={{height: '100dvh'}}><Foldot /></div>
@@ -34,16 +36,18 @@ export default function App() {
 
 ## Try the release planner
 
-Download **pinraft-workspace** (earlier branding) from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.79) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
+Download the standalone HTML from [the SDK example release](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0-alpha.79) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
 
-![Release planner built with the React SDK](https://raw.githubusercontent.com/pinraft/pinraft-sdk/main/docs/workspace.png)
+![Release planner built with the React SDK](https://raw.githubusercontent.com/foldot/foldot-sdk/main/docs/workspace.png)
 
-Build it from this repository with `npm ci` and `npm run demo`. Open demo/index.html. See [workspace.tsx](https://github.com/pinraft/pinraft-sdk/blob/main/examples/workspace.tsx) and [workspace.css](https://github.com/pinraft/pinraft-sdk/blob/main/examples/workspace.css) for the complete host.
+Build it from this repository with `npm ci` and `npm run demo`. Open demo/index.html. See [workspace.tsx](https://github.com/foldot/foldot-sdk/blob/main/examples/workspace.tsx) and [workspace.css](https://github.com/foldot/foldot-sdk/blob/main/examples/workspace.css) for the complete host.
 
 ## Bring a document
 
+Use `foldot.board/1` for serialized graphs. `readBoardFile(file)` can also import older v1 files that retain their original extension. `importBoard(data, sourceNamespace)` accepts a matching version-one namespace, then verifies all entities and references. `fromGraph` checks the current contract strictly. Save files and selections with the .foldot extension.
+
 ~~~tsx
-import { Board, Foldot, shape, type Components } from '@pinraft/react'
+import { Board, Foldot, shape, type Components } from '@foldot/react'
 
 const board = new Board({
   version: 1, title: 'Launch',
@@ -74,26 +78,26 @@ The layout, placement, palette and toolbar positioning adaptations are covered b
 
 ## Extending the editor
 
-[Run this extension](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx) in a TypeScript React host. It inserts a custom metric from More tools, renders it, exposes an inspector action and adds a selection command. The host owns the React implementations. A document carries only a component key, serializable string properties and fallback text. Hosts should treat document values as untrusted.
+[Run this extension](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx) in a TypeScript React host. It inserts a custom metric from More tools, renders it, exposes an inspector action and adds a selection command. The host owns the React implementations. A document carries only a component key, serializable string properties and fallback text. Hosts should treat document values as untrusted.
 
 Use board.query({kind:'button'}) to select records, board.update(id, patch) for a single edit, or board.transaction(draft => { ... }) for an atomic synchronous edit of the shape map. A transaction is one undo step. Use onSelectionChange for selection IDs and renderToolbar for host controls. Command callbacks receive the board, current page, local selection, visible center and insert, select and fit functions.
 
 ### Typed widgets
 
-A widget renderer receives an optional `set` function when it is the only selection in an unlocked, editable canvas using Select or Hand. Render controls only when `set` is available. Give each interactive button the `data-pinraft-control` attribute to keep clicks and key presses local. A call such as `set({ percent: 100 })` validates the change against the latest item, records one undo step and syncs through the board. Unselected cards and prototype playback receive no setter.
+A widget renderer receives an optional `set` function when it is the only selection in an unlocked, editable canvas using Select or Hand. Render controls only when `set` is available. Give each interactive button the `data-foldot-control` attribute to keep clicks and key presses local. A call such as `set({ percent: 100 })` validates the change against the latest item, records one undo step and syncs through the board. Unselected cards and prototype playback receive no setter.
 
 See [the workspace example](examples/workspace.tsx) for a task card whose Done button updates both the canvas and the host sidebar.
 
-Use [the tested example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
+Use [the tested example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
 
 The parser receives unknown data both during creation and when opening a document. Return a plain object with JSON-compatible values. Each top-level field is encoded as one JSON string in props. New widgets merge separate fields independently. Nested values are atomic. Older binary snapshots may keep atomic props. Choose a stable fallback label at creation for hosts without the renderer and for review links. A renderer or inspector that fails during rendering shows a local fallback. Extensions run with host privileges. Only load trusted implementations.
 
 ### Diagram connection rules
 
-On main, pass a synchronous `connectionRule` to Foldot to check the Connect tool, dragging either endpoint, and Reverse connector. The [release planner](https://github.com/pinraft/pinraft-sdk/blob/main/examples/workspace.tsx) allows dependencies between task cards and rejects cycles. Press L, click Beta rollout, then click User interviews to see the rule in action.
+On main, pass a synchronous `connectionRule` to Foldot to check the Connect tool, dragging either endpoint, and Reverse connector. The [release planner](https://github.com/foldot/foldot-sdk/blob/main/examples/workspace.tsx) allows dependencies between task cards and rejects cycles. Press L, click Beta rollout, then click User interviews to see the rule in action.
 
 ~~~tsx
-import { Board, Foldot, connectShapes, createsCycle, shape, type ConnectionRule } from '@pinraft/react'
+import { Board, Foldot, connectShapes, createsCycle, shape, type ConnectionRule } from '@foldot/react'
 
 const rule: ConnectionRule = proposal => {
   if (proposal.source.kind !== 'note' || proposal.target.kind !== 'note') return 'Connect two notes.'
@@ -112,7 +116,7 @@ These checks guide local diagram edits. They do not run on prototype links, raw 
 
 ### Custom drawing and quick actions
 
-Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an instance onto the canvas. The default tool uses the drag rectangle. Supply a pure `draw.resize(initial, start, end)` to return a custom shape patch in board units. The editor controls identity, placement and one-step history. Escape cancels an in-progress gesture. Ctrl+K or Cmd+K searches enabled commands, tools and extensions. See [the React host example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx). Run `npm run build`, `npx playwright install chromium` and `npm run test:consumer` to test an isolated install of the compiled package.
+Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an instance onto the canvas. The default tool uses the drag rectangle. Supply a pure `draw.resize(initial, start, end)` to return a custom shape patch in board units. The editor controls identity, placement and one-step history. Escape cancels an in-progress gesture. Ctrl+K or Cmd+K searches enabled commands, tools and extensions. See [the React host example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx). Run `npm run build`, `npx playwright install chromium` and `npm run test:consumer` to test an isolated install of the compiled package.
 
 ## Host controls
 
@@ -120,8 +124,8 @@ Use an editorRef to control Foldot from outside the canvas. Read the current ref
 
 ~~~tsx
 import { useRef } from 'react'
-import { Foldot, type EditorHandle } from '@pinraft/react'
-import '@pinraft/react/styles.css'
+import { Foldot, type EditorHandle } from '@foldot/react'
+import '@foldot/react/styles.css'
 
 export default function Canvas() {
   const editor = useRef<EditorHandle | null>(null)
@@ -132,7 +136,7 @@ export default function Canvas() {
 }
 ~~~
 
-The handle exposes the command context, viewport, setViewport, clientToBoard, boardToClient, setPage, reveal, focusSelection, runCommand, startDrawing and cancel. Pass onViewportChange for an external zoom display. Coordinates use CSS client pixels and board units. reveal selects an object across pages. It returns false for missing or hidden objects. Commands can opt into the object menu with contextMenu. See the [working example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx). The compiled package is tested in isolated React 18.3 and 19 hosts.
+The handle exposes the command context, viewport, setViewport, clientToBoard, boardToClient, setPage, reveal, focusSelection, runCommand, startDrawing and cancel. Pass onViewportChange for an external zoom display. Coordinates use CSS client pixels and board units. reveal selects an object across pages. It returns false for missing or hidden objects. Commands can opt into the object menu with contextMenu. See the [working example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx). The compiled package is tested in isolated React 18.3 and 19 hosts.
 
 Use `measureGaps(a, b)` with two axis-aligned board bounds (x, y, width and height). It returns horizontal and vertical segments with x, y, dx and dy in board units. For nested or rotated objects, pass projected shapes through canvasOverviewBounds first. The editor shows these distances while Alt or Option is held over a second object.
 
@@ -153,7 +157,7 @@ Render `<BoardViewer data={document} />` for a zoomable scene with page navigati
 On main, set a frame's optional `flowName` to a trimmed, single-line name of 1–80 UTF-16 code units. Only visible top-level frames start a flow. New note prototypes name the first frame automatically. To clear a start, update the frame with `{ flowName: undefined }`. The property travels through the same graph, undo history and collaboration path as other frame settings.
 
 ~~~tsx
-import { Board, Player, shape, prototypeFlow, presentationDocument, projectScene } from '@pinraft/react'
+import { Board, Player, shape, prototypeFlow, presentationDocument, projectScene } from '@foldot/react'
 
 const start = shape('frame', 0, 0, { flowName: 'Check in' })
 const pass = shape('frame', 380, 0, { text: 'Ticket' })
@@ -167,15 +171,15 @@ export const player = <Player scene={projectScene(cut.data.shapes)} initial={cut
 
 `prototypeFlow(shapes, start)` returns the reachable frames and the subset of screens used by keyboard navigation, or undefined for a missing, hidden or nested start. It follows prototype links, including links inside overlays. Diagram wires cannot expand the flow. `presentationDocument` defaults to the whole page for existing callers. Its fourth argument `'flow'` requires a visible starting frame on the requested page. The projection strips flow names and remaps identifiers. Pass the remapped initial ID and flowOnly flag to Player. For a live review, `<BoardViewer initialFlow={frameId} data={document} />` opens at a named starting frame. A starting point does not narrow review access.
 
-Build [Night ferry](https://github.com/pinraft/pinraft-sdk/blob/main/examples/night-ferry.mjs) with `npm run build` and `node examples/night-ferry.mjs > night-ferry.pinraft`. It includes two independent journeys and a gate overlay. Upgrade the editor and server together before sharing named flows.
+Build [Night ferry](https://github.com/foldot/foldot-sdk/blob/main/examples/night-ferry.mjs) with `npm run build` and `node examples/night-ferry.mjs > night-ferry.foldot`. It includes two independent journeys and a gate overlay. Upgrade the editor and server together before sharing named flows.
 
 ### Prototype variables
 
-Build main to use [Pulp juice bar](examples/pulp.mjs). Run `node examples/pulp.mjs > pulp.pinraft` after `npm run build`. The two juices share one order screen. Flavor decides which counter opens. Count and temperature carry over when the viewer goes back.
+Build main to use [Pulp juice bar](examples/pulp.mjs). Run `node examples/pulp.mjs > pulp.foldot` after `npm run build`. The two juices share one order screen. Flavor decides which counter opens. Count and temperature carry over when the viewer goes back.
 
 ~~~tsx
-import { Board, Player, shape, projectScene } from '@pinraft/react'
-import '@pinraft/react/styles.css'
+import { Board, Player, shape, projectScene } from '@foldot/react'
+import '@foldot/react/styles.css'
 
 const menu = shape('frame', 0, 0, { flowName: 'Order' })
 const one = shape('frame', 420, 0, { text: 'Single' })
@@ -200,15 +204,54 @@ export const preview = <Player scene={projectScene(data.shapes)} variables={data
 Each player owns its choices. `onValuesChange` receives a separate map on mount and when the values change. Back keeps choices. Restart and switching flows restore defaults. Pass `cut.data.variables` for a presentation created by `presentationDocument`, since both variable and layer IDs are remapped.
 
 - `createVariable(name, initial, id?)` returns the ID. `updateVariable(id, {name, initial})` preserves its type. `removeVariable(id)` clears dependent bindings and conditional links in one undo step.
-- A click can set a typed value, add a number or toggle a Boolean. It then tests the result. Equality uses matching types. Numbers also accept `lt`, `lte`, `gt` and `gte`. The true path uses `to` and the false path uses `condition.otherwise`. Both must reference different frames on the same page. This version supports one write and one comparison per activation.
-- Use `prototypeValues`, `prototypeAction` and `prototypeLabel` to implement a custom player. The caller applies a valid write to its own state. The board keeps only author definitions, bindings and actions. Names and values should never contain secrets. Update the server and clients together before sharing.
+- A click can set a typed value, add a number or toggle a Boolean. It then tests the result. Equality uses matching types. Numbers also accept `lt`, `lte`, `gt` and `gte`. The true path uses `to` and the false path uses `condition.otherwise`. Both must reference different frames on the same page. See [ordered actions](#ordered-actions-and-compound-conditions) for multiple writes and tests.
+- Use `prototypeValues`, `prototypeAction` and `prototypeLabel` to implement a custom player. The caller applies all valid writes together to its own state. The board keeps only author definitions, bindings and actions. Names and values should never contain secrets. Update the server and clients together before sharing.
+
+### Ordered actions and compound conditions
+
+On main, generate [Side A records](examples/side-a.mjs) with `npm run build` and `node examples/side-a.mjs > side-a.foldot`. The two account buttons initialize a basket. One click adds a record and updates the subtotal. Shipping is free when the customer is a member and has at least two records.
+
+~~~tsx
+import {
+  Board, Player, shape, orderedAssignment, branchCondition, projectScene
+} from '@foldot/react'
+import '@foldot/react/styles.css'
+
+const bag = shape('frame', 0, 0, {flowName: 'Record club'})
+const free = shape('frame', 400, 0, {text: 'Free shipping'})
+const rate = shape('frame', 800, 0, {text: 'Standard rate'})
+const board = new Board({version: 1, title: 'Side A', shapes: [bag, free, rate]})
+const count = board.createVariable('Records', 1)
+const total = board.createVariable('Subtotal', 24)
+const club = board.createVariable('Membership', false, undefined, {on: 'Member', off: 'Guest'})
+board.edit([shape('button', 20, 120, {
+  parent: bag.id, text: 'Add and check', to: free.id,
+  assignment: orderedAssignment([
+    {variable: count, op: 'add', value: 1},
+    {variable: total, op: 'add', value: 24}
+  ]),
+  condition: branchCondition([
+    {variable: club, op: 'eq', value: true},
+    {variable: count, op: 'gte', value: 2}
+  ], rate.id, 'all')
+})])
+const data = board.get()
+export const preview = <Player scene={projectScene(data.shapes)} variables={data.variables}
+  inspectVariables onClose={() => {}} />
+~~~
+
+Each list accepts 1–16 steps. To omit a list, leave the corresponding shape property undefined. Use `assignmentSteps` and `conditionTests` to read existing operations, including single-step documents. Values are applied in order and comparisons see the final result. Use `'any'` to accept one or more matches. Each condition group is flat. Removing a variable clears the whole affected list and removes the navigation if its condition was cleared.
+
+A custom player should check `prototypeAction(...).valid` before applying every item in `writes` together. An invalid action returns no writes or target. The original `write` property remains available for single writes. A successful click reports one coherent state to `onValuesChange`. Boolean labels are optional display text. Numeric and Boolean comparisons still use the typed values.
+
+Enable `inspectVariables` in an author-facing Player to try values without changing saved defaults. It is off by default. Keep it off in reviews and standalone presentations.
 
 ### Prototype transitions
 
 On main, an interaction may carry a transition for a pointer-triggered screen change, overlay or swap. Instant navigation uses the existing `to` relation alone. Return to it by setting `interaction` to undefined. Use `isOverlay` for overlay-specific fields. The `usesDestination` predicate also accepts the new navigate action.
 
 ~~~tsx
-import { Board, shape, type PrototypeTransition } from '@pinraft/react'
+import { Board, shape, type PrototypeTransition } from '@foldot/react'
 
 const one = shape('frame', 0, 0)
 const two = shape('frame', 400, 0)
@@ -226,7 +269,7 @@ Supported effects are `fade`, `zoom`, `move-left`, `move-right`, `move-up` and `
 Use `{ action: 'navigate', transition: { effect: 'smart', duration: 350, easing: 'ease-in-out' } }` with the usual `to` relation. The player matches unique, case-sensitive layer names by type and parent hierarchy. It interpolates position, scale, rotation, opacity and solid paints using the projected layout. Duplicate names, changed images, gradient layers, tables and embeds fall back to a fade. Overlay and swap actions reject the smart effect.
 
 ~~~tsx
-import { Board, shape, linkedFrame, matchPrototypeLayers, presentationDocument } from '@pinraft/react'
+import { Board, shape, linkedFrame, matchPrototypeLayers, presentationDocument } from '@foldot/react'
 
 const screen = shape('frame', 0, 0)
 const dial = shape('ellipse', 20, 40, { parent: screen.id, name: 'Dial' })
@@ -240,13 +283,13 @@ board.update(match.to.id, { x: 138, fill: '#f18538' })
 export const demo = presentationDocument(board.get(), 'first', screen.id, 'flow')
 ~~~
 
-`linkedFrame` prepares a copy of the visible screen and a pair of reversible links. It requires an unlocked trigger without an existing action. Apply its edits once for a single undo step. A standalone presentation uses `layerKeys` keyed by remapped shape IDs to match layers without including their original names. Pass this map to Player along with the projected scene, initial and flowOnly. Full editable boards match on the name field directly. See the [Solstice generator](https://github.com/pinraft/pinraft-sdk/blob/main/examples/observatory.mjs).
+`linkedFrame` prepares a copy of the visible screen and a pair of reversible links. It requires an unlocked trigger without an existing action. Apply its edits once for a single undo step. A standalone presentation uses `layerKeys` keyed by remapped shape IDs to match layers without including their original names. Pass this map to Player along with the projected scene, initial and flowOnly. Full editable boards match on the name field directly. See the [Solstice generator](https://github.com/foldot/foldot-sdk/blob/main/examples/observatory.mjs).
 
 ### Standalone prototype playback
 
 Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order for the full page and follow reachable screens for a named flow. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.
 
-Use the [print shop generator](examples/print-shop.mjs) for a six-frame example. Run `npm run build`, then `node examples/print-shop.mjs > print-shop.pinraft`. Open the file in Foldot or pass the parsed graph to `new Board(graph)`.
+Use the [print shop generator](examples/print-shop.mjs) for a six-frame example. Run `npm run build`, then `node examples/print-shop.mjs > print-shop.foldot`. Open the file in Foldot or pass the parsed graph to `new Board(graph)`.
 
 The `to` relation stores the primary destination. A plain link navigates. To open a sheet from an object inside a frame, call `board.update(id, { to: sheetId, interaction: { action: 'overlay', position: 'bottom', dismissOutside: true } })`. Position defaults to center and also accepts top, right and left. Swap replaces the active overlay or opens one if none is active. Set `{ to: undefined, interaction: { action: 'close' } }` to dismiss one overlay. Use `'back'` to dismiss one or retrace a navigation. Removing a destination drops its associated overlay settings.
 
@@ -254,11 +297,11 @@ The `to` relation stores the primary destination. A plain link navigates. To ope
 
 For a scrollable screen, use `shape('frame', 0, 0, { width: 400, height: 1210, viewportHeight: 605 })`. An optional `viewportWidth` enables horizontal scrolling. `playbackSize(frame)` clamps both dimensions to the frame bounds. The active top-level frame defines the viewport. Its child layers can set `fixedOnScroll: true`, including nested groups of content inside a frame. Use a regular `to` link to a layer in the same screen to jump to it. Only the viewer tracks the scroll position, independently for each visit. Artwork geometry stays in document units.
 
-Run `npm run build` then `node examples/weekend-guide.mjs > weekend-guide.pinraft` to build [Northline](examples/weekend-guide.mjs). The example uses a fixed navigation frame, section anchors and independent detail overlays.
+Run `npm run build` then `node examples/weekend-guide.mjs > weekend-guide.foldot` to build [Northline](examples/weekend-guide.mjs). The example uses a fixed navigation frame, section anchors and independent detail overlays.
 
 ## Document contract
 
-The SDK owns [pinraft.board/1](https://github.com/pinraft/pinraft-sdk/blob/main/src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
+The SDK owns [foldot.board/1](https://github.com/foldot/foldot-sdk/blob/main/src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
 
 Each board owns pages, shapes, groups and style identifiers. Stable IDs are namespaced by resource. Each shape has one page and at most one relation of each other kind (parent, from, to, replyTo, style, group, instanceOf). Frame parents and links must exist within the same page. Instances refer to a non-instance master of the same kind. Assets stay inline. Server and client use the same contract implementation. No additional service is required.
 
@@ -267,7 +310,7 @@ Each board owns pages, shapes, groups and style identifiers. Stable IDs are name
 For a content-sized toolbar with a flexible middle item, create a fixed-width frame with automatic height.
 
 ~~~tsx
-import { shape, projectScene } from '@pinraft/react';
+import { shape, projectScene } from '@foldot/react';
 
 const frame = shape('frame', 0, 0, {
   layout: 'horizontal', sizingY: 'hug', width: 480, gap: 8,
@@ -313,12 +356,12 @@ Set a free-layout child’s horizontal and vertical fields to start, center, end
 
 ### Selection colors
 
-Run `npm run build` then `node examples/seed-swap.mjs > seed-swap.pinraft` to generate the [Seed swap posters](examples/seed-swap.mjs) using the same API as the editor.
+Run `npm run build` then `node examples/seed-swap.mjs > seed-swap.foldot` to generate the [Seed swap posters](examples/seed-swap.mjs) using the same API as the editor.
 
 On main, use `selectionColors` to populate a host palette and `recolorSelection` to apply replacements together. Both read the board's resolved colors, including nested frames and color modes.
 
 ~~~tsx
-import { Board, selectionColors, recolorSelection, shape } from '@pinraft/react'
+import { Board, selectionColors, recolorSelection, shape } from '@foldot/react'
 
 const frame = shape('frame', 0, 0)
 const card = shape('rect', 16, 16, {parent: frame.id, fill: '#112233'})
@@ -362,7 +405,7 @@ combineShapes accepts sibling geometry and union, difference, intersection or xo
 Select an arrow or line and drag either endpoint. Double-click a pen stroke to edit points. Drag a small midpoint to insert a new vertex or Alt-click a vertex to remove it. Escape exits. Long strokes display a sample of up to 501 handles to bound DOM work. All points are available through the SDK.
 
 ```ts
-import { moveVertex, splitSegment, removeVertex, reconnect } from '@pinraft/react'
+import { moveVertex, splitSegment, removeVertex, reconnect } from '@foldot/react'
 board.edit([moveVertex(stroke, 1, { x: 24, y: -8 })])
 const updates = reconnect(board.get().shapes, sourceId, 'end', destinationId)
 if (updates.length) board.edit(updates)
@@ -383,7 +426,7 @@ inkStroke(samples, width, color) takes board positions and pressure values from 
 Double-click an unlocked photo or select **Crop image**. Zoom and drag within the original frame. Arrow keys reposition the focused preview. Escape cancels. Reset and Apply restore the original.
 
 ```ts
-import { cropImage } from '@pinraft/react'
+import { cropImage } from '@foldot/react'
 board.edit([cropImage(photo, { x: 0.25, y: 0.25, zoom: 2 })])
 // Pass the current shape without a crop to reset.
 ```
@@ -396,16 +439,16 @@ Coordinates are fractions of the fitted image frame from its top left. Zoom rang
 
 ### Import simple vector artwork
 
-Use `parsePathData(d, transform)` for a single SVG contour or `importSVG(text, { x, y })` in a browser for primitive shapes, solid paints, groups and paths. Both return native geometry. The second API returns an array centered on the given point. Stroke-only compound paths split into editable paths. The parser uses svgpath (MIT) for command normalization. The imported DOM is never inserted into the document. Unsupported effects, filled compound paths, text nodes, external references and embedded images are outside this subset. Use .pinraft for lossless interchange.
+Use `parsePathData(d, transform)` for a single SVG contour or `importSVG(text, { x, y })` in a browser for primitive shapes, solid paints, groups and paths. Both return native geometry. The second API returns an array centered on the given point. Stroke-only compound paths split into editable paths. The parser uses svgpath (MIT) for command normalization. The imported DOM is never inserted into the document. Unsupported effects, filled compound paths, text nodes, external references and embedded images are outside this subset. Use .foldot for lossless interchange.
 
 ### Custom file importers
 
-On main, register a trusted reader by lowercase extension without the dot. It receives a browser File and returns a DocumentData or a `pinraft.board/1` graph, directly or through a Promise. The host can offer a file picker, and the same reader handles a drop on the canvas.
+On main, register a trusted reader by lowercase extension without the dot. It receives a browser File and returns a DocumentData or a `foldot.board/1` graph, directly or through a Promise. The host can offer a file picker, and the same reader handles a drop on the canvas.
 
 ~~~tsx
 import { useRef } from 'react'
-import { Foldot, shape, FileImportError, type EditorHandle, type FileImporter } from '@pinraft/react'
-import '@pinraft/react/styles.css'
+import { Foldot, shape, FileImportError, type EditorHandle, type FileImporter } from '@foldot/react'
+import '@foldot/react/styles.css'
 
 const readNotes: FileImporter = async file => {
   const lines = (await file.text()).split(/\r?\n/).filter(line => line.trim())
@@ -429,13 +472,13 @@ export function Workshop() {
 }
 ~~~
 
-Try dropping a file named ideas.notes with one line per note. The editor checks the graph, remaps IDs, offers the page picker for multiple pages and inserts the chosen page in one undo step. Only visible artwork is inserted. A page switch during reading cancels insertion. The native .pinraft format stays reserved. Files over 32 MiB are rejected before invoking a reader. Set `maxImportSnapshotBytes` for the resulting shared document limit. Readers must bound their own expansion and validate their input. Throw `FileImportError` only with guidance suitable for display. Other errors show a generic message.
+Try dropping a file named ideas.notes with one line per note. The editor checks the graph, remaps IDs, offers the page picker for multiple pages and inserts the chosen page in one undo step. Only visible artwork is inserted. A page switch during reading cancels insertion. The native .foldot format stays reserved. Files over 32 MiB are rejected before invoking a reader. Set `maxImportSnapshotBytes` for the resulting shared document limit. Readers must bound their own expansion and validate their input. Throw `FileImportError` only with guidance suitable for display. Other errors show a generic message.
 
-Use `readBoardFile(file, importers)` to read separately without editing. The [widget host](examples/extension.tsx) accepts a .metric file containing JSON such as `{"label":"Backlog","count":18}`. The [Canvas CSV and TSV reader](https://github.com/pinraft/pinraft/blob/main/src/spreadsheet.ts) returns editable tables.
+Use `readBoardFile(file, importers)` to read separately without editing. The [widget host](examples/extension.tsx) accepts a .metric file containing JSON such as `{"label":"Backlog","count":18}`. The [Canvas CSV and TSV reader](https://github.com/foldot/foldot/blob/main/src/spreadsheet.ts) returns editable tables.
 
 ### Clipboard and batch imports
 
-Use `pageFragment(data, pageId, ids)` on a projected document to build an editable selection. Omit ids for the whole page. Hidden layers, comments, outside links and shared style bindings are excluded. Embedded image data and custom widget properties remain in the result. Serialize `toGraph(fragment)` to save the same .pinraft format the editor exports.
+Use `pageFragment(data, pageId, ids)` on a projected document to build an editable selection. Omit ids for the whole page. Hidden layers, comments, outside links and shared style bindings are excluded. Embedded image data and custom widget properties remain in the result. Serialize `toGraph(fragment)` to save the same .foldot format the editor exports.
 
 Use `editorRef.current?.insertDocument(data)` or `await editorRef.current?.insertFile(file)` to offer a page picker for multi-page boards and insert onto the active page. An optional second argument sets the drop point in board coordinates. File reads accept up to 32 MiB. The file promise resolves after reading and opening any required picker. Observe document changes for the actual insertion.
 
@@ -465,7 +508,7 @@ Use `tableRows(table, { query, column, sort: { column: 0, descending: false } })
 
 ### Branching diagrams
 
-Use `board.edit([wire(source, target, 'elbow')])` for a diagram edge. Route choices are curve, straight and elbow. Multiple edges may share a source. Each wire is an independent entity with from and to relations, label text and routing. Deleting an endpoint removes its incident wires. Use shape.to and an optional condition for prototype navigation. Upgrade the editor and service together to alpha.13 or newer before using branches.
+Use `board.edit([wire(source, target, 'elbow')])` for a diagram edge. The default curve uses cubic Bézier segments and an open, round-joined tip aligned with the final tangent. Straight and elbow routes remain selectable. Multiple edges may share a source. Each wire is an independent entity with from and to relations, label text and routing. Deleting an endpoint removes its incident wires. Use shape.to and an optional condition for prototype navigation. Upgrade the editor and service together to alpha.13 or newer before using branches.
 
 ### Mind maps
 
@@ -490,7 +533,7 @@ Use `const root = comment(x, y, text, pageId)` and `board.edit([root])`. Add an 
 To attach feedback, compute a point on the target in page coordinates. The following example pins the center of a visible object. The `anchor` relation stores the target ID and `pin` stores local fractions from 0 to 1. Page coordinates remain as a fallback for offline conflicts.
 
 ~~~tsx
-import { Board, projectScene, comment, commentLocation } from '@pinraft/react';
+import { Board, projectScene, comment, commentLocation } from '@foldot/react';
 
 export function review(board: Board, page: string, id: string) {
   const target = projectScene(board.query({ page })).find(item => item.id === id);
@@ -542,7 +585,7 @@ A frame may contain frames and ordinary objects, with a maximum of 32 ancestors.
 
 ## License and attribution
 
-MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/pinraft/pinraft) for a complete integration.
+MIT. Adapted viewport, arrangement, table, reading order, graph layout and personal history code retains the original MIT notice in [NOTICE](NOTICE). The editor and public document format are independent implementations. See the [app](https://github.com/foldot/foldot) for a complete integration.
 
 ### Typography
 
@@ -557,7 +600,7 @@ For workshop layouts, call `clusterNotes(selection, 'tag')` or `clusterNotes(sel
 Every board commit offers a new document snapshot. Use a selector when a host panel only needs one value, or subscribe outside React and dispose when the host closes.
 
 ~~~tsx
-import { type Board, useBoardSelector, subscribeSelector } from '@pinraft/react';
+import { type Board, useBoardSelector, subscribeSelector } from '@foldot/react';
 
 export function DiscussionCount({board}: {board: Board}) {
   const count = useBoardSelector(board, doc =>
@@ -579,7 +622,7 @@ Selectors run against the committed document including sync, undo and redo. Keep
 Use a text style to share base typography without linking the wording, alignment, ink, or inline marks. A text layer, sticky note, rectangle, ellipse or button can be a target. An instance follows its master and may have local overrides.
 
 ~~~tsx
-import { Board, shape } from '@pinraft/react';
+import { Board, shape } from '@foldot/react';
 
 const title = shape('text', 0, 0, { text: 'Route', size: 28, font: 'Georgia' });
 const caption = shape('text', 0, 60, { text: 'Overview' });
@@ -605,7 +648,7 @@ Read `editorRef.current?.interfaceVisible` and call `setInterfaceVisible(false)`
 Group existing originals with `createVariantSet`. A set has one shape type, one to six property names and a value for each property on each original. Instances retain their own placement, dimensions, links and field overrides when switching.
 
 ~~~tsx
-import { Board, shape, createVariantSet, availableVariants, instantiate, switchVariant } from '@pinraft/react';
+import { Board, shape, createVariantSet, availableVariants, instantiate, switchVariant } from '@foldot/react';
 
 const off = shape('button', 0, 0, { text: 'Start', fill: '#236e61' });
 const on = shape('button', 200, 0, { text: 'Playing', fill: '#184187' });
@@ -622,9 +665,9 @@ switchVariant(board, [instance.id], { State: 'Active' });
 
 Use `duplicateVariant(board, masterId)` to add an independent original, then `setVariantValues(board, setId, [{id, values}])` to assign a combination. The same call can attach compatible ungrouped originals. Values are ordered like the property names in `axes`. A batch can exchange combinations. An invalid, ambiguous, missing or hidden destination rejects the whole switch before writing. A partial property patch keeps each instance's remaining properties. Locked instances and locked ancestors cannot be edited by these commands.
 
-Use `renameVariantSet(board, setId, name, axes)` to rename the set and its existing properties. `removeVariant(board, id)` and `dissolveVariantSet(board, setId)` preserve ordinary source links. In pinraft.board/1, the **variantSet** relation joins each master to its definition. Instance selection is determined by the existing **instanceOf** relation. Read-only projections omit set metadata. A complete set travels through page insertion with new IDs. Partial fragments carry only the selected artwork and its internal links.
+Use `renameVariantSet(board, setId, name, axes)` to rename the set and its existing properties. `removeVariant(board, id)` and `dissolveVariantSet(board, setId)` preserve ordinary source links. In foldot.board/1, the **variantSet** relation joins each master to its definition. Instance selection is determined by the existing **instanceOf** relation. Read-only projections omit set metadata. A complete set travels through page insertion with new IDs. Partial fragments carry only the selected artwork and its internal links.
 
-Run `npm run build` then `node examples/ceramics.mjs > ceramics.pinraft` for the [Little Kiln example](examples/ceramics.mjs). Open it in the web editor to try two properties and three local label overrides. Update room clients and server together.
+Run `npm run build` then `node examples/ceramics.mjs > ceramics.foldot` for the [Little Kiln example](examples/ceramics.mjs). Open it in the web editor to try two properties and three local label overrides. Update room clients and server together.
 
 **Concurrent variant changes.** `board.switchVariant(ids, { State: 'Chosen' })` and the exported `switchVariant` helper update only changed property slots in collaboration history. If a second editor switches Glaze on the same instance while offline, both changes can survive. Each author can undo their own change. Simultaneous changes to the same property resolve using the shared document's ordering. A direct source swap replaces the whole choice.
 
@@ -635,7 +678,7 @@ The graph and editable exports still contain a single resolved `instanceOf` edge
 Use a named color in multiple frames, then change its value per mode. Pick the nearest frame's explicit mode. A nested frame with no assignment inherits the enclosing one. A missing value uses the base color. Fill and text ink resolve on the shared graph projection. A locally overridden component color takes precedence.
 
 ~~~tsx
-import { Board, shape } from '@pinraft/react';
+import { Board, shape } from '@foldot/react';
 const page = shape('frame', 0, 0);
 const label = shape('text', 20, 20, { parent: page.id, text: 'Open' });
 const board = new Board({version: 1, title: 'Modes', shapes: [page, label]});
@@ -645,7 +688,7 @@ board.setModeColor(night, ink, '#fff8d2');
 export const displayed = board.query({kind: 'text'})[0].ink;
 ~~~
 
-Use `createColorMode(name, frameIds, copyFromId)` to duplicate values under a fresh ID. Use `applyColorMode(modeId, frameIds)` to assign a mode or pass undefined to inherit. Reset a single color with `setModeColor(modeId, colorId, undefined)`. Rename with `renameColorMode`, remove with `removeColorMode`, and query directly assigned frames with `board.query({colorMode: modeId})`. A board can hold up to 100 modes. Run `node examples/observatory.mjs > observatory.pinraft` after building to generate the [Solstice example](examples/observatory.mjs).
+Use `createColorMode(name, frameIds, copyFromId)` to duplicate values under a fresh ID. Use `applyColorMode(modeId, frameIds)` to assign a mode or pass undefined to inherit. Reset a single color with `setModeColor(modeId, colorId, undefined)`. Rename with `renameColorMode`, remove with `removeColorMode`, and query directly assigned frames with `board.query({colorMode: modeId})`. A board can hold up to 100 modes. Run `node examples/observatory.mjs > observatory.foldot` after building to generate the [Solstice example](examples/observatory.mjs).
 
 This feature is on main. Use matching main commits of the editor and server. Older packages cannot read documents that contain the new mode entities.
 
@@ -654,7 +697,7 @@ This feature is on main. Use matching main commits of the editor and server. Old
 On main, select 2–12 top-level, unlocked, ungrouped notes and choose **Properties → Create prototype**. Direct links and labeled connectors between selected notes become buttons. Without links, the screens follow reading order. Frames are ordinary editable objects. The source notes remain independent.
 
 ~~~tsx
-import { Board, shape, wire, prototypeFromNotes, presentationDocument, toGraph } from '@pinraft/react'
+import { Board, shape, wire, prototypeFromNotes, presentationDocument, toGraph } from '@foldot/react'
 
 const a = shape('note', 0, 0, { text: 'Choose a route' })
 const b = shape('note', 240, 0, { text: 'Reserve a place' })
@@ -666,4 +709,4 @@ const playback = presentationDocument(board.get(), 'first', screens[0].id, 'flow
 export const payload = { graph: toGraph(playback.data), initial: playback.initial, flowOnly: playback.flowOnly, layerKeys: playback.layerKeys }
 ~~~
 
-One undo removes the generated screens. Pass the current page’s shapes and wires in the second argument. With a custom host, provide `onExportHTML` for the whole editable document and `onExportPresentation` for the chosen flow or visible frames. The latter receives a filtered snapshot and a remapped starting frame. See the [standalone player](https://github.com/pinraft/pinraft/blob/main/src/presentation.tsx). Original image pixels and playback data remain readable in the file. The projection omits off-frame notes, comments, other pages, hidden layers, palette definitions and custom widget properties. Unknown widgets show fallback text.
+One undo removes the generated screens. Pass the current page’s shapes and wires in the second argument. With a custom host, provide `onExportHTML` for the whole editable document and `onExportPresentation` for the chosen flow or visible frames. The latter receives a filtered snapshot and a remapped starting frame. See the [standalone player](https://github.com/foldot/foldot/blob/main/src/presentation.tsx). Original image pixels and playback data remain readable in the file. The projection omits off-frame notes, comments, other pages, hidden layers, palette definitions and custom widget properties. Unknown widgets show fallback text.

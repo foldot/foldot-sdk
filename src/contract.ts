@@ -108,16 +108,51 @@ function validInteraction(value: Interaction) {
 }
 export type Sizing = 'fixed' | 'fill' | 'hug';
 export type VariableValue = string | number | boolean;
-export type PrototypeVariable = { id: string; name: string; initial: VariableValue };
-export type Assignment = { variable: string } & (
+export type BooleanLabels = { on: string; off: string };
+export type PrototypeVariable = { id: string; name: string; initial: VariableValue; labels?: BooleanLabels };
+export type VariableWrite = { variable: string } & (
   { op: 'set'; value: VariableValue } | { op: 'add'; value: number } | { op: 'toggle' }
 );
-export type Condition = {
+export type Assignment = VariableWrite & { then?: VariableWrite[] };
+export type VariableTest = {
   variable: string;
   op: 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte';
   value: VariableValue;
-  otherwise: string;
 };
+export type Condition = VariableTest & {
+  otherwise: string;
+  match?: 'all' | 'any';
+  tests?: VariableTest[];
+};
+
+export const maxRuleSteps = 16;
+
+/** Keep the first operation in its original slot for single-step documents. */
+export function assignmentSteps(assignment?: Assignment): VariableWrite[] {
+  if (!assignment) return [];
+  const { then, ...first } = assignment;
+  return [first, ...(then ?? [])];
+}
+export function conditionTests(condition?: Condition): VariableTest[] {
+  if (!condition) return [];
+  const { otherwise, match, tests, ...first } = condition;
+  return [first, ...(tests ?? [])];
+}
+export function orderedAssignment(steps: readonly VariableWrite[]): Assignment {
+  if (!steps.length || steps.length > maxRuleSteps) throw Error('Invalid assignment count');
+  const [first, ...then] = steps;
+  return { ...first, ...(then.length && { then }) };
+}
+export function branchCondition(
+  tests: readonly VariableTest[],
+  otherwise: string,
+  match: 'all' | 'any' = 'all',
+): Condition {
+  if (!tests.length || tests.length > maxRuleSteps) throw Error('Invalid test count');
+  const [first, ...rest] = tests;
+  return { ...first, otherwise, ...(rest.length && { match, tests: rest }) };
+}
+
 export type Shape = {
   assignment?: Assignment;
   condition?: Condition;
@@ -359,23 +394,52 @@ function validContours(value: unknown) {
 function scalar(value: unknown) {
   return typeof value === 'string' ? value.length <= 256 : typeof value === 'boolean' || number(value);
 }
-function validAssignment(a: Assignment) {
+function validWrite(a: VariableWrite) {
   if (!a || typeof a !== 'object' || Array.isArray(a) || !key(a.variable)) return false;
   if (a.op === 'toggle') return Object.keys(a).length === 2;
   return (
     Object.keys(a).length === 3 && (a.op === 'add' ? number(a.value) : a.op === 'set' && scalar(a.value))
   );
 }
-function validCondition(c: Condition) {
+function validTest(t: VariableTest) {
   return (
-    !!c &&
-    typeof c === 'object' &&
-    !Array.isArray(c) &&
-    Object.keys(c).length === 4 &&
-    key(c.variable) &&
-    key(c.otherwise) &&
-    scalar(c.value) &&
-    (c.op === 'eq' || c.op === 'ne' || (['lt', 'lte', 'gt', 'gte'].includes(c.op) && number(c.value)))
+    !!t &&
+    typeof t === 'object' &&
+    !Array.isArray(t) &&
+    Object.keys(t).length === 3 &&
+    key(t.variable) &&
+    scalar(t.value) &&
+    (t.op === 'eq' || t.op === 'ne' || (['lt', 'lte', 'gt', 'gte'].includes(t.op) && number(t.value)))
+  );
+}
+function validTail<T>(items: T[], check: (item: T) => boolean) {
+  return (
+    Array.isArray(items) && items.length > 0 && items.length < maxRuleSteps && Array.from(items).every(check)
+  );
+}
+function validAssignment(a: Assignment) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return false;
+  const { then, ...first } = a;
+  return validWrite(first) && (then === undefined || validTail(then, validWrite));
+}
+function validCondition(c: Condition) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return false;
+  const { otherwise, tests, match, ...first } = c;
+  return (
+    key(otherwise) &&
+    validTest(first) &&
+    (tests === undefined
+      ? match === undefined
+      : (match === 'any' || match === 'all') && validTail(tests, validTest))
+  );
+}
+export function ruleUses(s: Shape, id: string) {
+  return (
+    s.displayVariable === id ||
+    s.assignment?.variable === id ||
+    s.condition?.variable === id ||
+    s.assignment?.then?.some((step) => step.variable === id) ||
+    s.condition?.tests?.some((test) => test.variable === id)
   );
 }
 
@@ -383,8 +447,8 @@ export function variableSubset(variables: PrototypeVariable[] | undefined, shape
   if (!variables?.length) return;
   const used = new Set<string>();
   for (const s of shapes) {
-    if (s.assignment) used.add(s.assignment.variable);
-    if (s.condition) used.add(s.condition.variable);
+    if (s.assignment) for (const step of assignmentSteps(s.assignment)) used.add(step.variable);
+    if (s.condition) for (const test of conditionTests(s.condition)) used.add(test.variable);
     if (s.displayVariable) used.add(s.displayVariable);
   }
   return used.size ? variables.filter((v) => used.has(v.id)) : undefined;
@@ -403,23 +467,25 @@ export function portableLinks(s: Shape, lookup: (id: string) => string | undefin
   };
 }
 export function variableBindings(s: Shape, lookup: (id: string) => string | undefined) {
-  const assign = s.assignment && lookup(s.assignment.variable);
-  const test = s.condition && lookup(s.condition.variable);
+  function remap<T extends { variable: string }, R>(original: R, steps: T[], build: (items: T[]) => R) {
+    let changed = false;
+    const updated: T[] = [];
+    for (const step of steps) {
+      const variable = lookup(step.variable);
+      if (!variable) return;
+      changed ||= variable !== step.variable;
+      updated.push({ ...step, variable });
+    }
+    return changed ? build(updated) : original;
+  }
+  const assignment = s.assignment && remap(s.assignment, assignmentSteps(s.assignment), orderedAssignment);
+  const c = s.condition;
+  const condition = c && remap(c, conditionTests(c), (items) => branchCondition(items, c.otherwise, c.match));
   return {
-    assignment:
-      s.assignment && assign
-        ? assign === s.assignment.variable
-          ? s.assignment
-          : { ...s.assignment, variable: assign }
-        : undefined,
+    assignment,
+    condition,
     displayVariable: s.displayVariable && lookup(s.displayVariable),
-    condition:
-      s.condition && test
-        ? test === s.condition.variable
-          ? s.condition
-          : { ...s.condition, variable: test }
-        : undefined,
-    ...(s.condition && !test && { to: undefined, interaction: undefined }),
+    ...(c && !condition && { to: undefined, interaction: undefined }),
   };
 }
 
@@ -431,7 +497,20 @@ export function validate(data: DocumentData) {
       data.variables.some(
         (v) =>
           !v ||
-          Object.keys(v).length !== 3 ||
+          Object.keys(v).some((k) => !['id', 'name', 'initial', 'labels'].includes(k)) ||
+          (v.labels !== undefined &&
+            (typeof v.initial !== 'boolean' ||
+              !v.labels ||
+              Array.isArray(v.labels) ||
+              Object.keys(v.labels).length !== 2 ||
+              ![v.labels.on, v.labels.off].every(
+                (label) =>
+                  typeof label === 'string' &&
+                  label.trim() === label &&
+                  label.length > 0 &&
+                  label.length <= 80 &&
+                  !/[\r\n]/.test(label),
+              ))) ||
           !key(v.id) ||
           typeof v.name !== 'string' ||
           !v.name ||
@@ -916,13 +995,15 @@ function projectMaps(
       delete s.displayVariable;
       repaired = true;
     }
-    if (goneVariable(s.assignment?.variable)) {
+    if (s.assignment && assignmentSteps(s.assignment).some((a) => goneVariable(a.variable))) {
       delete s.assignment;
       repaired = true;
     }
     if (
       s.condition &&
-      (goneVariable(s.condition.variable) || deleted(s.condition.otherwise) || deleted(s.to))
+      (conditionTests(s.condition).some((t) => goneVariable(t.variable)) ||
+        deleted(s.condition.otherwise) ||
+        deleted(s.to))
     ) {
       delete s.condition;
       delete s.to;
@@ -1075,7 +1156,7 @@ export const inherited: string[] = [
   'source',
   'props',
 ];
-export const contract = 'pinraft.board/1' as const;
+export const contract = 'foldot.board/1' as const;
 export type Relation = {
   from: string;
   kind:
@@ -1092,7 +1173,9 @@ export type Relation = {
     | 'variantSet'
     | 'textStyle'
     | 'assignVariable'
+    | `assignVariable:${number}`
     | 'testVariable'
+    | `testVariable:${number}`
     | 'displayVariable'
     | 'otherwise'
     | 'instanceOf';
@@ -1179,9 +1262,9 @@ export function checkRelations(
       throw Error('Invalid interaction destination');
     if (s.displayVariable && !values.has(s.displayVariable)) throw Error('Missing display variable');
     if (s.assignment) {
-      const a = s.assignment;
-      if (typeof values.get(a.variable) !== (a.op === 'toggle' ? 'boolean' : typeof a.value))
-        throw Error('Invalid variable assignment');
+      for (const a of assignmentSteps(s.assignment))
+        if (typeof values.get(a.variable) !== (a.op === 'toggle' ? 'boolean' : typeof a.value))
+          throw Error('Invalid variable assignment');
     }
     if (s.condition) {
       const c = s.condition;
@@ -1195,7 +1278,7 @@ export function checkRelations(
         fallback.kind !== 'frame' ||
         fallback.id === s.id ||
         (fallback.page ?? firstSheet.id) !== page ||
-        typeof values.get(c.variable) !== typeof c.value
+        conditionTests(c).some((t) => typeof values.get(t.variable) !== typeof t.value)
       )
         throw Error('Invalid conditional destination');
     }
@@ -1244,7 +1327,8 @@ export function toGraph(data: DocumentData): Graph {
   for (const { id, ...properties } of textStyles ?? []) add('textStyle:' + id, 'textStyle', properties);
   for (const { id, ...properties } of variantSets ?? []) add('variantSet:' + id, 'variantSet', properties);
   for (const { id, name, values } of colorModes ?? []) add('colorMode:' + id, 'colorMode', { name, values });
-  for (const { id, name, initial } of variables ?? []) add('variable:' + id, 'variable', { name, initial });
+  for (const { id, name, initial, labels } of variables ?? [])
+    add('variable:' + id, 'variable', { name, initial, ...(labels && { labels }) });
   checkRelations(
     new Map(shapes.map((s) => [s.id, s])),
     pages,
@@ -1273,17 +1357,27 @@ export function toGraph(data: DocumentData): Graph {
     }
     const properties: Record<string, unknown> = props;
     if (assignment) {
-      const { variable, ...operation } = assignment;
-      properties.assignment = operation;
-      relations.push({ from, kind: 'assignVariable', target: 'variable:' + variable });
+      const [first, ...then] = assignmentSteps(assignment).map(({ variable, ...operation }, i) => {
+        relations.push({
+          from,
+          kind: i === 0 ? 'assignVariable' : `assignVariable:${i}`,
+          target: 'variable:' + variable,
+        });
+        return operation;
+      });
+      properties.assignment = then.length ? { ...first, then } : first;
     }
     if (condition) {
-      const { variable, otherwise, ...test } = condition;
-      properties.condition = test;
-      relations.push(
-        { from, kind: 'testVariable', target: 'variable:' + variable },
-        { from, kind: 'otherwise', target: 'shape:' + otherwise },
-      );
+      const [first, ...tests] = conditionTests(condition).map(({ variable, ...operation }, i) => {
+        relations.push({
+          from,
+          kind: i === 0 ? 'testVariable' : `testVariable:${i}`,
+          target: 'variable:' + variable,
+        });
+        return operation;
+      });
+      properties.condition = tests.length ? { ...first, match: condition.match, tests } : first;
+      relations.push({ from, kind: 'otherwise', target: 'shape:' + condition.otherwise });
     }
     if (displayVariable)
       relations.push({ from, kind: 'displayVariable', target: 'variable:' + displayVariable });
@@ -1334,8 +1428,29 @@ export function fromGraph(graph: Graph): DocumentData {
           (typeof p.condition !== 'object' || 'variable' in p.condition || 'otherwise' in p.condition))
       )
         throw Error('Duplicate variable relation');
+      // Step references belong exclusively to graph edges. Clone the nested
+      // operations before resolving them, even if relations arrive out of order.
+      for (const [operation, field] of [
+        [p.assignment, 'then'],
+        [p.condition, 'tests'],
+      ] as const) {
+        const tail = (operation as Record<string, unknown> | undefined)?.[field];
+        if (
+          tail !== undefined &&
+          (!Array.isArray(tail) ||
+            !tail.length ||
+            tail.length >= maxRuleSteps ||
+            tail.some((t) => !t || typeof t !== 'object' || Array.isArray(t) || 'variable' in t))
+        )
+          throw Error('Invalid rule steps');
+      }
       if (refs.some((r) => r in p) || 'id' in p || 'kind' in p) throw Error('Duplicate identity');
-      items.set(id, { ...p, id: k, kind: type } as Shape);
+      const item = { ...p, id: k, kind: type } as Shape;
+      if (item.assignment?.then)
+        item.assignment = { ...item.assignment, then: item.assignment.then.map((t) => ({ ...t })) };
+      if (item.condition?.tests)
+        item.condition = { ...item.condition, tests: item.condition.tests.map((t) => ({ ...t })) };
+      items.set(id, item);
     } else if (prefix !== type || !['style', 'group'].includes(type)) throw Error('Unknown entity');
   }
   if (
@@ -1349,7 +1464,8 @@ export function fromGraph(graph: Graph): DocumentData {
   for (const { from, kind, target } of graph.relations) {
     const item = items.get(from),
       slot = from + ':' + kind;
-    const variable = ['assignVariable', 'testVariable', 'displayVariable'].includes(kind);
+    const indexed = typeof kind === 'string' && /^(assignVariable|testVariable):([1-9]\d?)$/.exec(kind);
+    const variable = !!indexed || ['assignVariable', 'testVariable', 'displayVariable'].includes(kind);
     const prefix = variable
       ? 'variable'
       : ['page', 'style', 'textStyle', 'variantSet', 'colorMode', 'group'].includes(kind)
@@ -1365,13 +1481,18 @@ export function fromGraph(graph: Graph): DocumentData {
       throw Error('Invalid edge');
     used.add(slot);
     const v = target.slice(prefix.length + 1);
-    if (kind === 'assignVariable') {
+    if (indexed) {
+      const operations = indexed[1] === 'assignVariable' ? item.assignment?.then : item.condition?.tests;
+      const step = operations?.[Number(indexed[2]) - 1];
+      if (!step) throw Error('Missing rule step');
+      step.variable = v;
+    } else if (kind === 'assignVariable') {
       if (!item.assignment) throw Error('Missing assignment');
       item.assignment = { ...item.assignment, variable: v };
     } else if (kind === 'testVariable' || kind === 'otherwise') {
       if (!item.condition) throw Error('Missing condition');
       item.condition = { ...item.condition, [kind === 'testVariable' ? 'variable' : 'otherwise']: v };
-    } else if (kind !== 'page' || v !== 'first') item[kind] = v;
+    } else if (kind !== 'page' || v !== 'first') Object.assign(item, { [kind]: v });
   }
   for (const id of items.keys()) if (!used.has(id + ':page')) throw Error('Missing page relation');
   const result = validate({
@@ -1388,6 +1509,23 @@ export function fromGraph(graph: Graph): DocumentData {
   if (normalized.entities.length !== ids.size) throw Error('Unreferenced entity');
   return result;
 }
+/** Convert a version-one graph only when the caller identifies its source
+ * namespace (a file suffix, backup header or on-device database name).
+ * Normal API and network parsing remains strict about the contract. */
+export function importBoard(input: unknown, source?: string): DocumentData {
+  if (
+    source &&
+    /^[a-z][a-z0-9-]{1,39}$/i.test(source) &&
+    input &&
+    typeof input === 'object' &&
+    'contract' in input &&
+    input.contract === source.toLowerCase() + '.board/1'
+  ) {
+    return fromGraph({ ...input, contract } as Graph);
+  }
+  return parseBoard(input);
+}
+
 export function parseBoard(input: unknown): DocumentData {
   return input && typeof input === 'object' && 'contract' in input
     ? fromGraph(input as Graph)

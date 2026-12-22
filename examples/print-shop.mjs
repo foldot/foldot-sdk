@@ -1,4 +1,4 @@
-// Run npm run build, then node examples/print-shop.mjs > print-shop.pinraft
+// Run npm run build, then node examples/print-shop.mjs > print-shop.foldot
 import { shape, toGraph } from '../dist/index.js';
 
 const ink = '#142443',

@@ -1,8 +1,19 @@
+import { ArrowMarker } from './visual';
+import { inletOffsets, linkColor } from './connector';
 import { ancestors, isOverlay, usesDestination, type Overlay, type PrototypeTransition } from './contract';
 import { paintOrder, frameScene, connectionEnds, connector } from './scene';
 import { ScrollOffset, Screen, playbackSize, type Visit, type Positions } from './scroll-screen';
 import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Undo2, RotateCcw, X, MousePointerClick } from 'lucide-react';
+import { ValueField } from './value-field';
+import {
+  SlidersHorizontal,
+  ArrowLeft,
+  ArrowRight,
+  Undo2,
+  RotateCcw,
+  X,
+  MousePointerClick,
+} from 'lucide-react';
 import { Btn } from './controls';
 import { Visual, box } from './visual';
 import type { Components } from './editor';
@@ -21,6 +32,8 @@ import {
 export interface PlayerProps {
   scene: Shape[];
   variables?: readonly PrototypeVariable[];
+  /** Show author tools for local test values. Omit in review and standalone playback. */
+  inspectVariables?: boolean;
   onValuesChange?: (values: PrototypeState) => void;
   initial?: string;
   /** Lock playback to the screens and overlays reachable from initial. */
@@ -92,6 +105,7 @@ function Playback({
   scoped,
   layerKeys,
   variables,
+  inspectVariables,
   onValuesChange,
 }: PlayerProps & {
   frames: Shape[];
@@ -103,8 +117,12 @@ function Playback({
   const positions = useRef<Positions>(new WeakMap());
   const [trail, set] = useState<Visit[]>([{ id: initial ?? frames[0]?.id }]);
   const [hints, toggle] = useState(false);
+  const [inspecting, inspect] = useState(false);
+  const controls = !!inspectVariables && !!variables?.length;
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const [choices, write] = useState<Map<string, VariableValue>>(() => new Map());
   const values = useMemo(() => prototypeValues(variables, choices), [variables, choices]);
+  const booleanLabels = useMemo(() => new Map(variables?.map((v) => [v.id, v.labels])), [variables]);
   const previousValues = useRef<PrototypeState | undefined>(undefined);
   const report = useRef(onValuesChange);
   report.current = onValuesChange;
@@ -204,11 +222,22 @@ function Playback({
     viewport: typeof size;
   }>();
   const currentScreen = active.at(-1)?.id ?? page?.id;
+  const testing = controls && inspecting;
+  const side = testing && size.width >= 760 ? 258 : 0;
+  const bottom = testing && !side ? Math.min(250, Math.round(size.height * 0.36)) : 0;
+  const top = picker || controls ? 50 : 0;
+  function closePanel() {
+    inspect(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  }
   function fitScale(frame: Shape) {
     const viewport = playbackSize(frame);
     return Math.max(
       0.001,
-      Math.min((size.width - 48) / viewport.width, (size.height - (picker ? 182 : 132)) / viewport.height),
+      Math.min(
+        (size.width - side - 48) / viewport.width,
+        (size.height - top - bottom - 132) / viewport.height,
+      ),
     );
   }
   useLayoutEffect(() => {
@@ -286,6 +315,10 @@ function Playback({
         b = ids.get(to)!;
       return [{ s, a, b, pinnedA: !!fixed(a), pinnedB: !!fixed(b) }];
     });
+    const inlets = inletOffsets(
+      links.filter(({ s }) => s.kind === 'wire').map(({ s }) => s),
+      ids,
+    );
     const ordered = paintOrder(slide).filter((s) => s.id !== frame.id && s.kind !== 'wire');
     function surface(pinned: boolean) {
       if (pinned && !frame.viewportWidth && !frame.viewportHeight) return null;
@@ -298,7 +331,11 @@ function Playback({
           {items.map((s) => {
             if (leaving && motion?.smart?.leaving.has(s.id)) return null;
             const result = prototypeAction(s, values);
-            const label = prototypeLabel(s, values);
+            const label = prototypeLabel(
+              s,
+              values,
+              s.displayVariable ? booleanLabels.get(s.displayVariable) : undefined,
+            );
             const dest = result.to ? ids.get(result.to) : undefined;
             const parents = dest ? ancestors(dest, ids) : [];
             const target = dest ? (parents.at(-1) ?? dest) : undefined;
@@ -330,8 +367,12 @@ function Playback({
                           (depth < 12 || overlay.action === 'swap'))));
             const activate = (pointer = false) => {
               if (!enabled) return;
-              const change = result.write;
-              if (change) write((old) => new Map(old).set(change.variable, change.value));
+              if (result.writes.length)
+                write((old) => {
+                  const next = new Map(old);
+                  for (const { variable, value } of result.writes) next.set(variable, value);
+                  return next;
+                });
               if (action?.action === 'back') return back();
               if (action?.action === 'close') return dismiss();
               if (!target) return;
@@ -424,9 +465,7 @@ function Playback({
             }}
           >
             <defs>
-              <marker id={marker} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                <path fill="#6757ea" d="M0 0L8 4 0 8Z" />
-              </marker>
+              <ArrowMarker id={marker} />
             </defs>
             {edges.map(({ s, a, b, pinnedA, pinnedB }) => (
               <PlaybackLink
@@ -436,6 +475,7 @@ function Playback({
                 end={b}
                 ids={ids}
                 marker={marker}
+                inlet={inlets.get(s.id)}
                 pinnedA={pinnedA}
                 pinnedB={pinnedB}
               />
@@ -480,7 +520,8 @@ function Playback({
         e.stopPropagation();
         if (e.key === 'Escape') {
           e.preventDefault();
-          if (depth) dismiss();
+          if (testing) closePanel();
+          else if (depth) dismiss();
           else onClose();
           return;
         }
@@ -527,12 +568,63 @@ function Playback({
     >
       <div
         className="pr-play"
-        data-flows={picker ? true : undefined}
+        data-flows={picker || controls ? true : undefined}
+        data-inspectable={controls || undefined}
+        style={testing ? { paddingRight: side, paddingBottom: 66 + bottom } : undefined}
         onClick={(e) => {
           if (e.target === e.currentTarget && depth && active[depth - 1].dismissOutside !== false) dismiss();
         }}
       >
         {picker}
+        {controls && (
+          <button
+            type="button"
+            ref={toggleRef}
+            className="pr-test-toggle"
+            aria-label="Test variables"
+            aria-expanded={testing}
+            title="Test variables"
+            onClick={() => {
+              move(undefined);
+              inspect(!inspecting);
+            }}
+          >
+            <SlidersHorizontal size={16} /> <span>Test variables</span>
+          </button>
+        )}
+        {testing && (
+          <section
+            aria-label="Test variables"
+            className="pr-test-values"
+            style={
+              side
+                ? { right: 12, top: 58, width: side - 20, maxHeight: size.height - 140 }
+                : { left: 12, right: 12, bottom: 72, height: bottom }
+            }
+          >
+            <div className="pr-test-heading">
+              <strong>Test values</strong>
+              <button type="button" onClick={() => write(new Map())}>
+                Reset values
+              </button>
+              <button type="button" aria-label="Close test values" onClick={closePanel}>
+                <X size={15} />
+              </button>
+            </div>
+            <small>Only this run changes.</small>
+            <div className="pr-test-fields">
+              {variables!.map((v) => (
+                <ValueField
+                  key={v.id}
+                  label={v.name}
+                  value={values.get(v.id)!}
+                  labels={v.labels}
+                  commit={(value) => write((old) => new Map(old).set(v.id, value))}
+                />
+              ))}
+            </div>
+          </section>
+        )}
         <div className="pr-prototype-stage">
           {prior && renderFrame(prior, -1, fitScale(prior), motion?.prior)}
           {renderFrame(page, 0, scale)}
@@ -604,6 +696,7 @@ function PlaybackLink({
   start,
   end,
   marker,
+  inlet,
   ids,
   pinnedA,
   pinnedB,
@@ -612,6 +705,7 @@ function PlaybackLink({
   start: Shape;
   end: Shape;
   marker: string;
+  inlet?: number;
   ids: Map<string, Shape>;
   pinnedA: boolean;
   pinnedB: boolean;
@@ -621,13 +715,15 @@ function PlaybackLink({
   const a = pinnedA && !pinnedB ? shift(start) : start;
   const b = pinnedB && !pinnedA ? shift(end) : end;
   const wire = s.kind === 'wire';
-  const { x, y, tx, ty } = connectionEnds(a, b, ids);
+  const { x, y, tx, ty } = connectionEnds(a, b, ids, inlet);
   return (
     <g>
       <path
-        d={connector(a, b, ids, s.routing)}
+        d={connector(a, b, ids, s.routing, inlet)}
+        strokeLinecap="round"
+        strokeLinejoin="round"
         fill="none"
-        stroke={wire ? '#6757ea' : '#54988e'}
+        stroke={wire ? linkColor : '#54988e'}
         strokeWidth="2"
         markerEnd={wire ? 'url(#' + marker + ')' : undefined}
       />

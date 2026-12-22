@@ -1,4 +1,12 @@
-import type { Assignment, Condition, PrototypeVariable, Shape, VariableValue } from './contract';
+import {
+  assignmentSteps,
+  conditionTests,
+  type VariableWrite,
+  type VariableTest,
+  type PrototypeVariable,
+  type Shape,
+  type VariableValue,
+} from './contract';
 
 export type PrototypeState = ReadonlyMap<string, VariableValue>;
 
@@ -15,7 +23,7 @@ export function prototypeValues(
   );
 }
 
-export function meetsCondition(test: Condition, value: VariableValue | undefined) {
+export function meetsCondition(test: VariableTest, value: VariableValue | undefined) {
   if (typeof value !== typeof test.value) return false;
   if (test.op === 'eq') return value === test.value;
   if (test.op === 'ne') return value !== test.value;
@@ -32,7 +40,7 @@ export function meetsCondition(test: Condition, value: VariableValue | undefined
   }
 }
 
-function assignedValue(a: Assignment, old: VariableValue | undefined) {
+function assignedValue(a: VariableWrite, old: VariableValue | undefined) {
   if (a.op === 'set') return typeof old === typeof a.value ? a.value : undefined;
   if (a.op === 'toggle') return typeof old === 'boolean' ? !old : undefined;
   if (typeof old === 'number') {
@@ -41,22 +49,43 @@ function assignedValue(a: Assignment, old: VariableValue | undefined) {
   }
 }
 
-/** An activation writes first and then checks its branch. Never mutate the shared board. */
+type Change = { variable: string; value: VariableValue };
+
+/** Calculate the whole activation before changing the viewer. Later steps see prior writes. */
 export function prototypeAction(item: Shape, values: PrototypeState) {
   const { assignment, condition } = item;
-  const value = assignment && assignedValue(assignment, values.get(assignment.variable));
-  const write = assignment && value !== undefined ? { variable: assignment.variable, value } : undefined;
-  const compare =
-    condition && (write?.variable === condition.variable ? write.value : values.get(condition.variable));
-  const valid = (!assignment || !!write) && (!condition || compare !== undefined);
-  const to = valid && condition && !meetsCondition(condition, compare) ? condition.otherwise : item.to;
-  return { valid, write, to };
+  const writes: Change[] = [];
+  const invalid = () => ({ valid: false, write: undefined, writes: [] as Change[], to: undefined });
+  const pending = assignment ? new Map<string, VariableValue>() : undefined;
+  const read = (id: string) => pending?.get(id) ?? values.get(id);
+  if (assignment) {
+    for (const a of assignmentSteps(assignment)) {
+      const value = assignedValue(a, read(a.variable));
+      if (value === undefined) return invalid();
+      pending!.set(a.variable, value);
+      writes.push({ variable: a.variable, value });
+    }
+  }
+  let to = item.to;
+  if (condition) {
+    const results: boolean[] = [];
+    for (const test of conditionTests(condition)) {
+      const value = read(test.variable);
+      if (value === undefined || typeof value !== typeof test.value) return invalid();
+      results.push(meetsCondition(test, value));
+    }
+    const match = condition.match === 'any' ? results.some(Boolean) : results.every(Boolean);
+    if (!match) to = condition.otherwise;
+  }
+  // Preserve the single-step API. Multi-step callers must apply the entire list.
+  return { valid: true, write: writes.length === 1 ? writes[0] : undefined, writes, to };
 }
 
-export function prototypeLabel(item: Shape, values: PrototypeState) {
+export function prototypeLabel(item: Shape, values: PrototypeState, labels?: PrototypeVariable['labels']) {
   const value = item.displayVariable && values.get(item.displayVariable);
   if (value === undefined) return item;
-  const label = typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
+  const label =
+    typeof value === 'boolean' ? (value ? (labels?.on ?? 'Yes') : (labels?.off ?? 'No')) : String(value);
   return {
     ...item,
     text: item.text.includes('{{value}}') ? item.text.replaceAll('{{value}}', () => label) : label,

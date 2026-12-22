@@ -132,6 +132,7 @@ export function presentationDocument(
           id: local.get(v.id)!,
           name: 'Value ' + (i + 1),
           initial: v.initial,
+          ...(v.labels && { labels: v.labels }),
         })),
       }),
     },

@@ -22,7 +22,7 @@ execFileSync(
 );
 const bundle = await build({
   entryPoints: ['examples/workspace.tsx'],
-  alias: { '@pinraft/react': resolve('dist') },
+  alias: { '@foldot/react': resolve('dist') },
   bundle: true,
   write: false,
   outdir: 'demo',

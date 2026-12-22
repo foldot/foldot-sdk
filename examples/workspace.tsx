@@ -10,9 +10,9 @@ import {
   wire,
   type Shape,
   type EditorHandle,
-} from '@pinraft/react';
+} from '@foldot/react';
 import { Plus, Crosshair, Check, Code2, ArrowUpRight } from 'lucide-react';
-import '@pinraft/react/styles.css';
+import '@foldot/react/styles.css';
 import './workspace.css';
 
 type Task = { title: string; percent: number; team: string; tint: string };
@@ -77,7 +77,7 @@ const task = defineWidget<Task>({
         {set && v.percent < 100 ? (
           <button
             type="button"
-            data-pinraft-control=""
+            data-foldot-control=""
             className="task-finish"
             aria-label={'Complete ' + v.title}
             onClick={() => set({ percent: 100 })}

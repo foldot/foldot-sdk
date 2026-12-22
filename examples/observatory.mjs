@@ -1,4 +1,4 @@
-// Run npm run build, then node examples/observatory.mjs > observatory.pinraft
+// Run npm run build, then node examples/observatory.mjs > observatory.foldot
 import { Board, shape } from '../dist/index.js';
 const colors = [
   ['page', 'Paper', '#faf6ec', '#12223d'],

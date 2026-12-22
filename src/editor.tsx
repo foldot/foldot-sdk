@@ -1,3 +1,5 @@
+import { ArrowMarker } from './visual';
+import { inletOffsets, linkColor, selectedLinkColor, dashLength } from './connector';
 import { importedResources, pageFragment, placePage, PageImport, type PageResources } from './transfer';
 import { toGraph } from './contract';
 import { FileImportError, importerFor, readBoardFile, type FileImporters } from './importers';
@@ -202,7 +204,7 @@ export interface EditorHandle extends EditorContext {
   startDrawing: (extension: string) => boolean;
   cancel: () => void;
 }
-export interface PinraftProps {
+export interface FoldotProps {
   density?: 'standard' | 'compact';
   maxImportSnapshotBytes?: number;
   editorRef?: Ref<EditorHandle | null>;
@@ -268,7 +270,7 @@ const bounds = (a: Point, b: Point) => ({
   height: Math.abs(a.y - b.y),
 });
 const editable = (s: Shape) => !['path', 'image', 'embed', 'line', 'arrow'].includes(s.kind);
-export function Pinraft({
+export function Foldot({
   board: provided,
   density = 'standard',
   maxImportSnapshotBytes,
@@ -291,7 +293,7 @@ export function Pinraft({
   onExportHTML,
   onExportPresentation,
   onChange,
-}: PinraftProps) {
+}: FoldotProps) {
   const [incoming, requestPage] = useState<{ data: DocumentData; at?: Point; destination: string }>();
   const [pictureScale, setPictureScale] = useState(2);
   const [usePaper, includePaper] = useState(false);
@@ -411,6 +413,7 @@ export function Pinraft({
   const shown = (s: Shape) =>
     !folded.has(s.id) && !s.hidden && (!s.parent || !ancestors(s, ids).some((f) => f.hidden));
   const paths = useMemo(() => prototypePaths(ids, shown), [ids, folded]);
+  const wireOffsets = useMemo(() => inletOffsets(wires, ids, shown), [wires, ids, folded]);
   const comments = useMemo(
     () => rawComments.map((s) => (s.anchor ? { ...s, ...pinLocation(s, ids) } : s)),
     [rawComments, ids],
@@ -1016,7 +1019,7 @@ export function Pinraft({
             ? error.message.slice(0, 200)
             : 'Could not import this file. Check its format and size.',
         );
-      else tell('Choose a valid .pinraft file under 32 MiB.');
+      else tell('Choose a valid .foldot file under 32 MiB.');
     }
   }
   function addSVG(text: string, at?: Point) {
@@ -1206,7 +1209,7 @@ export function Pinraft({
     mode('frame');
   }
   function begin(e: Pointer) {
-    if ((e.target as Element).closest('[data-pinraft-control]') && e.button === 0) return;
+    if ((e.target as Element).closest('[data-foldot-control]') && e.button === 0) return;
     measure(undefined);
     hoverId.current = undefined;
     if (penPointer.current !== undefined && e.pointerId !== penPointer.current) return;
@@ -1983,7 +1986,7 @@ export function Pinraft({
       )
         return;
       if (
-        (e.target as HTMLElement).closest?.('[data-pinraft-control]') &&
+        (e.target as HTMLElement).closest?.('[data-foldot-control]') &&
         e.key !== 'Escape' &&
         !((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()))
       )
@@ -2476,7 +2479,7 @@ export function Pinraft({
           return;
         const items = fragment();
         e.clipboardData.setData('text/plain', items.shapes.map((s) => s.text).join('\n'));
-        e.clipboardData.setData('application/x-pinraft', JSON.stringify(items));
+        e.clipboardData.setData('application/x-foldot', JSON.stringify(items));
         cached.current = items;
         e.preventDefault();
         remove();
@@ -2486,12 +2489,12 @@ export function Pinraft({
         const copied = fragment();
         cached.current = copied;
         e.clipboardData.setData('text/plain', copied.shapes.map((s) => s.text).join('\n'));
-        e.clipboardData.setData('application/x-pinraft', JSON.stringify(copied));
+        e.clipboardData.setData('application/x-foldot', JSON.stringify(copied));
         e.preventDefault();
       }}
       onPaste={(e) => {
         if ((e.target as Element).matches('textarea,input') || play) return;
-        const clip = e.clipboardData.getData('application/x-pinraft');
+        const clip = e.clipboardData.getData('application/x-foldot');
         if (clip) {
           e.preventDefault();
           try {
@@ -2566,9 +2569,14 @@ export function Pinraft({
           e.preventDefault();
           const files = [...e.dataTransfer.files];
           const custom = files.some((file) => importerFor(file.name, importers));
-          if (custom || files.some((file) => /\.pinraft$/i.test(file.name))) {
+          const documentFile = files.some(
+            (file) =>
+              /\.foldot$/i.test(file.name) ||
+              (!file.type && !/\.(png|jpe?g|gif|webp|svg|avif)$/i.test(file.name)),
+          );
+          if (custom || documentFile) {
             if (files.length !== 1) {
-              tell(custom ? 'Drop one document at a time.' : 'Drop one .pinraft file at a time.');
+              tell(custom ? 'Drop one document at a time.' : 'Drop one .foldot file at a time.');
               return;
             }
             void insertFile(files[0], world(pt(e)));
@@ -2588,7 +2596,7 @@ export function Pinraft({
           presence?.move(null);
         }}
         onDoubleClick={(e) => {
-          if ((e.target as Element).closest('[data-pinraft-control]')) return;
+          if ((e.target as Element).closest('[data-foldot-control]')) return;
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
           if ((e.target as HTMLElement).dataset.wire) return;
           const id = (e.target as HTMLElement).closest<HTMLElement>('[data-shape]')?.dataset.shape;
@@ -2917,11 +2925,10 @@ export function Pinraft({
                 />
               );
             })()}
-          <svg className="pr-wires" width="1" height="1">
+          <svg className="pr-wires" width="1" height="1" strokeLinecap="round" strokeLinejoin="round">
             <defs>
-              <marker id={arrow} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                <path fill="#6757ea" d="M0 0L8 4 0 8Z" />
-              </marker>
+              <ArrowMarker id={arrow} />
+              <ArrowMarker id={arrow + '-selected'} color={selectedLinkColor} />
             </defs>
             {port && pointer && ids.has(port) && (
               <path
@@ -2931,7 +2938,7 @@ export function Pinraft({
                   ids,
                 )}
                 fill="none"
-                stroke="#6757ea"
+                stroke={linkColor}
                 strokeDasharray="5 4"
                 strokeWidth={2 / z}
               />
@@ -2998,18 +3005,23 @@ export function Pinraft({
                 />
               ) : null,
             )}
-            {paths.map(({ source, alternate, d }) => (
-              <path
-                key={source + ':' + alternate}
-                data-otherwise={alternate ? source : undefined}
-                fill="none"
-                stroke="#6757ea"
-                strokeDasharray={alternate ? '7 5' : undefined}
-                strokeWidth={Math.min(3, 2 / z)}
-                d={d}
-                markerEnd={'url(#' + arrow + ')'}
-              />
-            ))}
+            {paths.map((path) => {
+              const { source, alternate, d } = path;
+              return (
+                <path
+                  key={source + ':' + alternate}
+                  data-otherwise={alternate ? source : undefined}
+                  fill="none"
+                  stroke={linkColor}
+                  strokeDasharray={alternate ? '7 5' : undefined}
+                  strokeDashoffset={alternate ? 3.5 : undefined}
+                  pathLength={alternate ? dashLength(path) : undefined}
+                  strokeWidth={Math.min(3, 2 / z)}
+                  d={d}
+                  markerEnd={'url(#' + arrow + ')'}
+                />
+              );
+            })}
             {wires.map((w) => {
               let a = ids.get(w.from!),
                 b = ids.get(w.to!);
@@ -3026,17 +3038,18 @@ export function Pinraft({
                 if (wireDrag.side === 'start') a = target;
                 else b = target;
               }
-              const path = connector(a, b, ids, w.routing);
-              const { x, y, tx, ty } = connectionEnds(a, b, ids);
+              const offset = activeWire?.id === w.id && wireDrag ? 0 : wireOffsets.get(w.id);
+              const path = connector(a, b, ids, w.routing, offset);
+              const { x, y, tx, ty } = connectionEnds(a, b, ids, offset);
               const active = activeWire?.id === w.id;
               return (
                 <g key={w.id}>
                   <path
                     d={path}
                     fill="none"
-                    stroke={active ? '#295be0' : '#6757ea'}
-                    strokeWidth={(active ? 3 : 2) / z}
-                    markerEnd={'url(#' + arrow + ')'}
+                    stroke={active ? selectedLinkColor : linkColor}
+                    strokeWidth={(active ? 2.5 : 2) / z}
+                    markerEnd={'url(#' + arrow + (active ? '-selected' : '') + ')'}
                   />
                   <path
                     data-wire={w.id}
@@ -3073,10 +3086,11 @@ export function Pinraft({
                         data-anchor={side}
                         cx={side === 'start' ? x : tx}
                         cy={side === 'start' ? y : ty}
-                        r={6 / z}
-                        fill="white"
-                        stroke="#295be0"
-                        strokeWidth={2 / z}
+                        r={(side === 'start' ? 5 : 12) / z}
+                        fill={side === 'start' ? 'white' : 'transparent'}
+                        stroke={selectedLinkColor}
+                        strokeOpacity={side === 'start' ? 1 : 0.6}
+                        strokeWidth={(side === 'start' ? 2 : 1.5) / z}
                         style={{ pointerEvents: 'all', cursor: 'crosshair' }}
                       />
                     ))}
@@ -3096,9 +3110,10 @@ export function Pinraft({
                       data-anchor={side}
                       cx={side === 'start' ? x : tx}
                       cy={side === 'start' ? y : ty}
-                      r={6 / z}
-                      fill="white"
-                      stroke="#6757ea"
+                      r={(side === 'start' ? 5 : 10) / z}
+                      fill={side === 'start' ? 'white' : 'transparent'}
+                      strokeOpacity={side === 'start' ? 1 : 0.6}
+                      stroke={linkColor}
                       strokeDasharray={alternate ? `${4 / z} ${2 / z}` : undefined}
                       strokeWidth={2 / z}
                       style={{ pointerEvents: 'all', cursor: 'crosshair' }}
@@ -3306,7 +3321,7 @@ export function Pinraft({
           {(['curve', 'straight', 'elbow'] as const).map((route) => (
             <button
               key={route}
-              aria-pressed={activeWire.routing === route}
+              aria-pressed={(activeWire.routing ?? 'curve') === route}
               onClick={() => board.update(activeWire.id, { routing: route })}
             >
               {route}
@@ -4689,11 +4704,11 @@ export function Pinraft({
             onClick={() =>
               download(
                 new Blob([JSON.stringify(board.graph())], { type: 'application/json' }),
-                name + '.pinraft',
+                name + '.foldot',
               )
             }
           >
-            Save .pinraft
+            Save .foldot
           </button>
           {picked.length > 0 && (
             <button
@@ -4709,11 +4724,11 @@ export function Pinraft({
                 }
                 download(
                   new Blob([JSON.stringify(toGraph(part))], { type: 'application/json' }),
-                  name + '-selection.pinraft',
+                  name + '-selection.foldot',
                 );
               }}
             >
-              Selection .pinraft
+              Selection .foldot
             </button>
           )}
           {(onExportHTML || onExportPresentation) && <hr />}
@@ -4824,6 +4839,7 @@ export function Pinraft({
         <Player
           scene={play.preview ? projectScene(play.preview.data.shapes) : [...scene, ...wires]}
           variables={play.preview ? play.preview.data.variables : all.variables}
+          inspectVariables={!play.preview}
           initial={play.preview?.initial ?? play.start}
           flowOnly={play.preview?.flowOnly}
           layerKeys={play.preview?.layerKeys}

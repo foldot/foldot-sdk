@@ -1,3 +1,4 @@
+import { arrowTip, tipPath, linkColor } from './connector';
 import { compoundPath } from './boolean';
 import { paintCSS, gradientGeometry } from './paint';
 import { useId } from 'react';
@@ -8,7 +9,7 @@ import type { Shape, Board } from './model';
 import type { Components } from './editor';
 import { cellKey, tableHeaderRows } from './canvas-table';
 import { Photo } from './crop';
-import { linePath } from './scene';
+import { lineParts } from './scene';
 import { pathData } from './curves';
 import { isPolygon, strokeDash, polygonPoints } from './geometry';
 function styled(s: Shape) {
@@ -48,19 +49,21 @@ export const Visual = memo(function Visual({
   if (s.kind === 'line' || s.kind === 'arrow') {
     const w = s.width,
       h = s.height;
-    const path = linePath(s);
+    const { shaft, tip } = lineParts(s);
     return (
-      <svg width={w} height={h}>
-        <path className="pr-hit" stroke="transparent" strokeWidth="14" d={path} />
-        <path
-          stroke={s.noStroke ? 'none' : s.fill}
-          strokeDasharray={strokeDash(s)}
-          strokeWidth={s.weight ?? 2}
-          fill="none"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d={path}
-        />
+      <svg
+        width={w}
+        height={h}
+        style={{ overflow: 'visible' }}
+        fill="none"
+        stroke={s.fill}
+        strokeWidth={s.weight ?? 2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path className="pr-hit" stroke="transparent" strokeWidth="14" d={shaft} />
+        <path strokeDasharray={strokeDash(s)} d={shaft} />
+        {tip && <path d={tip} />}
       </svg>
     );
   }
@@ -216,4 +219,19 @@ export function box(s: Shape) {
           : paintCSS(s),
     transform: 'rotate(' + s.angle + 'rad)',
   };
+}
+
+export function ArrowMarker({ id, color = linkColor }: { id: string; color?: string }) {
+  return (
+    <marker id={id} {...arrowTip}>
+      <path
+        d={tipPath}
+        fill="none"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </marker>
+  );
 }

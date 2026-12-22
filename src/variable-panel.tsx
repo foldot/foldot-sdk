@@ -1,60 +1,18 @@
+import { ValueField } from './value-field';
 import { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
-import type { Board, Shape, PrototypeVariable, VariableValue, Condition } from './model';
-
-function ValueField({
-  label,
-  value,
-  commit,
-}: {
-  label: string;
-  value: VariableValue;
-  commit: (v: VariableValue) => void;
-}) {
-  if (typeof value === 'boolean')
-    return (
-      <label>
-        {label}
-        <select value={String(value)} onChange={(e) => commit(e.target.value === 'true')}>
-          <option value="true">True</option>
-          <option value="false">False</option>
-        </select>
-      </label>
-    );
-  return (
-    <label>
-      {label}
-      <input
-        key={JSON.stringify(value)}
-        type={typeof value === 'number' ? 'number' : 'text'}
-        step="any"
-        maxLength={256}
-        defaultValue={value}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === 'Escape') {
-            e.stopPropagation();
-            e.currentTarget.value = String(value);
-            e.currentTarget.blur();
-          }
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            e.currentTarget.blur();
-          }
-        }}
-        onBlur={(e) => {
-          const el = e.currentTarget;
-          const next = typeof value === 'number' ? el.valueAsNumber : el.value;
-          if (typeof next === 'number' && (!Number.isFinite(next) || Math.abs(next) >= 1e8)) {
-            el.value = String(value);
-            return;
-          }
-          if (next !== value) commit(next);
-        }}
-      />
-    </label>
-  );
-}
+import { Pencil, Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
+import {
+  assignmentSteps,
+  conditionTests,
+  orderedAssignment,
+  branchCondition,
+  maxRuleSteps,
+  type Board,
+  type Shape,
+  type PrototypeVariable,
+  type VariableTest,
+  type VariableWrite,
+} from './model';
 
 function VariableForm({
   board,
@@ -68,6 +26,12 @@ function VariableForm({
   const [name, rename] = useState(original?.name ?? '');
   const [kind, pick] = useState<string>(original ? typeof original.initial : 'boolean');
   const [initial, change] = useState(String(original?.initial ?? false));
+  const [on, setOn] = useState(original?.labels?.on ?? '');
+  const [off, setOff] = useState(original?.labels?.off ?? '');
+  const labels =
+    kind === 'boolean' && (on.trim() || off.trim())
+      ? { on: on.trim() || 'Yes', off: off.trim() || 'No' }
+      : undefined;
   const [error, warn] = useState('');
   const value = kind === 'boolean' ? initial === 'true' : kind === 'number' ? Number(initial) : initial;
   function submit() {
@@ -81,12 +45,18 @@ function VariableForm({
     try {
       if (original) {
         const live = board.get().variables?.find((v) => v.id === original.id);
-        if (!live || live.name !== original.name || live.initial !== original.initial) {
+        if (
+          !live ||
+          live.name !== original.name ||
+          live.initial !== original.initial ||
+          live.labels?.on !== original.labels?.on ||
+          live.labels?.off !== original.labels?.off
+        ) {
           warn('Variable changed. Cancel and reopen to see the latest value.');
           return;
         }
-        board.updateVariable(original.id, { name, initial: value });
-      } else board.createVariable(name, value);
+        board.updateVariable(original.id, { name, initial: value, labels });
+      } else board.createVariable(name, value, undefined, labels);
       close();
     } catch {
       warn('Choose a unique name and a valid value.');
@@ -150,6 +120,30 @@ function VariableForm({
           />
         )}
       </label>
+      {kind === 'boolean' && (
+        <div className="pr-variable-fields">
+          <label>
+            True label
+            <input
+              type="text"
+              maxLength={80}
+              value={on}
+              placeholder="Yes"
+              onChange={(e) => setOn(e.currentTarget.value)}
+            />
+          </label>
+          <label>
+            False label
+            <input
+              type="text"
+              maxLength={80}
+              value={off}
+              placeholder="No"
+              onChange={(e) => setOff(e.currentTarget.value)}
+            />
+          </label>
+        </div>
+      )}
       {error && <small role="alert">{error}</small>}
       <div className="pr-variable-row">
         <button type="button" onClick={close}>
@@ -170,16 +164,213 @@ const comparisons = {
   gte: 'At least',
 };
 
+function replaceAt<T>(items: readonly T[], index: number, item: T | undefined) {
+  const next = items.slice();
+  if (item === undefined) next.splice(index, 1);
+  else next[index] = item;
+  return next;
+}
+
+function ActionRow({
+  steps,
+  index,
+  variables,
+  save,
+}: {
+  steps: VariableWrite[];
+  index: number;
+  variables: PrototypeVariable[];
+  save: (next: VariableWrite[]) => void;
+}) {
+  const step = steps[index];
+  const current = variables.find((v) => v.id === step?.variable);
+  const multi = steps.length > 1;
+  const suffix = index ? ' ' + (index + 1) : '';
+  function update(next?: VariableWrite) {
+    save(replaceAt(steps, index, next));
+  }
+  function move(delta: number) {
+    const next = steps.slice();
+    next.splice(index + delta, 0, ...next.splice(index, 1));
+    save(next);
+  }
+  return (
+    <div className="pr-rule-step">
+      {multi && (
+        <div className="pr-rule-tools">
+          <strong>Action {index + 1}</strong>
+          <button
+            type="button"
+            disabled={!index}
+            aria-label={`Move action ${index + 1} up`}
+            onClick={() => move(-1)}
+          >
+            <ArrowUp />
+          </button>
+          <button
+            type="button"
+            disabled={index === steps.length - 1}
+            aria-label={`Move action ${index + 1} down`}
+            onClick={() => move(1)}
+          >
+            <ArrowDown />
+          </button>
+          <button type="button" aria-label={`Remove action ${index + 1}`} onClick={() => update()}>
+            <Trash2 />
+          </button>
+        </div>
+      )}
+      <label>
+        Set on click
+        <select
+          aria-label={'Set on click' + suffix}
+          value={step?.variable ?? ''}
+          onChange={(e) => {
+            const v = variables.find((v) => v.id === e.target.value);
+            update(v ? { variable: v.id, op: 'set', value: v.initial } : undefined);
+          }}
+        >
+          {!multi && <option value="">No change</option>}
+          {variables.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {step && current && (
+        <div className="pr-variable-fields">
+          <label>
+            Operation
+            <select
+              aria-label={'Operation' + suffix}
+              value={step.op}
+              onChange={(e) => {
+                const op = e.target.value,
+                  variable = current.id;
+                update(
+                  op === 'toggle'
+                    ? { op, variable }
+                    : op === 'add'
+                      ? { op, variable, value: 1 }
+                      : { op: 'set', variable, value: current.initial },
+                );
+              }}
+            >
+              <option value="set">Set</option>
+              {typeof current.initial === 'number' && <option value="add">Add</option>}
+              {typeof current.initial === 'boolean' && <option value="toggle">Toggle</option>}
+            </select>
+          </label>
+          {step.op !== 'toggle' && (
+            <ValueField
+              label={(step.op === 'add' ? 'Amount' : 'Set value') + suffix}
+              value={step.value}
+              commit={(value) =>
+                update(step.op === 'add' ? { ...step, value: Number(value) } : { ...step, value })
+              }
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TestRow({
+  tests,
+  index,
+  variables,
+  save,
+}: {
+  tests: VariableTest[];
+  index: number;
+  variables: PrototypeVariable[];
+  save: (next: VariableTest[]) => void;
+}) {
+  const test = tests[index];
+  const multi = tests.length > 1;
+  const suffix = index ? ' ' + (index + 1) : '';
+  function update(next?: VariableTest) {
+    save(replaceAt(tests, index, next));
+  }
+  return (
+    <div className="pr-rule-step">
+      {multi && (
+        <div className="pr-rule-tools">
+          <strong>Condition {index + 1}</strong>
+          <button type="button" aria-label={`Remove condition ${index + 1}`} onClick={() => update()}>
+            <Trash2 />
+          </button>
+        </div>
+      )}
+      <label>
+        Branch on
+        <select
+          aria-label={'Branch on' + suffix}
+          value={test?.variable ?? ''}
+          onChange={(e) => {
+            const v = variables.find((v) => v.id === e.target.value);
+            update(v ? { variable: v.id, op: 'eq', value: v.initial } : undefined);
+          }}
+        >
+          {!multi && <option value="">Always go to destination</option>}
+          {variables.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {test && (
+        <div className="pr-variable-fields">
+          <label>
+            Compare
+            <select
+              aria-label={'Compare' + suffix}
+              value={test.op}
+              onChange={(e) => update({ ...test, op: e.target.value as VariableTest['op'] })}
+            >
+              {Object.entries(comparisons)
+                .filter(([id]) => id === 'eq' || id === 'ne' || typeof test.value === 'number')
+                .map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <ValueField
+            label={'Test value' + suffix}
+            value={test.value}
+            commit={(value) => update({ ...test, value })}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function VariablePanel({ board, item, frames = [] }: { board: Board; item: Shape; frames?: Shape[] }) {
   const [editing, edit] = useState<PrototypeVariable | 'new'>();
   const [removing, remove] = useState<string>();
   const [error, warn] = useState('');
   const data = board.get(),
     list = data.variables ?? [];
-  const lookup = (id: string) => list.find((v) => v.id === id);
   const action = item.assignment,
     test = item.condition;
-  const current = action && lookup(action.variable);
+  const steps = assignmentSteps(action);
+  const tests = conditionTests(test);
+  function saveActions(next: VariableWrite[]) {
+    update({ assignment: next.length ? orderedAssignment(next) : undefined });
+  }
+  function saveTests(next: VariableTest[]) {
+    update({
+      condition: next.length
+        ? branchCondition(next, test?.otherwise ?? choices[0].id, test?.match)
+        : undefined,
+    });
+  }
   const choices = frames.filter((f) => f.id !== item.to);
   const canBranch =
     frames.some((f) => f.id === item.to) &&
@@ -193,7 +384,13 @@ export function VariablePanel({ board, item, frames = [] }: { board: Board; item
   function update(patch: Partial<Shape>) {
     try {
       const live = board.get().shapes.find((s) => s.id === item.id);
-      if (!live || live.locked) throw Error();
+      if (
+        !live ||
+        live.locked ||
+        ('assignment' in patch && live.assignment !== action) ||
+        ('condition' in patch && live.condition !== test)
+      )
+        throw Error();
       board.update(item.id, patch);
       warn('');
     } catch {
@@ -204,6 +401,16 @@ export function VariablePanel({ board, item, frames = [] }: { board: Board; item
     <details className="pr-variables">
       <summary>
         Prototype variables <span>{list.length}</span>
+        {(steps.length > 1 || tests.length > 1) && (
+          <small className="pr-rule-count">
+            {[
+              steps.length && steps.length + (steps.length === 1 ? ' action' : ' actions'),
+              tests.length && tests.length + (tests.length === 1 ? ' condition' : ' conditions'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </small>
+        )}
       </summary>
       <div>
         {!!list.length && item.parent && (
@@ -225,107 +432,63 @@ export function VariablePanel({ board, item, frames = [] }: { board: Board; item
                 )}
               </>
             )}
-            <label>
-              Set on click
+            {Array.from({ length: steps.length || 1 }, (_, i) => (
+              <ActionRow key={i} steps={steps} index={i} variables={list} save={saveActions} />
+            ))}
+            {steps.length > 0 && steps.length < maxRuleSteps && (
               <select
-                value={action?.variable ?? ''}
+                value=""
+                aria-label="Add action"
                 onChange={(e) => {
-                  const v = lookup(e.target.value);
-                  update({ assignment: v ? { variable: v.id, op: 'set', value: v.initial } : undefined });
+                  const v = list.find((v) => v.id === e.target.value);
+                  if (v) saveActions([...steps, { variable: v.id, op: 'set', value: v.initial }]);
                 }}
               >
-                <option value="">No change</option>
+                <option disabled value="">
+                  + Add action
+                </option>
                 {options}
               </select>
-            </label>
-            {action && current && (
-              <div className="pr-variable-fields">
-                <label>
-                  Operation
-                  <select
-                    value={action.op}
-                    onChange={(e) => {
-                      const op = e.target.value;
-                      const variable = current.id;
-                      update({
-                        assignment:
-                          op === 'toggle'
-                            ? { op, variable }
-                            : op === 'add'
-                              ? { op, variable, value: 1 }
-                              : { op: 'set', variable, value: current.initial },
-                      });
-                    }}
-                  >
-                    <option value="set">Set</option>
-                    {typeof current.initial === 'number' && <option value="add">Add</option>}
-                    {typeof current.initial === 'boolean' && <option value="toggle">Toggle</option>}
-                  </select>
-                </label>
-                {action.op !== 'toggle' && (
-                  <ValueField
-                    label={action.op === 'add' ? 'Amount' : 'Set value'}
-                    value={action.value}
-                    commit={(value) =>
-                      update({
-                        assignment:
-                          action.op === 'add' ? { ...action, value: Number(value) } : { ...action, value },
-                      })
-                    }
-                  />
-                )}
-              </div>
             )}
             {(canBranch || test) && (
-              <label>
-                Branch on
-                <select
-                  value={test?.variable ?? ''}
-                  onChange={(e) => {
-                    const v = lookup(e.target.value);
-                    update({
-                      condition: v
-                        ? {
-                            variable: v.id,
-                            op: 'eq',
-                            value: v.initial,
-                            otherwise: test?.otherwise ?? choices[0].id,
-                          }
-                        : undefined,
-                    });
-                  }}
-                >
-                  <option value="">Always go to destination</option>
-                  {options}
-                </select>
-              </label>
+              <>
+                {tests.length > 1 && test && (
+                  <label>
+                    Match conditions
+                    <select
+                      aria-label="Match conditions"
+                      value={test.match}
+                      onChange={(e) =>
+                        update({ condition: { ...test, match: e.target.value as 'all' | 'any' } })
+                      }
+                    >
+                      <option value="all">All conditions</option>
+                      <option value="any">Any condition</option>
+                    </select>
+                  </label>
+                )}
+                {Array.from({ length: tests.length || 1 }, (_, i) => (
+                  <TestRow key={i} tests={tests} index={i} variables={list} save={saveTests} />
+                ))}
+              </>
             )}
             {test && (
               <>
-                <div className="pr-variable-fields">
-                  <label>
-                    Compare
-                    <select
-                      value={test.op}
-                      onChange={(e) =>
-                        update({ condition: { ...test, op: e.target.value as Condition['op'] } })
-                      }
-                    >
-                      {Object.entries(comparisons)
-                        .filter(([id]) => id === 'eq' || id === 'ne' || typeof test.value === 'number')
-                        .map(([id, label]) => (
-                          <option key={id} value={id}>
-                            {label}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <ValueField
-                    label="Test value"
-                    value={test.value}
-                    commit={(value) => update({ condition: { ...test, value } })}
-                  />
-                </div>
+                {tests.length < maxRuleSteps && (
+                  <select
+                    value=""
+                    aria-label="Add condition"
+                    onChange={(e) => {
+                      const v = list.find((v) => v.id === e.target.value);
+                      if (v) saveTests([...tests, { variable: v.id, op: 'eq', value: v.initial }]);
+                    }}
+                  >
+                    <option disabled value="">
+                      + Add condition
+                    </option>
+                    {options}
+                  </select>
+                )}
                 <label>
                   Otherwise
                   <select
@@ -345,8 +508,8 @@ export function VariablePanel({ board, item, frames = [] }: { board: Board; item
                   </select>
                 </label>
                 <small>
-                  {action ? 'Set the value first. ' : ''}A match follows Destination. The dashed link shows
-                  the other path.
+                  {action ? 'Actions run in order before testing. ' : ''}A match follows Destination. The
+                  dashed link shows the other path.
                 </small>
               </>
             )}
@@ -362,7 +525,10 @@ export function VariablePanel({ board, item, frames = [] }: { board: Board; item
           <div key={v.id} className="pr-variable-row">
             {removing === v.id ? (
               <>
-                <small>Remove {v.name} and its bindings, including conditional links?</small>
+                <small>
+                  Remove {v.name} and its bindings? Affected action lists and conditional links will be
+                  removed.
+                </small>
                 <button onClick={() => remove(undefined)}>Cancel</button>
                 <button
                   onClick={() => {
