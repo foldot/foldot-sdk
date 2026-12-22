@@ -3,6 +3,7 @@ export * from './sync';
 export * from './editor';
 export * from './canvas-table';
 export { arrangeBoxes, noteLines } from './arrange';
+export { wireOffset, wireLabelPercent } from './waypoints';
 export { diagramPaths } from './connector';
 export { projectScene, download } from './scene';
 export type { Command, EditorContext, Extension } from './inspector';

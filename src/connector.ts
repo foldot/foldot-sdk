@@ -1,3 +1,4 @@
+import { traceWire, type Endpoints as Ends } from './waypoints';
 import { isPolygon, polygonPoints } from './geometry';
 import { rotatedBounds } from './viewport';
 import type { Shape } from './contract';
@@ -23,7 +24,6 @@ export function svgArrowTip(id = 'arrow', color = linkColor, both = false) {
   return `<marker id="${id}" ${attributes}><path d="${tipPath}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
 }
 
-type Ends = { x: number; y: number; tx: number; ty: number; vertical?: boolean; below?: number };
 export type Ports = { start?: number; end?: number; bend?: number };
 
 // Intersect a horizontal or vertical scan line with the painted outline.
@@ -176,32 +176,9 @@ export function aroundRow(x: number, y: number, tx: number, ty: number, below: n
   return `M ${x} ${y} C ${x} ${below} ${x + turn} ${below} ${mid} ${below} C ${tx - turn} ${below} ${tx} ${below} ${tx} ${ty}`;
 }
 export function connectorPath(ends: Ends, routing: Shape['routing'] = 'curve', bend = 0) {
-  const { x, y, tx, ty, vertical, below } = ends;
-  if (routing === 'straight') return `M ${x} ${y} L ${tx} ${ty}`;
-  if (routing === 'elbow')
-    return vertical
-      ? `M ${x} ${y} V ${(y + ty) / 2} H ${tx} V ${ty}`
-      : `M ${x} ${y} H ${(x + tx) / 2} V ${ty} H ${tx}`;
-  if (below !== undefined) return aroundRow(x, y, tx, ty, below);
-  // A fixed minimum handle turns short connections inside out. Scale both
-  // handles by the gap, adapting the shoulder for steep approaches.
-  const main = vertical ? ty - y : tx - x;
-  const across = vertical ? tx - x : ty - y;
-  const k = main * (0.43 + 0.19 * Math.min(1, Math.abs(across) / (Math.abs(main) || 1)));
-  if (bend) {
-    // Split the automatic cubic at t=.5 and shift the join and its handles
-    // together. The tip keeps its tangent, even on a very short connector.
-    const mx = (x + tx) / 2 + (vertical ? bend : 0),
-      my = (y + ty) / 2 + (vertical ? 0 : bend);
-    const dx = (tx - x - (vertical ? 0 : k)) / 4,
-      dy = (ty - y - (vertical ? k : 0)) / 4;
-    const hx = vertical ? 0 : k / 2,
-      hy = vertical ? k / 2 : 0;
-    return `M ${x} ${y} C ${x + hx} ${y + hy} ${mx - dx} ${my - dy} ${mx} ${my} C ${mx + dx} ${my + dy} ${tx - hx} ${ty - hy} ${tx} ${ty}`;
-  }
-  return vertical
-    ? `M ${x} ${y} C ${x} ${y + k} ${tx} ${ty - k} ${tx} ${ty}`
-    : `M ${x} ${y} C ${x + k} ${y} ${tx - k} ${ty} ${tx} ${ty}`;
+  const { x, y, tx, ty, below } = ends;
+  if (routing === 'curve' && below !== undefined) return aroundRow(x, y, tx, ty, below);
+  return traceWire(ends, routing, bend).d;
 }
 export function connector(a: Shape, b: Shape, ids: ReadonlyMap<string, Shape>, routing?: Shape['routing']) {
   return connectorPath(connectionEnds(a, b, ids), routing);
@@ -210,13 +187,22 @@ export function connector(a: Shape, b: Shape, ids: ReadonlyMap<string, Shape>, r
 export function wirePath(w: Shape, a: Shape, b: Shape, ids: ReadonlyMap<string, Shape>, ports?: Ports) {
   const ends = connectionEnds(a, b, ids, ports, true);
   const bend = (w.routing ?? 'curve') === 'curve' ? (w.bend ?? ports?.bend ?? 0) : 0;
-  return routeWire(ends, w.routing, bend);
+  return routeWire(ends, w.routing, bend, w.waypoints, w.labelPercent);
 }
-export function routeWire(ends: Ends, routing: Shape['routing'], bend: number) {
-  const { x, y, tx, ty, vertical } = ends;
-  const mx = (x + tx) / 2 + (vertical ? bend : 0),
-    my = (y + ty) / 2 + (vertical ? 0 : bend);
-  return { ...ends, mx, my, bend, d: connectorPath(ends, routing, bend) };
+export function routeWire(
+  ends: Ends,
+  routing: Shape['routing'],
+  bend: number,
+  waypoints?: Shape['waypoints'],
+  labelPercent?: number,
+) {
+  return traceWire(
+    ends,
+    routing,
+    waypoints?.length || routing === 'elbow' || routing === 'straight' ? 0 : bend,
+    waypoints,
+    labelPercent,
+  );
 }
 
 /** Layout visible diagram wires against projected nodes on one page. Pass wires in paint order. */
@@ -240,10 +226,14 @@ export function diagramPaths(
 export function bendBounds(paths: ReturnType<typeof diagramPaths>) {
   const bounds = [];
   for (const p of paths.values()) {
+    if (p.bounds) {
+      bounds.push(p.bounds);
+      continue;
+    }
     if (!p.bend) continue;
     const dx = p.vertical ? Math.abs(p.tx - p.x) / 4 : 0,
       dy = p.vertical ? 0 : Math.abs(p.ty - p.y) / 4;
-    bounds.push({ x: p.mx - dx, y: p.my - dy, width: dx * 2, height: dy * 2 });
+    bounds.push({ x: p.grips[0].x - dx, y: p.grips[0].y - dy, width: dx * 2, height: dy * 2 });
   }
   return bounds;
 }
@@ -265,16 +255,12 @@ export const patterns = {
   'dash-dot': [5, 2.5, 0.08, 2.5],
 };
 export function wirePaint(s: Shape, path: ReturnType<typeof wirePath>, zoom = 1, selected = false) {
-  const { x, y, mx, my, tx, ty } = path;
+  const { length } = path;
   const stroke =
     s.stroke && /^#[0-9a-f]{6}$/i.test(s.stroke) ? s.stroke : selected ? selectedLinkColor : linkColor;
   const strokeWidth = ((s.weight ?? 2) + (selected ? 0.5 : 0)) / zoom;
   const pattern = patterns[s.dash ?? 'solid'].map((n) => n * strokeWidth);
   const period = pattern.reduce((a, b) => a + b, 0);
-  const length =
-    s.routing === 'elbow'
-      ? Math.abs(tx - x) + Math.abs(ty - y)
-      : Math.hypot(mx - x, my - y) + Math.hypot(tx - mx, ty - my);
   return {
     stroke,
     strokeWidth,

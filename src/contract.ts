@@ -197,6 +197,10 @@ export type Shape = {
   from?: string;
   /** Curve midpoint offset in board units. Positive is down for horizontal links, right for vertical. */
   bend?: number;
+  /** Ordered offsets from the midpoint of the two attachment points, in board units. */
+  waypoints?: [number, number][];
+  /** Label distance along the route, in whole percentages from the source. */
+  labelPercent?: number;
   routing?: 'straight' | 'elbow' | 'curve';
   replyTo?: string;
   /** Root comment target. x and y retain the last explicit page position. */
@@ -364,7 +368,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing bend replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing bend waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -735,6 +739,19 @@ export function validate(data: DocumentData) {
       (s.kind === 'wire'
         ? !key(s.from) || !key(s.to) || s.from === s.to || !!s.parent || !!s.instanceOf
         : s.from !== undefined) ||
+      (s.waypoints !== undefined &&
+        (s.kind !== 'wire' ||
+          !Array.isArray(s.waypoints) ||
+          s.waypoints.length < 1 ||
+          s.waypoints.length > 32 ||
+          !Array.from(s.waypoints).every(
+            (pair) => Array.isArray(pair) && pair.length === 2 && number(pair[0]) && number(pair[1]),
+          ))) ||
+      (s.labelPercent !== undefined &&
+        (s.kind !== 'wire' ||
+          !Number.isInteger(s.labelPercent) ||
+          s.labelPercent < 5 ||
+          s.labelPercent > 95)) ||
       (s.bend !== undefined && (s.kind !== 'wire' || !number(s.bend) || Math.abs(s.bend) > 10000)) ||
       (s.routing !== undefined &&
         (s.kind !== 'wire' || !['straight', 'elbow', 'curve'].includes(s.routing))) ||

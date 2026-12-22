@@ -99,6 +99,10 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
 
+## 途经点和沿线标签
+
+在 main 上，`waypoints` 保存 1 至 32 对坐标，原点为两端落点的中点。`diagramPaths` 返回途经点和各段可插入新点的位置。用 `wireOffset` 将画布坐标转换为偏移，用 `wireLabelPercent` 将指针位置投影到连线上。`labelPercent` 是从起点量起的整数百分比，范围 5 至 95。反向时会同步翻转点序和标签位置。删除途经点属性会恢复单弯曲线。多个点作为一组同步，离线同时修改同一组点时需要协调。[可编译示例](README.md#waypoints-and-labels)需要三端配套的 main 版本。
+
 ## 贝塞尔连线
 
 用 `board.update(edge.id, { bend: -44 })` 调整曲线中点。横向连线正值向下，纵向连线正值向右，单位是画布坐标。零值固定在正中，设成 `undefined` 恢复自动分流。直线和折线会保留这个值。编辑器、播放器和 SVG 导出使用相同的路径计算。外部应用可用 [diagramPaths](README.md#editable-diagram-paths) 获取每条连线的路径、端点和标签坐标。可运行[印刷审稿示例](examples/print-desk.mjs)生成对应画板。协作时请一起升级编辑器和服务端。

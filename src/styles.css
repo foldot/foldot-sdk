@@ -3633,3 +3633,64 @@
     600 12px/1.2 system-ui,
     sans-serif;
 }
+
+.pr-point-tools,
+.pr-connector-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.pr-root .pr-point-tools button,
+.pr-root .pr-connector-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 6px;
+}
+.pr-point-tools select {
+  background: #f1f5f9;
+  font-size: 12px;
+}
+.pr-point-tools span {
+  font-size: 12px;
+}
+.pr-connector-tools {
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e6e9f1;
+  margin-bottom: 4px;
+}
+.pr-root .pr-connector-tools button {
+  flex: 1;
+  background: #f4f6fb;
+}
+.pr-root .pr-connector-tools button:hover {
+  background: #def5f0;
+  color: #00665f;
+}
+@container (max-width:680px) {
+  .pr-point-tools span {
+    display: none;
+  }
+}
+@container (max-width:480px) {
+  .pr-root .pr-routing[aria-label='Connector'] {
+    column-gap: 2px;
+    row-gap: 5px;
+  }
+  .pr-root .pr-routing[aria-label='Connector'] > button {
+    min-width: 30px;
+    padding: 0 6px;
+  }
+  .pr-root .pr-routing[aria-label='Connector'] input[aria-label='Connector label'] {
+    width: 84px;
+  }
+  .pr-root .pr-routing[aria-label='Connector'] .pr-point-tools button {
+    min-width: 28px;
+    padding: 0 4px;
+  }
+  .pr-root .pr-point-tools select {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+}

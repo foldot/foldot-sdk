@@ -110,13 +110,39 @@ export const labelAnchor = paths.get(edge.id)
 board.destroy()
 ~~~
 
-A wire stores only its optional `bend` offset in board units, from −10000 to 10000. Positive moves the midpoint down on horizontal routes or right on vertical routes. Set it to zero to center the midpoint or `undefined` to restore automatic routing. The renderer computes ports and control points as nodes move. Straight and elbow routes ignore the offset. Use matching main builds when exchanging files or collaborating with manual bends.
+A wire with no waypoints can store a `bend` offset in board units, from −10000 to 10000. Positive moves the midpoint down on horizontal routes or right on vertical routes. Set it to zero to center the midpoint or `undefined` to restore automatic routing. The renderer computes ports and control points as nodes move. Straight and elbow routes ignore the offset. Use matching main builds when exchanging files or collaborating with manual bends.
 
 ### Wire styling and keyboard access
 
 On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dotted`, `short-dash`, `dashed`, `long-dash` or `dash-dot` for `dash`. The `arrowheads` property accepts `none`, `end` (default) or `both`. Use a six-digit hex `stroke` and numeric `weight`. For example, `board.update(edge.id, { dash: 'dash-dot', weight: 3, stroke: '#008575', arrowheads: 'both' })` is one undo step. The stroke pattern applies only to the shaft. Serialized data retains the bend when switching routes.
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
+
+### Waypoints and labels
+
+On main, a wire can store up to 32 ordered `waypoints`. Each pair is an offset in board units from the midpoint of the two attachment points. This lets a translated copy keep its shape. `diagramPaths` returns the absolute point coordinates in `points` and insertion positions in `grips`. Use `wireOffset` to turn a board position into a stored pair. `wireLabelPercent` projects a board position onto the route. Store the result as an integer `labelPercent` from 5 to 95.
+
+~~~tsx
+import { Board, connectShapes, diagramPaths, shape, wireOffset, wireLabelPercent } from '@foldot/react'
+
+const a = shape('rect', 0, 0)
+const b = shape('ellipse', 540, 20)
+const board = new Board({version: 1, title: 'Print', shapes: [a, b]})
+const added = connectShapes(board, a.id, b.id, {routing: 'curve'})
+if (added.ok) {
+  const edge = added.edge
+  const nodes = new Map([a, b].map(s => [s.id, s]))
+  const route = diagramPaths([edge], nodes).get(edge.id)!
+  const waypoints = [wireOffset(route, {x: 290, y: -45}), wireOffset(route, {x: 415, y: -45})]
+  const next = {...edge, waypoints}
+  const path = diagramPaths([next], nodes).get(edge.id)!
+  board.update(edge.id, {waypoints, text: 'Ready', labelPercent: wireLabelPercent(next, path, {x: 320, y: -45})})
+}
+export const graph = board.graph()
+board.destroy()
+~~~
+
+Clear the list with `waypoints: undefined` to resume the existing single-bend route. Pass an existing `edgeId` to `connectShapes` to reverse a wire. Its waypoint order and label percentage are mirrored in the same edit. The routing option applies to new wires only. Waypoints merge as a single list, independently of label text and style. Use matching main builds. Alpha.80 SDK packages do not contain this API. See [Release routes](examples/route-map.mjs).
 
 ### Diagram connection rules
 

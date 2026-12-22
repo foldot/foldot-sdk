@@ -68,7 +68,13 @@ const groups: Record<string, readonly Entry[]> = {
     ['Edit label', 'Enter'],
     ['Decrease bend', '['],
     ['Increase bend', ']'],
-    ['Reset bend', 'Shift 0'],
+    ['Add waypoint', 'Shift W'],
+    ['Next waypoint', 'W'],
+    ['Move selected point', '←↑↓→'],
+    ['Remove waypoint', 'Shift X'],
+    ['Move label toward start', 'Shift ,'],
+    ['Move label toward end', 'Shift .'],
+    ['Reset connector path', 'Shift 0'],
   ],
   Playback: [
     ['Present', 'Shift Enter'],
@@ -211,7 +217,10 @@ export function ShortcutGuide({
             <section key={title}>
               <h3>{title}</h3>
               {title === 'Connectors' && (
-                <small>Select a connector to edit it. Drag the blue dot to bend a straight line.</small>
+                <small>
+                  Drag a blue point to move it. Drag a hollow point to add one. Double-click a point to remove
+                  it. Drag text along the line.
+                </small>
               )}
               {title === 'Getting started' && (
                 <small>Press F2, then type the letters on a control. Esc cancels.</small>

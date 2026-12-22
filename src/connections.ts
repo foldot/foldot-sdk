@@ -16,7 +16,7 @@ export function connectShapes(
   board: Board,
   from: string,
   to: string,
-  options: { edgeId?: string; rule?: ConnectionRule } = {},
+  options: { edgeId?: string; rule?: ConnectionRule; routing?: Shape['routing'] } = {},
 ): ConnectionResult {
   const data = board.get();
   const ids = new Map(data.shapes.map((s) => [s.id, s]));
@@ -61,7 +61,11 @@ export function connectShapes(
     }
     if (board.get() !== data) return reject('Board changed. Try connecting again.');
   }
-  const edge = previous ? { ...previous, from, to } : wire(source, target);
+  const edge = previous ? { ...previous, from, to } : wire(source, target, options.routing);
+  if (previous?.from === to && previous.to === from) {
+    if (previous.waypoints) edge.waypoints = [...previous.waypoints].reverse();
+    if (previous.labelPercent !== undefined) edge.labelPercent = 100 - previous.labelPercent;
+  }
   if (previous?.from !== from || previous?.to !== to) board.edit([edge]);
   return { ok: true, edge };
 }

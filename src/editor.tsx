@@ -1,3 +1,5 @@
+import { wireOffset, wireLabelPercent } from './waypoints';
+import { routes as routeTypes, RouteIcon, WaypointTools, WaypointHandles } from './route-controls';
 import { LineSettings, dashChoices, ends } from './line-settings';
 import { ShortcutGuide, KeyTips } from './shortcuts';
 import { ArrowMarker, DiagramLine } from './visual';
@@ -269,7 +271,14 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['image', 'Image', ImagePlus, 'I'],
 ];
 const chord = (event: KeyboardEvent) =>
-  (event.shiftKey ? 'Shift ' : '') + (event.code === 'Digit0' ? '0' : event.key.toUpperCase());
+  (event.shiftKey ? 'Shift ' : '') +
+  (event.code === 'Digit0'
+    ? '0'
+    : event.code === 'Comma'
+      ? ','
+      : event.code === 'Period'
+        ? '.'
+        : event.key.toUpperCase());
 const colors = ['#ffe893', '#ffb19b', '#dbd5ff', '#9be6d1', '#b0d7ff', '#ffffff', '#5346df', '#152f32'];
 const center = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
 type Point = { x: number; y: number; pressure?: number };
@@ -346,7 +355,18 @@ export function Foldot({
   const [showPointers, setPointers] = useState(true);
   const [sharing, shareView] = useState(false);
   const [following, follow] = useState<string>();
-  const [wireId, chooseWire] = useState<string>();
+  const [wireId, setWireId] = useState<string>();
+  const [nextRouting, setNextRouting] = useState<Shape['routing']>('curve');
+  const [pointIndex, setPointIndex] = useState(0);
+  function chooseWire(id?: string) {
+    setWireId(id);
+    setPointIndex(0);
+  }
+  const [wirePreview, showWirePreview] = useState<{
+    id: string;
+    waypoints?: Shape['waypoints'];
+    labelPercent?: number;
+  }>();
   const wires = useMemo(
     () =>
       all.shapes.filter((s) => s.kind === 'wire' && !s.hidden && (s.page ?? firstSheet.id) === current.id),
@@ -428,6 +448,10 @@ export function Foldot({
   const paths = useMemo(() => prototypePaths(ids, shown), [ids, folded]);
   const routes = useMemo(() => diagramPaths(wires, ids, shown), [wires, ids, folded]);
   const activePath = activeWire && routes.get(activeWire.id);
+  const latestRoutes = useRef(routes);
+  latestRoutes.current = routes;
+  const pointCount = activeWire?.waypoints?.length ?? 0;
+  const selectedPoint = Math.max(0, Math.min(pointCount - 1, pointIndex));
   const [bending, previewBend] = useState<number>();
   const bendValue = bending ?? activePath?.bend ?? 0;
   function styleWire(patch: Partial<Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads' | 'routing'>>) {
@@ -435,20 +459,65 @@ export function Foldot({
     const current = board.get().shapes.find((s) => s.id === activeWire.id);
     if (current && !current.locked && !current.hidden) board.update(current.id, patch);
   }
-  function setBend(w: Shape, bend?: number) {
+  function saveRoute(
+    w: Shape,
+    patch: Partial<Pick<Shape, 'waypoints' | 'bend' | 'routing' | 'labelPercent'>>,
+  ) {
     const current = board.get().shapes.find((s) => s.id === w.id);
+    const original = routes.get(w.id);
     if (
       !current ||
       current.locked ||
       current.hidden ||
+      !original ||
       current.from !== w.from ||
       current.to !== w.to ||
       current.routing !== w.routing ||
       current.bend !== w.bend ||
-      (current.bend === bend && current.routing !== 'straight')
+      current.labelPercent !== w.labelPercent ||
+      latestRoutes.current.get(w.id)?.d !== original.d ||
+      JSON.stringify(current.waypoints) !== JSON.stringify(w.waypoints)
     )
       return;
-    board.update(w.id, { bend, routing: 'curve' });
+    if (
+      Object.entries(patch).every(
+        ([key, value]) => JSON.stringify(current[key as keyof Shape]) === JSON.stringify(value),
+      )
+    )
+      return;
+    board.update(w.id, patch);
+  }
+  function setBend(w: Shape, bend?: number) {
+    saveRoute(w, { bend, routing: 'curve' });
+  }
+  function savePoints(w: Shape, points: NonNullable<Shape['waypoints']>, i: number) {
+    saveRoute(w, { waypoints: points.length ? points : undefined });
+    setPointIndex(Math.max(0, Math.min(i, points.length - 1)));
+  }
+  function addPoint(i = pointCount ? selectedPoint + 1 : 0) {
+    if (!activeWire || !activePath || pointCount >= 32) return;
+    const points = [...(activeWire.waypoints ?? [])];
+    points.splice(i, 0, wireOffset(activePath, activePath.grips[i]));
+    savePoints(activeWire, points, i);
+  }
+  function removePoint(i = selectedPoint) {
+    if (!activeWire?.waypoints) return;
+    savePoints(
+      activeWire,
+      activeWire.waypoints.filter((_, k) => i !== k),
+      i,
+    );
+  }
+  function resetRoute() {
+    if (activeWire) saveRoute(activeWire, { waypoints: undefined, bend: undefined, labelPercent: undefined });
+    setPointIndex(0);
+  }
+  function nudgePoint(dx: number, dy: number) {
+    if (!activeWire?.waypoints) return;
+    const points = [...activeWire.waypoints];
+    const [x, y] = points[selectedPoint];
+    points[selectedPoint] = [x + dx, y + dy];
+    savePoints(activeWire, points, selectedPoint);
   }
   const comments = useMemo(
     () => rawComments.map((s) => (s.anchor ? { ...s, ...pinLocation(s, ids) } : s)),
@@ -701,6 +770,7 @@ export function Foldot({
       pinching.current = false;
       dragWire(undefined);
       previewBend(undefined);
+      showWirePreview(undefined);
       drag.current = null;
       panning(false);
       guide({});
@@ -719,7 +789,8 @@ export function Foldot({
     insert([place(path)]);
     editPath(path.id);
   }
-  const mode = (t: Tool) => {
+  const mode = (t: Tool, routing: Shape['routing'] = 'curve') => {
+    if (t === 'connect') setNextRouting(routing);
     movePin(undefined);
     setNodes([]);
     chooseWire(undefined);
@@ -737,6 +808,7 @@ export function Foldot({
     penPointer.current = undefined;
     dragWire(undefined);
     previewBend(undefined);
+    showWirePreview(undefined);
     drag.current = null;
     guide({});
     trail([]);
@@ -868,7 +940,11 @@ export function Foldot({
   const currentRule = useRef(connectionRule);
   currentRule.current = connectionRule;
   function changeConnection(from: string, to: string, edgeId?: string) {
-    const result = connectShapes(board, from, to, { edgeId, rule: currentRule.current });
+    const result = connectShapes(board, from, to, {
+      edgeId,
+      rule: currentRule.current,
+      routing: nextRouting,
+    });
     if (!result.ok) {
       tell(result.reason);
       return;
@@ -1261,6 +1337,7 @@ export function Foldot({
         pinching.current = true;
         dragWire(undefined);
         previewBend(undefined);
+        showWirePreview(undefined);
         drag.current = null;
         preview([]);
         mark(undefined);
@@ -1351,6 +1428,39 @@ export function Foldot({
       );
       return;
     }
+    const insertAt = target.dataset.addPoint;
+    const via = target.dataset.waypoint;
+    if (
+      activeWire &&
+      activePath &&
+      !activeWire.locked &&
+      (via !== undefined || insertAt !== undefined) &&
+      !space.current &&
+      e.button === 0
+    ) {
+      const index = Number(via ?? insertAt);
+      const insert = insertAt !== undefined;
+      const origin = insert ? activePath.grips[index] : activePath.points[index];
+      if (!origin || (insert && pointCount >= 32)) return;
+      if (!insert) setPointIndex(index);
+      // An insertion can hide its own grip during the preview. Keep the drag on the stage.
+      if (insert) e.currentTarget.setPointerCapture(e.pointerId);
+      let next: Shape['waypoints'];
+      track(
+        (p) => {
+          if (!next && Math.hypot(p.x - at.x, p.y - at.y) < 3) return;
+          const pos = { x: origin.x + (p.x - at.x) / z, y: origin.y + (p.y - at.y) / z };
+          next = [...(activeWire.waypoints ?? [])];
+          next.splice(index, insert ? 0 : 1, wireOffset(activePath, pos));
+          showWirePreview({ id: activeWire.id, waypoints: next });
+        },
+        () => {
+          if (next) savePoints(activeWire, next, index);
+          else if (insert) addPoint(index);
+        },
+      );
+      return;
+    }
     if (
       activeWire &&
       activePath &&
@@ -1420,6 +1530,25 @@ export function Foldot({
     if (wireTarget && e.button === 0 && !space.current && ['select', 'pan'].includes(currentTool) && !port) {
       mode('select');
       chooseWire(wireTarget);
+      const label = target.dataset.wireLabel && wires.find((w) => w.id === wireTarget);
+      const path = routes.get(wireTarget);
+      if (label && path && !label.locked) {
+        let next: number | undefined;
+        track(
+          (p) => {
+            if (next === undefined && Math.hypot(p.x - at.x, p.y - at.y) < 4) return;
+            next = wireLabelPercent(label, path, {
+              x: path.mx + (p.x - at.x) / z,
+              y: path.my + (p.y - at.y) / z,
+            });
+            showWirePreview({ id: label.id, labelPercent: next });
+          },
+          () => {
+            if (next !== undefined && next !== (label.labelPercent ?? 50))
+              saveRoute(label, { labelPercent: next });
+          },
+        );
+      }
       return;
     }
     if (
@@ -1964,6 +2093,7 @@ export function Foldot({
     if (!touch.current.size) pinching.current = false;
     dragWire(undefined);
     previewBend(undefined);
+    showWirePreview(undefined);
     drag.current = null;
     panning(false);
     preview([]);
@@ -2251,7 +2381,16 @@ export function Foldot({
         !activeWire.locked &&
         activePath
       ) {
-        const command = wireCommands.find((a) => a.hint === chord(e));
+        if (pointCount && key.startsWith('arrow')) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          nudgePoint(
+            key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0,
+            key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0,
+          );
+          return;
+        }
+        const command = wireCommands.find((a) => !a.disabled && a.hint === chord(e));
         if (command) {
           e.preventDefault();
           if (!e.repeat || key === '[' || key === ']') command.run();
@@ -2589,7 +2728,8 @@ export function Foldot({
   const cycleGrid = () => changeGrid(grid === 'plain' ? 'grid' : grid === 'grid' ? 'dots' : 'plain');
   const bendBy = (delta: number) => {
     if (!activeWire || !activePath) return;
-    setBend(activeWire, Math.max(-10000, Math.min(10000, activePath.bend + delta)));
+    if (pointCount) nudgePoint(activePath.vertical ? delta : 0, activePath.vertical ? 0 : delta);
+    else setBend(activeWire, Math.max(-10000, Math.min(10000, activePath.bend + delta)));
   };
   const wireCommands: QuickAction[] =
     activeWire && activePath && !activeWire.locked
@@ -2639,7 +2779,29 @@ export function Foldot({
           },
           { label: 'Decrease bend', hint: '[', run: () => bendBy(-10) },
           { label: 'Increase bend', hint: ']', run: () => bendBy(10) },
-          { label: 'Reset bend', hint: 'Shift 0', run: () => setBend(activeWire) },
+          { label: 'Reset connector path', hint: 'Shift 0', run: resetRoute },
+          { label: 'Add waypoint', hint: 'Shift W', disabled: pointCount >= 32, run: () => addPoint() },
+          { label: 'Remove waypoint', hint: 'Shift X', disabled: !pointCount, run: () => removePoint() },
+          {
+            label: 'Next waypoint',
+            hint: 'W',
+            disabled: pointCount < 2,
+            run: () => setPointIndex((selectedPoint + 1) % pointCount),
+          },
+          ...([-1, 1] as const).map((n) => ({
+            label: n < 0 ? 'Move label toward start' : 'Move label toward end',
+            hint: n < 0 ? 'Shift ,' : 'Shift .',
+            disabled: !activeWire.text,
+            run: () =>
+              saveRoute(activeWire, {
+                labelPercent: Math.max(5, Math.min(95, (activeWire.labelPercent ?? 50) + n * 5)),
+              }),
+          })),
+          {
+            label: 'Center connector label',
+            disabled: activeWire.labelPercent === undefined,
+            run: () => saveRoute(activeWire, { labelPercent: undefined }),
+          },
           ...dashChoices.map(([dash, label]) => ({
             label: 'Line style · ' + label,
             run: () => styleWire({ dash }),
@@ -2793,7 +2955,12 @@ export function Foldot({
         onDoubleClick={(e) => {
           if ((e.target as Element).closest('[data-foldot-control]')) return;
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
-          const { wire, wireLabel, bend } = (e.target as HTMLElement).dataset;
+          const { wire, wireLabel, bend, waypoint, addPoint } = (e.target as HTMLElement).dataset;
+          if (waypoint !== undefined) {
+            removePoint(Number(waypoint));
+            return;
+          }
+          if (addPoint !== undefined) return;
           if (bend) {
             if (activeWire?.id === bend && !activeWire.locked && activeWire.routing !== 'straight')
               setBend(activeWire);
@@ -3144,6 +3311,7 @@ export function Foldot({
                   ids.get(port)!,
                   { ...ids.get(port)!, x: pointer.x, y: pointer.y, width: 0, height: 0, kind: 'rect' },
                   ids,
+                  tool === 'connect' && ids.get(port)?.kind !== 'button' ? nextRouting : 'curve',
                 )}
                 fill="none"
                 stroke={linkColor}
@@ -3251,8 +3419,24 @@ export function Foldot({
                   wireDrag.side === 'end' ? target : b,
                   ids,
                 );
-              } else if (active && bending !== undefined) route = routeWire(route, 'curve', bending);
+              } else if (active && bending !== undefined)
+                route = routeWire(route, 'curve', bending, undefined, w.labelPercent);
+              else if (active && wirePreview?.id === w.id)
+                route = routeWire(
+                  route,
+                  w.routing,
+                  route.bend,
+                  wirePreview.waypoints ?? w.waypoints,
+                  wirePreview.labelPercent ?? w.labelPercent,
+                );
               const { d: path, x, y, tx, ty, mx, my, vertical } = route;
+              const grip = route.grips[0];
+              const lift =
+                w.text &&
+                Math.abs(mx - grip.x) < w.text.length * 4.5 + 12 / z &&
+                Math.abs(my - grip.y) < 10 + 12 / z
+                  ? 9 + 14 / z
+                  : 0;
               const selectable = !port && !drawing && ['pan', 'select'].includes(tool);
               return (
                 <g key={w.id}>
@@ -3277,7 +3461,10 @@ export function Foldot({
                   {w.text && (
                     <text
                       data-wire-label={w.id}
-                      style={{ pointerEvents: selectable ? 'all' : 'none', cursor: 'pointer' }}
+                      style={{
+                        pointerEvents: selectable ? 'all' : 'none',
+                        cursor: w.locked ? 'pointer' : 'grab',
+                      }}
                       x={mx}
                       y={my}
                       dominantBaseline="middle"
@@ -3291,8 +3478,11 @@ export function Foldot({
                       {w.text}
                     </text>
                   )}
-                  {active && !w.locked && w.routing !== 'elbow' && !wireDrag && (
-                    <g transform={`translate(${mx} ${my - (w.text ? 9 + 14 / z : 0)}) scale(${1 / z})`}>
+                  {active && !w.locked && !wireDrag && !!route.points.length && (
+                    <WaypointHandles path={route} zoom={z} index={selectedPoint} text={w.text} />
+                  )}
+                  {active && !w.locked && !route.points.length && w.routing !== 'elbow' && !wireDrag && (
+                    <g transform={`translate(${grip.x} ${grip.y - lift}) scale(${1 / z})`}>
                       <circle r={5} fill={selectedLinkColor} stroke="white" strokeWidth={2} />
                       <circle
                         data-bend={w.id}
@@ -3544,7 +3734,7 @@ export function Foldot({
       )}
       {activeWire && !activeWire.locked && !play && (
         <div className="pr-bar pr-routing" role="toolbar" aria-label="Connector">
-          {(['curve', 'straight', 'elbow'] as const).map((route) => (
+          {routeTypes.map((route) => (
             <button
               key={route}
               aria-label={route}
@@ -3552,30 +3742,24 @@ export function Foldot({
               aria-pressed={(activeWire.routing ?? 'curve') === route}
               onClick={() => styleWire({ routing: route })}
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d={
-                    route === 'straight'
-                      ? 'M3 19 21 5'
-                      : route === 'elbow'
-                        ? 'M3 19H12V5H21'
-                        : 'M3 19C15 19 9 5 21 5'
-                  }
-                />
-              </svg>
+              <RouteIcon route={route} />
             </button>
           ))}
           <em />
           <LineSettings key={activeWire.id} wire={activeWire} change={styleWire} />
           <em />
-          {activePath && activeWire.routing !== 'elbow' && (
+          <WaypointTools
+            count={pointCount}
+            index={selectedPoint}
+            focus={(i) => {
+              setPointIndex(i);
+              root.current?.focus();
+            }}
+            add={() => addPoint()}
+            remove={() => removePoint()}
+            reset={resetRoute}
+          />
+          {activePath && !pointCount && activeWire.routing !== 'elbow' && (
             <>
               <label>
                 Bend
@@ -3736,6 +3920,10 @@ export function Foldot({
               .map(([id, label, , hint]) => ({ label, hint, run: choice(id) })),
             { label: 'Upload image', hint: 'I', run: () => file.current?.click() },
             { label: 'Shapes and lines', hint: 'S', run: toggle('shapes') },
+            ...routeTypes.map((route) => ({
+              label: 'Draw ' + route + ' connector',
+              run: () => mode('connect', route),
+            })),
             { label: 'Keyboard shortcuts', hint: 'F1', run: toggle('help') },
             { label: 'Cycle grid', hint: 'G', run: cycleGrid },
             { label: 'Minimap', hint: 'M', run: () => toggleMap(!overview) },
@@ -4057,6 +4245,15 @@ export function Foldot({
                 Slide
               </Action>
             </>
+          )}
+          {panel === 'shapes' && (
+            <div className="pr-connector-tools" role="group" aria-label="Draw connector">
+              {routeTypes.map((route) => (
+                <Btn key={route} label={'Draw ' + route + ' connector'} run={() => mode('connect', route)}>
+                  <RouteIcon route={route} />
+                </Btn>
+              ))}
+            </div>
           )}
           {panel === 'shapes' &&
             (
