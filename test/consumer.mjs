@@ -45,7 +45,7 @@ try {
     `
   import {createRoot} from 'react-dom/client'
   import App from './extension'
-  import {Pinraft,Board,shape,defineWidget,Player,projectScene} from '@pinraft/react'
+  import {Pinraft,Board,shape,defineWidget,Player,projectScene,useBoardSelector} from '@pinraft/react'
   const example=defineWidget<{count:number}>({
     id:'metric',label:'Metric',
     parse(value){
@@ -56,8 +56,18 @@ try {
     render:({value})=><strong>{value.count}</strong>,
     inspector:({value})=><output>{value.count}</output>
   })
+  const host = new Board()
+  const title = shape('text',0,0,{text:'Hello'})
+  host.edit([title])
+  let renders=0
+  function Counter(){
+    const words=useBoardSelector(host,d=>d.shapes.map(s=>s.text),(a,b)=>a.join('|')===b.join('|'))
+    return <section><output aria-label="Headings">{++renders} {words.join(' ')}</output>
+      <button onClick={()=>{host.update(title.id,{x:42});document.body.dataset.moved='yes'}}>Move</button>
+      <button onClick={()=>host.update(title.id,{text:'Edited'})}>Rename</button></section>
+  }
   const broken=location.hash==='#invalid'
-  const app=location.hash==='#play'?<Player
+  const app=location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
     scene={projectScene(new Board(JSON.parse(${JSON.stringify(prototype)})).get().shapes)}
     onNavigate={frame=>document.body.dataset.frame=frame.id}
     onOverlayChange={stack=>document.body.dataset.overlays=stack.map(s=>s.id).join('/')}
@@ -183,6 +193,18 @@ try {
     await invalid.waitForFunction(
       () => document.querySelector('.pr-tools button')?.getBoundingClientRect().height === 44,
     );
+    const counter = await b.newPage({ offline: true });
+    counter.setDefaultTimeout(5000);
+    await counter.goto(pathToFileURL(join(cwd, 'index.html')).href + '#selector');
+    const label = counter.getByLabel('Headings');
+    await label.waitFor();
+    const initial = await label.innerText();
+    await counter.getByRole('button', { name: 'Move' }).click();
+    await counter.locator('body[data-moved]').waitFor();
+    assert.equal(await label.innerText(), initial);
+    await counter.getByRole('button', { name: 'Rename' }).click();
+    await counter.getByText(/Edited/).waitFor();
+    assert.match(await label.innerText(), /Edited/);
     const player = await b.newPage({ offline: true });
     player.setDefaultTimeout(4500);
     await player.goto(pathToFileURL(join(cwd, 'index.html')).href + '#play');

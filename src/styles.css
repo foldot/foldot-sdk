@@ -2400,3 +2400,17 @@
   width: 100%;
   padding: 7px 3px;
 }
+.pr-root .pr-inspector > select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.pr-root .pr-options button.pr-type-link {
+  display: block;
+  max-width: 106px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 12px;
+  color: #07675d;
+  background: #e4f5f1;
+}

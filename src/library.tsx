@@ -20,6 +20,7 @@ export function instantiate(master: Shape, x: number, y: number, page = firstShe
     page: page === firstSheet.id ? undefined : page,
     group: undefined,
     style: undefined,
+    textStyle: undefined,
     branchOf: undefined,
     library: undefined,
     locked: undefined,

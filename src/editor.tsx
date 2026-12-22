@@ -3803,6 +3803,16 @@ export function Pinraft({
                         <Bold />
                       </Btn>
                     )}
+                    {only.textStyle && (
+                      <button
+                        className="pr-type-link"
+                        title="Linked typography. Edit or detach in Properties."
+                        aria-label="Linked text style"
+                        onClick={toggle('properties')}
+                      >
+                        {all.textStyles?.find((t) => t.id === only.textStyle)?.name}
+                      </button>
+                    )}
                     <Btn label="Decrease font size" run={() => sizeText(-2)}>
                       <Minus />
                     </Btn>

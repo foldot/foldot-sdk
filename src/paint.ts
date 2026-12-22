@@ -41,6 +41,8 @@ export function applyAppearance(source: Shape, target: Shape): Shape {
     weight: source.weight,
     dash: source.dash,
   };
+  // Pasting another object's appearance is a local edit, never a library redefinition.
+  if (target.textStyle && target.textStyle !== source.textStyle) result.textStyle = undefined;
   if (canPaint(target.kind) && canPaint(source.kind)) {
     result.fill = source.fill;
     result.stroke = source.stroke;

@@ -362,3 +362,45 @@ Use `board.update(id, { lineHeight: 1.6, letterSpacing: -0.025 })` for 160% line
 Use `matchesAttribute(source, candidate, 'fill')` with a projected scene to build custom selection tools. Other modes are `'type'`, `'text style'` and `'component'`. The predicate compares two shapes only. Filter for page, visibility and edit permissions in the host. Text style compares base typography and ink, independent of inline marks. Component matching includes the source and direct instances.
 
 For workshop layouts, call `clusterNotes(selection, 'tag')` or `clusterNotes(selection, 'color')`. Pass ungrouped, editable sticky notes from one free-layout parent. The result contains only changed shapes. Apply a nonempty result with one `board.edit(changes)` call for a single undo step. The host controls permissions and viewport.
+
+### Subscribe to a projection
+
+Every board commit offers a new document snapshot. Use a selector when a host panel only needs one value, or subscribe outside React and dispose when the host closes.
+
+~~~tsx
+import { type Board, useBoardSelector, subscribeSelector } from '@pinraft/react';
+
+export function DiscussionCount({board}: {board: Board}) {
+  const count = useBoardSelector(board, doc =>
+    doc.shapes.filter(s => s.kind === 'comment' && !s.replyTo && !s.resolved).length
+  );
+  return <output>{count} open discussions</output>;
+}
+
+export function followTitle(board: Board, display: (value: string) => void) {
+  display(board.get().title);
+  return subscribeSelector(board, doc => doc.title, next => display(next));
+}
+~~~
+
+Selectors run against the committed document including sync, undo and redo. Keep them pure. The default comparison is `Object.is`. Provide a final equality callback for derived lists, e.g. `(a, b) => a.length === b.length && a.every((s, i) => s === b[i])`. Returning true retains the previous value and skips the notification. `subscribeSelector` reports changes after registration, passes the next and previous values, and returns an unsubscribe function.
+
+### Named typography
+
+Use a text style to share base typography without linking the wording, alignment, ink, or inline marks. A text layer, sticky note, rectangle, ellipse or button can be a target. An instance follows its master and may have local overrides.
+
+~~~tsx
+import { Board, shape } from '@pinraft/react';
+
+const title = shape('text', 0, 0, { text: 'Route', size: 28, font: 'Georgia' });
+const caption = shape('text', 0, 60, { text: 'Overview' });
+const board = new Board({ version: 1, title: 'Guide', shapes: [title, caption] });
+const style = board.saveTextStyle('Heading', title);
+board.applyTextStyle(style, [caption.id]);
+board.update(title.id, { lineHeight: 1.5, letterSpacing: 0.02 });
+board.renameTextStyle(style, 'Section title');
+board.applyTextStyle(undefined, [caption.id]);
+board.removeTextStyle(style);
+~~~
+
+The graph has one textStyle entity per definition, plus a textStyle relation per linked object. Use `board.query({ textStyle: id })` to list linked objects across pages. Edits to size, font, bold, tracking and line height update the linked definition. Independent fields can merge from offline editors. Detaching or removing a definition preserves the current values. Portable fragments and read-only reviews keep the resolved presentation and omit the shared link. Upgrade clients and server together.

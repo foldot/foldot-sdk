@@ -125,6 +125,7 @@ export type Shape = {
   component?: string;
   props?: Record<string, string>;
   style?: string;
+  textStyle?: string;
   page?: string;
   group?: string;
   locked?: boolean;
@@ -148,9 +149,32 @@ export type Shape = {
   overrides?: string[];
 };
 export type Sheet = { id: string; name: string };
+export const typographyFields = ['size', 'font', 'bold', 'lineHeight', 'letterSpacing'] as const;
+export type TextStyle = {
+  id: string;
+  name: string;
+  size: number;
+  font?: Shape['font'];
+  bold: boolean;
+  lineHeight: number;
+  letterSpacing: number;
+};
+export function textAppearance(s: Shape): Omit<TextStyle, 'id' | 'name'> {
+  return {
+    size: s.size,
+    ...(s.font && { font: s.font }),
+    bold: !!s.bold,
+    lineHeight: s.lineHeight ?? (s.kind === 'note' ? 1.4 : 1.25),
+    letterSpacing: s.letterSpacing ?? (s.kind === 'text' ? -0.025 : -0.02),
+  };
+}
+export function supportsTextStyle(s: Shape) {
+  return !s.instanceOf && ['text', 'note', 'button', 'rect', 'ellipse'].includes(s.kind);
+}
 export type ColorStyle = { id: string; name: string; fill: string };
 export type DocumentData = {
   styles?: ColorStyle[];
+  textStyles?: TextStyle[];
   version: 1;
   title: string;
   shapes: Shape[];
@@ -214,7 +238,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library horizontal vertical sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library horizontal vertical sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -275,6 +299,33 @@ export function validate(data: DocumentData) {
       new Set(data.styles.map((v) => v.id)).size !== data.styles.length)
   )
     throw Error('Invalid color styles');
+  if (
+    data.textStyles !== undefined &&
+    (!Array.isArray(data.textStyles) ||
+      data.textStyles.length > 1000 ||
+      data.textStyles.some(
+        (t) =>
+          !t ||
+          !key(t.id) ||
+          typeof t.name !== 'string' ||
+          !t.name.trim() ||
+          t.name.length > 100 ||
+          Object.keys(t).some((k) => !['name', 'id', ...typographyFields].includes(k)) ||
+          typeof t.bold !== 'boolean' ||
+          !number(t.size) ||
+          t.size <= 0 ||
+          t.size > 500 ||
+          !number(t.lineHeight) ||
+          t.lineHeight < 0.5 ||
+          t.lineHeight > 5 ||
+          !number(t.letterSpacing) ||
+          t.letterSpacing < -0.2 ||
+          t.letterSpacing > 2 ||
+          (t.font !== undefined && !['Helvetica', 'Georgia', 'monospace'].includes(t.font)),
+      ) ||
+      new Set(data.textStyles.map((t) => t.id)).size !== data.textStyles.length)
+  )
+    throw Error('Invalid text styles');
   if (data.pages !== undefined) {
     if (
       !Array.isArray(data.pages) ||
@@ -374,6 +425,7 @@ export function validate(data: DocumentData) {
       (s.branchOf !== undefined && (s.kind !== 'topic' || !key(s.branchOf))) ||
       (s.collapsed !== undefined && (s.kind !== 'topic' || typeof s.collapsed !== 'boolean')) ||
       (s.kind === 'topic' && !!s.parent) ||
+      (s.textStyle !== undefined && (!key(s.textStyle) || !supportsTextStyle(s))) ||
       (s.anchor !== undefined && (s.kind !== 'comment' || !!s.replyTo || !key(s.anchor))) ||
       (s.pin !== undefined &&
         (s.kind !== 'comment' ||
@@ -499,13 +551,19 @@ export function project(doc: Source): DocumentData {
     return map;
   };
   try {
-    return projectMaps(open('meta'), open('shapes'), open('styles'), open('pages'));
+    return projectMaps(open('meta'), open('shapes'), open('styles'), open('pages'), open('textStyles'));
   } finally {
     for (const map of roots) map.free?.();
   }
 }
 
-function projectMaps(meta: RootMap, rows: RootMap, styleRows: RootMap, pageRows: RootMap): DocumentData {
+function projectMaps(
+  meta: RootMap,
+  rows: RootMap,
+  styleRows: RootMap,
+  pageRows: RootMap,
+  typeRows: RootMap,
+): DocumentData {
   const shapes = Object.entries(rows.toJSON())
     .map(([id, obj]) => {
       let row: RichRow | undefined;
@@ -519,7 +577,12 @@ function projectMaps(meta: RootMap, rows: RootMap, styleRows: RootMap, pageRows:
   const styles = Object.entries(styleRows.toJSON())
     .map(([id, value]) => ({ ...(value as { name: string; fill: string }), id }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const textStyles = Object.entries(typeRows.toJSON())
+    .map(([id, v]) => ({ ...(v as Omit<TextStyle, 'id'>), id }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const typography = new Map(textStyles.map((style) => [style.id, style]));
   const data = validate({
+    ...(textStyles.length ? { textStyles } : {}),
     ...(styles.length ? { styles } : {}),
     ...readPages(pageRows),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
@@ -537,6 +600,10 @@ function projectMaps(meta: RootMap, rows: RootMap, styleRows: RootMap, pageRows:
     if ((s.kind === 'wire' && (deleted(s.from) || deleted(s.to))) || deleted(s.replyTo)) {
       repaired = true;
       return false;
+    }
+    if (s.textStyle && !typography.has(s.textStyle) && typeRows.getLastEditor?.(s.textStyle) !== undefined) {
+      delete s.textStyle;
+      repaired = true;
     }
     if (deleted(s.anchor) || !!s.anchor !== !!s.pin) {
       delete s.anchor;
@@ -581,13 +648,20 @@ function projectMaps(meta: RootMap, rows: RootMap, styleRows: RootMap, pageRows:
   }
   const palette = new Map(styles.map((style) => [style.id, style.fill]));
   for (const s of data.shapes) {
+    const type = s.textStyle && typography.get(s.textStyle);
+    if (type) {
+      for (const k of typographyFields) {
+        if (type[k] === undefined) delete s[k];
+        else Object.assign(s, { [k]: type[k] });
+      }
+    }
     if (s.style && palette.has(s.style)) {
       if (s.kind === 'text') s.ink = palette.get(s.style)!;
       else s.fill = palette.get(s.style)!;
     }
   }
   const sources = new Map(data.shapes.map((s) => [s.id, s]));
-  checkRelations(sources, data.pages);
+  checkRelations(sources, data.pages, textStyles);
   // Resolve inherited values without copying edits into a second CRDT text.
   // A concurrent local override then remains independent of master updates.
   for (const s of data.shapes) {
@@ -631,12 +705,22 @@ export const contract = 'pinraft.board/1' as const;
 export type Relation = {
   from: string;
   kind:
-    'page' | 'parent' | 'branchOf' | 'replyTo' | 'anchor' | 'from' | 'to' | 'group' | 'style' | 'instanceOf';
+    | 'page'
+    | 'parent'
+    | 'branchOf'
+    | 'replyTo'
+    | 'anchor'
+    | 'from'
+    | 'to'
+    | 'group'
+    | 'style'
+    | 'textStyle'
+    | 'instanceOf';
   target: string;
 };
 export type Entity = {
   id: string;
-  type: 'board' | 'page' | 'group' | 'style' | Kind;
+  type: 'board' | 'page' | 'group' | 'style' | 'textStyle' | Kind;
   properties: Record<string, unknown>;
 };
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
@@ -650,6 +734,7 @@ const refs = [
   'to',
   'group',
   'style',
+  'textStyle',
   'instanceOf',
 ] as const;
 // Nearest parent first. A missing ancestor is checked by the relation validator.
@@ -676,10 +761,16 @@ export function descendants(items: readonly Shape[], roots: Iterable<string>) {
   return selected;
 }
 // Validate cross-object invariants without materializing an export graph.
-export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] = [firstSheet]) {
+export function checkRelations(
+  ids: ReadonlyMap<string, Shape>,
+  pages: Sheet[] = [firstSheet],
+  textStyles: TextStyle[] = [],
+) {
+  const names = new Set(textStyles.map((t) => t.id));
   const known = new Set(pages.map((p) => p.id));
   for (const s of ids.values()) {
     const page = s.page ?? 'first';
+    if (s.textStyle && !names.has(s.textStyle)) throw Error('Missing text style');
     if (!known.has(page)) throw Error('Missing page');
     if (s.interaction && usesDestination(s.interaction) !== !!s.to)
       throw Error('Invalid interaction destination');
@@ -714,7 +805,7 @@ export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] =
 }
 export function toGraph(data: DocumentData): Graph {
   validate(data);
-  const { shapes, pages, styles, ...root } = data;
+  const { shapes, pages, styles, textStyles, ...root } = data;
   const entities: Entity[] = [{ id: 'board', type: 'board', properties: root }];
   const relations: Relation[] = [];
   const known = new Set<string>();
@@ -725,7 +816,8 @@ export function toGraph(data: DocumentData): Graph {
   }
   (pages ?? [firstSheet]).forEach(({ id, name }, position) => add('page:' + id, 'page', { name, position }));
   for (const { id, name, fill } of styles ?? []) add('style:' + id, 'style', { name, fill });
-  checkRelations(new Map(shapes.map((s) => [s.id, s])), pages);
+  for (const { id, ...properties } of textStyles ?? []) add('textStyle:' + id, 'textStyle', properties);
+  checkRelations(new Map(shapes.map((s) => [s.id, s])), pages, textStyles);
   for (const s of shapes) {
     const { id, kind, ...props } = s;
     const from = 'shape:' + id;
@@ -733,7 +825,7 @@ export function toGraph(data: DocumentData): Graph {
       const value = s[field] ?? (field === 'page' ? 'first' : undefined);
       delete props[field];
       if (!value) continue;
-      const resource = field === 'page' || field === 'group' || field === 'style';
+      const resource = field === 'page' || field === 'group' || field === 'style' || field === 'textStyle';
       const target = (resource ? field : 'shape') + ':' + value;
       if (field === 'style' || field === 'group') add(target, field, {});
       relations.push({ from, kind: field, target });
@@ -748,6 +840,7 @@ export function fromGraph(graph: Graph): DocumentData {
   const ids = new Set<string>(),
     items = new Map<string, Shape>(),
     pages: Sheet[] = [],
+    textStyles: TextStyle[] = [],
     styles: ColorStyle[] = [];
   let root: Record<string, unknown> | undefined;
   for (const { id, type, properties: p } of graph.entities) {
@@ -765,6 +858,8 @@ export function fromGraph(graph: Graph): DocumentData {
       pages[i] = { id: k, name: p.name as string };
     } else if (prefix === 'style' && type === 'style' && Object.keys(p).length) {
       styles.push({ ...p, id: k } as ColorStyle);
+    } else if (prefix === 'textStyle' && type === 'textStyle' && !('id' in p)) {
+      textStyles.push({ ...p, id: k } as TextStyle);
     } else if (prefix === 'shape' && kinds.includes(type as Kind)) {
       if (refs.some((r) => r in p) || 'id' in p || 'kind' in p) throw Error('Duplicate identity');
       items.set(id, { ...p, id: k, kind: type } as Shape);
@@ -781,7 +876,7 @@ export function fromGraph(graph: Graph): DocumentData {
   for (const { from, kind, target } of graph.relations) {
     const item = items.get(from),
       slot = from + ':' + kind;
-    const prefix = ['page', 'style', 'group'].includes(kind) ? kind : 'shape';
+    const prefix = ['page', 'style', 'textStyle', 'group'].includes(kind) ? kind : 'shape';
     if (
       !item ||
       !refs.includes(kind) ||
@@ -799,6 +894,7 @@ export function fromGraph(graph: Graph): DocumentData {
     ...root,
     pages,
     ...(styles.length ? { styles } : {}),
+    ...(textStyles.length ? { textStyles } : {}),
     shapes: [...items.values()],
   } as DocumentData);
   const normalized = toGraph(result);

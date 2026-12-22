@@ -1,4 +1,6 @@
 import { publishGroup, canGroupComponents } from './component-groups';
+import { TextStyles, TextStylePicker } from './text-styles';
+import { supportsTextStyle } from './contract';
 import { Colors } from './colors';
 import { constraints, type Constraint } from './contract';
 import {
@@ -195,6 +197,12 @@ export function Inspector({
         <p>Unlock to edit</p>
       ) : selection.length > 1 ? (
         <>
+          {!!board.get().textStyles?.length && selection.every(supportsTextStyle) && (
+            <>
+              <b>Text styles</b>
+              <TextStylePicker board={board} items={selection} />
+            </>
+          )}
           {free &&
             canGroupComponents(selection, board.get().shapes) &&
             (selection.every((item) => item.library && item.group && item.group === s.group) ? (
@@ -660,9 +668,22 @@ export function Inspector({
             </>
           )}
           {!s.instanceOf && (canPaint(s.kind) || s.kind === 'text') && (
-            <Colors key={s.id} board={board} item={s} />
+            <Colors key={'color:' + s.id} board={board} item={s} />
           )}
+          {supportsTextStyle(s) && <TextStyles key={'typography:' + s.id} board={board} item={s} />}
           <b>Appearance</b>
+          {supportsTextStyle(s) && (
+            <select
+              aria-label="Typeface"
+              value={s.font ?? ''}
+              onChange={(e) => update({ font: (e.target.value || undefined) as Shape['font'] })}
+            >
+              <option value="">Default typeface</option>
+              <option value="Helvetica">Helvetica</option>
+              <option value="Georgia">Georgia</option>
+              <option value="monospace">Monospace</option>
+            </select>
+          )}
           {canPaint(s.kind) && (
             <>
               <label>

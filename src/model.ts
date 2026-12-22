@@ -18,6 +18,10 @@ import {
   inherited,
   type Graph,
   type ColorStyle,
+  type TextStyle,
+  typographyFields,
+  textAppearance,
+  supportsTextStyle,
   uid,
   type Shape,
   type DocumentData,
@@ -133,6 +137,33 @@ function writePages(doc: LoroDoc, pages: Sheet[], before: Sheet[] = []) {
     if (!prev || prev.name !== name || prev.position !== position) rows.set(id, { name, position });
   });
 }
+// Store independently editable attributes so a size change and tracking change
+// from different collaborators can both survive on the same named style.
+function writeTextStyles(doc: LoroDoc, next: TextStyle[], previous: TextStyle[] = []) {
+  const table = doc.getMap('textStyles');
+  const prior = new Map(previous.map((t) => [t.id, t]));
+  try {
+    for (const style of next) {
+      const before = prior.get(style.id);
+      prior.delete(style.id);
+      if (before === style) continue;
+      const row = table.ensureMergeableMap(style.id);
+      try {
+        for (const k of ['name', ...typographyFields] as const) {
+          const value = style[k];
+          if (before && value === before[k]) continue;
+          if (value === undefined) row.delete(k);
+          else row.set(k, value);
+        }
+      } finally {
+        row.free();
+      }
+    }
+    for (const id of prior.keys()) table.delete(id);
+  } finally {
+    table.free();
+  }
+}
 export class Board {
   static replica() {
     return new Board(null);
@@ -154,6 +185,7 @@ export class Board {
     else {
       if ('contract' in initial) initial = fromGraph(initial);
       validate(initial);
+      if (initial.textStyles) writeTextStyles(this.doc, initial.textStyles);
       const meta = this.doc.getMap('meta');
       meta.set('version', 1);
       if (initial.grid) meta.set('grid', initial.grid);
@@ -177,7 +209,16 @@ export class Board {
     filter: Partial<
       Pick<
         Shape,
-        'page' | 'kind' | 'parent' | 'component' | 'style' | 'group' | 'instanceOf' | 'anchor' | 'replyTo'
+        | 'page'
+        | 'kind'
+        | 'parent'
+        | 'component'
+        | 'style'
+        | 'textStyle'
+        | 'group'
+        | 'instanceOf'
+        | 'anchor'
+        | 'replyTo'
       >
     > = {},
   ) {
@@ -267,7 +308,67 @@ export class Board {
       current.filter((v) => v.id !== id),
     );
   }
-  edit(changes: Shape[], removed: string[] = [], title?: string, pages?: Sheet[], styles?: ColorStyle[]) {
+  saveTextStyle(name: string, source: Shape, targets: readonly string[] = [source.id], id: string = uid()) {
+    const styles = [
+      ...(this.current.textStyles ?? []).filter((style) => style.id !== id),
+      { id, name: name.trim(), ...textAppearance(source) },
+    ];
+    const ids = new Set(targets);
+    const changes = this.current.shapes.filter((s) => ids.has(s.id));
+    if (changes.length !== ids.size || !changes.every(supportsTextStyle))
+      throw Error('Choose text or labeled objects');
+    this.edit(
+      changes.map((s) => ({ ...s, textStyle: id })),
+      [],
+      undefined,
+      undefined,
+      undefined,
+      styles,
+    );
+    return id;
+  }
+  applyTextStyle(id: string | undefined, targets: readonly string[]) {
+    if (id !== undefined && !this.current.textStyles?.some((t) => t.id === id))
+      throw Error('Unknown text style');
+    const ids = new Set(targets);
+    const items = this.current.shapes.filter((v) => ids.has(v.id));
+    if (items.length !== ids.size || !items.every(supportsTextStyle))
+      throw Error('Choose text or labeled objects');
+    const changes = items.filter((item) => item.textStyle !== id).map((item) => ({ ...item, textStyle: id }));
+    if (changes.length) this.edit(changes);
+  }
+  renameTextStyle(id: string, name: string) {
+    const current = this.current.textStyles ?? [];
+    if (!current.some((t) => t.id === id)) throw Error('Unknown text style');
+    this.edit(
+      [],
+      [],
+      undefined,
+      undefined,
+      undefined,
+      current.map((t) => (t.id === id ? { ...t, name: name.trim() } : t)),
+    );
+  }
+  removeTextStyle(id: string) {
+    const styles = this.current.textStyles ?? [];
+    if (!styles.some((t) => t.id === id)) throw Error('Unknown text style');
+    this.edit(
+      this.query({ textStyle: id }).map((s) => ({ ...s, textStyle: undefined })),
+      [],
+      undefined,
+      undefined,
+      undefined,
+      styles.filter((t) => t.id !== id),
+    );
+  }
+  edit(
+    changes: Shape[],
+    removed: string[] = [],
+    title?: string,
+    pages?: Sheet[],
+    styles?: ColorStyle[],
+    textStyles?: TextStyle[],
+  ) {
     const before = new Map(this.current.shapes.map((s) => [s.id, s]));
     // Marks carried through a text replacement use the previous coordinate system.
     // Let the CRDT shift those anchors before reading the normalized ranges.
@@ -286,6 +387,7 @@ export class Board {
       !removed.length &&
       title === undefined &&
       !styles &&
+      !textStyles &&
       !pages &&
       !hasProjectedConflicts(this.current) &&
       constrained.every((s) => geometryOnly(before.get(s.id), s))
@@ -334,7 +436,24 @@ export class Board {
       if (fills.size)
         styles = this.current.styles.map((v) => (fills.has(v.id) ? { ...v, fill: fills.get(v.id)! } : v));
     }
-    if (styles) validate({ version: 1, title: this.current.title, shapes: [], styles });
+    if (!textStyles && this.current.textStyles?.length) {
+      const updates = new Map<string, ReturnType<typeof textAppearance>>();
+      for (const item of changes) {
+        const prior = before.get(item.id);
+        if (
+          item.textStyle &&
+          prior?.textStyle === item.textStyle &&
+          typographyFields.some((k) => item[k] !== prior[k])
+        )
+          updates.set(item.textStyle, textAppearance(item));
+      }
+      if (updates.size)
+        textStyles = this.current.textStyles.map((t) =>
+          updates.has(t.id) ? { id: t.id, name: t.name, ...updates.get(t.id)! } : t,
+        );
+    }
+    if (styles || textStyles)
+      validate({ version: 1, title: this.current.title, shapes: [], styles, textStyles });
     const next = new Map(before);
     const gone = new Set(removed);
     if (gone.size) for (const s of before.values()) if (s.replyTo && gone.has(s.replyTo)) gone.add(s.id);
@@ -406,10 +525,11 @@ export class Board {
       ),
       pages,
     });
-    checkRelations(next, pages ?? this.current.pages);
+    checkRelations(next, pages ?? this.current.pages, textStyles ?? this.current.textStyles);
     if (next.size > 50000) throw Error('Board is full');
     if (!this.isReady()) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
+    if (textStyles) writeTextStyles(this.doc, textStyles, this.current.textStyles);
     if (styles) {
       const palette = this.doc.getMap('styles'),
         prior = new Map(this.current.styles?.map((v) => [v.id, v]));
@@ -429,6 +549,15 @@ export class Board {
       if (row && prev?.style && prev.style !== s.style) {
         const field = s.kind === 'text' ? 'ink' : 'fill';
         row.set(field, s[field]);
+      }
+      if (row && prev?.textStyle && !s.textStyle) {
+        // Detachment freezes the displayed fields, even when the style has
+        // changed since this particular layer was last written.
+        for (const key of typographyFields) {
+          const v = s[key];
+          if (v === undefined) row.delete(key);
+          else row.set(key, v);
+        }
       }
       if (row && prev?.instanceOf) {
         const raw = projectShape(s.id, row.toJSON(), () => row);
@@ -450,7 +579,9 @@ export class Board {
     // For history, remote merges and page changes the affected set isn't known here.
     if (
       styles ||
+      textStyles ||
       this.current.styles?.length ||
+      this.current.textStyles?.length ||
       pages ||
       hasProjectedConflicts(this.current) ||
       [...next.values()].some((s) => s.instanceOf)
@@ -508,6 +639,7 @@ export class Board {
     if (
       changed === true ||
       this.current.styles?.length ||
+      this.current.textStyles?.length ||
       hasProjectedConflicts(this.current) ||
       this.current.shapes.some((s) => s.instanceOf)
     ) {
