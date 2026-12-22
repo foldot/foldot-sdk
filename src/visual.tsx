@@ -1,11 +1,11 @@
-import { arrowTip, tipPath, linkColor, wirePaint, type wirePath } from './connector';
+import { arrowTip, tipPaint, wireMarkers, linkColor, wirePaint, type wirePath } from './connector';
 import { compoundPath } from './boolean';
 import { paintCSS, gradientGeometry } from './paint';
 import { useId } from 'react';
 import { WidgetBoundary } from './widgets';
 import { memo } from 'react';
 import { decoration, textRuns } from './runs';
-import type { Shape, Board } from './model';
+import type { Shape, Board, WireTip } from './model';
 import type { Components } from './editor';
 import { cellKey, tableHeaderRows } from './canvas-table';
 import { Photo } from './crop';
@@ -221,17 +221,20 @@ export function box(s: Shape) {
   };
 }
 
-export function ArrowMarker({ id, color = linkColor, both }: { id: string; color?: string; both?: boolean }) {
+export function ArrowMarker({
+  id,
+  color = linkColor,
+  reverse,
+  tip = 'open',
+}: {
+  id: string;
+  color?: string;
+  reverse?: boolean;
+  tip?: Exclude<WireTip, 'none'>;
+}) {
   return (
-    <marker id={id} {...arrowTip} orient={both ? 'auto-start-reverse' : 'auto'}>
-      <path
-        d={tipPath}
-        fill="none"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <marker id={id} {...arrowTip} orient={reverse ? 'auto-start-reverse' : 'auto'}>
+      <path {...tipPaint(tip, color)} />
     </marker>
   );
 }
@@ -250,15 +253,15 @@ export function DiagramLine({
   zoom?: number;
 }) {
   const local = useId();
-  const both = wire.arrowheads === 'both';
-  const custom = both || !!wire.stroke;
   const props = wirePaint(wire, path, zoom, selected);
-  const tip = wire.arrowheads === 'none' ? undefined : 'url(#' + (custom ? local : marker) + ')';
+  const { start, end, defs } = wireMarkers(wire, local, marker);
   return (
     <>
-      {custom && tip && (
+      {defs.length > 0 && (
         <defs>
-          <ArrowMarker id={local} color={props.stroke} both={both} />
+          {defs.map((def) => (
+            <ArrowMarker key={def.id} {...def} color={props.stroke} />
+          ))}
         </defs>
       )}
       <path
@@ -267,8 +270,8 @@ export function DiagramLine({
         strokeLinecap="round"
         strokeLinejoin="round"
         {...props}
-        markerStart={both ? tip : undefined}
-        markerEnd={tip}
+        markerStart={start ? 'url(#' + start + ')' : undefined}
+        markerEnd={end ? 'url(#' + end + ')' : undefined}
       />
     </>
   );

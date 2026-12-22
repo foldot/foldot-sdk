@@ -3,7 +3,7 @@ import { autoRouting, detourFor, obstacleIndex, type Obstacles } from './obstacl
 import { traceWire, type Endpoints as Ends } from './waypoints';
 import { isPolygon, polygonPoints } from './geometry';
 import { rotatedBounds } from './viewport';
-import { connectionSides, type ConnectionPort, type Shape } from './contract';
+import { connectionSides, type ConnectionPort, type WireTip, type Shape } from './contract';
 
 // A round, open tip. Its vertex sits exactly on the shaft endpoint and both
 // strokes have the same weight. One marker unit equals half a stroke width.
@@ -19,11 +19,63 @@ export const arrowTip = {
 };
 export const tipPath = 'M 3 1.5 L 10 6 L 3 10.5';
 
-export function svgArrowTip(id = 'arrow', color = linkColor, both = false) {
-  const attributes = Object.entries(both ? { ...arrowTip, orient: 'auto-start-reverse' } : arrowTip)
+type PaintedTip = Exclude<WireTip, 'none'>;
+export const tipPaths: Record<PaintedTip, string> = {
+  open: tipPath,
+  arrow: 'M 2 1.5 L 10 6 L 2 10.5 Z',
+  triangle: 'M 10 1.5 L 2 6 L 10 10.5 Z',
+  diamond: 'M 1.5 6 L 5.75 2 L 10 6 L 5.75 10 Z',
+  circle: 'M 10 6 A 4 4 0 1 1 2 6 A 4 4 0 1 1 10 6 Z',
+  bar: 'M 10 1.5 V 10.5',
+};
+// Keep the shaft cap inside the tip by using the shaft's radius for the
+// outer join. The reference stays on the attachment even for a dashed path.
+export function tipPaint(tip: PaintedTip, color: string) {
+  return {
+    d: tipPaths[tip],
+    fill: tip === 'open' || tip === 'bar' ? 'none' : color,
+    stroke: color,
+    strokeWidth: 2,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+  } as const;
+}
+
+export function wireEnds(s: Pick<Shape, 'arrowheads' | 'startTip' | 'endTip'>): {
+  startTip: WireTip;
+  endTip: WireTip;
+} {
+  return {
+    startTip: s.startTip ?? (s.arrowheads === 'both' ? 'open' : 'none'),
+    endTip: s.endTip ?? (s.arrowheads === 'none' ? 'none' : 'open'),
+  };
+}
+
+// A source marker uses auto-start-reverse. Reuse its definition on the
+// other end when the tips match, and the shared open arrow when possible.
+export function wireMarkers(s: Shape, local: string, shared: string) {
+  const { startTip, endTip } = wireEnds(s);
+  const defs: { id: string; tip: PaintedTip; reverse: boolean }[] = [];
+  if (startTip !== 'none') defs.push({ id: local, tip: startTip, reverse: true });
+  const start = defs[0]?.id;
+  let end: string | undefined;
+  if (endTip !== 'none') {
+    if (endTip === startTip) end = start;
+    else if (endTip === 'open' && !s.stroke) end = shared;
+    else {
+      end = local + '-end';
+      defs.push({ id: end, tip: endTip, reverse: false });
+    }
+  }
+  return { start, end, defs };
+}
+
+export function svgArrowTip(id = 'arrow', color = linkColor, reverse = false, tip: PaintedTip = 'open') {
+  const attributes = Object.entries(reverse ? { ...arrowTip, orient: 'auto-start-reverse' } : arrowTip)
     .map(([k, v]) => k + '="' + v + '"')
     .join(' ');
-  return `<marker id="${id}" ${attributes}><path d="${tipPath}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
+  const p = tipPaint(tip, color);
+  return `<marker id="${id}" ${attributes}><path d="${p.d}" fill="${p.fill}" stroke="${p.stroke}" stroke-width="${p.strokeWidth}" stroke-linecap="${p.strokeLinecap}" stroke-linejoin="${p.strokeLinejoin}"/></marker>`;
 }
 
 export type Ports = { start?: number; end?: number; bend?: number };
@@ -317,18 +369,46 @@ export function wirePaint(s: Shape, path: ReturnType<typeof wirePath>, zoom = 1,
   const { length } = path;
   const stroke =
     s.stroke && /^#[0-9a-f]{6}$/i.test(s.stroke) ? s.stroke : selected ? selectedLinkColor : linkColor;
-  const strokeWidth = ((s.weight ?? 2) + (selected ? 0.5 : 0)) / zoom;
-  const pattern = patterns[s.dash ?? 'solid'].map((n) => n * strokeWidth);
+  const requested = ((s.weight ?? 2) + (selected ? 0.5 : 0)) / zoom;
+  // A marker spans at most six stroke widths. Keep short links readable
+  // when zooming out, without changing their stored weight or hit target.
+  const { startTip, endTip } = wireEnds(s);
+  const count = Number(startTip !== 'none') + Number(endTip !== 'none');
+  const strokeWidth =
+    count && length > 0 ? Math.min(requested, length / (arrowTip.markerWidth * count)) : requested;
+  return { stroke, strokeWidth, ...wireDashes(s.dash, strokeWidth, length, startTip, endTip) };
+}
+
+// Distances in stroke widths from the attachment to the back of each marker.
+// Center the first and last painted runs here. Centering on a filled tip's
+// point can hide the entire run under the marker, leaving it detached.
+const inset: Record<WireTip, number> = {
+  none: 0,
+  open: 0,
+  bar: 0.5,
+  circle: 4.5,
+  diamond: 4.75,
+  arrow: 4.5,
+  triangle: 4.5,
+};
+export function wireDashes(
+  dash: Shape['dash'],
+  weight: number,
+  length: number,
+  start: WireTip,
+  end: WireTip,
+) {
+  const pattern = patterns[dash ?? 'solid'].map((n) => n * weight);
   const period = pattern.reduce((a, b) => a + b, 0);
+  if (!period || !length) return {};
+  const head = inset[start] * weight;
+  const span = length - head - inset[end] * weight;
+  if (span <= 0) return {};
+  const runs = Math.max(1, Math.round(span / period));
+  const pathLength = period * runs * (length / span);
   return {
-    stroke,
-    strokeWidth,
-    ...(period
-      ? {
-          strokeDasharray: pattern.join(' '),
-          strokeDashoffset: pattern[0] / 2,
-          pathLength: period * Math.max(1, Math.round(length / period)),
-        }
-      : {}),
+    strokeDasharray: pattern.join(' '),
+    strokeDashoffset: pattern[0] / 2 - head * (pathLength / length),
+    pathLength,
   };
 }

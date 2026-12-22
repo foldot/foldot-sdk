@@ -1,15 +1,24 @@
 import { canStartWire, ConnectionHandles, nearestPort, type Snap, type WireDrag } from './connection-handles';
-import { connectionSides, samePort, type ConnectionSide, type ConnectionPort } from './contract';
+import { connectionSides, samePort, wireTips, type ConnectionSide, type ConnectionPort } from './contract';
 import { autoRouting, obstacleIndex } from './obstacles';
 import { traceWire } from './waypoints';
 import { Route as RouteSymbol } from 'lucide-react';
 import { wireOffset, wireLabelPercent } from './waypoints';
 import { routes as routeTypes, RouteIcon, WaypointTools, WaypointHandles } from './route-controls';
-import { LineSettings, dashChoices, ends } from './line-settings';
+import {
+  LineSettings,
+  dashChoices,
+  ends,
+  tipFields,
+  tipLabels,
+  presetOf,
+  type WireStyle,
+} from './line-settings';
 import { ShortcutGuide, KeyTips } from './shortcuts';
 import { ArrowMarker, DiagramLine } from './visual';
 import {
   diagramPaths,
+  wireEnds,
   connectionPort,
   bendBounds,
   wirePath,
@@ -479,10 +488,12 @@ export function Foldot({
             : activePath.grips[0].y - (activePath.y + activePath.ty) / 2,
         )
       : (activePath?.bend ?? 0));
-  function styleWire(patch: Partial<Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads' | 'routing'>>) {
+  function styleWire(patch: WireStyle) {
     if (!activeWire) return;
     const current = board.get().shapes.find((s) => s.id === activeWire.id);
-    if (current && !current.locked && !current.hidden) board.update(current.id, patch);
+    if (!current || current.locked || current.hidden) return;
+    if (patch.arrowheads) patch = { ...patch, startTip: undefined, endTip: undefined };
+    board.update(current.id, patch);
   }
   function saveRoute(
     w: Shape,
@@ -3163,11 +3174,30 @@ export function Foldot({
             hint: 'Shift E',
             run: () =>
               styleWire({
-                arrowheads:
-                  ends[
-                    (ends.findIndex(([k]) => k === (activeWire.arrowheads ?? 'end')) + 1) % ends.length
-                  ][0],
+                arrowheads: ends[(ends.findIndex(([k]) => k === presetOf(activeWire)) + 1) % ends.length][0],
               }),
+          },
+          ...tipFields.flatMap(([key, label, hint]) => [
+            {
+              label: 'Cycle ' + label.toLowerCase() + ' tip',
+              hint,
+              run: () => {
+                const current = wireEnds(activeWire)[key];
+                styleWire({ [key]: wireTips[(wireTips.indexOf(current) + 1) % wireTips.length] });
+              },
+            },
+            ...wireTips.map((tip) => ({
+              label: label + ' tip · ' + tipLabels[tip],
+              run: () => styleWire({ [key]: tip }),
+            })),
+          ]),
+          {
+            label: 'Swap tips',
+            hint: 'Shift Y',
+            run: () => {
+              const { startTip, endTip } = wireEnds(activeWire);
+              if (startTip !== endTip) styleWire({ startTip: endTip, endTip: startTip });
+            },
           },
           {
             label: 'Auto route',

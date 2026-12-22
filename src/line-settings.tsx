@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown, Check, ArrowLeftRight } from 'lucide-react';
 import {
   connectionSides,
+  wireTips,
+  type WireTip,
   type Shape,
   type ConnectionSide,
   type ConnectionPort,
   type EdgePosition,
 } from './contract';
-import { linkColor, patterns } from './connector';
+import { linkColor, wireDashes, tipPaint, wireEnds } from './connector';
 
 export const dashChoices = [
   ['solid', 'Solid'],
@@ -23,17 +25,55 @@ export const ends = [
   ['both', 'Both'],
 ] as const;
 const colors = [linkColor, '#202939', '#64748b', '#1685e5', '#008575', '#e79711', '#dc4249', '#c3449d'];
-function Sample({ dash, color }: { dash: Shape['dash']; color: string }) {
+export const tipLabels: Record<WireTip, string> = {
+  none: 'None',
+  open: 'Open arrow',
+  arrow: 'Solid arrow',
+  triangle: 'Inward triangle',
+  diamond: 'Diamond',
+  circle: 'Circle',
+  bar: 'Bar',
+};
+export const tipFields = [
+  ['startTip', 'Start', 'Shift I'],
+  ['endTip', 'End', 'Shift O'],
+] as const;
+export type WireStyle = Partial<
+  Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads' | 'startTip' | 'endTip' | 'routing'>
+>;
+export function presetOf(wire: Shape) {
+  const { startTip, endTip } = wireEnds(wire);
+  return ends.find(([arrowheads]) => {
+    const pair = wireEnds({ arrowheads });
+    return startTip === pair.startTip && endTip === pair.endTip;
+  })?.[0];
+}
+function Sample({
+  dash,
+  color,
+  startTip = 'none',
+  endTip = 'none',
+  short = false,
+}: {
+  dash?: Shape['dash'];
+  color: string;
+  startTip?: WireTip;
+  endTip?: WireTip;
+  short?: boolean;
+}) {
+  const width = short ? 24 : 56;
   return (
-    <svg viewBox="0 0 56 12" aria-hidden="true">
+    <svg viewBox={`0 0 ${width} 14`} aria-hidden="true">
       <path
-        d="M2 6 H54"
+        d={`M2 7 H${width - 2}`}
         stroke={color}
         fill="none"
         strokeWidth="2"
         strokeLinecap="round"
-        strokeDasharray={patterns[dash ?? 'solid'].map((n) => n * 2).join(' ') || undefined}
+        {...wireDashes(dash, 2, width - 4, startTip, endTip)}
       />
+      {startTip !== 'none' && <path transform="translate(12 1) scale(-1 1)" {...tipPaint(startTip, color)} />}
+      {endTip !== 'none' && <path transform={`translate(${width - 12} 1)`} {...tipPaint(endTip, color)} />}
     </svg>
   );
 }
@@ -44,12 +84,14 @@ export function LineSettings({
 }: {
   wire: Shape;
   bindSide: (which: 'fromPort' | 'toPort', side: ConnectionPort | null) => void;
-  change: (patch: Partial<Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads'>>) => void;
+  change: (patch: WireStyle) => void;
 }) {
   const [open, toggle] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const color = wire.stroke ?? linkColor;
+  const tips = wireEnds(wire);
+  const preset = presetOf(wire);
   useEffect(() => {
     if (!open) return;
     function outside(e: Event) {
@@ -82,7 +124,7 @@ export function LineSettings({
         aria-expanded={open}
         onClick={() => toggle(!open)}
       >
-        <Sample dash={wire.dash} color={color} />
+        <Sample dash={wire.dash} color={color} {...tips} />
         <ChevronDown />
       </button>
       {open && (
@@ -124,19 +166,51 @@ export function LineSettings({
               </button>
             ))}
           </div>
-          <b>Arrowheads</b>
-          <div className="pr-line-row">
+          <div className="pr-tip-presets">
+            <b>Arrowheads</b>
             {ends.map(([value, label]) => (
               <button
                 key={value}
                 aria-label={'Arrowheads ' + label}
-                aria-pressed={(wire.arrowheads ?? 'end') === value}
+                aria-pressed={preset === value}
                 onClick={() => change({ arrowheads: value })}
               >
                 {label}
               </button>
             ))}
+            <button
+              title="Swap tips · Shift Y"
+              aria-label="Swap tips"
+              disabled={tips.startTip === tips.endTip}
+              onClick={() => change({ startTip: tips.endTip, endTip: tips.startTip })}
+            >
+              <ArrowLeftRight />
+            </button>
           </div>
+          {tipFields.map(([key, label, shortcut]) => (
+            <div key={key} role="group" aria-label={label + ' tip'} className="pr-tip-row">
+              <span title={'Cycle ' + label.toLowerCase() + ' tip · ' + shortcut}>{label}</span>
+              {wireTips.map((tip) => {
+                const name = label + ' tip · ' + tipLabels[tip];
+                return (
+                  <button
+                    key={tip}
+                    title={name}
+                    aria-label={name}
+                    aria-pressed={tips[key] === tip}
+                    onClick={() => change({ [key]: tip })}
+                  >
+                    <Sample
+                      short
+                      color="currentColor"
+                      startTip={key === 'startTip' ? tip : 'none'}
+                      endTip={key === 'endTip' ? tip : 'none'}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          ))}
           <b>Color</b>
           <div className="pr-line-swatches">
             {colors.map((c) => (

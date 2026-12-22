@@ -118,6 +118,28 @@ On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dot
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
 
+### Style each end of a connector
+
+On main, use `startTip` and `endTip` to style a wire independently at either end. The `wireTips` list contains `none`, `open`, `arrow`, `triangle`, `diamond`, `circle` and `bar`. The two triangles point in opposite directions. A solid `arrow` points outward and `triangle` points back along the shaft.
+
+~~~tsx
+import { Board, shape, wire, wireEnds, type WireTip } from '@foldot/react'
+
+const a = shape('rect', 0, 0)
+const b = shape('rect', 540, 0)
+const link = wire(a, b)
+const board = new Board({version: 1, title: 'Rail services', shapes: [a, b, link]})
+const startTip: WireTip = 'circle'
+board.update(link.id, {startTip, endTip: 'arrow', stroke: '#006f63', weight: 4})
+export const tips = wireEnds(board.query({kind: 'wire'})[0])
+board.update(link.id, {startTip: tips.endTip, endTip: tips.startTip})
+board.destroy()
+~~~
+
+A missing tip falls back to the corresponding end of the `arrowheads` preset. The default is an open arrow at the destination. Use `none` to hide one marker explicitly. Restore a preset with `board.update(link.id, {startTip: undefined, endTip: undefined, arrowheads: 'both'})`. Changing one property leaves the other available for independent collaboration and undo.
+
+Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
+
 ### Keep typing
 
 On main the React editor handles **⌘ Enter** on Mac and **Ctrl Enter** on Windows and Linux. It repeats a selected or edited sticky note without a wire. For an ordinary rectangle, ellipse or polygon, the editor submits the fresh target and its connector to the host's `connectionRule` in one proposal. A rejected connection keeps the text already committed to the source. [Keyboard guide](https://github.com/foldot/foldot/blob/main/docs/guide.md#keep-typing)

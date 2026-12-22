@@ -153,6 +153,8 @@ export function branchCondition(
   return { ...first, otherwise, ...(rest.length && { match, tests: rest }) };
 }
 
+export const wireTips = ['none', 'open', 'arrow', 'triangle', 'diamond', 'circle', 'bar'] as const;
+export type WireTip = (typeof wireTips)[number];
 export const connectionSides = ['top', 'right', 'bottom', 'left'] as const;
 export type ConnectionSide = (typeof connectionSides)[number];
 export type EdgePosition = { u: number; v: number };
@@ -262,7 +264,10 @@ export type Shape = {
   innerRadius?: number;
   stroke?: string;
   dash?: 'solid' | 'dashed' | 'dotted' | 'short-dash' | 'long-dash' | 'dash-dot';
+  /** Preset for endpoints without an explicit tip. */
   arrowheads?: 'end' | 'both' | 'none';
+  startTip?: WireTip;
+  endTip?: WireTip;
   reverse?: boolean;
   flip?: boolean;
   outline?: boolean;
@@ -394,7 +399,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -723,6 +728,8 @@ export function validate(data: DocumentData) {
       (s.dash !== undefined &&
         !['solid', 'dashed', 'dotted'].includes(s.dash) &&
         (s.kind !== 'wire' || !['short-dash', 'long-dash', 'dash-dot'].includes(s.dash))) ||
+      (s.startTip !== undefined && (s.kind !== 'wire' || !wireTips.includes(s.startTip))) ||
+      (s.endTip !== undefined && (s.kind !== 'wire' || !wireTips.includes(s.endTip))) ||
       (s.arrowheads !== undefined &&
         (s.kind !== 'wire' || !['end', 'both', 'none'].includes(s.arrowheads))) ||
       (s.weight !== undefined && (!number(s.weight) || s.weight < 1 || s.weight > 40)) ||

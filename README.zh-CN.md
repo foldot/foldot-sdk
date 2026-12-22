@@ -99,6 +99,10 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
 
+## 单独设置连线两端的样式
+
+main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
+
 ## 连续输入
 
 在 main 的 React 编辑器中用 **⌘ Enter** 或 **Ctrl Enter** 连续输入。普通便签独立创建。矩形、椭圆和内置多边形会把新图形与连线一起提交给宿主的 `connectionRule`。规则拒绝时，原图形上刚提交的文字仍然保留。[键盘操作](https://github.com/foldot/foldot/blob/main/docs/guide.md#keep-typing)

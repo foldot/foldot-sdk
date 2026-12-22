@@ -3361,7 +3361,41 @@
   background: white;
   text-align: left;
   overflow: auto;
-  max-height: min(554px, calc(100cqh - 228px));
+  max-height: min(608px, calc(100cqh - 108px - 100%));
+  overscroll-behavior: contain;
+}
+.pr-tip-presets,
+.pr-tip-row {
+  display: grid;
+  align-items: center;
+  gap: 3px;
+  margin-top: 5px;
+}
+.pr-tip-presets {
+  grid-template-columns: 1fr repeat(3, minmax(0, 44px)) 30px;
+  margin-top: 13px;
+}
+.pr-tip-row {
+  grid-template-columns: 36px repeat(7, minmax(0, 1fr));
+  color: #526174;
+  font-size: 12px;
+  font-weight: 500;
+}
+.pr-line-sheet .pr-tip-presets b:first-child {
+  margin: 0;
+}
+.pr-root .pr-line-sheet :is(.pr-tip-row, .pr-tip-presets) button {
+  justify-content: center;
+  height: 32px;
+  padding: 0;
+}
+.pr-root .pr-line-options .pr-tip-row button svg:first-child {
+  width: min(23px, 90%);
+  height: 16px;
+}
+.pr-root .pr-line-options .pr-tip-presets button svg:first-child {
+  width: 16px;
+  height: 16px;
 }
 .pr-line-sheet b {
   display: block;
@@ -3424,6 +3458,13 @@
     0 0 0 4px #324357;
 }
 @container (max-width:360px) {
+  .pr-root .pr-routing[aria-label='Connector'] > label {
+    padding-left: 0;
+    gap: 4px;
+  }
+  .pr-root .pr-routing[aria-label='Connector'] > label input[type='number'] {
+    width: 52px;
+  }
   .pr-root .pr-line-options .pr-line-grid button svg:first-child {
     width: 33px;
   }
