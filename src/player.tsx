@@ -255,6 +255,7 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === 'Escape') {
+          e.preventDefault();
           if (depth) dismiss();
           else onClose();
           return;

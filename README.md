@@ -28,7 +28,7 @@ export default function App() {
 
 ## Try the release planner
 
-Download **pinraft-workspace** from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.56) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
+Download **pinraft-workspace** from [the SDK example release](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.72) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
 
 ![Release planner built with the React SDK](https://raw.githubusercontent.com/pinraft/pinraft-sdk/main/docs/workspace.png)
 
@@ -137,6 +137,25 @@ The SDK owns [pinraft.board/1](https://github.com/pinraft/pinraft-sdk/blob/main/
 Each board owns pages, shapes, groups and style identifiers. Stable IDs are namespaced by resource. Each shape has one page and at most one relation of each other kind (parent, from, to, replyTo, style, group, instanceOf). Frame parents and links must exist within the same page. Instances refer to a non-instance master of the same kind. Assets stay inline. Server and client use the same contract implementation. No additional service is required.
 
 ## Layout and visual editing
+
+For a content-sized toolbar with a flexible middle item, create a fixed-width frame with automatic height.
+
+~~~tsx
+import { shape, projectScene } from '@pinraft/react';
+
+const frame = shape('frame', 0, 0, {
+  layout: 'horizontal', sizingY: 'hug', width: 480, gap: 8,
+  insets: { top: 8, right: 16, bottom: 8, left: 16 },
+});
+const children = [
+  shape('text', 0, 0, { parent: frame.id, width: 96, text: 'Board', z: 1 }),
+  shape('rect', 0, 0, { parent: frame.id, sizingX: 'fill', height: 42, z: 2 }),
+  shape('button', 0, 0, { parent: frame.id, width: 88, text: 'Share', z: 3 }),
+];
+export const toolbar = projectScene([frame, ...children]);
+~~~
+
+Use `sizingX` and `sizingY` for each axis. An explicit `'fixed'` opts out of cross-axis stretch. An omitted policy retains prior behavior. A frame with `'hug'` measures visible children and resolves nested frame sizes before placement. Along a hugging main axis, `'fill'` children contribute their stored sizes. A filling grid wraps at the assigned width and may use `rowGap` for spacing between lines. A grid hugging its width stays on one line. `frameInsets(frame)` resolves per-edge padding or the uniform default. Persist the original shapes and use projected geometry for display, hit testing and export.
 
 ### Nested frames
 

@@ -51,16 +51,56 @@ export function projectScene(shapes: Shape[]) {
   const ordered = [...frames.values()].sort(
     (a, b) => ancestors(a, frames).length - ancestors(b, frames).length,
   );
-  for (const raw of ordered) {
-    const f = placements.get(raw.id) ?? raw;
-    const children = groups.get(raw.id);
-    if (!children) continue;
-    if (!f.layout || f.layout === 'free') {
-      for (const s of children) placements.set(s.id, { ...s, x: f.x + s.x, y: f.y + s.y });
-    } else {
-      const result = frameLayout(f, children);
-      for (const [key, value] of result.placed) placements.set(key, value);
+  // Measure from the innermost frames out, then assign space from their
+  // parents down. Only wrapping grids can couple width to intrinsic height.
+  const measured = new Map<string, Shape>();
+  const sized = (s: Shape) => measured.get(s.id) ?? s;
+  const hugging = ordered
+    .filter((f) => f.layout && f.layout !== 'free' && (f.sizingX === 'hug' || f.sizingY === 'hug'))
+    .reverse();
+  function measure() {
+    for (const raw of hugging) {
+      const children = groups.get(raw.id);
+      if (!children) continue;
+      const frame = placements.get(raw.id) ?? raw;
+      const { width, height, placed } = frameLayout(frame, children.map(sized));
+      if (!placed.size) continue;
+      measured.set(raw.id, {
+        ...raw,
+        width: raw.sizingX === 'hug' ? width : raw.width,
+        height: raw.sizingY === 'hug' ? height : raw.height,
+      });
     }
+  }
+  function place() {
+    placements.clear();
+    for (const raw of ordered) {
+      const f = placements.get(raw.id) ?? sized(raw);
+      if (f !== raw) placements.set(raw.id, f);
+      const children = groups.get(raw.id);
+      if (!children) continue;
+      const items = measured.size ? children.map(sized) : children;
+      if (!f.layout || f.layout === 'free') {
+        for (const s of items) placements.set(s.id, { ...s, x: f.x + s.x, y: f.y + s.y });
+      } else {
+        const result = frameLayout(f, items);
+        for (const [key, value] of result.placed) placements.set(key, value);
+      }
+    }
+  }
+  measure();
+  place();
+  if (
+    hugging.some(
+      (f) =>
+        f.layout === 'grid' &&
+        f.sizingY === 'hug' &&
+        f.sizingX !== 'hug' &&
+        (placements.get(f.id)?.width ?? f.width) !== f.width,
+    )
+  ) {
+    measure();
+    place();
   }
   const result = shapes.map((s) => placements.get(s.id) ?? s);
   if (!shapes.some((s) => s.anchor)) return result;

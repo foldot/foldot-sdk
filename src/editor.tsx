@@ -426,6 +426,13 @@ export function Pinraft({
   const [measureId, measure] = useState<string>();
   const reference = measureId && !selection.has(measureId) ? ids.get(measureId) : undefined;
   const container = picked[0]?.parent ? ids.get(picked[0].parent) : undefined;
+  const canWrap =
+    picked.length > 0 &&
+    !locked &&
+    !ed &&
+    picked.every((s) => s.kind !== 'topic' && s.parent === picked[0].parent) &&
+    (!container?.layout || container.layout === 'free');
+  const canAutoLayout = canWrap && (only?.kind !== 'frame' || !only.layout || only.layout === 'free');
   const canTransform =
     canArrange &&
     !locked &&
@@ -499,6 +506,25 @@ export function Pinraft({
     autoCamera.current = auto ? next : undefined;
     camera(next);
   };
+  const layoutTarget =
+    panel === 'properties' && only?.kind === 'frame' && only.layout && only.layout !== 'free'
+      ? pickedScene[0]
+      : undefined;
+  // Reserve room for the inspector on activation and reflow. Manual pans
+  // and zooms stay independent while the inspector remains open.
+  useLayoutEffect(() => {
+    if (!layoutTarget || drag.current || size.width < 680 || following) return;
+    const width = size.width - 288;
+    const left = (layoutTarget.x + cam.scrollX) * z,
+      top = (layoutTarget.y + cam.scrollY) * z;
+    if (
+      left < 72 ||
+      left + layoutTarget.width * z > width - 48 ||
+      top < 90 ||
+      top + layoutTarget.height * z > size.height - 76
+    )
+      fit([layoutTarget], { width, height: size.height });
+  }, [layoutTarget?.id, layoutTarget?.width, layoutTarget?.height]);
   const world = (p: Point) => {
     const r = root.current!.getBoundingClientRect();
     return { x: (p.x - r.left) / z - cam.scrollX, y: (p.y - r.top) / z - cam.scrollY };
@@ -668,6 +694,42 @@ export function Pinraft({
     }
     const mapped = selected.map((id) => (live.has(id) ? id : (duplicateSource.current.get(id) ?? id)));
     select(mapped);
+  }
+  function wrapFrame(auto: boolean) {
+    if (!canWrap) return;
+    const existing = auto && only?.kind === 'frame' ? only : undefined;
+    const vertical = limits.height > limits.width;
+    const pad = auto ? 16 : 32;
+    const frame =
+      existing ??
+      shape('frame', limits.x - pad - (container?.x ?? 0), limits.y - pad - (container?.y ?? 0), {
+        parent: picked[0].parent,
+        width: limits.width + 2 * pad,
+        height: limits.height + 2 * pad,
+      });
+    let children: Shape[] = existing
+      ? []
+      : picked.map((s) => ({ ...s, parent: frame.id, x: s.x - frame.x, y: s.y - frame.y }));
+    if (auto) {
+      const distinct = children.every((s, i) => !i || children[i - 1].z < s.z);
+      children = readingOrder(children).map((s, i) => ({
+        ...s,
+        z: distinct ? children[i].z : children[0].z + i / children.length,
+      }));
+    }
+    try {
+      const layout = auto
+        ? {
+            layout: vertical ? ('vertical' as const) : ('horizontal' as const),
+            ...(!existing ? { sizingX: 'hug' as const, sizingY: 'hug' as const, padding: pad } : {}),
+          }
+        : {};
+      insert([{ ...frame, ...layout }, ...children]);
+      select([frame.id]);
+      if (auto) panelTo('properties');
+    } catch {
+      tell('Unable to nest another frame');
+    }
   }
   function duplicate() {
     if (locked || !picked.length) return;
@@ -1494,7 +1556,7 @@ export function Pinraft({
           const pos = world(p),
             f = layoutFrame;
           if (pos.x >= f.x && pos.y >= f.y && pos.x <= f.x + f.width && pos.y <= f.y + f.height) {
-            reordered = reorderFrame(f, doc.shapes, moving[0].id, pos);
+            reordered = reorderFrame(f, doc.shapes, moving[0].id, pos, ids);
             preview(reordered);
             return;
           }
@@ -1511,8 +1573,24 @@ export function Pinraft({
             Math.atan2(a.y - center.y, a.x - center.x);
           if (e.shiftKey) angle = (Math.round((angle * 12) / Math.PI) * Math.PI) / 12;
           changes = [{ ...moving[0], angle }];
-        } else if (grip) changes = [resizeFrom(moving[0], grip, d, e.shiftKey || item.kind === 'image')];
-        else {
+        } else if (grip) {
+          const original = moving[0],
+            projected = originals[0];
+          const resized = resizeFrom(
+            { ...original, width: projected.width, height: projected.height },
+            grip,
+            d,
+            e.shiftKey || item.kind === 'image',
+          );
+          for (const [key, axis] of [
+            ['width', 'sizingX'],
+            ['height', 'sizingY'],
+          ] as const) {
+            if (Math.abs(resized[key] - projected[key]) < 1e-6) resized[key] = original[key];
+            else if (original[axis] || projected[key] !== original[key]) resized[axis] = 'fixed';
+          }
+          changes = [resized];
+        } else {
           const aligned = alignMove(originals, peers, d, z, snap === 'grid', snap === 'objects' && !e.altKey);
           guide(aligned.guides);
           changes = moving.map((s) => ({ ...s, x: s.x + aligned.d.x, y: s.y + aligned.d.y }));
@@ -1543,6 +1621,7 @@ export function Pinraft({
             height: s.height,
             angle: s.angle,
             points: s.points,
+            ...(grip ? { sizingX: s.sizingX, sizingY: s.sizingY } : {}),
           };
           if (grip || turn || s.kind === 'frame') return [next];
           const parent = s.parent && ids.get(s.parent);
@@ -1790,6 +1869,11 @@ export function Pinraft({
         e.preventDefault();
         if (e.code === 'Digit1') fit();
         else zoom(20 / z);
+        return;
+      }
+      if (!mod && e.shiftKey && !e.altKey && key === 'a' && !drag.current && canAutoLayout) {
+        e.preventDefault();
+        wrapFrame(true);
         return;
       }
       if (mod && key === 'g') {
@@ -3050,6 +3134,12 @@ export function Pinraft({
             { label: 'Timer', run: toggle('timer') },
             { label: 'Pages', run: toggle('pages') },
             ...matchActions,
+            {
+              label: 'Add auto layout',
+              hint: 'Shift A',
+              disabled: !canAutoLayout,
+              run: () => wrapFrame(true),
+            },
             { label: 'Copy style', disabled: !only, run: copyAppearance },
             { label: 'Paste style', disabled: locked || !appearance || !picked.length, run: pasteAppearance },
             { label: 'Fit all', run: () => fit() },
@@ -3070,6 +3160,7 @@ export function Pinraft({
       )}
       {panel === 'properties' && picked.length > 0 && (
         <Inspector
+          displayed={pickedScene[0]}
           showCluster={() => {
             panelTo('');
             fit(
@@ -4110,42 +4201,12 @@ export function Pinraft({
                         {picked[0].group ? 'Ungroup' : 'Group selection'}
                       </Action>
                     )}
-                    {picked.length > 0 &&
-                      picked.every((s) => s.kind !== 'topic' && s.parent === picked[0].parent) &&
-                      (!container?.layout || container.layout === 'free') && (
-                        <Action
-                          run={() => {
-                            const id = uid();
-                            const frame = shape(
-                              'frame',
-                              limits.x - 32 - (container?.x ?? 0),
-                              limits.y - 32 - (container?.y ?? 0),
-                              {
-                                parent: picked[0].parent,
-                                id,
-                                width: limits.width + 64,
-                                height: limits.height + 64,
-                              },
-                            );
-                            try {
-                              insert([
-                                frame,
-                                ...picked.map((s) => ({
-                                  ...s,
-                                  parent: id,
-                                  x: s.x - frame.x,
-                                  y: s.y - frame.y,
-                                })),
-                              ]);
-                              select([id]);
-                            } catch {
-                              tell('Unable to nest another frame');
-                            }
-                          }}
-                        >
-                          Create frame
-                        </Action>
-                      )}
+                    {canWrap && <Action run={() => wrapFrame(false)}>Create frame</Action>}
+                    {canAutoLayout && (
+                      <Action hint="Shift A" run={() => wrapFrame(true)}>
+                        Add auto layout
+                      </Action>
+                    )}
                     {only?.kind === 'frame' && (
                       <Action
                         run={() => {

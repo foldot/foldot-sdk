@@ -70,7 +70,12 @@ function validInteraction(value: Interaction) {
     (value.dismissOutside === undefined || typeof value.dismissOutside === 'boolean')
   );
 }
+export type Sizing = 'fixed' | 'fill' | 'hug';
 export type Shape = {
+  sizingX?: Sizing;
+  sizingY?: Sizing;
+  insets?: { top: number; right: number; bottom: number; left: number };
+  rowGap?: number;
   horizontal?: Constraint;
   vertical?: Constraint;
   name?: string;
@@ -209,7 +214,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library horizontal vertical kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library horizontal vertical sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -339,6 +344,22 @@ export function validate(data: DocumentData) {
       (s.weight !== undefined && (!number(s.weight) || s.weight < 1 || s.weight > 40)) ||
       [s.parent, s.to, s.style, s.component, s.page, s.group].some((k) => k !== undefined && !key(k)) ||
       [s.horizontal, s.vertical].some((c) => c !== undefined && !constraints.includes(c)) ||
+      [s.sizingX, s.sizingY].some(
+        (v) =>
+          v !== undefined &&
+          (!['fixed', 'fill', 'hug'].includes(v) ||
+            ['wire', 'comment', 'path', 'arrow', 'line'].includes(s.kind) ||
+            (v === 'hug' && s.kind !== 'frame')),
+      ) ||
+      (s.rowGap !== undefined &&
+        (s.kind !== 'frame' || !number(s.rowGap) || s.rowGap < 0 || s.rowGap > 10000)) ||
+      (s.insets !== undefined &&
+        (s.kind !== 'frame' ||
+          !s.insets ||
+          Object.keys(s.insets).length !== 4 ||
+          ![s.insets.top, s.insets.right, s.insets.bottom, s.insets.left].every(
+            (n) => number(n) && n >= 0 && n <= 10000,
+          ))) ||
       (s.crossAlign !== undefined &&
         (s.kind !== 'frame' || !['start', 'center', 'end', 'stretch'].includes(s.crossAlign))) ||
       (s.distribute !== undefined &&

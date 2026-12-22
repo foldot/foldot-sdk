@@ -14,7 +14,8 @@ import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
 import { alignSelection, clusterNotes, gridSelection, selectionSpacing, type Alignment } from './align';
 import { isPolygon } from './geometry';
-import { frameLayout } from './frame-layout';
+import { projectScene } from './projection';
+import { frameLayout, frameInsets } from './frame-layout';
 import { type Board, type Shape } from './model';
 import { type ReactNode } from 'react';
 import { X, Copy, Unlink, RotateCcw } from 'lucide-react';
@@ -63,11 +64,13 @@ export function Inspector({
   ctx,
   reveal,
   showCluster,
+  displayed,
   close,
   extensions,
 }: {
   ctx: EditorContext;
   showCluster: () => void;
+  displayed?: Shape;
   reveal: (id: string) => boolean;
   close: () => void;
   extensions?: Record<string, Extension>;
@@ -88,6 +91,7 @@ export function Inspector({
       | 'angle'
       | 'weight'
       | 'gap'
+      | 'rowGap'
       | 'padding'
       | 'radius'
       | 'opacity',
@@ -96,24 +100,28 @@ export function Inspector({
     max = 999999,
   ) => {
     const v =
-      key === 'lineHeight'
-        ? (s.lineHeight ?? (s.kind === 'note' ? 1.4 : 1.25)) * 100
-        : key === 'letterSpacing'
-          ? (s.letterSpacing ?? (s.kind === 'text' ? -0.025 : -0.02)) * 100
-          : key === 'angle'
-            ? (s.angle * 180) / Math.PI
-            : key === 'opacity'
-              ? (s.opacity ?? 1) * 100
-              : (s[key] ??
-                (key === 'weight'
-                  ? s.kind === 'path'
-                    ? 3
-                    : 2
-                  : key === 'gap'
-                    ? 12
-                    : key === 'padding'
-                      ? 16
-                      : 0));
+      key === 'width' || key === 'height'
+        ? (displayed ?? s)[key]
+        : key === 'rowGap'
+          ? (s.rowGap ?? s.gap ?? 12)
+          : key === 'lineHeight'
+            ? (s.lineHeight ?? (s.kind === 'note' ? 1.4 : 1.25)) * 100
+            : key === 'letterSpacing'
+              ? (s.letterSpacing ?? (s.kind === 'text' ? -0.025 : -0.02)) * 100
+              : key === 'angle'
+                ? (s.angle * 180) / Math.PI
+                : key === 'opacity'
+                  ? (s.opacity ?? 1) * 100
+                  : (s[key] ??
+                    (key === 'weight'
+                      ? s.kind === 'path'
+                        ? 3
+                        : 2
+                      : key === 'gap'
+                        ? 12
+                        : key === 'padding'
+                          ? 16
+                          : 0));
     const val = Math.round(v * 100) / 100;
     return (
       <label>
@@ -138,6 +146,8 @@ export function Inspector({
             }
             if (n !== val)
               update({
+                ...(key === 'width' && (s.sizingX || inLayout) ? { sizingX: 'fixed' as const } : {}),
+                ...(key === 'height' && (s.sizingY || inLayout) ? { sizingY: 'fixed' as const } : {}),
                 ...(key === 'weight' && ['rect', 'ellipse', 'compound'].includes(s.kind)
                   ? { stroke: s.stroke ?? s.ink }
                   : {}),
@@ -156,6 +166,11 @@ export function Inspector({
   const index = new Map(board.get().shapes.map((v) => [v.id, v]));
   const locked = selection.some((v) => v.locked || ancestors(v, index).some((f) => f.locked));
   const parent = s.parent ? board.get().shapes.find((v) => v.id === s.parent) : undefined;
+  const inLayout =
+    !!parent?.layout &&
+    parent.layout !== 'free' &&
+    !['line', 'arrow', 'path', 'wire', 'comment'].includes(s.kind);
+  const canHug = s.kind === 'frame' && !!s.layout && s.layout !== 'free';
   const free = (!parent?.layout || parent.layout === 'free') && selection.every((v) => v.parent === s.parent);
   const source = s.instanceOf ? index.get(s.instanceOf) : undefined;
   const alternatives = s.instanceOf
@@ -367,6 +382,37 @@ export function Inspector({
             {numeric('opacity', 'Opacity %', 0, 100)}
             {['button', 'rect', 'frame', 'image'].includes(s.kind) && numeric('radius', 'Radius', 0, 10000)}
           </div>
+          {(canHug || inLayout) && (
+            <div className="pr-inspect-grid pr-sizing">
+              {(['sizingX', 'sizingY'] as const).map((axis) => {
+                const label = axis === 'sizingX' ? 'Width' : 'Height';
+                const dimension = axis === 'sizingX' ? 'width' : 'height';
+                const applied =
+                  (s[axis] === 'fill' && !inLayout) || (s[axis] === 'hug' && !canHug) ? undefined : s[axis];
+                return (
+                  <label key={axis}>
+                    {label} sizing
+                    <select
+                      aria-label={label + ' sizing'}
+                      value={applied ?? (inLayout ? 'auto' : 'fixed')}
+                      onChange={(e) => {
+                        const value = e.currentTarget.value;
+                        update({
+                          [axis]: value === 'auto' ? undefined : value,
+                          ...(value === 'fixed' ? { [dimension]: (displayed ?? s)[dimension] } : {}),
+                        });
+                      }}
+                    >
+                      {inLayout && <option value="auto">Default</option>}
+                      <option value="fixed">Fixed</option>
+                      {canHug && <option value="hug">Hug contents</option>}
+                      {inLayout && <option value="fill">Fill container</option>}
+                    </select>
+                  </label>
+                );
+              })}
+            </div>
+          )}
           <PrototypeSettings item={s} items={index} update={update} />
           {parent && free && (
             <>
@@ -410,11 +456,50 @@ export function Inspector({
                 ))}
               </select>
               <div className="pr-inspect-grid">
-                {numeric('gap', 'Gap', 0, 10000)}
-                {numeric('padding', 'Padding', 0, 10000)}
+                {numeric('gap', s.layout === 'grid' ? 'Column gap' : 'Gap', 0, 10000)}
+                {s.layout === 'grid' && numeric('rowGap', 'Row gap', 0, 10000)}
+                {!s.insets && numeric('padding', 'Padding', 0, 10000)}
               </div>
               {s.layout && s.layout !== 'free' && (
                 <>
+                  <button
+                    onClick={() =>
+                      update(
+                        s.insets ? { padding: s.insets.top, insets: undefined } : { insets: frameInsets(s) },
+                      )
+                    }
+                  >
+                    {s.insets ? 'Use top padding for all sides' : 'Separate padding'}
+                  </button>
+                  {s.insets && (
+                    <div className="pr-inspect-grid">
+                      {(['top', 'right', 'bottom', 'left'] as const).map((side) => {
+                        const value = s.insets![side];
+                        return (
+                          <label key={side}>
+                            {side[0].toUpperCase() + side.slice(1)}
+                            <input
+                              type="number"
+                              aria-label={side + ' padding'}
+                              min={0}
+                              max={10000}
+                              key={s.id + side + value}
+                              defaultValue={value}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') e.currentTarget.value = String(value);
+                                if (['Escape', 'Enter'].includes(e.key)) e.currentTarget.blur();
+                              }}
+                              onBlur={(e) => {
+                                const n = e.target.valueAsNumber;
+                                if (!Number.isFinite(n) || n < 0 || n > 10000) e.target.value = String(value);
+                                else if (n !== value) update({ insets: { ...s.insets!, [side]: n } });
+                              }}
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
                   <label>
                     Distribution
                     <select
@@ -443,8 +528,22 @@ export function Inspector({
                   </label>
                   <button
                     onClick={() => {
-                      const { width, height, placed } = frameLayout(s, board.query({ parent: s.id }));
-                      if (placed.size) update({ width, height });
+                      const children = board.query({ parent: s.id });
+                      const bounds = new Map(
+                        projectScene(board.query({ page: ctx.page })).map((v) => [v.id, v]),
+                      );
+                      const { width, height, placed } = frameLayout(
+                        displayed ?? s,
+                        children.map((child) => {
+                          const actual = bounds.get(child.id) ?? child;
+                          return {
+                            ...child,
+                            width: child.sizingX === 'hug' ? actual.width : child.width,
+                            height: child.sizingY === 'hug' ? actual.height : child.height,
+                          };
+                        }),
+                      );
+                      if (placed.size) update({ width, height, sizingX: 'fixed', sizingY: 'fixed' });
                     }}
                   >
                     Fit content

@@ -15,7 +15,7 @@ export { textRuns } from './runs';
 export { transformSelection } from './interaction';
 export { duplicatePage, movePage, deletePage } from './pages';
 export { BoardViewer, watchBoard } from './viewer';
-export { frameLayout, reorderFrame } from './frame-layout';
+export { frameLayout, frameInsets, reorderFrame } from './frame-layout';
 export { polygonPoints, strokeDash } from './geometry';
 export { alignSelection, clusterNotes, gridSelection, selectionSpacing, type Alignment } from './align';
 export { pathData, segmentMidpoint } from './curves';
