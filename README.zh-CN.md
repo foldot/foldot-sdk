@@ -70,3 +70,5 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 用 `board.createVariable('Tickets', 1)` 建立数字变量，返回值是绑定使用的 ID。通过 `updateVariable` 改名或调整同类型初值。调用 `removeVariable` 会一并清除相关绑定和条件跳转，可以撤销。
 
 把 `variables={data.variables}` 传给 Player。使用演示数据时，传演示文档中重新编号的变量。每次点击最多先赋值、加减或切换一次，再比较一次。匹配时进入 `to`，否则进入 `condition.otherwise`。两者指向同页不同画框。`displayVariable` 将值显示在标签中。`onValuesChange` 在初始化和数值变化时收到独立的 Map 副本。返回上一步保留选择，重新开始或切换流程重置选择。访客操作只影响自己的播放器。见[完整 React 示例](README.md#prototype-variables)。
+
+在 main 中，可用 `reconnect(board.get().shapes, sourceId, 'otherwise', frameId)` 调整条件跳转的备用目标。拖到子对象时选取该对象所在的顶层画框。用一次 `board.edit` 提交非空结果。两个目标都可见时，`vector` 同时输出实线和虚线。

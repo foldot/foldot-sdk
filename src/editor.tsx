@@ -58,7 +58,7 @@ import { LiveCursors, type Presence } from './presence';
 import { Palette, type QuickAction } from './palette';
 import { Rows3, Columns3 } from 'lucide-react';
 import { CellEditor, type Cell } from './cell';
-import { connectionEnds } from './scene';
+import { connectionEnds, prototypePaths } from './scene';
 import { reconnect } from './vertices';
 import { PenTool } from 'lucide-react';
 import { moveVertex, vertices, removeVertex, splitSegment } from './vertices';
@@ -401,12 +401,12 @@ export function Pinraft({
     });
     return paintOrder(projectScene([...merged, ...draft.values()]));
   }, [doc, temp]);
-  const linked = useMemo(() => scene.filter((s) => s.to), [scene]);
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
   const folded = useMemo(() => foldedTopics(doc.shapes), [doc]);
   const topics = useMemo(() => scene.filter((s) => s.kind === 'topic'), [scene]);
   const shown = (s: Shape) =>
     !folded.has(s.id) && !s.hidden && (!s.parent || !ancestors(s, ids).some((f) => f.hidden));
+  const paths = useMemo(() => prototypePaths(ids, shown), [ids, folded]);
   const comments = useMemo(
     () => rawComments.map((s) => (s.anchor ? { ...s, ...pinLocation(s, ids) } : s)),
     [rawComments, ids],
@@ -501,6 +501,7 @@ export function Pinraft({
   const visible = canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z });
   const autoCamera = useRef<typeof center | undefined>(undefined);
   const fit = (shapes = scene, area = size, auto = false) => {
+    const wholePage = shapes === scene;
     shapes = shapes.filter(shown);
     if (!shapes.length) {
       autoCamera.current = undefined;
@@ -508,6 +509,11 @@ export function Pinraft({
       return;
     }
     const b = canvasOverviewBounds(shapes);
+    // Keep routed links above the bottom toolbar without changing selection zoom.
+    if (wholePage)
+      for (const path of paths) {
+        if (path.below !== undefined) b.height = Math.max(b.height, path.below - b.y);
+      }
     const v = Math.max(
       0.01,
       Math.min(1.25, (area.width - (area.width < 680 ? 56 : 190)) / b.width, (area.height - 186) / b.height),
@@ -1290,12 +1296,12 @@ export function Pinraft({
       return;
     }
     if (
-      (anchor === 'start' || anchor === 'end') &&
+      (anchor === 'start' || anchor === 'end' || anchor === 'otherwise') &&
       only?.to &&
       !locked &&
       e.button === 0 &&
       !space.current &&
-      currentTool === 'select'
+      ['select', 'pan'].includes(currentTool)
     ) {
       let destination: string | undefined;
       track(
@@ -1310,7 +1316,8 @@ export function Pinraft({
         () => {
           if (!destination) return;
           const shapes = board.get().shapes;
-          if (shapes.find((s) => s.id === only.id)?.to !== only.to) {
+          const latest = shapes.find((s) => s.id === only.id);
+          if (latest?.to !== only.to || latest?.condition?.otherwise !== only.condition?.otherwise) {
             tell('Link changed. Try again.');
             return;
           }
@@ -1318,8 +1325,15 @@ export function Pinraft({
           if (changes.length) {
             board.edit(changes);
             select([changes[changes.length - 1].id]);
-          } else if (destination !== only.id && destination !== only.to)
-            tell('Choose an unlocked source without an existing link');
+          } else if (
+            destination !== only.id &&
+            destination !== (anchor === 'otherwise' ? only.condition?.otherwise : only.to)
+          )
+            tell(
+              anchor === 'start'
+                ? 'Choose an unlocked source without an existing link'
+                : 'Choose a different destination frame.',
+            );
         },
       );
       return;
@@ -2910,34 +2924,18 @@ export function Pinraft({
                 />
               ) : null,
             )}
-            {linked.map((s) =>
-              s.to && shown(s) && ids.has(s.to) && shown(ids.get(s.to)!) ? (
-                <path
-                  key={s.id}
-                  fill="none"
-                  stroke="#6757ea"
-                  strokeWidth={Math.min(3, 2 / z)}
-                  d={connector(s, ids.get(s.to)!, ids)}
-                  markerEnd={'url(#' + arrow + ')'}
-                />
-              ) : null,
-            )}
-            {linked.map((s) => {
-              const other = s.condition && ids.get(s.condition.otherwise);
-              if (!other || !shown(s) || !shown(other)) return null;
-              return (
-                <path
-                  key={'otherwise-' + s.id}
-                  data-otherwise={s.id}
-                  fill="none"
-                  stroke="#6757ea"
-                  strokeDasharray="7 5"
-                  strokeWidth={Math.min(3, 2 / z)}
-                  d={connector(s, other, ids)}
-                  markerEnd={'url(#' + arrow + ')'}
-                />
-              );
-            })}
+            {paths.map(({ source, alternate, d }) => (
+              <path
+                key={source + ':' + alternate}
+                data-otherwise={alternate ? source : undefined}
+                fill="none"
+                stroke="#6757ea"
+                strokeDasharray={alternate ? '7 5' : undefined}
+                strokeWidth={Math.min(3, 2 / z)}
+                d={d}
+                markerEnd={'url(#' + arrow + ')'}
+              />
+            ))}
             {wires.map((w) => {
               let a = ids.get(w.from!),
                 b = ids.get(w.to!);
@@ -3013,29 +3011,34 @@ export function Pinraft({
             })}
             {only?.to &&
               !locked &&
-              tool === 'select' &&
+              ['select', 'pan'].includes(tool) &&
               !port &&
-              ids.has(only.to) &&
-              ids.has(only.id) &&
-              shown(ids.get(only.to)!) &&
-              (() => {
-                const { x, y, tx, ty } = connectionEnds(ids.get(only.id)!, ids.get(only.to)!, ids);
-                return (['start', 'end'] as const).map((side) => (
-                  <circle
-                    key={side}
-                    data-anchor={side}
-                    cx={side === 'start' ? x : tx}
-                    cy={side === 'start' ? y : ty}
-                    r={6 / z}
-                    fill="white"
-                    stroke="#6757ea"
-                    strokeWidth={2 / z}
-                    style={{ pointerEvents: 'all', cursor: 'crosshair' }}
-                  >
-                    <title>{side === 'start' ? 'Change source' : 'Change destination'}</title>
-                  </circle>
-                ));
-              })()}
+              paths
+                .filter((p) => p.source === only.id)
+                .flatMap(({ alternate, x, y, tx, ty }) =>
+                  (alternate ? ['otherwise'] : ['start', 'end']).map((side) => (
+                    <circle
+                      key={side}
+                      data-anchor={side}
+                      cx={side === 'start' ? x : tx}
+                      cy={side === 'start' ? y : ty}
+                      r={6 / z}
+                      fill="white"
+                      stroke="#6757ea"
+                      strokeDasharray={alternate ? `${4 / z} ${2 / z}` : undefined}
+                      strokeWidth={2 / z}
+                      style={{ pointerEvents: 'all', cursor: 'crosshair' }}
+                    >
+                      <title>
+                        {alternate
+                          ? 'Change alternative destination'
+                          : side === 'start'
+                            ? 'Change source'
+                            : 'Change destination'}
+                      </title>
+                    </circle>
+                  )),
+                )}
           </svg>
           {picked.length > 1 && (
             <div

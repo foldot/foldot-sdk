@@ -109,11 +109,11 @@ export function removeVertex(s: Shape, index: number): Shape {
   return reframe(s, points);
 }
 
-// A source has one outgoing relation. Never silently displace an existing relation.
+// A source owns its entire action. Never silently displace an existing relation.
 export function reconnect(
   shapes: readonly Shape[],
   id: string,
-  end: 'start' | 'end',
+  end: 'start' | 'end' | 'otherwise',
   target: string,
 ): Shape[] {
   const items = new Map(shapes.map((s) => [s.id, s]));
@@ -121,10 +121,28 @@ export function reconnect(
     b = items.get(target);
   const locked = (s: Shape) => s.locked || ancestors(s, items).some((f) => f.locked);
   if (!a?.to || !b || locked(a) || a.id === target || a.to === target || a.page !== b.page) return [];
-  if (end === 'end') {
+  if (b.kind === 'wire' || b.kind === 'comment' || b.hidden || ancestors(b, items).some((s) => s.hidden))
+    return [];
+  if (end !== 'start') {
+    if (a.condition) {
+      const frame = ancestors(b, items).at(-1) ?? b;
+      const owner = ancestors(a, items).at(-1);
+      if (
+        frame.kind !== 'frame' ||
+        frame.id === owner?.id ||
+        frame.id === a.to ||
+        frame.id === a.condition.otherwise
+      )
+        return [];
+      return [
+        end === 'otherwise'
+          ? { ...a, condition: { ...a.condition, otherwise: frame.id } }
+          : { ...a, to: frame.id },
+      ];
+    }
+    if (end === 'otherwise') return [];
     const to =
       b.kind !== 'frame' && a.kind === 'button' && b.parent && b.parent !== a.parent ? b.parent : b.id;
-    if (a.condition && (to === a.condition.otherwise || items.get(to)?.kind !== 'frame')) return [];
     return [{ ...a, to }];
   }
   if (locked(b) || b.to || b.interaction || a.condition?.otherwise === b.id) return [];

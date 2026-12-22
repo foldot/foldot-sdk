@@ -78,7 +78,11 @@ export function connectionEnds(a: Shape, b: Shape, ids: Map<string, Shape>) {
   return { x, y, tx, ty, forward };
 }
 export function connector(a: Shape, b: Shape, ids: Map<string, Shape>, routing: Shape['routing'] = 'curve') {
-  const { x, y, tx, ty, below, forward, vertical } = connectionEnds(a, b, ids);
+  return connectorPath(connectionEnds(a, b, ids), routing);
+}
+
+function connectorPath(ends: ReturnType<typeof connectionEnds>, routing: Shape['routing']) {
+  const { x, y, tx, ty, below, forward, vertical } = ends;
   if (routing === 'straight') return `M ${x} ${y} L ${tx} ${ty}`;
   if (vertical) {
     const mid = (y + ty) / 2;
@@ -93,7 +97,7 @@ export function connector(a: Shape, b: Shape, ids: Map<string, Shape>, routing: 
     return [
       'M',
       start,
-      a.y + a.height,
+      y,
       'V',
       below - 14,
       'q',
@@ -109,7 +113,7 @@ export function connector(a: Shape, b: Shape, ids: Map<string, Shape>, routing: 
       -14,
       -14,
       'V',
-      b.y + b.height,
+      ty,
     ].join(' ');
   }
 
@@ -168,6 +172,70 @@ export function frameScene(scene: Shape[], frame: Shape) {
   );
 }
 
+// The board, thumbnails and static exports must agree on both branch paths.
+// Keep a single list of top-level frames so we never scan individual layers for obstacles.
+export function prototypePaths(ids: Map<string, Shape>, shown: (s: Shape) => boolean = () => true) {
+  const paths: ReturnType<typeof route>[] = [];
+  const frames: Shape[] = [];
+  for (const s of ids.values()) if (s.kind === 'frame' && !s.parent && shown(s)) frames.push(s);
+  frames.sort((a, b) => a.x - b.x);
+  function route(a: Shape, b: Shape, alternate: boolean) {
+    const ends = connectionEnds(a, b, ids);
+    const name = { source: a.id, alternate };
+    const origin = a.parent && ids.get(a.parent);
+    // A forward link can skip a whole screen. Bend around that row rather
+    // than drawing over intervening artwork or the return link below it.
+    if (
+      origin &&
+      !origin.parent &&
+      b.kind === 'frame' &&
+      !b.parent &&
+      origin.x + origin.width < b.x &&
+      origin.y < b.y + b.height &&
+      b.y < origin.y + origin.height
+    ) {
+      const low = Math.min(origin.y, b.y),
+        high = Math.max(origin.y + origin.height, b.y + b.height);
+      let floor = high,
+        blocked = false;
+      let l = 0,
+        h = frames.length;
+      while (l < h) {
+        const m = (l + h) >>> 1;
+        if (frames[m].x < origin.x + origin.width) l = m + 1;
+        else h = m;
+      }
+      for (let i = l; i < frames.length && frames[i].x < b.x; i++) {
+        const frame = frames[i];
+        if (frame.x + frame.width <= b.x && frame.y < high && frame.y + frame.height > low) {
+          blocked = true;
+          floor = Math.max(floor, frame.y + frame.height);
+        }
+      }
+      if (blocked) {
+        const x = a.x + a.width * (alternate ? 0.68 : 0.5),
+          y = a.y + a.height;
+        const tx = b.x + b.width * (alternate ? 0.68 : 0.5),
+          ty = b.y + b.height;
+        const level = floor + (alternate ? 54 : 42);
+        const r = Math.min(14, (tx - x) / 3);
+        const d = `M ${x} ${y} V ${level - r} q 0 ${r} ${r} ${r} H ${tx - r} q ${r} 0 ${r} ${-r} V ${ty}`;
+        return { ...name, x, y, tx, ty, d, below: level };
+      }
+    }
+    return { ...name, ...ends, d: connectorPath(ends, a.routing) };
+  }
+  for (const s of ids.values()) {
+    if (!s.to || s.kind === 'wire' || !shown(s)) continue;
+    const primary = ids.get(s.to);
+    const other = s.condition && ids.get(s.condition.otherwise);
+    if (!primary || !shown(primary) || (s.condition && (!other || !shown(other)))) continue;
+    paths.push(route(s, primary, false));
+    if (other) paths.push(route(s, other, true));
+  }
+  return paths;
+}
+
 export function vector(
   scene: Shape[],
   viewport?: Pick<Shape, 'x' | 'y' | 'width' | 'height'>,
@@ -182,7 +250,7 @@ export function vector(
     scene.filter((s) => s.hidden).map((s) => s.id),
   );
   scene = paintOrder(scene.filter((s) => s.kind !== 'comment' && !hidden.has(s.id)));
-  const connections = scene;
+  const connections = scene.filter((s) => s.kind === 'wire');
   scene = scene.filter((s) => s.kind !== 'wire');
   const b = viewport ?? canvasOverviewBounds(scene),
     w = viewport ? b.width : Math.ceil(b.width + 64),
@@ -406,11 +474,17 @@ export function vector(
           : '',
       )
       .join('') +
+    prototypePaths(ids)
+      .map(
+        (p) =>
+          `<path fill="none" stroke="#6757ea" stroke-width="2"${p.alternate ? ' stroke-dasharray="7 5"' : ''} marker-end="url(#arrow)" d="${p.d}"/>`,
+      )
+      .join('') +
     connections
       .map((s) =>
-        s.to && ids.has(s.to) && (!s.from || ids.has(s.from))
+        s.to && s.from && ids.has(s.to) && ids.has(s.from)
           ? '<path fill="none" stroke="#6757ea" stroke-width="2" marker-end="url(#arrow)" d="' +
-            connector(s.from ? ids.get(s.from)! : s, ids.get(s.to)!, ids, s.routing) +
+            connector(ids.get(s.from)!, ids.get(s.to)!, ids, s.routing) +
             '"/>' +
             (s.from && s.text
               ? (() => {

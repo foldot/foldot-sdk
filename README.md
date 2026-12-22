@@ -340,7 +340,7 @@ const updates = reconnect(board.get().shapes, sourceId, 'end', destinationId)
 if (updates.length) board.edit(updates)
 ```
 
-Vertex indices start at zero. Movement uses board units and accounts for rotation. Split and remove return fresh path shapes. Drag a purple handle on a selected linked object to reassign the source or destination. Reassigning a source requires a free outgoing link. Invalid reconnections return an empty array.
+Vertex indices start at zero. Movement uses board units and accounts for rotation. Split and remove return fresh path shapes. Drag a purple handle on a selected linked object to reassign the source or destination. Reassigning a source requires a free outgoing link. Invalid reconnections return an empty array. Use `reconnect(board.get().shapes, sourceId, 'otherwise', frameId)` for the dashed alternative on a conditional action. Dropping on a child selects its top-level frame. Commit a nonempty result in one `board.edit` call. Both paths are included by `vector` when both targets are visible.
 
 ### Vector paths
 

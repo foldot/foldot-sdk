@@ -1,3 +1,5 @@
+import { prototypePaths, projectScene, vector } from '../src/scene';
+import { reconnect } from '../src/vertices';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board, shape, fromGraph, toGraph, reviewDocument, type Shape, type Condition } from '../src/model';
@@ -274,4 +276,42 @@ test('changing to a layer or overlay concurrently with a new condition keeps the
     assert.deepEqual(a.graph(), b.graph());
     assert.deepEqual(a.query().find((s) => s.id === 'go')!.condition, trigger.condition);
   }
+});
+
+test('conditional paths avoid intervening frames, match the SVG and omit incomplete branches', () => {
+  const { board } = kit();
+  const scene = projectScene(board.query());
+  const paths = prototypePaths(new Map(scene.map((s) => [s.id, s])));
+  assert.equal(paths.length, 2);
+  const [first, other] = paths;
+  assert.equal(first.alternate, false);
+  assert.equal(other.alternate, true);
+  assert.match(first.d, / C /);
+  assert.match(other.d, / V .* q .* H .* q /);
+  const out = vector(scene);
+  for (const p of paths) assert.ok(out.svg.includes('d="' + p.d + '"'));
+  assert.match(out.svg, /stroke-dasharray="7 5"/);
+  for (const id of ['b', 'c', 'a']) {
+    const svg = vector(scene.map((s) => (s.id === id ? { ...s, hidden: true } : s))).svg;
+    assert.doesNotMatch(svg, /marker-end=/);
+  }
+  const clean = prototypePaths(new Map(scene.filter((s) => s.id !== 'b').map((s) => [s.id, s])));
+  assert.deepEqual(clean, []);
+});
+test('retargeting a branch accepts child drops, keeps both arms distinct and preserves the assignment on undo', () => {
+  const { board } = kit(),
+    before = board.graph();
+  const inside = shape('text', 20, 30, { id: 'inside', parent: 'd' });
+  board.edit([inside]);
+  for (const id of ['label', 'go', 'a', 'b', 'c'])
+    assert.deepEqual(reconnect(board.query(), 'go', 'otherwise', id), []);
+  board.edit(reconnect(board.query(), 'go', 'otherwise', 'inside'));
+  const go = board.query().find((s) => s.id === 'go')!;
+  assert.equal(go.condition?.otherwise, 'd');
+  assert.equal(go.to, 'b');
+  assert.equal(go.assignment?.variable, 'count');
+  assert.deepEqual(reconnect(board.query(), 'go', 'end', 'inside'), []);
+  board.undo();
+  board.undo();
+  assert.deepEqual(board.graph(), before);
 });
