@@ -1,3 +1,4 @@
+import { SelectionPalette, type PreviewColors } from './selection-palette';
 import { VariablePanel } from './variable-panel';
 import { matchPrototypeLayers } from './smart-animate';
 import { VariantPanel } from './variant-panel';
@@ -71,6 +72,8 @@ function CustomPanel({
 }
 export function Inspector({
   ctx,
+  previewColors,
+  onPaletteOpen,
   reveal,
   showCluster,
   createPrototype,
@@ -81,6 +84,8 @@ export function Inspector({
   extensions,
 }: {
   ctx: EditorContext;
+  previewColors: PreviewColors;
+  onPaletteOpen: (open: boolean) => void;
   showCluster: () => void;
   createPrototype?: () => void;
   linkCopy: (id: string) => void;
@@ -213,6 +218,14 @@ export function Inspector({
           board={board}
           selection={selection}
           key={JSON.stringify(selection.map((v) => [v.id, v.colorMode]))}
+        />
+      )}
+      {!locked && (selection.length > 1 || s.kind === 'frame') && (
+        <SelectionPalette
+          key={JSON.stringify(selection.map((v) => v.id))}
+          ctx={ctx}
+          preview={previewColors}
+          onOpen={onPaletteOpen}
         />
       )}
       {!locked && (

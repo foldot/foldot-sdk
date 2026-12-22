@@ -48,8 +48,19 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@pinraft/react'
   import App from './extension'
-  import {Foldot,Pinraft,Board,shape,defineWidget,Player,projectScene,useBoardSelector} from '@pinraft/react'
+  import {Foldot,Pinraft,Board,shape,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@pinraft/react'
   if (Foldot !== Pinraft) throw Error('Both editor names must resolve to the same component')
+  const colors = new Board({version:1,title:'Palette',shapes:[
+    shape('rect',0,0,{id:'a',fill:'#aaccee'}),
+    shape('rect',200,0,{id:'b',fill:'#ab1234'})
+  ]})
+  const selected=['a','b']
+  if(selectionColors(colors.get(),selected).colors.length!==2)throw Error('Missing palette')
+  if(recolorSelection(colors,selected,{'#aaccee':'#ab1234'}).length!==1)throw Error('Missing color operation')
+  if(selectionColors(colors.get(),selected).colors.length!==1)throw Error('Incorrect palette')
+  colors.undo()
+  if(selectionColors(colors.get(),selected).colors.length!==2)throw Error('Missing undo')
+  colors.destroy()
   const example=defineWidget<{count:number}>({
     id:'metric',label:'Metric',
     parse(value){

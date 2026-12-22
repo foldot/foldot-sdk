@@ -78,3 +78,9 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 主分支的 Foldot 接受 `importers={{metric: readMetric}}`。键为不带点的小写扩展名。拖放文件和 `editorRef.current?.insertFile(file)` 共用同一读取器。读取器可同步或异步返回 DocumentData 或 `pinraft.board/1`，由编辑器校验对象关系、生成新 ID、选择来源页并一次性插入。整个导入可以一步撤销。[完整 React 示例](README.md#custom-file-importers) · [可运行的组件读取器](examples/extension.tsx)
 
 加载过程中切换目标页面会取消插入。单文件上限为 32 MiB，.pinraft 保留给原生格式。只加载可信读取器，按业务格式校验内容并限制解析后的数据规模。用 FileImportError 返回可公开的纠错提示。只想读取数据时可调用 `readBoardFile(file, importers)`。
+
+## 选区颜色
+
+在 main 调用 `selectionColors(board.get(), ids)`，按当前画框的实际配色汇总选区及其子图层。每种颜色返回去重的 layerIds、可绑定为共享样式的 styleTargets、已有样式和实例的数量。可把 styleTargets 传给 `board.saveColor`。调用 `recolorSelection(board, ids, {'#112233': '#ffeebb', '#ffeebb': '#112233'})` 同时互换两种颜色，返回改动的图层 ID，一次撤销即可恢复。
+
+局部替换会解除受影响的颜色样式关联并保留色板。实例保留其他联动属性。隐藏、锁定、折叠分支下的对象、图片、表格、扩展组件以及已被实例引用的原件会跳过。[React 和 TypeScript 示例](README.md#selection-colors)

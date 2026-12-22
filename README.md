@@ -311,6 +311,34 @@ Call `swapInstance(board, instanceId, masterId)` to switch to a visible library 
 
 Set a free-layout child’s horizontal and vertical fields to start, center, end, stretch or scale. Use constrainChild for a single geometry calculation or constrainedEdits for a preview. Board.edit applies frame resize constraints in one undo step. Explicit edits and locked children take precedence. Nested free-layout frames propagate their resized geometry.
 
+### Selection colors
+
+Run `npm run build` then `node examples/seed-swap.mjs > seed-swap.pinraft` to generate the [Seed swap posters](examples/seed-swap.mjs) using the same API as the editor.
+
+On main, use `selectionColors` to populate a host palette and `recolorSelection` to apply replacements together. Both read the board's resolved colors, including nested frames and color modes.
+
+~~~tsx
+import { Board, selectionColors, recolorSelection, shape } from '@pinraft/react'
+
+const frame = shape('frame', 0, 0)
+const card = shape('rect', 16, 16, {parent: frame.id, fill: '#112233'})
+const title = shape('text', 28, 32, {parent: frame.id, ink: '#ffeebb', text: 'Morning'})
+const board = new Board({version: 1, title: 'Theme', shapes: [frame, card, title]})
+const ids = [frame.id]
+const palette = selectionColors(board.get(), ids)
+const paper = palette.colors.find(c => c.color === '#ffffff')
+if (paper?.styleTargets.length) board.saveColor('Paper', paper.color, paper.styleTargets)
+export const edited = recolorSelection(board, ids, {
+  '#112233': '#ffeebb',
+  '#ffeebb': '#112233'
+})
+board.undo() // Restores both paints and leaves the earlier Paper style in place.
+~~~
+
+- Each entry has a lowercase hex color, unique `layerIds`, a count of linked paints and instances, and `styleTargets` for unbound base fills and standalone text colors that can take a named style.
+- All replacements use the original values, so swapping two colors works in one undo step. Accept three or six hex digits with an optional #. Invalid colors and duplicate normalized keys throw before writing. The return value contains only changed layer IDs.
+- The operation detaches changed named paints and creates instance overrides. Locked and hidden layers, collapsed topic descendants, images, tables, comments, connectors and widget internals are excluded. Originals with live instances are counted in `protectedOriginals` and skipped to keep other instances intact. Edit a shared original or its palette directly for a global update.
+
 ### Named color styles
 
 Call `board.saveColor(name, fill, targetIds)` to create a named color, optionally linking existing shapes. The returned ID can be assigned as shape.style. Use the fourth argument to update an existing definition. Use board.removeColor to detach all links and retain the displayed colors. Style definitions appear once in the graph, with style relations from the linked shapes. Text objects use the ink field. Compatible shapes use fill.

@@ -483,6 +483,27 @@ export function Pinraft({
     () => (batch ? scene.filter((s) => selection.has(s.id) || s.id === ed) : scene),
     [scene, selection, ed, batch],
   );
+  // Paint drafts only in the canvas. Selection, exports and collaboration keep the committed scene.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const docked =
+    paletteOpen && panel === 'properties' && size.width < 680 && size.height >= 560 && !following;
+  const [colorPreview, previewColors] = useState<ReadonlyMap<string, Shape>>();
+  const painted = useMemo(() => {
+    if (!colorPreview) return batchSelection;
+    return batchSelection.map((s) => {
+      const patch = colorPreview.get(s.id);
+      return patch
+        ? {
+            ...s,
+            fill: patch.fill,
+            ink: patch.ink,
+            gradient: patch.gradient,
+            stroke: patch.stroke,
+            interior: patch.interior,
+          }
+        : s;
+    });
+  }, [batchSelection, colorPreview]);
   const passive = useMemo(() => new WeakMap<Shape, ReactNode>(), [components]);
   function passiveItem(s: Shape) {
     const cached = passive.get(s);
@@ -530,6 +551,35 @@ export function Pinraft({
     autoCamera.current = auto ? next : undefined;
     camera(next);
   };
+  // Fit the artwork above a phone sheet or beside the desktop palette.
+  // Keep visible neighboring frames for comparison when they fit at a similar zoom.
+  useLayoutEffect(() => {
+    if (!paletteOpen || panel !== 'properties' || following || !pickedScene.length) return;
+    const width = docked ? size.width : size.width - 288;
+    const height = docked ? size.height * 0.52 : size.height - 76;
+    if (width < 220 || height < 180) return;
+    const left = docked ? 27 : 80,
+      right = docked ? 27 : 36;
+    const visibleArt = only?.kind === 'frame' ? frames.filter((f) => visible(f)) : [];
+    const neighbors = canvasOverviewBounds(visibleArt);
+    const available = width - left - right;
+    const room = height - 98;
+    const useContext =
+      !docked &&
+      only &&
+      visibleArt.includes(pickedScene[0]) &&
+      neighbors.width * z * 0.75 < available &&
+      neighbors.height * z * 0.75 < room;
+    const bounds = useContext ? neighbors : limits;
+    const scale = Math.max(0.01, Math.min(docked ? 1.25 : z, available / bounds.width, room / bounds.height));
+    const fit = {
+      scrollX: (left + available / 2) / scale - bounds.x - bounds.width / 2,
+      scrollY: (76 + room / 2) / scale - bounds.y - bounds.height / 2,
+      zoom: { value: scale },
+    };
+    camera(fit);
+    return () => camera((current) => (current === fit ? cam : current));
+  }, [paletteOpen, docked, size.width, size.height, following]);
   const layoutTarget =
     panel === 'properties' &&
     only?.kind === 'frame' &&
@@ -2189,7 +2239,7 @@ export function Pinraft({
   const ctx: EditorContext = {
     board,
     selection: picked,
-    select: (ids) => select([...new Set(ids)].filter((id) => scene.some((s) => s.id === id))),
+    select: (requested) => select([...new Set(requested)].filter((id) => ids.has(id))),
     page: current.id,
     center: { x: size.width / 2 / z - cam.scrollX, y: size.height / 2 / z - cam.scrollY },
     insert,
@@ -2409,6 +2459,7 @@ export function Pinraft({
     <div
       className="pr-root"
       data-density={density}
+      data-palette-dock={docked || undefined}
       data-focus-mode={!interfaceVisible || undefined}
       tabIndex={0}
       ref={root}
@@ -2596,8 +2647,13 @@ export function Pinraft({
           className="pr-world"
           style={{ transform: 'scale(' + z + ') translate(' + cam.scrollX + 'px,' + cam.scrollY + 'px)' }}
         >
-          {batch && <DenseCards items={batch} zoom={z} />}
-          {batchSelection
+          {batch && (
+            <DenseCards
+              items={colorPreview ? batch.map((s) => colorPreview.get(s.id) ?? s) : batch}
+              zoom={z}
+            />
+          )}
+          {painted
             .filter((s) => shown(s) && (visible(s) || s.id === ed || s.id === cell?.id))
             .map((s) =>
               !selection.has(s.id) && s.id !== ed && s.id !== cell?.id && s.id !== only?.id ? (
@@ -3420,6 +3476,8 @@ export function Pinraft({
       )}
       {panel === 'properties' && picked.length > 0 && (
         <Inspector
+          previewColors={previewColors}
+          onPaletteOpen={setPaletteOpen}
           displayed={pickedScene[0]}
           createPrototype={canPrototype(picked) ? createPrototype : undefined}
           linkCopy={(id) => {
@@ -3988,6 +4046,7 @@ export function Pinraft({
         </div>
       )}
       {picked.length > 0 &&
+        !paletteOpen &&
         !port &&
         ['select', 'pan'].includes(tool) &&
         !menu &&
