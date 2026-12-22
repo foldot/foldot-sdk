@@ -5,6 +5,7 @@ export * from './canvas-table';
 export { arrangeBoxes, noteLines } from './arrange';
 export { wireOffset, wireLabelPercent } from './waypoints';
 export { nearestConnectionPoint } from './perimeter';
+export { connectorStyle, styleConnectors, type WireStyle } from './wire-style';
 export { diagramPaths, connectionPort, connectionPorts, wireEnds } from './connector';
 export { projectScene, download } from './scene';
 export type { Command, EditorContext, Extension } from './inspector';

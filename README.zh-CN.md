@@ -99,6 +99,12 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
 
+## 批量编辑连线
+
+在 main 版用 `editor.selectWires(ids)` 选择当前页的连线，`editor.wireSelection` 读取当前选区，`onWireSelectionChange` 接收 ID 列表。连线选区与原有对象选区分开。用 `editor.focusSelection()` 查看所选连线及端点对象。
+
+`connectorStyle(wires)` 返回共同的显示值。混合值或空选区返回 undefined。用 `styleConnectors(board, ids, patch)` 提交要修改的字段并获取实际变更的 ID。显式传入 undefined 会删除该属性，所以请只传需要修改的字段。传入 'swapTips' 可逐条交换起止标记。SDK 按传入的 ID 工作，可跨页。无效 ID、非连线对象、隐藏或锁定的线及端点不可见的线会跳过。一次提交可以一次撤销。[可编译示例](README.md#edit-multiple-connectors)
+
 ## 单独设置连线两端的样式
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)

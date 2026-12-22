@@ -118,6 +118,34 @@ On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dot
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
 
+### Edit multiple connectors
+
+On main, call `styleConnectors(board, ids, patch)` to update a set of wires in one undo step. It returns the changed IDs. Repeated IDs, missing objects, non-wires, hidden and locked wires and links to hidden objects are skipped. The function applies to the IDs you pass, even across pages. The editor limits its selection to the current page.
+
+~~~tsx
+import { useRef, useState } from 'react'
+import { Foldot, styleConnectors, connectorStyle, type EditorHandle } from '@foldot/react'
+
+export function Diagram() {
+  const ref = useRef<EditorHandle | null>(null)
+  const [lines, setLines] = useState<string[]>([])
+  return <>
+    <button disabled={!lines.length} onClick={() => {
+      const editor = ref.current!
+      const shared = connectorStyle(editor.wireSelection)
+      styleConnectors(editor.board, lines, {weight: shared.weight === 4 ? 2 : 4})
+    }}>Toggle line weight ({lines.length})</button>
+    <div style={{height: '80vh'}}>
+      <Foldot editorRef={ref} onWireSelectionChange={setLines} />
+    </div>
+  </>
+}
+~~~
+
+Use `editor.selectWires(ids)` to replace the connector selection, or pass an empty list to clear it. `editor.focusSelection()` fits the lines and their attached shapes. Wire selection is separate from the existing shape selection and its callback.
+
+`connectorStyle(wires)` returns shared displayed values for `routing`, `stroke`, `weight`, `dash`, `startTip` and `endTip`. A mixed or empty value is `undefined`. Send only the fields you intend to change. Assigning `undefined` removes an explicit property. Patches also support `autoRoute` and the `arrowheads` preset. A preset clears individual tips unless included in the same patch. Use `styleConnectors(board, ids, 'swapTips')` to exchange the two markers on each wire, preserving its direction. [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#edit-multiple-connectors)
+
 ### Style each end of a connector
 
 On main, use `startTip` and `endTip` to style a wire independently at either end. The `wireTips` list contains `none`, `open`, `arrow`, `triangle`, `diamond`, `circle` and `bar`. The two triangles point in opposite directions. A solid `arrow` points outward and `triangle` points back along the shaft.

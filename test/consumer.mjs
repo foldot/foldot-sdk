@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {Foldot,Board,shape,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const colors = new Board({version:1,title:'Palette',shapes:[
     shape('rect',0,0,{id:'a',fill:'#aaccee'}),
     shape('rect',200,0,{id:'b',fill:'#ab1234'})
@@ -80,6 +80,28 @@ try {
     return <section><output aria-label="Headings">{++renders} {words.join(' ')}</output>
       <button onClick={()=>{host.update(title.id,{x:42});document.body.dataset.moved='yes'}}>Move</button>
       <button onClick={()=>host.update(title.id,{text:'Edited'})}>Rename</button></section>
+  }
+  const stops=['a','b','c'].map((id,i)=>shape('rect',i*360,0,{id}))
+  const tracks=new Board({version:1,title:'Links',shapes:[...stops,
+    {...wire(stops[0],stops[1]),id:'west',z:1,stroke:'#ee1166'},
+    {...wire(stops[1],stops[2]),id:'east',z:2,stroke:'#117733'}]})
+  function Tracks(){
+    const api=useRef<EditorHandle|null>(null)
+    const [links,set]=useState<string[]>([])
+    return <>
+      <div style={{width:830,height:530}}><Foldot board={tracks} editorRef={api} onWireSelectionChange={set}/></div>
+      <output aria-label="Selected wires">{links.join(',')}</output>
+      <button onClick={()=>api.current!.selectWires(['west','missing','east','a','east'])}>Select links</button>
+      <button onClick={()=>{
+        const editor=api.current!
+        const current=editor.wireSelection
+        if(current.length!==2||editor.selection.length||!editor.focusSelection())throw Error('Incorrect wire selection')
+        if(connectorStyle(current).stroke!==undefined)throw Error('Expected mixed strokes')
+        const changed=styleConnectors(editor.board,links,{stroke:'#226688',weight:4})
+        if(changed.length!==2)throw Error('Incomplete wire edit')
+      }}>Match links</button>
+      <button onClick={()=>{api.current!.select(['a'])}}>Pick a card</button>
+    </>
   }
   const stacked=new Board({version:1,title:'Stack',shapes:[
     shape('rect',100,100,{id:'low',z:1,text:'Low'}),
@@ -118,7 +140,7 @@ try {
     </main>
   }
   const broken=location.hash==='#invalid'
-  const app=location.hash==='#store'?<Store/>:location.hash==='#order'?<Order/>:location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
+  const app=location.hash==='#tracks'?<Tracks/>:location.hash==='#store'?<Store/>:location.hash==='#order'?<Order/>:location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
     scene={projectScene(new Board(JSON.parse(${JSON.stringify(prototype)})).get().shapes)}
     onNavigate={frame=>document.body.dataset.frame=frame.id}
     onOverlayChange={stack=>document.body.dataset.overlays=stack.map(s=>s.id).join('/')}
@@ -279,6 +301,21 @@ try {
     await tools.locator('.pr-picked[data-shape=low]').waitFor();
     await tools.getByRole('button', { name: 'Show interface' }).click();
     await tools.getByRole('button', { name: 'Properties' }).waitFor();
+    const tracks = await b.newPage({offline:true});
+    tracks.setDefaultTimeout(5000);
+    await tracks.goto(pathToFileURL(join(cwd, 'index.html')).href + '#tracks');
+    await tracks.getByText('Select links').click();
+    await tracks.getByText('west,east',{exact:true}).waitFor();
+    assert.equal(await tracks.locator('[data-wire-selected]').count(),2);
+    await tracks.getByText('Match links').click();
+    await tracks.locator('path[stroke="#226688"][marker-end]').nth(1).waitFor({state:'attached'});
+    await tracks.getByRole('button',{name:'Undo',exact:true}).click();
+    assert.equal(await tracks.locator('path[stroke="#226688"][marker-end]').count(),0);
+    await tracks.getByText('Pick a card').click();
+    await tracks.locator('.pr-picked[data-shape=a]').waitFor();
+    await tracks.locator('[data-wire-selected]').first().waitFor({state:'detached'});
+    assert.equal(await tracks.getByLabel('Selected wires').innerText(),'');
+    await tracks.close();
     const counter = await b.newPage({ offline: true });
     counter.setDefaultTimeout(5000);
     await counter.goto(pathToFileURL(join(cwd, 'index.html')).href + '#selector');

@@ -1,5 +1,7 @@
+import type { connectorStyle, WireStyle } from './wire-style';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Check, ArrowLeftRight } from 'lucide-react';
+import { hex } from './selection-colors';
+import { ChevronDown, Check, ArrowLeftRight, Copy, ClipboardPaste } from 'lucide-react';
 import {
   connectionSides,
   wireTips,
@@ -24,7 +26,16 @@ export const ends = [
   ['end', 'End'],
   ['both', 'Both'],
 ] as const;
-const colors = [linkColor, '#202939', '#64748b', '#1685e5', '#008575', '#e79711', '#dc4249', '#c3449d'];
+export const wireColors = [
+  linkColor,
+  '#202939',
+  '#64748b',
+  '#1685e5',
+  '#008575',
+  '#e79711',
+  '#dc4249',
+  '#c3449d',
+];
 export const tipLabels: Record<WireTip, string> = {
   none: 'None',
   open: 'Open arrow',
@@ -38,11 +49,8 @@ export const tipFields = [
   ['startTip', 'Start', 'Shift I'],
   ['endTip', 'End', 'Shift O'],
 ] as const;
-export type WireStyle = Partial<
-  Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads' | 'startTip' | 'endTip' | 'routing'>
->;
-export function presetOf(wire: Shape) {
-  const { startTip, endTip } = wireEnds(wire);
+type SharedStyle = ReturnType<typeof connectorStyle>;
+export function presetOf({ startTip, endTip }: SharedStyle) {
   return ends.find(([arrowheads]) => {
     const pair = wireEnds({ arrowheads });
     return startTip === pair.startTip && endTip === pair.endTip;
@@ -79,19 +87,27 @@ function Sample({
 }
 export function LineSettings({
   wire,
+  shared,
+  canSwap,
+  copy,
+  paste,
   bindSide,
   change,
 }: {
-  wire: Shape;
+  wire?: Shape;
+  shared: SharedStyle;
+  canSwap: boolean;
+  copy?: () => void;
+  paste?: () => void;
   bindSide: (which: 'fromPort' | 'toPort', side: ConnectionPort | null) => void;
-  change: (patch: WireStyle) => void;
+  change: (patch: WireStyle | 'swapTips') => void;
 }) {
   const [open, toggle] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const color = wire.stroke ?? linkColor;
-  const tips = wireEnds(wire);
-  const preset = presetOf(wire);
+  const { stroke: color, dash, weight, startTip, endTip } = shared;
+  const mixed = !color || !dash || !weight || !startTip || !endTip;
+  const preset = presetOf(shared);
   useEffect(() => {
     if (!open) return;
     function outside(e: Event) {
@@ -119,47 +135,60 @@ export function LineSettings({
     <div ref={ref} className="pr-line-options">
       <button
         ref={trigger}
-        title="Line style"
+        title={mixed ? 'Line style · Mixed' : 'Line style'}
+        aria-description={mixed ? 'Mixed connector styles' : undefined}
         aria-label="Line style"
         aria-expanded={open}
         onClick={() => toggle(!open)}
       >
-        <Sample dash={wire.dash} color={color} {...tips} />
+        {mixed ? (
+          <svg
+            viewBox="0 0 46 16"
+            aria-hidden="true"
+            fill="none"
+            stroke={color ?? 'currentColor'}
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="M3 4H43" />
+            <path d="M3 12H43" strokeDasharray="5 6" />
+          </svg>
+        ) : (
+          <Sample dash={dash} color={color} startTip={startTip} endTip={endTip} />
+        )}
         <ChevronDown />
       </button>
       {open && (
         <div className="pr-line-sheet" role="group" aria-label="Line appearance">
-          <div className="pr-endpoint-choices">
-            {(['fromPort', 'toPort'] as const).map((key) => (
-              <EndPosition
-                key={key}
-                start={key === 'fromPort'}
-                value={wire[key]}
-                update={(v) => bindSide(key, v)}
-              />
-            ))}
-          </div>
-          <b>Line style</b>
+          {wire && (
+            <div className="pr-endpoint-choices">
+              {(['fromPort', 'toPort'] as const).map((key) => (
+                <EndPosition
+                  key={key}
+                  start={key === 'fromPort'}
+                  value={wire[key]}
+                  update={(v) => bindSide(key, v)}
+                />
+              ))}
+            </div>
+          )}
+          <b>Line style{!dash && <small>Mixed</small>}</b>
           <div className="pr-line-grid">
             {dashChoices.map(([value, name]) => (
-              <button
-                key={value}
-                aria-pressed={(wire.dash ?? 'solid') === value}
-                onClick={() => change({ dash: value })}
-              >
-                <Sample dash={value} color={color} />
+              <button key={value} aria-pressed={dash === value} onClick={() => change({ dash: value })}>
+                <Sample dash={value} color={color ?? 'currentColor'} />
                 {name}
               </button>
             ))}
           </div>
-          <b>Weight</b>
+          <b>Weight{!weight && <small>Mixed</small>}</b>
           <div className="pr-line-row">
             {[1, 2, 3, 4, 6, 8].map((n) => (
               <button
                 key={n}
                 title={n + ' px'}
                 aria-label={'Line weight ' + n}
-                aria-pressed={(wire.weight ?? 2) === n}
+                aria-pressed={weight === n}
                 onClick={() => change({ weight: n })}
               >
                 <i style={{ height: n }} />
@@ -181,15 +210,23 @@ export function LineSettings({
             <button
               title="Swap tips · Shift Y"
               aria-label="Swap tips"
-              disabled={tips.startTip === tips.endTip}
-              onClick={() => change({ startTip: tips.endTip, endTip: tips.startTip })}
+              disabled={!canSwap}
+              onClick={() => change('swapTips')}
             >
               <ArrowLeftRight />
             </button>
           </div>
           {tipFields.map(([key, label, shortcut]) => (
-            <div key={key} role="group" aria-label={label + ' tip'} className="pr-tip-row">
-              <span title={'Cycle ' + label.toLowerCase() + ' tip · ' + shortcut}>{label}</span>
+            <div
+              key={key}
+              role="group"
+              aria-label={label + ' tip' + (shared[key] ? '' : ' · Mixed')}
+              className="pr-tip-row"
+            >
+              <span title={'Cycle ' + label.toLowerCase() + ' tip · ' + shortcut}>
+                {label}
+                {!shared[key] && <small>Mixed</small>}
+              </span>
               {wireTips.map((tip) => {
                 const name = label + ' tip · ' + tipLabels[tip];
                 return (
@@ -197,7 +234,7 @@ export function LineSettings({
                     key={tip}
                     title={name}
                     aria-label={name}
-                    aria-pressed={tips[key] === tip}
+                    aria-pressed={shared[key] === tip}
                     onClick={() => change({ [key]: tip })}
                   >
                     <Sample
@@ -211,9 +248,35 @@ export function LineSettings({
               })}
             </div>
           ))}
-          <b>Color</b>
+          <div className="pr-wire-ink">
+            <b>Color{!color && <small>Mixed</small>}</b>
+            <i style={{ background: color }} />
+            <input
+              key={color ?? 'mixed'}
+              aria-label="Line hex color"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="#RRGGBB"
+              defaultValue={color ?? ''}
+              onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === 'Escape' || e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.key === 'Escape') e.currentTarget.value = color ?? '';
+                  e.currentTarget.blur();
+                }
+              }}
+              onBlur={(e) => {
+                const next = hex(e.currentTarget.value);
+                if (next && next !== color) change({ stroke: next });
+                e.currentTarget.value = next ?? color ?? '';
+              }}
+            />
+          </div>
           <div className="pr-line-swatches">
-            {colors.map((c) => (
+            {wireColors.map((c) => (
               <button
                 key={c}
                 aria-label={'Line color ' + c}
@@ -224,6 +287,16 @@ export function LineSettings({
                 {color === c && <Check />}
               </button>
             ))}
+          </div>
+          <div className="pr-line-row pr-wire-clipboard">
+            <button disabled={!copy} onClick={copy} title="Copy connector style">
+              <Copy />
+              Copy style
+            </button>
+            <button disabled={!paste} onClick={paste} title="Paste connector style">
+              <ClipboardPaste />
+              Paste style
+            </button>
           </div>
         </div>
       )}
