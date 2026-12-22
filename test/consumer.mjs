@@ -30,6 +30,7 @@ try {
     join(cwd, tar),
   );
   copyFileSync('examples/extension.tsx', join(cwd, 'extension.tsx'));
+  const prototype = execFileSync(process.execPath, ['examples/print-shop.mjs'], { encoding: 'utf8' });
   const snippets = [...readFileSync('README.md', 'utf8').matchAll(/~~~tsx\n([\s\S]*?)~~~(?!tsx)/g)].map(
     (match, index) => {
       const file = 'guide' + index + '.tsx';
@@ -44,7 +45,7 @@ try {
     `
   import {createRoot} from 'react-dom/client'
   import App from './extension'
-  import {Pinraft,Board,shape,defineWidget} from '@pinraft/react'
+  import {Pinraft,Board,shape,defineWidget,Player,projectScene} from '@pinraft/react'
   const example=defineWidget<{count:number}>({
     id:'metric',label:'Metric',
     parse(value){
@@ -56,7 +57,11 @@ try {
     inspector:({value})=><output>{value.count}</output>
   })
   const broken=location.hash==='#invalid'
-  const app=broken?<div style={{height:'100dvh'}}><Pinraft
+  const app=location.hash==='#play'?<Player
+    scene={projectScene(new Board(JSON.parse(${JSON.stringify(prototype)})).get().shapes)}
+    onNavigate={frame=>document.body.dataset.frame=frame.id}
+    onOverlayChange={stack=>document.body.dataset.overlays=stack.map(s=>s.id).join('/')}
+    onClose={()=>{}} />:broken?<div style={{height:'100dvh'}}><Pinraft
     density="compact" components={example.components} extensions={example.extensions} maxImportSnapshotBytes={1}
     initial={{version:1,title:'Invalid widget',shapes:[
       shape('embed',0,0,{component:'metric',props:{count:'null'}}),
@@ -178,7 +183,22 @@ try {
     await invalid.waitForFunction(
       () => document.querySelector('.pr-tools button')?.getBoundingClientRect().height === 44,
     );
-    console.log('independent SDK extension passed');
+    const player = await b.newPage({ offline: true });
+    player.setDefaultTimeout(4500);
+    await player.goto(pathToFileURL(join(cwd, 'index.html')).href + '#play');
+    const clickAction = (name) => player.getByRole('button', { name }).click();
+    const stack = () => player.locator('body').getAttribute('data-overlays');
+    await clickAction(/Choose a size/);
+    await clickAction('About the paper');
+    assert.equal(await stack(), 'sizes/paper');
+    await player.keyboard.press('Escape');
+    assert.equal(await stack(), 'sizes');
+    await clickAction(/A3/);
+    assert.equal(await stack(), 'review-A3');
+    await clickAction('Preview confirmation');
+    assert.equal(await stack(), '');
+    assert.equal(await player.locator('body').getAttribute('data-frame'), 'complete');
+    console.log('independent SDK extension and prototype passed');
   } finally {
     await b.close();
   }

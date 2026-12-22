@@ -124,6 +124,12 @@ Render `<BoardViewer data={document} />` for a zoomable scene with page navigati
 
 Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.
 
+Use the [print shop generator](examples/print-shop.mjs) for a six-frame example. Run `npm run build`, then `node examples/print-shop.mjs > print-shop.pinraft`. Open the file in Pinraft or pass the parsed graph to `new Board(graph)`.
+
+The `to` relation is the sole destination. A plain link navigates. To open a sheet from an object inside a frame, call `board.update(id, { to: sheetId, interaction: { action: 'overlay', position: 'bottom', dismissOutside: true } })`. Position defaults to center and also accepts top, right and left. Swap replaces the active overlay or opens one if none is active. Set `{ to: undefined, interaction: { action: 'close' } }` to dismiss one overlay. Use `'back'` to dismiss one or retrace a navigation. Removing a destination drops its associated overlay settings.
+
+`Player` accepts `onOverlayChange(stack)` with the displayed overlay frames in order, including an empty stack on mount. Playback state belongs to the viewer. It never writes to the board. Frames already in the displayed stack cannot recursively reopen themselves. The player limits the stack to twelve overlays. Upgrade all room clients and the server together for these actions.
+
 ## Document contract
 
 The SDK owns [pinraft.board/1](https://github.com/pinraft/pinraft-sdk/blob/main/src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.

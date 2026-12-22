@@ -2331,3 +2331,41 @@
   background: #08796f;
   color: white;
 }
+
+.pr-root .pr-outside {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.pr-outside input {
+  accent-color: #08796f;
+}
+.pr-prototype-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 15px;
+}
+.pr-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #080e205c;
+  outline: none;
+}
+.pr-overlay-top {
+  align-items: start;
+}
+.pr-overlay-bottom {
+  align-items: end;
+}
+.pr-overlay-left {
+  justify-items: start;
+}
+.pr-overlay-right {
+  justify-items: end;
+}
+.pr-overlay .pr-screen {
+  box-shadow: 0 8px 36px #0b102939;
+}

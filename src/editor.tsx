@@ -626,7 +626,7 @@ export function Pinraft({
     board.edit(
       doc.shapes
         .filter((s) => s.to && gone.has(s.to) && !gone.has(s.id))
-        .map((s) => ({ ...s, to: undefined })),
+        .map((s) => ({ ...s, to: undefined, interaction: undefined })),
       [...gone],
     );
     select([]);
@@ -1187,7 +1187,7 @@ export function Pinraft({
         board.edit(
           doc.shapes
             .filter((s) => s.to && gone.has(s.to) && !gone.has(s.id))
-            .map((s) => ({ ...s, to: undefined })),
+            .map((s) => ({ ...s, to: undefined, interaction: undefined })),
           [...gone],
         );
         select([]);
@@ -1231,7 +1231,7 @@ export function Pinraft({
           }
           return;
         }
-        set(source, { to: destination });
+        set(source, { to: destination, interaction: source.to ? source.interaction : undefined });
         mode('select');
         select([source.id]);
       }
@@ -3622,7 +3622,7 @@ export function Pinraft({
                   </Btn>
                 )}
                 {only?.to && (
-                  <Btn label="Remove link" run={() => set(only, { to: undefined })}>
+                  <Btn label="Remove link" run={() => set(only, { to: undefined, interaction: undefined })}>
                     <Unlink />
                   </Btn>
                 )}

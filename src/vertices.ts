@@ -128,10 +128,11 @@ export function reconnect(
         to: b.kind !== 'frame' && a.kind === 'button' && b.parent && b.parent !== a.parent ? b.parent : b.id,
       },
     ];
-  if (locked(b) || b.to) return [];
+  if (locked(b) || b.to || b.interaction) return [];
+  const { interaction, ...source } = a;
   return [
-    { ...a, to: undefined },
-    { ...b, to: a.to },
+    { ...source, to: undefined },
+    { ...b, to: a.to, ...(interaction && { interaction }) },
   ];
 }
 

@@ -34,6 +34,12 @@ function geometryOnly(before: Shape | undefined, next: Shape) {
 }
 function write(map: LoroMap, s: Shape, before?: Shape) {
   const { id, x, y, width, height, angle, text, ...rest } = s;
+  // Projected tombstones hide obsolete settings without modifying history.
+  // A fresh link or standalone action must replace the old pair explicitly.
+  if (before && !before.to && !before.interaction) {
+    if (s.to && !s.interaction && map.get('interaction') !== undefined) map.delete('interaction');
+    if (!s.to && s.interaction && map.get('to') !== undefined) map.delete('to');
+  }
   if (
     !before ||
     x !== before.x ||
@@ -195,7 +201,8 @@ export class Board {
   update(id: string, patch: Partial<Omit<Shape, 'id' | 'kind'>>) {
     const s = this.current.shapes.find((item) => item.id === id);
     if (!s) throw Error('Unknown shape');
-    this.edit([{ ...s, ...patch, id, kind: s.kind }]);
+    const unlink = s.to && 'to' in patch && !patch.to ? { interaction: undefined } : {};
+    this.edit([{ ...s, ...unlink, ...patch, id, kind: s.kind }]);
   }
 
   format(id: string, start: number, end: number, key: Format, enabled = true) {
@@ -339,7 +346,7 @@ export class Board {
     for (const item of next.values()) {
       let s = item;
       if (s.branchOf && gone.has(s.branchOf)) s = { ...s, branchOf: undefined };
-      if (s.to && gone.has(s.to)) s = { ...s, to: undefined };
+      if (s.to && gone.has(s.to)) s = { ...s, to: undefined, interaction: undefined };
       if (s.parent && gone.has(s.parent)) {
         const f = before.get(s.parent);
         const outer = f ? [f, ...ancestors(f, before)] : [];

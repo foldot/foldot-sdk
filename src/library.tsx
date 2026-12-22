@@ -25,6 +25,7 @@ export function instantiate(master: Shape, x: number, y: number, page = firstShe
     locked: undefined,
     hidden: undefined,
     to: undefined,
+    interaction: undefined,
     z: Date.now(),
   };
 }

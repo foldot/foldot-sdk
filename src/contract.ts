@@ -50,6 +50,26 @@ export function validRange(text: string, start: number, end: number) {
 }
 export const constraints = ['start', 'center', 'end', 'stretch', 'scale'] as const;
 export type Constraint = (typeof constraints)[number];
+export const overlayPositions = ['center', 'top', 'right', 'bottom', 'left'] as const;
+export type Overlay = {
+  action: 'overlay' | 'swap';
+  position?: (typeof overlayPositions)[number];
+  dismissOutside?: boolean;
+};
+export type Interaction = Overlay | { action: 'close' | 'back' };
+export function usesDestination(action: Interaction): action is Overlay {
+  return action.action === 'overlay' || action.action === 'swap';
+}
+function validInteraction(value: Interaction) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (!usesDestination(value))
+    return (value.action === 'close' || value.action === 'back') && Object.keys(value).length === 1;
+  return (
+    Object.keys(value).every((k) => ['action', 'position', 'dismissOutside'].includes(k)) &&
+    (value.position === undefined || overlayPositions.includes(value.position)) &&
+    (value.dismissOutside === undefined || typeof value.dismissOutside === 'boolean')
+  );
+}
 export type Shape = {
   horizontal?: Constraint;
   vertical?: Constraint;
@@ -75,6 +95,8 @@ export type Shape = {
   letterSpacing?: number;
   parent?: string;
   to?: string;
+  /** A link without an explicit interaction navigates as before. */
+  interaction?: Interaction;
   from?: string;
   routing?: 'straight' | 'elbow' | 'curve';
   replyTo?: string;
@@ -184,7 +206,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library horizontal vertical kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to from routing replyTo branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library horizontal vertical kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -268,6 +290,8 @@ export function validate(data: DocumentData) {
       (s.name !== undefined && (typeof s.name !== 'string' || s.name.length > 160)) ||
       [s.gap, s.padding, s.radius].some((n) => n !== undefined && (!number(n) || n < 0 || n > 10000)) ||
       (s.opacity !== undefined && (!number(s.opacity) || s.opacity < 0 || s.opacity > 1)) ||
+      (s.interaction !== undefined &&
+        (s.kind === 'wire' || s.kind === 'comment' || !validInteraction(s.interaction))) ||
       (s.hidden !== undefined && typeof s.hidden !== 'boolean') ||
       (s.instanceOf !== undefined && !key(s.instanceOf)) ||
       (s.overrides !== undefined &&
@@ -491,6 +515,12 @@ function projectMaps(meta: RootMap, rows: RootMap, styleRows: RootMap, pageRows:
       delete s.to;
       repaired = true;
     }
+    // A concurrent unlink or destination deletion can leave only one half of
+    // an interaction. Resolve in the projection so undo can still recover it.
+    if (s.interaction && usesDestination(s.interaction) !== !!s.to) {
+      delete s.interaction;
+      repaired = true;
+    }
     if (deleted(s.parent)) {
       delete s.parent;
       repaired = true;
@@ -603,6 +633,8 @@ export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] =
   for (const s of ids.values()) {
     const page = s.page ?? 'first';
     if (!known.has(page)) throw Error('Missing page');
+    if (s.interaction && usesDestination(s.interaction) !== !!s.to)
+      throw Error('Invalid interaction destination');
     if (s.parent) ancestors(s, ids);
     if (s.branchOf) {
       let item: Shape | undefined = s;

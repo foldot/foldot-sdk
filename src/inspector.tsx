@@ -1,7 +1,14 @@
 import { publishGroup, canGroupComponents } from './component-groups';
 import { Colors } from './colors';
 import { constraints, type Constraint } from './contract';
-import { ancestors } from './contract';
+import {
+  ancestors,
+  firstSheet,
+  overlayPositions,
+  usesDestination,
+  type Interaction,
+  type Overlay,
+} from './contract';
 import { instantiate, componentLibrary, swapInstance } from './library';
 import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
@@ -360,6 +367,7 @@ export function Inspector({
             {numeric('opacity', 'Opacity %', 0, 100)}
             {['button', 'rect', 'frame', 'image'].includes(s.kind) && numeric('radius', 'Radius', 0, 10000)}
           </div>
+          <PrototypeSettings item={s} items={index} update={update} />
           {parent && free && (
             <>
               <hr />
@@ -728,5 +736,104 @@ export function Inspector({
         </>
       )}
     </div>
+  );
+}
+
+function PrototypeSettings({
+  item,
+  items,
+  update,
+}: {
+  item: Shape;
+  items: Map<string, Shape>;
+  update: (patch: Partial<Shape>) => void;
+}) {
+  const owner = ancestors(item, items).at(-1);
+  if (!owner || item.kind === 'wire' || item.kind === 'comment') return null;
+  const frames = [...items.values()].filter(
+    (f) =>
+      f.kind === 'frame' &&
+      !f.parent &&
+      f.id !== owner.id &&
+      !f.hidden &&
+      (f.page ?? firstSheet.id) === (item.page ?? firstSheet.id),
+  );
+  const dest = item.to && items.get(item.to);
+  const extra = dest && !frames.includes(dest) ? dest : undefined;
+  const overlay = item.interaction && usesDestination(item.interaction) ? item.interaction : undefined;
+  const value = item.interaction?.action ?? (item.to ? 'navigate' : 'none');
+  const first = item.to ?? frames[0]?.id;
+  const root = dest && (ancestors(dest, items).at(-1) ?? dest);
+  const sheet = root && frames.includes(root) ? root.id : frames[0]?.id;
+  function change(action: Interaction['action'] | 'none' | 'navigate') {
+    if (action === 'none') update({ to: undefined, interaction: undefined });
+    else if (action === 'back' || action === 'close') update({ to: undefined, interaction: { action } });
+    else if (action === 'navigate') update({ to: first, interaction: undefined });
+    else if (sheet) update({ to: sheet, interaction: { ...overlay, action } });
+  }
+  return (
+    <>
+      <hr />
+      <b>Prototype</b>
+      <label className="pr-swap">
+        On click
+        <select aria-label="On click" value={value} onChange={(e) => change(e.target.value as typeof value)}>
+          <option value="none">None</option>
+          <option value="navigate" disabled={!first}>
+            Navigate to
+          </option>
+          <option value="overlay" disabled={!sheet}>
+            Open overlay
+          </option>
+          <option value="swap" disabled={!sheet}>
+            Swap overlay
+          </option>
+          <option value="close">Close overlay</option>
+          <option value="back">Back</option>
+        </select>
+      </label>
+      {item.to && (
+        <label className="pr-swap">
+          Destination
+          <select aria-label="Destination" value={item.to} onChange={(e) => update({ to: e.target.value })}>
+            {extra && <option value={extra.id}>{extra.name || extra.text || extra.kind}</option>}
+            {frames.map((f, i) => (
+              <option key={f.id} value={f.id}>
+                {f.name || f.text || 'Frame ' + (i + 1)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {overlay && (
+        <>
+          <label className="pr-swap">
+            Overlay position
+            <select
+              aria-label="Overlay position"
+              value={overlay.position ?? 'center'}
+              onChange={(e) =>
+                update({ interaction: { ...overlay, position: e.target.value as Overlay['position'] } })
+              }
+            >
+              {overlayPositions.map((side) => (
+                <option key={side} value={side}>
+                  {side[0].toUpperCase() + side.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="pr-outside">
+            <input
+              type="checkbox"
+              checked={overlay.dismissOutside !== false}
+              onChange={(e) => update({ interaction: { ...overlay, dismissOutside: e.target.checked } })}
+            />
+            Close on outside click
+          </label>
+        </>
+      )}
+      {!first && value === 'none' && <small>Add another frame on this page for a destination.</small>}
+    </>
   );
 }
