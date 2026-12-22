@@ -2686,3 +2686,25 @@
 .pr-modes [role='alert'] {
   color: #963526;
 }
+
+.pr-root .pr-export .pr-handoff {
+  display: grid;
+  height: auto;
+  gap: 3px;
+  padding: 8px 10px;
+  white-space: normal;
+  text-align: left;
+  flex-shrink: 0;
+}
+.pr-root .pr-export .pr-handoff span {
+  font-weight: 650;
+}
+.pr-root .pr-export .pr-handoff small {
+  padding: 0;
+  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 400;
+}
+.pr-root .pr-export > * {
+  flex-shrink: 0;
+}

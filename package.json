@@ -3,6 +3,7 @@
   "version": "0.1.0-alpha.79",
   "type": "module",
   "license": "MIT",
+  "sideEffects": ["**/*.css"],
   "description": "Foldot SDK brings an open-source, extensible canvas to React with local-first editing and collaboration.",
   "repository": "github:pinraft/pinraft-sdk",
   "exports": {

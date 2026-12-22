@@ -1171,3 +1171,32 @@ export function foldedTopics(items: readonly Shape[]) {
     items.filter((s) => s.branchOf && roots.has(s.branchOf)).map((s) => s.id),
   );
 }
+
+/** Visible board content for a review. Source images still include cropped pixels. */
+export function reviewDocument(data: DocumentData): DocumentData {
+  const hidden = descendants(
+    data.shapes,
+    data.shapes.filter((s) => s.hidden || s.kind === 'comment').map((s) => s.id),
+  );
+  for (const id of foldedTopics(data.shapes)) hidden.add(id);
+  const shapes = data.shapes
+    .filter((s) => !hidden.has(s.id) && !(s.kind === 'wire' && (hidden.has(s.from!) || hidden.has(s.to!))))
+    .map((s) => ({
+      ...s,
+      to: s.to && hidden.has(s.to) ? undefined : s.to,
+      interaction: s.to && hidden.has(s.to) ? undefined : s.interaction,
+      instanceOf: undefined,
+      overrides: undefined,
+      style: undefined,
+      colorMode: undefined,
+      textStyle: undefined,
+      variantSet: undefined,
+      variantValues: undefined,
+      library: undefined,
+      props: undefined,
+      component: undefined,
+    }));
+
+  const { version, title, grid, paper, pages } = data;
+  return { version, title, grid, paper, pages, shapes };
+}

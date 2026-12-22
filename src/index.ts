@@ -56,3 +56,5 @@ export {
   variantCaption,
   type VariantMember,
 } from './variants';
+export { presentationDocument, type Presentation } from './presentation';
+export { canPrototype, prototypeFromNotes } from './storyboard';

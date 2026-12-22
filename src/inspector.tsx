@@ -68,6 +68,7 @@ export function Inspector({
   ctx,
   reveal,
   showCluster,
+  createPrototype,
   revealVariant,
   displayed,
   close,
@@ -75,6 +76,7 @@ export function Inspector({
 }: {
   ctx: EditorContext;
   showCluster: () => void;
+  createPrototype?: () => void;
   revealVariant: (id: string) => boolean;
   displayed?: Shape;
   reveal: (id: string) => boolean;
@@ -261,6 +263,15 @@ export function Inspector({
           )}
           {free && !locked && selection.every((v) => v.kind === 'note' && !v.group) && (
             <>
+              {createPrototype && (
+                <>
+                  <b>Prototype</b>
+                  <small>
+                    Make a screen per note. Follow connectors or use reading order. Keep the notes.
+                  </small>
+                  <button onClick={createPrototype}>Create prototype</button>
+                </>
+              )}
               <b>Cluster notes</b>
               <div className="pr-inspect-grid">
                 {(['color', 'tag'] as const).map((by) => {

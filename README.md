@@ -469,3 +469,22 @@ export const displayed = board.query({kind: 'text'})[0].ink;
 Use `createColorMode(name, frameIds, copyFromId)` to duplicate values under a fresh ID. Use `applyColorMode(modeId, frameIds)` to assign a mode or pass undefined to inherit. Reset a single color with `setModeColor(modeId, colorId, undefined)`. Rename with `renameColorMode`, remove with `removeColorMode`, and query directly assigned frames with `board.query({colorMode: modeId})`. A board can hold up to 100 modes. Run `node examples/observatory.mjs > observatory.pinraft` after building to generate the [Solstice example](examples/observatory.mjs).
 
 This feature is on main. Use matching main commits of the editor and server. Older packages cannot read documents that contain the new mode entities.
+
+### From workshop notes to an offline prototype
+
+On main, select 2–12 top-level, unlocked, ungrouped notes and choose **Properties → Create prototype**. Direct links and labeled connectors between selected notes become buttons. Without links, the screens follow reading order. Frames are ordinary editable objects. The source notes remain independent.
+
+~~~tsx
+import { Board, shape, wire, prototypeFromNotes, presentationDocument, toGraph } from '@pinraft/react'
+
+const a = shape('note', 0, 0, { text: 'Choose a route' })
+const b = shape('note', 240, 0, { text: 'Reserve a place' })
+const edge = { ...wire(a, b), text: 'Book' }
+const board = new Board({ version: 1, title: 'Walks', shapes: [a, b, edge] })
+const screens = prototypeFromNotes([a, b], board.get().shapes)
+board.edit(screens)
+const playback = presentationDocument(board.get(), 'first', screens[0].id)
+export const payload = { graph: toGraph(playback.data), initial: playback.initial }
+~~~
+
+One undo removes the generated screens. Pass the current page’s shapes and wires in the second argument. With a custom host, provide `onExportHTML` for the whole editable document and `onExportPresentation` for the current page's visible frames. The latter receives a filtered snapshot and a remapped starting frame. See the [standalone player](https://github.com/pinraft/pinraft/blob/main/src/presentation.tsx). Original image pixels and playback data remain readable in the file. The projection omits off-frame notes, comments, other pages, hidden layers, palette definitions and custom widget properties. Unknown widgets show fallback text.

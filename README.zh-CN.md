@@ -36,3 +36,9 @@ export default function App() {
 main 中 Foldot 和 Pinraft 指向同一组件，FoldotProps 和 PinraftProps 也兼容。使用 [alpha.79 附件](https://github.com/pinraft/pinraft-sdk/releases/tag/v0.1.0-alpha.79)时请改用 `import { Pinraft as Foldot } from '@pinraft/react'`。旧版不能读取带有画框颜色模式的文件。
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `pinraft.board/1`，接入协作请使用配套的[服务端](https://github.com/pinraft/pinraft-server)。
+
+## 把便签生成的原型交给别人
+
+在 main 中将 2 至 12 张同页、未锁定、未编组的顶层便签和当前页的对象、连线传给 `prototypeFromNotes`，再用一次 `board.edit` 插入结果。生成的画框和按钮可以单独修改，一次撤销会移除全部新对象。原始便签保持不变。
+
+宿主传入 `onExportHTML` 时收到全量可编辑文档。传入 `onExportPresentation` 时收到当前页可见画框的播放数据和重映射后的起点。也可直接调用 `presentationDocument`。演示文件仍能读取播放所需数据和原图。详见[示例代码](README.md#from-workshop-notes-to-an-offline-prototype)。

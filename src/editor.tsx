@@ -28,6 +28,8 @@ import { applyAppearance, matchesAttribute, type MatchAttribute } from './paint'
 import { importImages } from './images';
 import { copyFragment, pasteFragment } from './fragment';
 import { importSVG } from './import-svg';
+import { canPrototype, prototypeFromNotes } from './storyboard';
+import { presentationDocument, type Presentation } from './presentation';
 import { Player } from './player';
 import { Visual, box } from './visual';
 import { Spline } from 'lucide-react';
@@ -215,6 +217,7 @@ export interface PinraftProps {
   end?: ReactNode;
   exporters?: PictureExport[];
   onExportHTML?: (doc: DocumentData) => void;
+  onExportPresentation?: (presentation: Presentation) => void;
   onChange?: (doc: DocumentData) => void;
 }
 type Tool = Kind | 'vector' | 'select' | 'pan' | 'connect' | 'erase' | 'laser';
@@ -277,6 +280,7 @@ export function Pinraft({
   end,
   exporters,
   onExportHTML,
+  onExportPresentation,
   onChange,
 }: PinraftProps) {
   const [incoming, requestPage] = useState<{ data: DocumentData; at?: Point; destination: string }>();
@@ -750,6 +754,20 @@ export function Pinraft({
     }
     const mapped = selected.map((id) => (live.has(id) ? id : (duplicateSource.current.get(id) ?? id)));
     select(mapped);
+  }
+  function createPrototype() {
+    try {
+      const items = prototypeFromNotes(picked, [...scene, ...wires]);
+      const screens = items.filter((s) => s.kind === 'frame');
+      insert(items);
+      panelTo('');
+      context(undefined);
+      select([screens[0].id]);
+      fit(screens);
+      tell('Prototype created. Choose Present to try it.');
+    } catch {
+      tell('Cannot create a prototype here. Check the selection and available board space.');
+    }
   }
   function wrapFrame(auto: boolean) {
     if (!canWrap) return;
@@ -2419,17 +2437,18 @@ export function Pinraft({
           pasteItems(cached.current);
           return;
         }
-        const lines = noteLines(text),
-          cols = Math.ceil(Math.sqrt(lines.length));
-        if (lines.length)
-          insert(
-            lines.map((line, i) =>
-              shape('note', x - cols * 100 + (i % cols) * 200, y - cols * 90 + Math.floor(i / cols) * 180, {
-                text: line,
-              }),
-            ),
-          );
-        else insert([shape('text', x - 130, y - 40, { text, width: 260, height: 100 })]);
+        const lines = noteLines(text);
+        if (lines.length) {
+          const columns = Math.ceil(Math.sqrt(lines.length));
+          const rows = Math.ceil(lines.length / columns);
+          const notes = lines.map((line, i) => {
+            const note = shape('note', x, y, { text: line });
+            note.x += ((i % columns) - (columns - 1) / 2) * (note.width + 16) - note.width / 2;
+            note.y += (Math.floor(i / columns) - (rows - 1) / 2) * (note.height + 16) - note.height / 2;
+            return note;
+          });
+          insert(notes);
+        } else insert([shape('text', x - 130, y - 40, { text, width: 260, height: 100 })]);
       }}
     >
       <div
@@ -3340,6 +3359,7 @@ export function Pinraft({
       {panel === 'properties' && picked.length > 0 && (
         <Inspector
           displayed={pickedScene[0]}
+          createPrototype={canPrototype(picked) ? createPrototype : undefined}
           showCluster={() => {
             panelTo('');
             fit(
@@ -4424,6 +4444,7 @@ export function Pinraft({
                         {picked[0].group ? 'Ungroup' : 'Group selection'}
                       </Action>
                     )}
+                    {canPrototype(picked) && <Action run={createPrototype}>Create prototype</Action>}
                     {canWrap && <Action run={() => wrapFrame(false)}>Create frame</Action>}
                     {canAutoLayout && (
                       <Action hint="Shift A" run={() => wrapFrame(true)}>
@@ -4557,7 +4578,32 @@ export function Pinraft({
               Selection .pinraft
             </button>
           )}
-          {onExportHTML && <button onClick={() => onExportHTML(all)}>Editable HTML</button>}
+          {(onExportHTML || onExportPresentation) && <hr />}
+          {onExportHTML && (
+            <button aria-label="Editable HTML" className="pr-handoff" onClick={() => onExportHTML(all)}>
+              <span>Editable HTML</span>
+              <small>Full board, including hidden layers and comments. Edit offline and save a copy.</small>
+            </button>
+          )}
+          {onExportPresentation && (
+            <button
+              aria-label="Presentation HTML"
+              className="pr-handoff"
+              disabled={!frames.length}
+              onClick={() =>
+                onExportPresentation(
+                  presentationDocument(all, current.id, only?.kind === 'frame' ? only.id : undefined),
+                )
+              }
+            >
+              <span>Presentation HTML</span>
+              <small>
+                {frames.length
+                  ? 'Play only. All visible frames on this page and their original images.'
+                  : 'Add a visible frame to present this page.'}
+              </small>
+            </button>
+          )}
           <hr />
           <label>
             PNG scale
