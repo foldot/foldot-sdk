@@ -1,4 +1,4 @@
-import { ancestors, usesDestination, type Overlay } from './contract';
+import { ancestors, isOverlay, usesDestination, type Overlay, type PrototypeTransition } from './contract';
 import { paintOrder, frameScene, connectionEnds, connector } from './scene';
 import { ScrollOffset, Screen, playbackSize, type Visit, type Positions } from './scroll-screen';
 import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -163,6 +163,54 @@ function Playback({
     screen.current?.focus({ preventScroll: true });
     if (page) navigate.current?.(page, index);
   }, [page?.id, index]);
+  // The outgoing screen stays inert until this pointer transition ends.
+  // No timeout can advance history or restore a stale screen.
+  const [motion, move] = useState<{ target: string; transition: PrototypeTransition; prior?: Visit }>();
+  const currentScreen = active.at(-1)?.id ?? page?.id;
+  useLayoutEffect(() => {
+    if (!motion) return;
+    const element = screen.current?.querySelector<HTMLElement>('[data-active-screen]');
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (motion.target !== currentScreen || preference.matches || !element?.animate) {
+      move(undefined);
+      return;
+    }
+    const { effect, duration, easing } = motion.transition;
+    const [enter, exit] = {
+      'move-left': ['translateX(100%)', 'translateX(-100%)'],
+      'move-right': ['translateX(-100%)', 'translateX(100%)'],
+      'move-up': ['translateY(100%)', 'translateY(-100%)'],
+      'move-down': ['translateY(-100%)', 'translateY(100%)'],
+      zoom: ['scale(0.9)', 'none'],
+      fade: ['none', 'none'],
+    }[effect];
+    const timing = { duration, easing: easing === 'ease-out' ? 'cubic-bezier(0.25, 1, 0.5, 1)' : easing };
+    const animation = element.animate(
+      [
+        { transform: enter, opacity: effect === 'fade' || effect === 'zoom' ? 0 : 1 },
+        { transform: 'none', opacity: 1 },
+      ],
+      timing,
+    );
+    const outgoing = screen.current?.querySelector<HTMLElement>('[data-leaving]');
+    const previous =
+      outgoing && exit !== 'none'
+        ? outgoing.animate([{ transform: 'none' }, { transform: exit }], { ...timing, fill: 'forwards' })
+        : undefined;
+    const finish = () => move((state) => (state === motion ? undefined : state));
+    animation.onfinish = finish;
+    preference.addEventListener('change', finish);
+    return () => {
+      preference.removeEventListener('change', finish);
+      animation.onfinish = null;
+      animation.cancel();
+      previous?.cancel();
+    };
+  }, [motion, currentScreen]);
+  const prior =
+    motion?.prior && currentScreen === motion.target && motion.prior.id !== page?.id
+      ? byId.get(motion.prior.id)
+      : undefined;
   const markerPrefix = useId();
   if (!page) return null;
   const viewport = playbackSize(page);
@@ -170,10 +218,10 @@ function Playback({
     0.001,
     Math.min((size.width - 48) / viewport.width, (size.height - (picker ? 182 : 132)) / viewport.height),
   );
-  function renderFrame(frame: Shape, level: number, factor: number) {
+  function renderFrame(frame: Shape, level: number, factor: number, leaving?: Visit) {
     const slide = frameScene(scene, frame);
     const slideIds = new Set(slide.map((s) => s.id));
-    const enabledLayer = level === depth;
+    const enabledLayer = !leaving && level === depth;
     const fixed = (v: Shape) =>
       (frame.viewportWidth || frame.viewportHeight) &&
       (v.fixedOnScroll || ancestors(v, ids).some((a) => a.fixedOnScroll && a.id !== frame.id));
@@ -199,7 +247,7 @@ function Playback({
             const parents = dest ? ancestors(dest, ids) : [];
             const target = dest ? (parents.at(-1) ?? dest) : undefined;
             const action = s.interaction;
-            const overlay = action && usesDestination(action) ? action : undefined;
+            const overlay = action && isOverlay(action) ? action : undefined;
             const available =
               target && !dest?.hidden && !parents.some((f) => f.hidden) && (!scoped || byId.has(target.id));
             const enabled =
@@ -214,7 +262,7 @@ function Playback({
                         target.id !== page.id &&
                         !active.some((l) => l.id === target.id) &&
                         (depth < 12 || overlay.action === 'swap'))));
-            const activate = () => {
+            const activate = (pointer = false) => {
               if (!enabled) return;
               if (action?.action === 'back') return back();
               if (action?.action === 'close') return dismiss();
@@ -234,6 +282,20 @@ function Playback({
                   });
                 return;
               }
+              if (
+                pointer &&
+                target.kind === 'frame' &&
+                target.id !== currentScreen &&
+                action &&
+                usesDestination(action) &&
+                action.transition
+              ) {
+                move({
+                  target: target.id,
+                  transition: action.transition,
+                  prior: !overlay && !depth ? trail.at(-1) : undefined,
+                });
+              } else move(undefined);
               if (!overlay) return target.kind === 'frame' ? jump(target.id) : onClose(target);
               const swap = overlay.action === 'swap' && depth > 0;
               const trigger = swap ? active[depth - 1].trigger : s.id;
@@ -254,7 +316,7 @@ function Playback({
                   top: s.y - frame.y,
                   cursor: enabled ? 'pointer' : 'default',
                 }}
-                onClick={activate}
+                onClick={(e) => activate(e.detail > 0)}
                 onKeyDown={(e) => {
                   if (enabled && ['Enter', ' '].includes(e.key)) {
                     e.preventDefault();
@@ -306,7 +368,8 @@ function Playback({
         key={frame.id}
         frame={frame}
         factor={factor}
-        visit={level ? active[level - 1] : trail[trail.length - 1]}
+        leaving={!!leaving}
+        visit={leaving ?? (level ? active[level - 1] : trail[trail.length - 1])}
         positions={positions.current}
         enabled={enabledLayer}
         hints={hints}
@@ -388,6 +451,7 @@ function Playback({
       >
         {picker}
         <div className="pr-prototype-stage">
+          {prior && renderFrame(prior, -1, scale, motion?.prior)}
           {renderFrame(page, 0, scale)}
           {active.map((entry, i) => {
             const frame = byId.get(entry.id)!;

@@ -169,6 +169,24 @@ export const player = <Player scene={projectScene(cut.data.shapes)} initial={cut
 
 Build [Night ferry](https://github.com/pinraft/pinraft-sdk/blob/main/examples/night-ferry.mjs) with `npm run build` and `node examples/night-ferry.mjs > night-ferry.pinraft`. It includes two independent journeys and a gate overlay. Upgrade the editor and server together before sharing named flows.
 
+### Prototype transitions
+
+On main, an interaction may carry a transition for a pointer-triggered screen change, overlay or swap. Instant navigation uses the existing `to` relation alone. Return to it by setting `interaction` to undefined. Use `isOverlay` for overlay-specific fields. The `usesDestination` predicate also accepts the new navigate action.
+
+~~~tsx
+import { Board, shape, type PrototypeTransition } from '@pinraft/react'
+
+const one = shape('frame', 0, 0)
+const two = shape('frame', 400, 0)
+const transition: PrototypeTransition = { effect: 'move-left', duration: 250, easing: 'ease-out' }
+const trigger = shape('button', 20, 20, {
+  parent: one.id, to: two.id, interaction: { action: 'navigate', transition }
+})
+export const board = new Board({ version: 1, title: 'Steps', shapes: [one, two, trigger] })
+~~~
+
+Supported effects are `fade`, `zoom`, `move-left`, `move-right`, `move-up` and `move-down`. Duration is an integer from 50 to 2,000 ms. Easing accepts `ease-out`, `ease-in-out` or `linear`. Player respects reduced motion and skips animation on keyboard navigation. Navigation callbacks describe the active destination immediately. Animations never write to the board. Cross-frame interpolation of individual layers remains outside this implementation.
+
 ### Standalone prototype playback
 
 Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order for the full page and follow reachable screens for a named flow. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.

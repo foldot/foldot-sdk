@@ -80,7 +80,11 @@ for (const [x, y, w] of [
   board.box(x, y, w, 2, x > 310 ? '#ffb35a' : '#7798d2', 1);
 board.text(24, 273, 450, 'The last crossing', 36, sand, { font: 'Georgia' });
 board.text(26, 329, 264, 'West Pier    →    Gull Island', 18, mist);
-board.button(26, 369, 448, 'Show boarding pass', mint, navy, 'pass');
+const navigate = (effect) => ({
+  action: 'navigate',
+  transition: { effect, duration: 250, easing: 'ease-out' },
+});
+board.button(26, 369, 448, 'Show boarding pass', mint, navy, 'pass', navigate('move-left'));
 
 const pass = screen('pass', '02   /   Boarding pass', 608, 0, sand);
 pass.tag(26, 22, 360, 'PASSENGER   /   BOARDING PASS', navy);
@@ -99,8 +103,12 @@ for (let i = 0; i < 32; i++) pass.box(31 + i * 14, 252, 6, 1, navy);
 for (const x of [24, 476]) pass.disc(x, 252, 12, sand);
 for (let i = 0; i < 61; i++) pass.box(49 + i * 4, 275, 1 + ((i * 17) % 3), 36, navy);
 pass.tag(326, 284, 136, 'HBR    0814A', navy);
-pass.button(24, 369, 194, 'Back to sailings', mist, navy, 'crossing');
-pass.button(232, 369, 244, 'Find the gate', navy, sand, 'gate', { action: 'overlay', position: 'center' });
+pass.button(24, 369, 194, 'Back to sailings', mist, navy, 'crossing', navigate('move-right'));
+pass.button(232, 369, 244, 'Find the gate', navy, sand, 'gate', {
+  action: 'overlay',
+  position: 'center',
+  transition: { effect: 'zoom', duration: 220, easing: 'ease-out' },
+});
 const gate = screen('gate', 'Gate details', 1216, 65, mint, undefined, 308, 300);
 gate.tag(27, 24, 245, 'WEST PIER   /   NORTH', navy);
 gate.text(25, 55, 255, 'Gate 03', 45, navy, { bold: true });
@@ -123,7 +131,7 @@ for (const [index, [what, when]] of [
   crew.text(84, y + 15, 271, what, 19, navy, { bold: true });
   crew.tag(389, y + 20, 82, when, navy);
 }
-crew.button(24, 369, 452, 'Review manifest', navy, sand, 'manifest');
+crew.button(24, 369, 452, 'Review manifest', navy, sand, 'manifest', navigate('fade'));
 
 const manifest = screen('manifest', '02   /   Manifest', 608, 545, navy);
 manifest.tag(26, 22, 410, 'CREW DESK   /   MANIFEST', mint);

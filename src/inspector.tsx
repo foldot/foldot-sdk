@@ -10,6 +10,9 @@ import {
   firstSheet,
   overlayPositions,
   usesDestination,
+  isOverlay,
+  transitionEffects,
+  type PrototypeTransition,
   type Interaction,
   type Overlay,
 } from './contract';
@@ -1042,7 +1045,18 @@ function PrototypeSettings({
   );
   const dest = item.to && items.get(item.to);
   const extra = dest && !frames.includes(dest) && !targets.includes(dest) ? dest : undefined;
-  const overlay = item.interaction && usesDestination(item.interaction) ? item.interaction : undefined;
+  const overlay = item.interaction && isOverlay(item.interaction) ? item.interaction : undefined;
+  const transition =
+    item.interaction && usesDestination(item.interaction) ? item.interaction.transition : undefined;
+  const applyMotion = (next?: PrototypeTransition) => {
+    update({
+      interaction: overlay
+        ? { ...overlay, transition: next }
+        : next
+          ? { action: 'navigate', transition: next }
+          : undefined,
+    });
+  };
   const value = item.interaction?.action ?? (item.to ? 'navigate' : 'none');
   const first = item.to ?? frames[0]?.id ?? targets[0]?.id;
   const root = dest && (ancestors(dest, items).at(-1) ?? dest);
@@ -1050,8 +1064,10 @@ function PrototypeSettings({
   function change(action: Interaction['action'] | 'none' | 'navigate') {
     if (action === 'none') update({ to: undefined, interaction: undefined });
     else if (action === 'back' || action === 'close') update({ to: undefined, interaction: { action } });
-    else if (action === 'navigate') update({ to: first, interaction: undefined });
-    else if (sheet) update({ to: sheet, interaction: { ...overlay, action } });
+    else if (action === 'navigate')
+      update({ to: first, interaction: transition ? { action, transition } : undefined });
+    else if (sheet)
+      update({ to: sheet, interaction: { ...overlay, action, ...(transition && { transition }) } });
   }
   return (
     <>
@@ -1132,6 +1148,78 @@ function PrototypeSettings({
             />
             Close on outside click
           </label>
+        </>
+      )}
+      {item.to && root && root.kind === 'frame' && root.id !== owner.id && (
+        <>
+          <label className="pr-swap">
+            Transition
+            <select
+              aria-label="Transition"
+              value={transition?.effect ?? 'instant'}
+              onChange={(e) => {
+                const effect = e.target.value;
+                applyMotion(
+                  effect === 'instant'
+                    ? undefined
+                    : {
+                        effect: effect as PrototypeTransition['effect'],
+                        duration: transition?.duration ?? 250,
+                        easing: transition?.easing ?? 'ease-out',
+                      },
+                );
+              }}
+            >
+              <option value="instant">Instant</option>
+              {transitionEffects.map((effect) => (
+                <option key={effect} value={effect}>
+                  {effect[0].toUpperCase() + effect.slice(1).replace('-', ' ')}
+                </option>
+              ))}
+            </select>
+          </label>
+          {transition && (
+            <div className="pr-motion">
+              <label>
+                Duration (ms)
+                <input
+                  aria-label="Duration (ms)"
+                  type="number"
+                  min={50}
+                  max={2000}
+                  key={item.id + '-' + transition.duration}
+                  defaultValue={transition.duration}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      e.currentTarget.value = String(transition.duration);
+                      e.currentTarget.blur();
+                    } else if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                  onBlur={(e) => {
+                    const ms = e.currentTarget.valueAsNumber;
+                    if (!Number.isInteger(ms) || ms < 50 || ms > 2000)
+                      e.currentTarget.value = String(transition.duration);
+                    else if (ms !== transition.duration) applyMotion({ ...transition, duration: ms });
+                  }}
+                />
+              </label>
+              <label>
+                Easing
+                <select
+                  aria-label="Easing"
+                  value={transition.easing}
+                  onChange={(e) =>
+                    applyMotion({ ...transition, easing: e.target.value as PrototypeTransition['easing'] })
+                  }
+                >
+                  <option value="ease-out">Ease out</option>
+                  <option value="ease-in-out">Ease in out</option>
+                  <option value="linear">Linear</option>
+                </select>
+              </label>
+            </div>
+          )}
         </>
       )}
       {!first && value === 'none' && <small>Add another frame on this page for a destination.</small>}

@@ -1,4 +1,4 @@
-import { ancestors, firstSheet, reviewDocument, type DocumentData, type Shape } from './contract';
+import { ancestors, isOverlay, firstSheet, reviewDocument, type DocumentData, type Shape } from './contract';
 
 export type Presentation = { data: DocumentData; initial?: string; flowOnly?: boolean };
 
@@ -23,7 +23,7 @@ export function prototypeFlow(shapes: readonly Shape[], start: string) {
       target = owner(ids.get(s.to));
     if (!from || !target || from === target) continue;
     if (!destinations.has(from.id)) destinations.set(from.id, []);
-    destinations.get(from.id)!.push({ frame: target, overlay: !!s.interaction });
+    destinations.get(from.id)!.push({ frame: target, overlay: !!s.interaction && isOverlay(s.interaction) });
   }
   const included = new Set([entry]);
   const screens = new Set([entry]);

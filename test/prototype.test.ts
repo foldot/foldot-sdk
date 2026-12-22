@@ -108,3 +108,51 @@ test('playback sizing clamps the viewport without changing artwork and rejects i
   assert.throws(() => board.update(trigger.id, { viewportWidth: 33 }));
   assert.deepEqual(board.graph(), graph);
 });
+
+import { presentationDocument, prototypeFlow } from '../src/presentation';
+test('animated navigation stays a normal screen in a named flow, and link removal clears the transition', () => {
+  const { board, trigger, screen, panel } = fixture();
+  const transition = { effect: 'move-left', duration: 280, easing: 'ease-in-out' } as const;
+  board.update(trigger.id, { interaction: { action: 'navigate', transition } });
+  assert.equal(prototypeFlow(board.query(), screen.id)?.screens.length, 2);
+  const cut = presentationDocument(board.get(), 'first', screen.id, 'flow');
+  assert.equal(prototypeFlow(cut.data.shapes, cut.initial!)?.screens.length, 2);
+  const action = { action: 'navigate', transition };
+  assert.deepEqual(cut.data.shapes.find((s) => s.to)?.interaction, action);
+  assert.deepEqual(new Board(board.snapshot()).graph(), board.graph());
+  const copied = pasteFragment(copyFragment(board.query(), [screen.id, panel.id]));
+  assert.deepEqual(copied.find((s) => s.to)?.interaction, action);
+  assert.equal(copyFragment(board.query(), [trigger.id]).shapes[0].interaction, undefined);
+  board.update(trigger.id, { to: undefined });
+  assert.equal(board.query().find((s) => s.id === trigger.id)?.interaction, undefined);
+  board.undo();
+  assert.deepEqual(board.query().find((s) => s.id === trigger.id)?.interaction, action);
+  board.update(trigger.id, { interaction: { action: 'overlay', transition, position: 'bottom' } });
+  assert.equal(prototypeFlow(board.query(), screen.id)?.screens.length, 1);
+});
+test('transition types, easing, duration and field names are validated before commit', () => {
+  const { board, trigger } = fixture();
+  const original = board.graph();
+  const base = { effect: 'zoom', duration: 200, easing: 'ease-out' };
+  for (const patch of [
+    { duration: 49 },
+    { duration: 2001 },
+    { duration: 110.5 },
+    { easing: 'bounce' },
+    { effect: 'raw' },
+    { timeout: 1 },
+  ]) {
+    for (const action of ['overlay', 'navigate', 'swap']) {
+      const interaction = { action, transition: { ...base, ...patch } };
+      assert.throws(() => board.update(trigger.id, { interaction: interaction as Shape['interaction'] }));
+    }
+  }
+  for (const interaction of [
+    { action: 'navigate' },
+    { action: 'navigate', transition: null },
+    { action: 'navigate', transition: base, position: 'bottom' },
+  ]) {
+    assert.throws(() => board.update(trigger.id, { interaction: interaction as Shape['interaction'] }));
+  }
+  assert.deepEqual(board.graph(), original);
+});

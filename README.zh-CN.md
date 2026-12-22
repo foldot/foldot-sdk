@@ -54,3 +54,7 @@ main 的 React 编辑器支持 `connectionRule`。创建连线、拖动任一端
 在顶层画框设置 `flowName`，主分支的 Player 会提供流程切换。调用 `prototypeFlow(shapes, start)` 查看参与流程的画框及方向键可以访问的屏幕。只作为弹层打开的画框不会打断正常翻页。
 
 `presentationDocument(board.get(), pageId, startId, 'flow')` 导出单条流程，起点无效会报错。第四个参数省略时仍导出整页。播放时使用返回的 initial 和 flowOnly。在线查看链接的起点不限制访问范围。[示例代码](README.md#named-prototype-flows) · [夜航渡轮](examples/night-ferry.mjs)
+
+## 原型过渡
+
+main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 transition。时长取 50 至 2,000 毫秒的整数，支持六种效果和三种缓动。即时跳转沿用原来的 to 关系。判断是否为弹层请用 isOverlay，usesDestination 还包括带动效的普通跳转。键盘导航与减少动态效果模式即时切换。[类型和接入示例](README.md#prototype-transitions)

@@ -23,6 +23,7 @@ export function Screen({
   visit,
   positions,
   pinned,
+  leaving,
   children,
 }: {
   frame: Shape;
@@ -33,6 +34,7 @@ export function Screen({
   visit: Visit;
   positions: Positions;
   pinned: ReactNode;
+  leaving?: boolean;
   children: ReactNode;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -72,6 +74,7 @@ export function Screen({
       aria-label={scrolling ? frame.name || frame.text || 'Scrollable frame' : undefined}
       tabIndex={scrolling && enabled ? 0 : undefined}
       data-active-screen={enabled || undefined}
+      data-leaving={leaving || undefined}
       onScroll={remember}
       style={{
         pointerEvents: enabled ? 'auto' : 'none',

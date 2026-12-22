@@ -51,21 +51,48 @@ export function validRange(text: string, start: number, end: number) {
 export const constraints = ['start', 'center', 'end', 'stretch', 'scale'] as const;
 export type Constraint = (typeof constraints)[number];
 export const overlayPositions = ['center', 'top', 'right', 'bottom', 'left'] as const;
+export const transitionEffects = ['fade', 'move-left', 'move-right', 'move-up', 'move-down', 'zoom'] as const;
+export type PrototypeTransition = {
+  effect: (typeof transitionEffects)[number];
+  duration: number;
+  easing: 'ease-out' | 'ease-in-out' | 'linear';
+};
 export type Overlay = {
+  transition?: PrototypeTransition;
   action: 'overlay' | 'swap';
   position?: (typeof overlayPositions)[number];
   dismissOutside?: boolean;
 };
-export type Interaction = Overlay | { action: 'close' | 'back' };
-export function usesDestination(action: Interaction): action is Overlay {
+type Navigate = { action: 'navigate'; transition: PrototypeTransition };
+export type Interaction = Overlay | Navigate | { action: 'close' | 'back' };
+export function isOverlay(action: Interaction): action is Overlay {
   return action.action === 'overlay' || action.action === 'swap';
+}
+export function usesDestination(action: Interaction): action is Overlay | Navigate {
+  return action.action === 'navigate' || isOverlay(action);
+}
+function validTransition(t: PrototypeTransition) {
+  return (
+    !!t &&
+    typeof t === 'object' &&
+    !Array.isArray(t) &&
+    Object.keys(t).length === 3 &&
+    transitionEffects.includes(t.effect) &&
+    Number.isInteger(t.duration) &&
+    t.duration >= 50 &&
+    t.duration <= 2000 &&
+    ['ease-out', 'ease-in-out', 'linear'].includes(t.easing)
+  );
 }
 function validInteraction(value: Interaction) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   if (!usesDestination(value))
     return (value.action === 'close' || value.action === 'back') && Object.keys(value).length === 1;
+  if (value.action === 'navigate')
+    return Object.keys(value).length === 2 && validTransition(value.transition);
   return (
-    Object.keys(value).every((k) => ['action', 'position', 'dismissOutside'].includes(k)) &&
+    (value.transition === undefined || validTransition(value.transition)) &&
+    Object.keys(value).every((k) => ['action', 'position', 'dismissOutside', 'transition'].includes(k)) &&
     (value.position === undefined || overlayPositions.includes(value.position)) &&
     (value.dismissOutside === undefined || typeof value.dismissOutside === 'boolean')
   );
