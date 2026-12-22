@@ -1,5 +1,5 @@
 import type { PinLocation } from './projection';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { MessageCircle, X } from 'lucide-react';
 import { shape, firstSheet, type Shape, type Board } from './model';
 
@@ -31,6 +31,17 @@ export function Pins({
   const press = useRef<{ pointer: number; x: number; y: number; dx: number; dy: number } | undefined>(
     undefined,
   );
+  const layer = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // Cancel native fling recognition only on the pin layer. Otherwise some
+    // touch browsers consume the first toolbar tap after a fast drag.
+    const el = layer.current!;
+    const handle = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    el.addEventListener('touchstart', handle, { passive: false });
+    return () => el.removeEventListener('touchstart', handle);
+  }, []);
   const moved = useRef(false);
   const [offset, preview] = useState<{ id: string; x: number; y: number }>();
   function cancel() {
@@ -38,7 +49,7 @@ export function Pins({
     preview(undefined);
   }
   return (
-    <>
+    <div ref={layer} style={{ display: 'contents' }}>
       {items
         .filter((s) => !s.replyTo && !s.resolved)
         .map((s, i) => (
@@ -89,6 +100,10 @@ export function Pins({
               if (start?.pointer !== e.pointerId) return;
               cancel();
               if (moved.current) drop(s, { x: e.clientX - start.dx, y: e.clientY - start.dy });
+              else if (e.pointerType === 'touch') {
+                moved.current = true;
+                open({ id: s.id, x: s.x, y: s.y });
+              }
             }}
             onLostPointerCapture={cancel}
             onPointerCancel={cancel}
@@ -115,7 +130,7 @@ export function Pins({
           <MessageCircle size={16} />
         </div>
       )}
-    </>
+    </div>
   );
 }
 function ThreadMessage({ item, board, close }: { item: Shape; board: Board; close: () => void }) {
