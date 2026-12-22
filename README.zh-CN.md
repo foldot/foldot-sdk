@@ -42,3 +42,9 @@ main 中 Foldot 和 Pinraft 指向同一组件，FoldotProps 和 PinraftProps �
 在 main 中将 2 至 12 张同页、未锁定、未编组的顶层便签和当前页的对象、连线传给 `prototypeFromNotes`，再用一次 `board.edit` 插入结果。生成的画框和按钮可以单独修改，一次撤销会移除全部新对象。原始便签保持不变。
 
 宿主传入 `onExportHTML` 时收到全量可编辑文档。传入 `onExportPresentation` 时收到当前页可见画框的播放数据和重映射后的起点。也可直接调用 `presentationDocument`。演示文件仍能读取播放所需数据和原图。详见[示例代码](README.md#from-workshop-notes-to-an-offline-prototype)。
+
+## 自定义连线规则
+
+main 的 React 编辑器支持 `connectionRule`。创建连线、拖动任一端点和反转方向时，回调收到起点、终点、同页其他连线和被修改的旧连线副本。返回提示文字可拒绝此次操作，返回 undefined 允许提交。也可在自定义命令中调用 `connectShapes`，传入同一规则和可选的 edgeId。
+
+运行示例，按 L，从 Beta rollout 连接到 User interviews，宿主会提示形成循环。规则只检查本机连线操作，不覆盖直接写入、导入、粘贴、原型跳转或远程合并。离线编辑合并后仍需复核业务约束。[查看完整示例](README.md#diagram-connection-rules)。

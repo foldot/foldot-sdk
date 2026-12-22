@@ -88,6 +88,28 @@ Use [the tested example](https://github.com/pinraft/pinraft-sdk/blob/main/exampl
 
 The parser receives unknown data both during creation and when opening a document. Return a plain object with JSON-compatible values. Each top-level field is encoded as one JSON string in props. New widgets merge separate fields independently. Nested values are atomic. Older binary snapshots may keep atomic props. Choose a stable fallback label at creation for hosts without the renderer and for review links. A renderer or inspector that fails during rendering shows a local fallback. Extensions run with host privileges. Only load trusted implementations.
 
+### Diagram connection rules
+
+On main, pass a synchronous `connectionRule` to Foldot to check the Connect tool, dragging either endpoint, and Reverse connector. The [release planner](https://github.com/pinraft/pinraft-sdk/blob/main/examples/workspace.tsx) allows dependencies between task cards and rejects cycles. Press L, click Beta rollout, then click User interviews to see the rule in action.
+
+~~~tsx
+import { Board, Foldot, connectShapes, createsCycle, shape, type ConnectionRule } from '@pinraft/react'
+
+const rule: ConnectionRule = proposal => {
+  if (proposal.source.kind !== 'note' || proposal.target.kind !== 'note') return 'Connect two notes.'
+  if (createsCycle(proposal)) return 'This dependency would create a cycle.'
+}
+const idea = shape('note', 0, 0, { text: 'Design' })
+const test = shape('note', 250, 0, { text: 'Test' })
+const board = new Board({ version: 1, title: 'Steps', shapes: [idea, test] })
+export const result = connectShapes(board, idea.id, test.id, { rule })
+export const editor = <Foldot board={board} connectionRule={rule} />
+~~~
+
+A rule gets copies of the source and target, the previous wire if changing one, and other wires on that page. Return a short explanation to reject the proposal or undefined to accept. Do not write to the board from the callback. A rejected proposal or throwing callback leaves the wire untouched. In a command, check `result.ok` and use `result.edge` or `result.reason`. Supply `edgeId` alongside `rule` to move or reverse an existing wire without losing its label.
+
+These checks guide local diagram edits. They do not run on prototype links, raw board writes, paste, imports or remote merges. Two offline edits can form a cycle after merging. Recheck domain constraints before relying on the resulting graph. Extensions stay in the host. Accepted edges use ordinary wire records with from and to relations, so undo, syncing and older readers keep working.
+
 ### Custom drawing and quick actions
 
 Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an instance onto the canvas. The default tool uses the drag rectangle. Supply a pure `draw.resize(initial, start, end)` to return a custom shape patch in board units. The editor controls identity, placement and one-step history. Escape cancels an in-progress gesture. Ctrl+K or Cmd+K searches enabled commands, tools and extensions. See [the React host example](https://github.com/pinraft/pinraft-sdk/blob/main/examples/extension.tsx). Run `npm run build`, `npx playwright install chromium` and `npm run test:consumer` to test an isolated install of the compiled package.

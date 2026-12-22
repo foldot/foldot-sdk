@@ -26,6 +26,46 @@ try {
   const direct = p.getByRole('button', { name: 'Complete Flow prototype', exact: true });
   await direct.waitFor();
   if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'widget-control.png') });
+  const taskCard = (name) => p.locator('.pr-stage .pr-embed').filter({ hasText: name });
+  const links = p.locator('.pr-wires path[marker-end]');
+  assert.equal(await links.count(), 5);
+  await p.locator('.pr-root').focus();
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('l');
+  await taskCard('Beta rollout').click();
+  await taskCard('User interviews').click();
+  await p.getByText('This dependency would create a cycle.', { exact: true }).waitFor();
+  assert.equal(await links.count(), 5);
+  if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'cycle.png') });
+  await p.keyboard.press('l');
+  await taskCard('User interviews').click();
+  await taskCard('Beta rollout').click();
+  await links.nth(5).waitFor({ state: 'attached' });
+  const currentPath = () => links.nth(5).getAttribute('d');
+  const before = await currentPath();
+  const anchor = await p.locator('[data-anchor="end"]').boundingBox();
+  const heading = await p
+    .locator('.pr-stage .pr-text')
+    .filter({ hasText: 'From research to release' })
+    .boundingBox();
+  await p.mouse.move(anchor.x + anchor.width / 2, anchor.y + anchor.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(heading.x + heading.width / 2, heading.y + heading.height / 2, { steps: 8 });
+  await p.mouse.up();
+  await p.getByText('Connect two task cards.', { exact: true }).waitFor();
+  assert.equal(await currentPath(), before);
+  await click('Reverse connector');
+  await p.getByText('This dependency would create a cycle.', { exact: true }).waitFor();
+  assert.equal(await links.count(), 6);
+  assert.equal(await currentPath(), before);
+  await click('Undo');
+  assert.equal(await links.count(), 5);
+  await p.keyboard.press('Escape');
+  await p
+    .locator('.task-list')
+    .getByRole('button', { name: /Flow prototype/ })
+    .click();
+  await direct.waitFor();
   await click('Lock');
   await direct.waitFor({ state: 'detached' });
   await click('Unlock');

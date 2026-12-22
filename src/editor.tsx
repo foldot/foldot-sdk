@@ -43,7 +43,7 @@ import { reorderFrame } from './frame-layout';
 import { duplicatePage, movePage, deletePage } from './pages';
 import { ChevronUp } from 'lucide-react';
 import { transformSelection } from './interaction';
-import { wire } from './contract';
+import { connectShapes, type ConnectionRule } from './connections';
 import { Italic, Underline, Strikethrough } from 'lucide-react';
 import { mergeDraft } from './runs';
 import { type Format, validRange } from './contract';
@@ -211,6 +211,7 @@ export interface PinraftProps {
   components?: Components;
   extensions?: Record<string, Extension>;
   commands?: Command[];
+  connectionRule?: ConnectionRule;
   onSelectionChange?: (ids: string[]) => void;
   renderToolbar?: (context: EditorContext) => ReactNode;
   start?: ReactNode;
@@ -274,6 +275,7 @@ export function Pinraft({
   components,
   extensions,
   commands,
+  connectionRule,
   onSelectionChange,
   renderToolbar,
   start,
@@ -754,6 +756,17 @@ export function Pinraft({
     }
     const mapped = selected.map((id) => (live.has(id) ? id : (duplicateSource.current.get(id) ?? id)));
     select(mapped);
+  }
+  const currentRule = useRef(connectionRule);
+  currentRule.current = connectionRule;
+  function changeConnection(from: string, to: string, edgeId?: string) {
+    const result = connectShapes(board, from, to, { edgeId, rule: currentRule.current });
+    if (!result.ok) {
+      tell(result.reason);
+      return;
+    }
+    tell('');
+    return result.edge;
   }
   function createPrototype() {
     try {
@@ -1248,7 +1261,11 @@ export function Pinraft({
           if (destination === current.from || destination === current.to) return;
           const node = board.get().shapes.find((s) => s.id === destination);
           if (!node || node.locked || node.page !== current.page) return;
-          board.update(current.id, anchor === 'start' ? { from: destination } : { to: destination });
+          changeConnection(
+            anchor === 'start' ? destination : current.from!,
+            anchor === 'end' ? destination : current.to!,
+            current.id,
+          );
         },
       );
       return;
@@ -1416,10 +1433,9 @@ export function Pinraft({
       if (source && !source.locked && destination !== port) {
         if (currentTool === 'connect' && source.kind !== 'button') {
           if (!wires.some((w) => w.from === source.id && w.to === item.id)) {
-            const edge = wire(source, item);
-            board.edit([edge]);
+            const edge = changeConnection(source.id, item.id);
             mode('select');
-            chooseWire(edge.id);
+            if (edge) chooseWire(edge.id);
           } else {
             mode('select');
             chooseWire(wires.find((w) => w.from === source.id && w.to === item.id)?.id);
@@ -3215,7 +3231,7 @@ export function Pinraft({
           />
           <Btn
             label="Reverse connector"
-            run={() => board.update(activeWire.id, { from: activeWire.to, to: activeWire.from })}
+            run={() => changeConnection(activeWire.to!, activeWire.from!, activeWire.id)}
           >
             <ArrowRight />
           </Btn>

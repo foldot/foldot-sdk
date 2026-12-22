@@ -58,3 +58,10 @@ export {
 } from './variants';
 export { presentationDocument, type Presentation } from './presentation';
 export { canPrototype, prototypeFromNotes } from './storyboard';
+export {
+  connectShapes,
+  createsCycle,
+  type ConnectionRule,
+  type ConnectionContext,
+  type ConnectionResult,
+} from './connections';

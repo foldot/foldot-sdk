@@ -2,6 +2,7 @@ import { useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ancestors,
+  createsCycle,
   Board,
   Foldot,
   defineWidget,
@@ -228,6 +229,11 @@ function Workspace() {
             density="compact"
             board={board}
             editorRef={editor}
+            connectionRule={(proposal) => {
+              if (proposal.source.component !== 'work-card' || proposal.target.component !== 'work-card')
+                return 'Connect two task cards.';
+              if (createsCycle(proposal)) return 'This dependency would create a cycle.';
+            }}
             extensions={task.extensions}
             components={task.components}
             onSelectionChange={select}
