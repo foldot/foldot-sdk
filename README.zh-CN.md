@@ -99,6 +99,10 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
 
+## 选择相似连线
+
+用 `matchesConnector(source, other, by)` 比较两条线。默认比较完整外观，包括颜色、线宽、线型和两端标记。也可以单独比较 stroke、weight、dash、tips 或 routing。比较函数只判断样式，页面、可见性和锁定状态由 `editor.selectWires` 筛选。用 `styleConnectors(board, ids, {weight: 3.25})` 可以批量设置小数线宽。[可编译示例](README.md#select-matching-connectors)
+
 ## 批量编辑连线
 
 在 main 版用 `editor.selectWires(ids)` 选择当前页的连线，`editor.wireSelection` 读取当前选区，`onWireSelectionChange` 接收 ID 列表。连线选区与原有对象选区分开。用 `editor.focusSelection()` 查看所选连线及端点对象。

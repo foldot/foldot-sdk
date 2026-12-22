@@ -63,6 +63,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Draw a connection', 'L'],
     ['Add or remove a connector', 'Shift Click'],
     ['Select all connectors', 'Shift K'],
+    ['Select same line style', 'Shift J'],
     ['Copy connector style', 'Ctrl Alt C'],
     ['Paste connector style', 'Ctrl Alt V'],
     ['Connect to new shape', 'Alt Shift N'],

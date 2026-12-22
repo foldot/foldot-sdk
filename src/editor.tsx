@@ -5,14 +5,31 @@ import { traceWire } from './waypoints';
 import { Route as RouteSymbol } from 'lucide-react';
 import { wireOffset, wireLabelPercent } from './waypoints';
 import { routes as routeTypes, RouteIcon, WaypointTools, WaypointHandles } from './route-controls';
-import { LineSettings, dashChoices, ends, tipFields, tipLabels, presetOf, wireColors } from './line-settings';
+import {
+  LineSettings,
+  dashChoices,
+  ends,
+  tipFields,
+  tipLabels,
+  presetOf,
+  wireColors,
+  matchChoices,
+} from './line-settings';
 import { ListPlus, SquareDashedMousePointer } from 'lucide-react';
-import { connectorStyle, styleConnectors, wireAppearance, type WireStyle } from './wire-style';
+import {
+  connectorStyle,
+  styleConnectors,
+  wireAppearance,
+  matchesConnector,
+  type ConnectorMatch,
+  type WireStyle,
+} from './wire-style';
 import { ShortcutGuide, KeyTips } from './shortcuts';
 import { ArrowMarker, DiagramLine } from './visual';
 import {
   diagramPaths,
   wireEnds,
+  wireWidth,
   connectionPort,
   bendBounds,
   wirePath,
@@ -528,6 +545,14 @@ export function Foldot({
     mode('select');
     setEd(undefined);
     setWireIds(next.map((w) => w.id));
+  }
+  function selectMatchingWires(by: ConnectorMatch) {
+    if (!activeWire) return;
+    const matches = wires.filter((w) => !w.locked && routes.has(w.id) && matchesConnector(activeWire, w, by));
+    selectWires(matches.map((w) => w.id));
+    if (matches.length === 1) tell('No other matching connectors on this page.');
+    else tell('');
+    root.current?.focus({ preventScroll: true });
   }
   function selectAllWires() {
     selectWires([...routes.keys()]);
@@ -3338,6 +3363,13 @@ export function Foldot({
           label: 'Line weight · ' + weight + ' px',
           run: () => styleWire({ weight }),
         })),
+        ...(activeWire
+          ? matchChoices.map(([key, label]) => ({
+              label: 'Select same ' + label.toLowerCase(),
+              hint: key === 'appearance' ? 'Shift J' : undefined,
+              run: () => selectMatchingWires(key),
+            }))
+          : []),
         ...wireColors.map((stroke) => ({
           label: 'Line color · ' + stroke,
           swatch: stroke,
@@ -3994,6 +4026,7 @@ export function Foldot({
                   wirePreview.waypoints ?? w.waypoints,
                   wirePreview.labelPercent ?? w.labelPercent,
                 );
+              const thickness = wireWidth(w, route.length, z, active);
               const { d: path, mx, my, vertical } = route;
               const grip = route.grips[0];
               const lift =
@@ -4012,7 +4045,7 @@ export function Foldot({
                       fill="none"
                       stroke={selectedLinkColor}
                       strokeOpacity={0.19}
-                      strokeWidth={((w.weight ?? 2) + 9) / z}
+                      strokeWidth={thickness + 9 / z}
                       pointerEvents="none"
                     />
                   )}
@@ -4036,7 +4069,7 @@ export function Foldot({
                     }
                     d={path}
                     stroke="transparent"
-                    strokeWidth={14 / z}
+                    strokeWidth={Math.max(14 / z, thickness)}
                     fill="none"
                     style={{
                       pointerEvents: selectable ? 'stroke' : 'none',
@@ -4344,7 +4377,12 @@ export function Foldot({
         </div>
       )}
       {wireSelection.length > 0 && !play && (
-        <div className="pr-bar pr-routing" role="toolbar" aria-label="Connector">
+        <div
+          className="pr-bar pr-routing"
+          data-batch={!activeWire || undefined}
+          role="toolbar"
+          aria-label="Connector"
+        >
           <Btn
             label="Select multiple connectors"
             active={addingWires}
@@ -4402,6 +4440,7 @@ export function Foldot({
             wire={activeWire}
             shared={shared}
             canSwap={canSwap}
+            match={selectMatchingWires}
             copy={activeWire ? copyAppearance : undefined}
             paste={canPasteStyle ? pasteAppearance : undefined}
             change={styleWire}

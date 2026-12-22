@@ -17,20 +17,43 @@ export function wireAppearance({ stroke, weight, dash, arrowheads, startTip, end
   return { stroke, weight, dash, arrowheads, startTip, endTip };
 }
 
+function displayed(w: Shape) {
+  return {
+    routing: w.routing ?? 'curve',
+    stroke: (w.stroke ?? linkColor).toLowerCase(),
+    weight: w.weight ?? 2,
+    dash: w.dash ?? 'solid',
+    ...wireEnds(w),
+  };
+}
+
+export type ConnectorMatch = 'appearance' | 'stroke' | 'weight' | 'dash' | 'tips' | 'routing';
+/** Compare the resolved style of two wires, ignoring labels and anchor positions. */
+export function matchesConnector(source: Shape, other: Shape, by: ConnectorMatch = 'appearance') {
+  if (source.kind !== 'wire' || other.kind !== 'wire') return false;
+  const a = displayed(source),
+    b = displayed(other);
+  const sameTips = a.startTip === b.startTip && a.endTip === b.endTip;
+  if (by === 'tips') return sameTips;
+  if (by === 'appearance')
+    return sameTips && a.stroke === b.stroke && a.weight === b.weight && a.dash === b.dash;
+  return (by === 'stroke' || by === 'weight' || by === 'dash' || by === 'routing') && a[by] === b[by];
+}
+
 /** Common displayed values for the selected wires. Undefined means mixed or empty. */
 export function connectorStyle(wires: readonly Shape[]) {
-  function common<T>(read: (wire: Shape) => T) {
-    if (!wires.length) return undefined;
-    const value = read(wires[0]);
-    return wires.every((w) => read(w) === value) ? value : undefined;
+  const values = wires.map(displayed);
+  function common<K extends keyof ReturnType<typeof displayed>>(key: K) {
+    const value = values[0]?.[key];
+    return values.every((v) => v[key] === value) ? value : undefined;
   }
   return {
-    routing: common((w) => w.routing ?? 'curve'),
-    stroke: common((w) => (w.stroke ?? linkColor).toLowerCase()),
-    weight: common((w) => w.weight ?? 2),
-    dash: common((w) => w.dash ?? 'solid'),
-    startTip: common((w) => wireEnds(w).startTip),
-    endTip: common((w) => wireEnds(w).endTip),
+    routing: common('routing'),
+    stroke: common('stroke'),
+    weight: common('weight'),
+    dash: common('dash'),
+    startTip: common('startTip'),
+    endTip: common('endTip'),
   };
 }
 

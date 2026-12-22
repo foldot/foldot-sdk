@@ -1,4 +1,4 @@
-import type { connectorStyle, WireStyle } from './wire-style';
+import type { connectorStyle, WireStyle, ConnectorMatch } from './wire-style';
 import { useEffect, useRef, useState } from 'react';
 import { hex } from './selection-colors';
 import { ChevronDown, Check, ArrowLeftRight, Copy, ClipboardPaste } from 'lucide-react';
@@ -13,6 +13,14 @@ import {
 } from './contract';
 import { linkColor, wireDashes, tipPaint, wireEnds } from './connector';
 
+export const matchChoices = [
+  ['appearance', 'Line style'],
+  ['stroke', 'Line color'],
+  ['weight', 'Line weight'],
+  ['dash', 'Line pattern'],
+  ['tips', 'Line tips'],
+  ['routing', 'Path type'],
+] as const;
 export const dashChoices = [
   ['solid', 'Solid'],
   ['dotted', 'Dotted'],
@@ -89,6 +97,7 @@ export function LineSettings({
   wire,
   shared,
   canSwap,
+  match,
   copy,
   paste,
   bindSide,
@@ -97,6 +106,7 @@ export function LineSettings({
   wire?: Shape;
   shared: SharedStyle;
   canSwap: boolean;
+  match: (by: ConnectorMatch) => void;
   copy?: () => void;
   paste?: () => void;
   bindSide: (which: 'fromPort' | 'toPort', side: ConnectionPort | null) => void;
@@ -159,7 +169,20 @@ export function LineSettings({
         <ChevronDown />
       </button>
       {open && (
-        <div className="pr-line-sheet" role="group" aria-label="Line appearance">
+        <div
+          className="pr-line-sheet"
+          role="group"
+          aria-label="Line appearance"
+          onMouseDown={(e) => {
+            // WebKit can focus the canvas instead of the clicked button,
+            // closing this sheet before click. Also commit any focused field.
+            const button = (e.target as Element).closest('button');
+            if (button && e.button === 0) {
+              e.preventDefault();
+              button.focus({ preventScroll: true });
+            }
+          }}
+        >
           {wire && (
             <div className="pr-endpoint-choices">
               {(['fromPort', 'toPort'] as const).map((key) => (
@@ -181,7 +204,43 @@ export function LineSettings({
               </button>
             ))}
           </div>
-          <b>Weight{!weight && <small>Mixed</small>}</b>
+          <div className="pr-wire-ink">
+            <b>Weight{!weight && <small>Mixed</small>}</b>
+            <input
+              key={weight ?? 'mixed'}
+              aria-label="Custom line weight"
+              type="number"
+              step="any"
+              min={1}
+              max={40}
+              placeholder="1–40"
+              defaultValue={weight ?? ''}
+              onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                const field = e.currentTarget;
+                if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  const n = Number.isFinite(field.valueAsNumber) ? field.valueAsNumber : (weight ?? 2);
+                  field.value = String(
+                    Math.max(1, Math.min(40, n + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 1 : 0.25))),
+                  );
+                } else if (e.key === 'Escape' || e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.key === 'Escape') field.value = String(weight ?? '');
+                  field.blur();
+                }
+              }}
+              onBlur={(e) => {
+                const field = e.currentTarget;
+                const value = field.valueAsNumber;
+                if (!field.validity.valid || !Number.isFinite(value)) field.value = String(weight ?? '');
+                else if (value !== weight) change({ weight: value });
+              }}
+            />
+            <span>px</span>
+          </div>
           <div className="pr-line-row">
             {[1, 2, 3, 4, 6, 8].map((n) => (
               <button
@@ -288,6 +347,30 @@ export function LineSettings({
               </button>
             ))}
           </div>
+          {wire && (
+            <label className="pr-wire-match">
+              Select same
+              <select
+                aria-label="Select same"
+                value=""
+                onChange={(e) => {
+                  const value = e.currentTarget.value;
+                  if (!value) return;
+                  toggle(false);
+                  match(value as ConnectorMatch);
+                }}
+              >
+                <option value="" disabled>
+                  Choose property
+                </option>
+                {matchChoices.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="pr-line-row pr-wire-clipboard">
             <button disabled={!copy} onClick={copy} title="Copy connector style">
               <Copy />

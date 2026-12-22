@@ -118,6 +118,23 @@ On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dot
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
 
+### Select matching connectors
+
+On main, `matchesConnector(source, other, by)` compares two diagram wires. Omit `by` to match their appearance, or pass a `ConnectorMatch` value of `appearance`, `stroke`, `weight`, `dash`, `tips` or `routing`. Appearance resolves default colors, stroke widths, dash patterns and both tips. It ignores path type, text and geometry. Use `routing` to compare path types separately.
+
+~~~tsx
+import { matchesConnector, type EditorHandle } from '@foldot/react'
+
+export function selectSameColor(editor: EditorHandle) {
+  const [source] = editor.wireSelection
+  if (!source) return
+  const lines = editor.board.query({kind: 'wire', page: editor.page})
+  editor.selectWires(lines.filter(w => matchesConnector(source, w, 'stroke')).map(w => w.id))
+}
+~~~
+
+The comparison is independent of page, visibility or locks. The editor filters the requested IDs for its own editable selection. For a direct update, call `styleConnectors(board, ids, {weight: 3.25})`. [Canvas guide](https://github.com/foldot/foldot/blob/main/docs/guide.md#select-matching-connectors)
+
 ### Edit multiple connectors
 
 On main, call `styleConnectors(board, ids, patch)` to update a set of wires in one undo step. It returns the changed IDs. Repeated IDs, missing objects, non-wires, hidden and locked wires and links to hidden objects are skipped. The function applies to the IDs you pass, even across pages. The editor limits its selection to the current page.

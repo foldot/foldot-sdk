@@ -365,17 +365,20 @@ export const patterns = {
   'long-dash': [8, 4],
   'dash-dot': [5, 2.5, 0.08, 2.5],
 };
+export function wireWidth(s: Shape, length: number, zoom: number, selected = false) {
+  const requested = ((s.weight ?? 2) + (selected ? 0.5 : 0)) / zoom;
+  // A marker spans at most six stroke widths. Keep short links readable
+  // when zooming out, without changing their stored weight.
+  const { startTip, endTip } = wireEnds(s);
+  const count = Number(startTip !== 'none') + Number(endTip !== 'none');
+  return count && length > 0 ? Math.min(requested, length / (arrowTip.markerWidth * count)) : requested;
+}
 export function wirePaint(s: Shape, path: ReturnType<typeof wirePath>, zoom = 1, selected = false) {
   const { length } = path;
   const stroke =
     s.stroke && /^#[0-9a-f]{6}$/i.test(s.stroke) ? s.stroke : selected ? selectedLinkColor : linkColor;
-  const requested = ((s.weight ?? 2) + (selected ? 0.5 : 0)) / zoom;
-  // A marker spans at most six stroke widths. Keep short links readable
-  // when zooming out, without changing their stored weight or hit target.
+  const strokeWidth = wireWidth(s, length, zoom, selected);
   const { startTip, endTip } = wireEnds(s);
-  const count = Number(startTip !== 'none') + Number(endTip !== 'none');
-  const strokeWidth =
-    count && length > 0 ? Math.min(requested, length / (arrowTip.markerWidth * count)) : requested;
   return { stroke, strokeWidth, ...wireDashes(s.dash, strokeWidth, length, startTip, endTip) };
 }
 

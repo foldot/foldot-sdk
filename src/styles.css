@@ -3900,3 +3900,39 @@
 .pr-root .pr-line-options .pr-wire-clipboard button svg:first-child {
   width: 15px;
 }
+.pr-root .pr-routing .pr-wire-match {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0;
+  margin-top: 12px;
+  color: #526174;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pr-root .pr-routing .pr-wire-match select {
+  max-width: 64%;
+  font-size: 12px;
+  border: 1px solid #dfe5ec;
+  color: #182337;
+}
+.pr-root .pr-routing .pr-wire-ink input[type='number'] {
+  width: 72px;
+  appearance: textfield;
+}
+.pr-wire-ink input[type='number']::-webkit-inner-spin-button {
+  appearance: none;
+}
+.pr-wire-ink span {
+  color: #526174;
+  font-size: 12px;
+}
+@container (max-width:480px) {
+  .pr-root .pr-routing[data-batch] .pr-wire-routes .pr-mixed {
+    width: 40px;
+    white-space: normal;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.15;
+  }
+}

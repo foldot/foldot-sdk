@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board, shape, wire, fromGraph, reviewDocument, type Shape } from '../src/model';
-import { styleConnectors, connectorStyle, wireAppearance } from '../src/wire-style';
-import { linkColor, wireEnds } from '../src/connector';
+import { styleConnectors, connectorStyle, wireAppearance, matchesConnector } from '../src/wire-style';
+import { linkColor, wireEnds, wireWidth } from '../src/connector';
 import { presentationDocument } from '../src/presentation';
 import { copyFragment, pasteFragment } from '../src/fragment';
 
@@ -182,6 +182,51 @@ test('different style channels merge and author undo preserves a peer’s label 
   assert.equal(connectorStyle(current()).startTip, 'triangle');
   assert.equal(current()[1].text, 'Pay in store');
   assert.deepEqual(board.graph(), peer.graph());
+  board.destroy();
+  peer.destroy();
+});
+
+test('style matching resolves equivalent legacy markers and colors while keeping path and appearance separate', () => {
+  const { board, first, last, a } = sample();
+  const equivalent: Shape = {
+    ...first,
+    text: 'Another label',
+    routing: 'straight',
+    bend: undefined,
+    stroke: linkColor.toUpperCase(),
+    dash: 'solid',
+  };
+  assert.ok(matchesConnector(first, equivalent));
+  assert.equal(matchesConnector(first, equivalent, 'routing'), false);
+  assert.equal(matchesConnector(first, last, 'weight'), true);
+  assert.equal(matchesConnector(first, last, 'tips'), false);
+  const mirror: Shape = { ...last, startTip: 'open', endTip: 'open', arrowheads: 'none' };
+  assert.ok(matchesConnector(last, mirror));
+  assert.ok(matchesConnector(last, mirror, 'tips'));
+  assert.ok(!matchesConnector(last, { ...mirror, dash: 'dash-dot' }, 'dash'));
+  assert.ok(!matchesConnector(mirror, { ...last, endTip: 'none' }));
+  assert.ok(!matchesConnector(a, first, 'stroke'));
+  assert.ok(!matchesConnector(first, a, 'weight'));
+  assert.ok(!matchesConnector(first, first, 'not-a-key' as never));
+  board.destroy();
+});
+test('fractional widths survive sync and resizing the displayed stroke never changes a saved match', () => {
+  const { board, ids, current } = sample(),
+    peer = new Board(board.snapshot());
+  for (const weight of [1, 1.25, 2.5, 4.125, 12, 40]) {
+    styleConnectors(board, ids, { weight });
+    peer.merge(board.snapshot());
+    assert.equal(connectorStyle(peer.query({ kind: 'wire' })).weight, weight);
+    const [a, b] = current();
+    assert.ok(matchesConnector(a, b, 'weight'));
+    assert.ok(wireWidth(a, 120, 0.5) <= 10);
+    assert.equal(wireWidth(a, 2000, 1.5), weight / 1.5);
+    assert.equal(a.weight, weight);
+  }
+  const before = board.graph();
+  for (const weight of [NaN, Infinity, 0, 0.75, 40.5])
+    assert.throws(() => styleConnectors(board, ids, { weight }));
+  assert.deepEqual(board.graph(), before);
   board.destroy();
   peer.destroy();
 });
