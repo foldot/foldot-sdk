@@ -1,3 +1,4 @@
+import { projectScene } from './projection';
 import { constrainedEdits } from './constraints';
 import { ancestors } from './contract';
 import { LoroDoc, LoroMap } from 'loro-crdt/base64';
@@ -174,7 +175,10 @@ export class Board {
   }
   query(
     filter: Partial<
-      Pick<Shape, 'page' | 'kind' | 'parent' | 'component' | 'style' | 'group' | 'instanceOf'>
+      Pick<
+        Shape,
+        'page' | 'kind' | 'parent' | 'component' | 'style' | 'group' | 'instanceOf' | 'anchor' | 'replyTo'
+      >
     > = {},
   ) {
     return this.current.shapes.filter((s) =>
@@ -343,8 +347,14 @@ export class Board {
       next.set(item.id, item);
     }
     const edits = new Map(changes.map((s) => [s.id, s]));
+    let world: Map<string, Shape> | undefined;
     for (const item of next.values()) {
       let s = item;
+      if (s.anchor && gone.has(s.anchor)) {
+        world ??= new Map(projectScene(this.current.shapes).map((item) => [item.id, item]));
+        const point = world.get(s.id) ?? s;
+        s = { ...s, x: point.x, y: point.y, anchor: undefined, pin: undefined };
+      }
       if (s.branchOf && gone.has(s.branchOf)) s = { ...s, branchOf: undefined };
       if (s.to && gone.has(s.to)) s = { ...s, to: undefined, interaction: undefined };
       if (s.parent && gone.has(s.parent)) {

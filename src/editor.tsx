@@ -47,6 +47,7 @@ import { mergeDraft } from './runs';
 import { type Format, validRange } from './contract';
 import { TableFocus, resizeTable } from './table-view';
 import { MessageCircle } from 'lucide-react';
+import { commentLocation, pinLocation } from './projection';
 import { Pins, DiscussionPanel, type Discussion } from './comments';
 import { LiveCursors, type Presence } from './presence';
 import { Palette, type QuickAction } from './palette';
@@ -280,6 +281,7 @@ export function Pinraft({
   const [usePaper, includePaper] = useState(false);
   const [exporting, exportBusy] = useState(false);
   const [discussion, discuss] = useState<Discussion>();
+  const [movingPin, movePin] = useState<string>();
   const [tableView, focusTable] = useState<string>();
   const [drawing, drawWith] = useState<string>();
   const [cell, focusCell] = useState<Cell>();
@@ -304,7 +306,7 @@ export function Pinraft({
     return result;
   }, [all]);
   const current = pages.find((p) => p.id === activeSheet) ?? pages[0] ?? firstSheet;
-  const comments = useMemo(
+  const rawComments = useMemo(
     () => all.shapes.filter((s) => s.kind === 'comment' && (s.page ?? firstSheet.id) === current.id),
     [all, current.id],
   );
@@ -391,6 +393,16 @@ export function Pinraft({
   const topics = useMemo(() => scene.filter((s) => s.kind === 'topic'), [scene]);
   const shown = (s: Shape) =>
     !folded.has(s.id) && !s.hidden && (!s.parent || !ancestors(s, ids).some((f) => f.hidden));
+  const comments = useMemo(
+    () => rawComments.map((s) => (s.anchor ? { ...s, ...pinLocation(s, ids) } : s)),
+    [rawComments, ids],
+  );
+  const openThread = discussion?.id ? comments.find((s) => s.id === discussion.id) : undefined;
+  const activeDiscussion =
+    discussion && !discussion.id && discussion.anchor
+      ? { ...discussion, ...pinLocation(discussion, ids) }
+      : discussion;
+  const anchorId = discussion?.id ? openThread?.anchor : discussion?.anchor;
   const lockedBy = (s: Shape) =>
     s.locked ? s.id : s.parent ? ancestors(s, ids).find((f) => f.locked)?.id : undefined;
   const owners = useMemo(() => scene.filter((s) => s.kind === 'frame' && shown(s)), [scene]);
@@ -534,6 +546,7 @@ export function Pinraft({
     editPath(path.id);
   }
   const mode = (t: Tool) => {
+    movePin(undefined);
     setNodes([]);
     chooseWire(undefined);
     drawWith(undefined);
@@ -1168,7 +1181,16 @@ export function Pinraft({
     }
     if (currentTool === 'comment') {
       mode('select');
-      discuss(a);
+      const location = commentLocation(a, hit);
+      if (movingPin) {
+        const root = comments.find((s) => s.id === movingPin);
+        if (!root) {
+          tell('This thread no longer exists.');
+          return;
+        }
+        board.update(root.id, location);
+        discuss({ id: root.id, ...a });
+      } else discuss(location);
       panelTo('comments');
       return;
     }
@@ -2812,9 +2834,19 @@ export function Pinraft({
           )}
           {!play && (
             <Pins
-              items={comments}
+              drop={(item, pt) => {
+                const stage = root.current?.querySelector('.pr-stage');
+                if (!stage || !board.get().shapes.some((s) => s.id === item.id)) return;
+                const hits = document.elementsFromPoint(pt.x, pt.y).filter((el) => stage.contains(el));
+                if (!hits.length) return;
+                const local = world(pt);
+                const id = hits.find((el) => el.hasAttribute('data-shape'))?.getAttribute('data-shape');
+                const target = id ? ids.get(id) : cardAt(local);
+                board.update(item.id, commentLocation(local, target));
+              }}
+              items={comments.filter((s) => !s.anchor || (ids.has(s.anchor) && shown(ids.get(s.anchor)!)))}
               zoom={z}
-              active={panel === 'comments' ? discussion : undefined}
+              active={panel === 'comments' ? activeDiscussion : undefined}
               open={(d) => {
                 mode('select');
                 discuss(d);
@@ -2975,7 +3007,18 @@ export function Pinraft({
           key={discussion?.id ?? (discussion ? 'draft' : 'list')}
           page={current.id}
           items={comments}
-          active={discussion}
+          active={activeDiscussion}
+          target={anchorId ? ids.get(anchorId) : undefined}
+          move={(root) => {
+            mode('comment');
+            movePin(root.id);
+          }}
+          detach={() => {
+            if (!activeDiscussion) return;
+            const location = commentLocation(openThread ?? activeDiscussion);
+            if (openThread) board.update(openThread.id, location);
+            else discuss(location);
+          }}
           board={board}
           close={() => panelTo('')}
           add={() => mode('comment')}
@@ -2987,7 +3030,7 @@ export function Pinraft({
       )}
       {tool === 'comment' && (
         <div className="pr-toast" role="status">
-          Click to place a comment · Esc to cancel
+          {movingPin ? 'Click to move the pin' : 'Click an object or the canvas to comment'} · Esc to cancel
         </div>
       )}
       {panel === 'palette' && (

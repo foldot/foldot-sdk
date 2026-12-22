@@ -1237,6 +1237,15 @@
 .pr-stage.pr-tool-comment .pr-item {
   cursor: crosshair;
 }
+.pr-root button.pr-pin {
+  min-width: 30px;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.pr-root button.pr-pin:active {
+  cursor: grabbing;
+}
 .pr-root .pr-pin {
   position: absolute;
   display: grid;
@@ -2368,4 +2377,15 @@
 }
 .pr-overlay .pr-screen {
   box-shadow: 0 8px 36px #0b102939;
+}
+
+.pr-discussion .pr-anchor {
+  padding: 6px 0;
+  font-size: 12px;
+  color: #445268;
+}
+.pr-anchor span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

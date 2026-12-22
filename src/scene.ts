@@ -7,39 +7,12 @@ import { ancestors, descendants } from './contract';
 import { gradientGeometry } from './paint';
 import { pathData } from './curves';
 import { isPolygon, polygonPoints, strokeDash } from './geometry';
-import { frameLayout } from './frame-layout';
 import { decoration, textRuns } from './runs';
 import { wrapLines } from './text-layout';
 import { type Shape, uid } from './model';
 import { canvasOverviewBounds } from './viewport';
-
-export function projectScene(shapes: Shape[]) {
-  const frames = new Map(shapes.filter((s) => s.kind === 'frame').map((s) => [s.id, s]));
-  const groups = new Map<string, Shape[]>();
-  for (const s of shapes) {
-    if (!s.parent) continue;
-    const f = frames.get(s.parent);
-    if (!f) continue;
-    if (!groups.has(f.id)) groups.set(f.id, []);
-    groups.get(f.id)!.push(s);
-  }
-  const placements = new Map<string, Shape>();
-  const ordered = [...frames.values()].sort(
-    (a, b) => ancestors(a, frames).length - ancestors(b, frames).length,
-  );
-  for (const raw of ordered) {
-    const f = placements.get(raw.id) ?? raw;
-    const children = groups.get(raw.id);
-    if (!children) continue;
-    if (!f.layout || f.layout === 'free') {
-      for (const s of children) placements.set(s.id, { ...s, x: f.x + s.x, y: f.y + s.y });
-    } else {
-      const result = frameLayout(f, children);
-      for (const [key, value] of result.placed) placements.set(key, value);
-    }
-  }
-  return shapes.map((s) => placements.get(s.id) ?? s);
-}
+import { projectScene } from './projection';
+export { projectScene };
 export function paintOrder(scene: Shape[]) {
   const ids = new Map(scene.map((s) => [s.id, s]));
   const depth = new Map(scene.filter((s) => s.kind === 'frame').map((s) => [s.id, ancestors(s, ids).length]));
@@ -60,6 +33,7 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       x: s.x + (nested ? 0 : dx),
       y: s.y + (nested ? 0 : dy),
       branchOf: s.branchOf ? ids.get(s.branchOf) : undefined,
+      anchor: s.anchor ? (ids.get(s.anchor) ?? s.anchor) : undefined,
       replyTo: s.replyTo ? (ids.get(s.replyTo) ?? s.replyTo) : undefined,
       from: s.from ? (ids.get(s.from) ?? s.from) : undefined,
       to: s.to ? (ids.get(s.to) ?? s.to) : undefined,

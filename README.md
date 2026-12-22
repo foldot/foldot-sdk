@@ -279,6 +279,23 @@ Editors using Presence can opt into viewport sharing. The Follow a view menu ena
 
 Use `const root = comment(x, y, text, pageId)` and `board.edit([root])`. Add an independent reply with `board.edit([comment(0, 0, text, root.page, root)])`. Replies inherit their root location and page. Set `board.update(root.id, { resolved: true })` to resolve. Deleting a thread root removes its replies. Discussion records are page-local comment entities linked by replyTo. Editable files include them. Vector and raster exports omit them.
 
+To attach feedback, compute a point on the target in page coordinates. The following example pins the center of a visible object. The `anchor` relation stores the target ID and `pin` stores local fractions from 0 to 1. Page coordinates remain as a fallback for offline conflicts.
+
+~~~tsx
+import { Board, projectScene, comment, commentLocation } from '@pinraft/react';
+
+export function review(board: Board, page: string, id: string) {
+  const target = projectScene(board.query({ page })).find(item => item.id === id);
+  if (!target || target.kind === 'wire' || target.kind === 'comment') return;
+  const x = target.x + target.width / 2;
+  const y = target.y + target.height / 2;
+  board.edit([{ ...comment(x, y, 'Please review', page), ...commentLocation({ x, y }, target) }]);
+  return board.query({ anchor: id });
+}
+~~~
+
+Use `projectScene` for displayed coordinates or `pinLocation(thread, projectedById)` for one thread. To detach, call `board.update(thread.id, commentLocation(point))` with its current page point. Only a root comment can have an anchor. Query replies with `board.query({ replyTo: thread.id })`.
+
 ### Shared room checkpoints
 
 Use `compareGraphs(saved, current)` on two board graphs. It returns sorted entity IDs under added, changed and removed. A relationship change counts against its source entity. Entity order and property key order do not count as changes. Compare snapshots of the same board because IDs are local to a document.

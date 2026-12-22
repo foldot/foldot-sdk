@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import type { PinLocation } from './projection';
+import { useRef, useState } from 'react';
 import { MessageCircle, X } from 'lucide-react';
 import { shape, firstSheet, type Shape, type Board } from './model';
 
@@ -13,18 +14,29 @@ export function comment(x: number, y: number, text: string, page = firstSheet.id
     replyTo: thread?.id,
   });
 }
-export type Discussion = { id?: string; x: number; y: number };
+export type Discussion = PinLocation & { id?: string };
 export function Pins({
   items,
   zoom,
+  drop,
   open,
   active,
 }: {
   items: Shape[];
   zoom: number;
+  drop: (item: Shape, point: { x: number; y: number }) => void;
   open: (thread: Discussion) => void;
   active?: Discussion;
 }) {
+  const press = useRef<{ pointer: number; x: number; y: number; dx: number; dy: number } | undefined>(
+    undefined,
+  );
+  const moved = useRef(false);
+  const [offset, preview] = useState<{ id: string; x: number; y: number }>();
+  function cancel() {
+    press.current = undefined;
+    preview(undefined);
+  }
   return (
     <>
       {items
@@ -35,10 +47,62 @@ export function Pins({
             className="pr-pin"
             aria-label={'Open comment ' + (i + 1)}
             title={s.text}
-            style={{ left: s.x, top: s.y, transform: 'scale(' + 1 / zoom + ')' }}
-            onPointerDown={(e) => e.stopPropagation()}
+            style={{
+              left: s.x,
+              top: s.y,
+              transform:
+                (offset?.id === s.id
+                  ? 'translate(' + offset.x / zoom + 'px,' + offset.y / zoom + 'px) '
+                  : '') +
+                'scale(' +
+                1 / zoom +
+                ')',
+            }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              if (e.button !== 0 || !e.isPrimary) return;
+              // WebKit does not focus a pressed button by default. Keep Escape on the pin.
+              if (e.pointerType === 'mouse') e.preventDefault();
+              e.currentTarget.focus({ preventScroll: true });
+              const rect = e.currentTarget.getBoundingClientRect();
+              e.currentTarget.setPointerCapture(e.pointerId);
+              press.current = {
+                pointer: e.pointerId,
+                x: e.clientX,
+                y: e.clientY,
+                dx: e.clientX - rect.left,
+                dy: e.clientY - rect.top,
+              };
+              moved.current = false;
+            }}
+            onPointerMove={(e) => {
+              const start = press.current;
+              if (start?.pointer !== e.pointerId) return;
+              const x = e.clientX - start.x,
+                y = e.clientY - start.y;
+              if (!moved.current && Math.hypot(x, y) < 4) return;
+              moved.current = true;
+              preview({ id: s.id, x, y });
+            }}
+            onPointerUp={(e) => {
+              const start = press.current;
+              if (start?.pointer !== e.pointerId) return;
+              cancel();
+              if (moved.current) drop(s, { x: e.clientX - start.dx, y: e.clientY - start.dy });
+            }}
+            onLostPointerCapture={cancel}
+            onPointerCancel={cancel}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && press.current) {
+                e.stopPropagation();
+                moved.current = true;
+                cancel();
+              }
+            }}
             onDoubleClick={(e) => e.stopPropagation()}
-            onClick={() => open({ id: s.id, x: s.x, y: s.y })}
+            onClick={(e) => {
+              if (!e.detail || !moved.current) open({ id: s.id, x: s.x, y: s.y });
+            }}
           >
             {i + 1}
           </button>
@@ -156,6 +220,9 @@ export function DiscussionPanel({
   open,
   page,
   add,
+  move,
+  detach,
+  target,
 }: {
   items: Shape[];
   active?: Discussion;
@@ -164,6 +231,9 @@ export function DiscussionPanel({
   open: (s: Shape) => void;
   page: string;
   add: () => void;
+  move: (thread: Shape) => void;
+  detach: () => void;
+  target?: Shape;
 }) {
   const [text, write] = useState('');
   const [done, filter] = useState(false);
@@ -192,9 +262,20 @@ export function DiscussionPanel({
         </>
       ) : (
         <>
+          {target && (
+            <div className="pr-anchor">
+              <span title={target.name || target.text || target.kind}>
+                Pinned to {target.name || target.text || target.kind}
+              </span>
+              <button onClick={detach}>Detach</button>
+            </div>
+          )}
           {root && (
             <>
               <div>
+                <button disabled={!!text} onClick={() => move(root)}>
+                  Move pin
+                </button>
                 <button onClick={() => board.update(root.id, { resolved: !root.resolved })}>
                   {root.resolved ? 'Reopen' : 'Resolve'}
                 </button>
@@ -213,6 +294,13 @@ export function DiscussionPanel({
                   e.preventDefault();
                   if (!text.trim()) return;
                   const message = comment(active.x, active.y, text, page, root);
+                  if (
+                    !root &&
+                    active.pin &&
+                    active.anchor &&
+                    board.get().shapes.some((s) => s.id === active.anchor)
+                  )
+                    Object.assign(message, { anchor: active.anchor, pin: active.pin });
                   board.edit([message]);
                   write('');
                   if (!root) open(message);

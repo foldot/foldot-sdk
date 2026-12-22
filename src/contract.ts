@@ -100,6 +100,9 @@ export type Shape = {
   from?: string;
   routing?: 'straight' | 'elbow' | 'curve';
   replyTo?: string;
+  /** Root comment target. x and y retain the last explicit page position. */
+  anchor?: string;
+  pin?: { u: number; v: number };
   branchOf?: string;
   collapsed?: boolean;
   resolved?: boolean;
@@ -206,7 +209,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library horizontal vertical kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library horizontal vertical kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -350,6 +353,13 @@ export function validate(data: DocumentData) {
       (s.branchOf !== undefined && (s.kind !== 'topic' || !key(s.branchOf))) ||
       (s.collapsed !== undefined && (s.kind !== 'topic' || typeof s.collapsed !== 'boolean')) ||
       (s.kind === 'topic' && !!s.parent) ||
+      (s.anchor !== undefined && (s.kind !== 'comment' || !!s.replyTo || !key(s.anchor))) ||
+      (s.pin !== undefined &&
+        (s.kind !== 'comment' ||
+          !!s.replyTo ||
+          !s.pin ||
+          Object.keys(s.pin).length !== 2 ||
+          ![s.pin.u, s.pin.v].every((n) => number(n) && n >= 0 && n <= 1))) ||
       (s.replyTo !== undefined && (s.kind !== 'comment' || !key(s.replyTo))) ||
       (s.resolved !== undefined &&
         (s.kind !== 'comment' || s.replyTo !== undefined || typeof s.resolved !== 'boolean')) ||
@@ -507,6 +517,11 @@ function projectMaps(meta: RootMap, rows: RootMap, styleRows: RootMap, pageRows:
       repaired = true;
       return false;
     }
+    if (deleted(s.anchor) || !!s.anchor !== !!s.pin) {
+      delete s.anchor;
+      delete s.pin;
+      repaired = true;
+    }
     if (deleted(s.branchOf)) {
       delete s.branchOf;
       repaired = true;
@@ -594,7 +609,8 @@ export const inherited: string[] = [
 export const contract = 'pinraft.board/1' as const;
 export type Relation = {
   from: string;
-  kind: 'page' | 'parent' | 'branchOf' | 'replyTo' | 'from' | 'to' | 'group' | 'style' | 'instanceOf';
+  kind:
+    'page' | 'parent' | 'branchOf' | 'replyTo' | 'anchor' | 'from' | 'to' | 'group' | 'style' | 'instanceOf';
   target: string;
 };
 export type Entity = {
@@ -603,7 +619,18 @@ export type Entity = {
   properties: Record<string, unknown>;
 };
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
-const refs = ['page', 'parent', 'branchOf', 'replyTo', 'from', 'to', 'group', 'style', 'instanceOf'] as const;
+const refs = [
+  'page',
+  'parent',
+  'branchOf',
+  'replyTo',
+  'anchor',
+  'from',
+  'to',
+  'group',
+  'style',
+  'instanceOf',
+] as const;
 // Nearest parent first. A missing ancestor is checked by the relation validator.
 export function ancestors(s: Shape, ids: ReadonlyMap<string, Shape>) {
   const result: Shape[] = [];
@@ -644,8 +671,9 @@ export function checkRelations(ids: ReadonlyMap<string, Shape>, pages: Sheet[] =
           throw Error('Invalid topic hierarchy');
       }
     }
-    if (!s.parent && !s.branchOf && !s.to && !s.instanceOf && !s.replyTo) continue;
-    for (const field of ['parent', 'branchOf', 'replyTo', 'from', 'to', 'instanceOf'] as const) {
+    if (!!s.anchor !== !!s.pin) throw Error('Invalid comment anchor');
+    if (!s.parent && !s.branchOf && !s.to && !s.instanceOf && !s.replyTo && !s.anchor) continue;
+    for (const field of ['parent', 'branchOf', 'replyTo', 'anchor', 'from', 'to', 'instanceOf'] as const) {
       const value = s[field];
       if (!value) continue;
       const dest = ids.get(value);

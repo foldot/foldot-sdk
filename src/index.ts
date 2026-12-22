@@ -10,6 +10,7 @@ export { canvasOverviewBounds, canvasZoom, canvasNodeWindow } from './viewport';
 export * from './vertices';
 export { Presence, type Peer, type SharedView, type Cursor } from './presence';
 export { comment } from './comments';
+export { commentLocation, pinLocation, type PinLocation } from './projection';
 export { textRuns } from './runs';
 export { transformSelection } from './interaction';
 export { duplicatePage, movePage, deletePage } from './pages';
