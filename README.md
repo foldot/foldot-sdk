@@ -414,3 +414,29 @@ The graph has one textStyle entity per definition, plus a textStyle relation per
 Use `editorRef.current?.layerIdsAtPoint({ x: event.clientX, y: event.clientY })` for a front-to-back list of visible shape IDs under a pointer in this editor. The hit test includes native DOM shapes and batched sticky notes. Hidden layers, comment pins and wires are excluded. Locked layers are returned for inspection. Hosts should respect locks when offering edits. Call `select([id])` for an individual member.
 
 Read `editorRef.current?.interfaceVisible` and call `setInterfaceVisible(false)` to hide the standard toolbars and renderToolbar content while keeping the canvas editable. The editor provides a restore button. The setting is local to the mounted editor and does not enter graph data or history.
+
+### Component variants
+
+Group existing originals with `createVariantSet`. A set has one shape type, one to six property names and a value for each property on each original. Instances retain their own placement, dimensions, links and field overrides when switching.
+
+~~~tsx
+import { Board, shape, createVariantSet, availableVariants, instantiate, switchVariant } from '@pinraft/react';
+
+const off = shape('button', 0, 0, { text: 'Start', fill: '#236e61' });
+const on = shape('button', 200, 0, { text: 'Playing', fill: '#184187' });
+const board = new Board({version: 1, title: 'Player', shapes: [off, on]});
+const setId = createVariantSet(board, 'Transport', ['State'], [
+  { id: off.id, values: ['Idle'] },
+  { id: on.id, values: ['Active'] },
+]);
+const instance = instantiate(availableVariants(board, setId)[0], 95, 160);
+board.edit([instance]);
+board.update(instance.id, {text:'Listen'});
+switchVariant(board, [instance.id], { State: 'Active' });
+~~~
+
+Use `duplicateVariant(board, masterId)` to add an independent original, then `setVariantValues(board, setId, [{id, values}])` to assign a combination. The same call can attach compatible ungrouped originals. Values are ordered like the property names in `axes`. A batch can exchange combinations. An invalid, ambiguous, missing or hidden destination rejects the whole switch before writing. A partial property patch keeps each instance's remaining properties. Locked instances and locked ancestors cannot be edited by these commands.
+
+Use `renameVariantSet(board, setId, name, axes)` to rename the set and its existing properties. `removeVariant(board, id)` and `dissolveVariantSet(board, setId)` preserve ordinary source links. In pinraft.board/1, the **variantSet** relation joins each master to its definition. Instance selection is determined by the existing **instanceOf** relation. Read-only projections omit set metadata. A complete set travels through page insertion with new IDs. Partial fragments carry only the selected artwork and its internal links.
+
+Run `npm run build` then `node examples/ceramics.mjs > ceramics.pinraft` for the [Little Kiln example](examples/ceramics.mjs). Open it in the web editor to try two properties and three local label overrides. Update room clients and server together.

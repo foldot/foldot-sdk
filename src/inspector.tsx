@@ -1,3 +1,5 @@
+import { VariantPanel } from './variant-panel';
+import { variantCaption } from './variants';
 import { publishGroup, canGroupComponents } from './component-groups';
 import { TextStyles, TextStylePicker } from './text-styles';
 import { supportsTextStyle } from './contract';
@@ -66,12 +68,14 @@ export function Inspector({
   ctx,
   reveal,
   showCluster,
+  revealVariant,
   displayed,
   close,
   extensions,
 }: {
   ctx: EditorContext;
   showCluster: () => void;
+  revealVariant: (id: string) => boolean;
   displayed?: Shape;
   reveal: (id: string) => boolean;
   close: () => void;
@@ -195,6 +199,15 @@ export function Inspector({
           <X />
         </button>
       </header>
+      {!locked && (
+        <VariantPanel
+          reveal={revealVariant}
+          board={board}
+          selection={selection}
+          index={index}
+          key={JSON.stringify(selection.map((v) => [v.id, v.variantSet, v.instanceOf]))}
+        />
+      )}
       {locked ? (
         <p>Unlock to edit</p>
       ) : selection.length > 1 ? (
@@ -862,7 +875,9 @@ export function Inspector({
                         <option value="">{source?.name || source?.text || source?.kind || 'Select'}</option>
                         {alternatives.map((item) => (
                           <option key={item.id} value={item.id}>
-                            {item.name || item.text || item.kind}
+                            {item.variantSet
+                              ? variantCaption(item) + ' · ' + (item.name || item.text || item.kind)
+                              : item.name || item.text || item.kind}
                           </option>
                         ))}
                       </select>
@@ -880,7 +895,15 @@ export function Inspector({
                 </>
               ) : (
                 <>
-                  <button onClick={() => update({ library: s.library ? undefined : true })}>
+                  <button
+                    onClick={() =>
+                      update({
+                        library: s.library ? undefined : true,
+                        variantSet: undefined,
+                        variantValues: undefined,
+                      })
+                    }
+                  >
                     {s.library ? 'Remove from library' : 'Add to library'}
                   </button>
                   <button

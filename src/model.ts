@@ -18,6 +18,7 @@ import {
   inherited,
   type Graph,
   type ColorStyle,
+  type VariantSet,
   type TextStyle,
   typographyFields,
   textAppearance,
@@ -164,6 +165,20 @@ function writeTextStyles(doc: LoroDoc, next: TextStyle[], previous: TextStyle[] 
     table.free();
   }
 }
+function writeSets(doc: LoroDoc, sets: VariantSet[], previous: VariantSet[] = []) {
+  const rows = doc.getMap('variantSets');
+  const before = new Map(previous.map((set) => [set.id, set]));
+  try {
+    for (const set of sets) {
+      const { id, ...definition } = set;
+      if (before.get(id) !== set) rows.set(id, definition);
+      before.delete(id);
+    }
+    for (const id of before.keys()) rows.delete(id);
+  } finally {
+    rows.free();
+  }
+}
 export class Board {
   static replica() {
     return new Board(null);
@@ -185,6 +200,7 @@ export class Board {
     else {
       if ('contract' in initial) initial = fromGraph(initial);
       validate(initial);
+      if (initial.variantSets) writeSets(this.doc, initial.variantSets);
       if (initial.textStyles) writeTextStyles(this.doc, initial.textStyles);
       const meta = this.doc.getMap('meta');
       meta.set('version', 1);
@@ -216,6 +232,7 @@ export class Board {
         | 'style'
         | 'textStyle'
         | 'group'
+        | 'variantSet'
         | 'instanceOf'
         | 'anchor'
         | 'replyTo'
@@ -368,6 +385,7 @@ export class Board {
     pages?: Sheet[],
     styles?: ColorStyle[],
     textStyles?: TextStyle[],
+    variantSets?: VariantSet[],
   ) {
     const before = new Map(this.current.shapes.map((s) => [s.id, s]));
     // Marks carried through a text replacement use the previous coordinate system.
@@ -388,6 +406,7 @@ export class Board {
       title === undefined &&
       !styles &&
       !textStyles &&
+      !variantSets &&
       !pages &&
       !hasProjectedConflicts(this.current) &&
       constrained.every((s) => geometryOnly(before.get(s.id), s))
@@ -452,8 +471,8 @@ export class Board {
           updates.has(t.id) ? { id: t.id, name: t.name, ...updates.get(t.id)! } : t,
         );
     }
-    if (styles || textStyles)
-      validate({ version: 1, title: this.current.title, shapes: [], styles, textStyles });
+    if (styles || textStyles || variantSets)
+      validate({ version: 1, title: this.current.title, shapes: [], styles, textStyles, variantSets });
     const next = new Map(before);
     const gone = new Set(removed);
     if (gone.size) for (const s of before.values()) if (s.replyTo && gone.has(s.replyTo)) gone.add(s.id);
@@ -525,10 +544,25 @@ export class Board {
       ),
       pages,
     });
-    checkRelations(next, pages ?? this.current.pages, textStyles ?? this.current.textStyles);
+    if (
+      !variantSets &&
+      this.current.variantSets?.length &&
+      (gone.size || changes.some((s) => s.variantSet !== before.get(s.id)?.variantSet))
+    ) {
+      const used = new Set([...next.values()].map((s) => s.variantSet));
+      const remaining = this.current.variantSets.filter((set) => used.has(set.id));
+      if (remaining.length !== this.current.variantSets.length) variantSets = remaining;
+    }
+    checkRelations(
+      next,
+      pages ?? this.current.pages,
+      textStyles ?? this.current.textStyles,
+      variantSets ?? this.current.variantSets,
+    );
     if (next.size > 50000) throw Error('Board is full');
     if (!this.isReady()) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
+    if (variantSets) writeSets(this.doc, variantSets, this.current.variantSets);
     if (textStyles) writeTextStyles(this.doc, textStyles, this.current.textStyles);
     if (styles) {
       const palette = this.doc.getMap('styles'),
@@ -578,6 +612,7 @@ export class Board {
     // Re-read committed rows so Loro text and optional-field normalization stay canonical.
     // For history, remote merges and page changes the affected set isn't known here.
     if (
+      variantSets ||
       styles ||
       textStyles ||
       this.current.styles?.length ||

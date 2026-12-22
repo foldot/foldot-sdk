@@ -2504,7 +2504,7 @@
   .pr-root[data-density='standard'] .pr-fly {
     left: 72px;
     transform: none;
-    bottom:auto;
+    bottom: auto;
   }
 }
 .pr-root .pr-layer-name[aria-current='true'] {
@@ -2514,4 +2514,122 @@
 .pr-root .pr-layer-name:focus-visible {
   outline: 2px solid #0b7b72;
   outline-offset: -2px;
+}
+
+.pr-variants,
+.pr-variant-editor,
+.pr-variant-editor fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pr-variants {
+  padding: 10px;
+  background: #f5f2fc;
+  border-radius: 12px;
+}
+.pr-variants > b,
+.pr-variant-axis {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: #58399b;
+}
+.pr-variant-axis {
+  align-items: end;
+}
+.pr-variant-axis label {
+  flex: 1;
+  min-width: 0;
+}
+.pr-root .pr-variant-editor input,
+.pr-root .pr-variants select {
+  display: block;
+  width: 100%;
+  margin: 3px 0 0;
+  background: white;
+  padding: 7px;
+  border: 1px solid #dcd6ea;
+  border-radius: 7px;
+  color: #202b42;
+  font-size: 13px;
+}
+.pr-variant-editor fieldset {
+  padding: 9px;
+  border: 1px solid #dcd6ea;
+  margin: 0;
+  border-radius: 9px;
+}
+.pr-variant-editor legend {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-variant-editor legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  margin-right: 5px;
+  box-shadow: inset 0 0 0 1px #19283822;
+}
+.pr-root .pr-variants button {
+  background: white;
+  color: #51368f;
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+}
+.pr-root .pr-variants button[type='submit'] {
+  background: #62429a;
+  color: white;
+}
+.pr-root .pr-variants [role='alert'] {
+  color: #963526;
+}
+.pr-variants label,
+.pr-variants legend {
+  font-size: 12px;
+}
+.pr-root .pr-library .pr-library-card:has(.pr-set-card) {
+  height: 148px;
+}
+.pr-set-card {
+  font-size: 11px;
+}
+.pr-set-card b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #58399b;
+}
+.pr-root .pr-variant-editor label {
+  display: grid;
+  grid-template-columns: minmax(0, 76px) minmax(0, 1fr);
+  gap: 5px;
+  min-height: 34px;
+  align-items: center;
+  font-size: 12px;
+}
+.pr-root .pr-variant-editor input {
+  min-width: 0;
+  margin: 0;
+}
+.pr-root .pr-variant-editor .pr-variant-axis {
+  align-items: center;
+}
+.pr-library-grid .pr-set-heading {
+  grid-column: 1 / -1;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 6px 2px 0;
+  color: #53378e;
+}
+.pr-set-heading small {
+  color: #52617a;
+  font-size: 11px;
 }

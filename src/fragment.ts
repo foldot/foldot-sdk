@@ -21,6 +21,8 @@ export function copyFragment(shapes: Shape[], ids: readonly string[]): DocumentD
         branchOf: inside(s.branchOf),
         page: undefined,
         textStyle: undefined,
+        variantSet: undefined,
+        variantValues: undefined,
         to: inside(s.to),
         interaction: s.to && !inside(s.to) ? undefined : s.interaction,
         instanceOf: master,

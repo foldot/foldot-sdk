@@ -27,6 +27,8 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       ...s,
       id: ids.get(s.id)!,
       library: undefined,
+      variantSet: undefined,
+      variantValues: undefined,
       instanceOf: s.instanceOf ? (ids.get(s.instanceOf) ?? s.instanceOf) : undefined,
       group: s.group ? groups.get(s.group) : undefined,
       z: Date.now() + i / 1000,

@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+import { variantCaption } from './variants';
 import { canGroupComponents } from './component-groups';
 import { ancestors } from './contract';
 import { useState } from 'react';
@@ -23,6 +25,8 @@ export function instantiate(master: Shape, x: number, y: number, page = firstShe
     textStyle: undefined,
     branchOf: undefined,
     library: undefined,
+    variantSet: undefined,
+    variantValues: undefined,
     locked: undefined,
     hidden: undefined,
     to: undefined,
@@ -88,20 +92,31 @@ export function ComponentLibrary({
     const group = membership.get(edge.from);
     if (group && membership.get(edge.to) === group) wires.get(group)!.push(edge);
   }
+  const sets = new Map(board.get().variantSets?.map((t) => [t.id, t]));
+  const terms = query.trim().toLocaleLowerCase().split(/\s+/);
   const matches = componentLibrary(board).flatMap((s) => {
     const group = s.group ? groups.get(s.group) : undefined;
     if (group && group[0] !== s) return [];
     const items = group ?? [s];
-    if (
-      !items.some((item) =>
-        [item.kind, item.name, item.text].some((v) =>
-          v?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-        ),
-      )
-    )
-      return [];
-    return [{ s, group }];
+    const family = s.variantSet ? sets.get(s.variantSet) : undefined;
+    const words = items
+      .flatMap((item) => [
+        item.kind,
+        item.name,
+        item.text,
+        family?.name,
+        ...(family?.axes ?? []),
+        ...(item.variantValues ?? []),
+      ])
+      .join(' ')
+      .toLocaleLowerCase();
+    if (!terms.every((term) => words.includes(term))) return [];
+    return [{ s, group, family }];
   });
+  const familySize = new Map<string, number>();
+  for (const { family } of matches)
+    if (family) familySize.set(family.id, (familySize.get(family.id) ?? 0) + 1);
+  matches.sort((a, b) => (a.family?.id ?? '').localeCompare(b.family?.id ?? ''));
   const [limit, more] = useState(40);
   return (
     <aside className="pr-pop pr-library">
@@ -125,27 +140,46 @@ export function ComponentLibrary({
         <p>{query ? 'No matching components' : 'Select an object and choose Properties → Add to library.'}</p>
       )}
       <div className="pr-library-grid">
-        {matches.slice(0, limit).map(({ s, group }) => {
-          const name = (s.name || s.text || s.kind) + (group ? ' · ' + group.length + ' objects' : '');
+        {matches.slice(0, limit).map(({ s, group, family }, i) => {
+          const name = family
+            ? family.name + ' · ' + variantCaption(s)
+            : (s.name || s.text || s.kind) + (group ? ' · ' + group.length + ' objects' : '');
           const preview = vector(
             group
               ? [...group.map((item) => ({ ...item, parent: undefined })), ...wires.get(s.group!)!]
               : [{ ...s, x: 0, y: 0, to: undefined, parent: undefined }],
           );
           return (
-            <div key={s.id}>
-              <button
-                className="pr-library-card"
-                aria-label={'Insert ' + name}
-                onClick={() => (group ? insertGroup(s.group!) : insert(s))}
-              >
-                <img alt="" src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(preview.svg)} />
-                <span>{name}</span>
-              </button>
-              <Btn label={'Go to ' + name} run={() => reveal(s.id)}>
-                <LocateFixed />
-              </Btn>
-            </div>
+            <Fragment key={s.id}>
+              {family && matches[i - 1]?.family !== family && (
+                <header className="pr-set-heading">
+                  <strong>{family.name}</strong>
+                  <small>
+                    {familySize.get(family.id)} · {family.axes.join(' / ')}
+                  </small>
+                </header>
+              )}
+              <div>
+                <button
+                  className="pr-library-card"
+                  aria-label={'Insert ' + name}
+                  onClick={() => (group ? insertGroup(s.group!) : insert(s))}
+                >
+                  <img alt="" src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(preview.svg)} />
+                  {family ? (
+                    <span title={name} className="pr-set-card">
+                      <b>{s.name || s.text || s.kind}</b>
+                      {variantCaption(s)}
+                    </span>
+                  ) : (
+                    <span>{name}</span>
+                  )}
+                </button>
+                <Btn label={'Go to ' + name} run={() => reveal(s.id)}>
+                  <LocateFixed />
+                </Btn>
+              </div>
+            </Fragment>
           );
         })}
       </div>

@@ -1,4 +1,4 @@
-import { pageFragment, placeFragment, PageImport } from './transfer';
+import { pageFragment, placePage, PageImport } from './transfer';
 import { parseBoard, toGraph } from './contract';
 import { Distances, GapLines } from './measure';
 import { exportWidgets } from './export-widgets';
@@ -700,8 +700,17 @@ export function Pinraft({
     context(undefined);
     link(undefined);
   }
-  function insert(items: Shape[]) {
-    board.edit(items.map((s) => ({ ...s, page: current.id === firstSheet.id ? undefined : current.id })));
+  function commitInsert(target: Board, items: Shape[], sets?: DocumentData['variantSets']) {
+    const changes = items.map((s) => ({ ...s, page: current.id === firstSheet.id ? undefined : current.id }));
+    if (sets?.length)
+      target.edit(changes, [], undefined, undefined, undefined, undefined, [
+        ...(target.get().variantSets ?? []),
+        ...sets,
+      ]);
+    else target.edit(changes);
+  }
+  function insert(items: Shape[], sets?: DocumentData['variantSets']) {
+    commitInsert(board, items, sets);
     mode('select');
     select(items.filter((s) => s.kind !== 'wire').map((s) => s.id));
   }
@@ -834,11 +843,11 @@ export function Pinraft({
         ),
     );
   }
-  function importItems(items: Shape[]) {
+  function importItems(items: Shape[], sets?: DocumentData['variantSets']) {
     if (maxImportSnapshotBytes !== undefined) {
       const trial = new Board(board.snapshot());
       try {
-        trial.edit(items.map((s) => ({ ...s, page: current.id === firstSheet.id ? undefined : current.id })));
+        commitInsert(trial, items, sets);
         if (trial.snapshot().byteLength > maxImportSnapshotBytes) {
           tell('This import exceeds the shared board limit. Try smaller files or a local board.');
           return false;
@@ -847,7 +856,7 @@ export function Pinraft({
         trial.destroy();
       }
     }
-    insert(items);
+    insert(items, sets);
     return true;
   }
   function insertPage(data: DocumentData, page: string, at?: Point) {
@@ -857,8 +866,8 @@ export function Pinraft({
         tell('No visible objects to insert.');
         return;
       }
-      const items = placeFragment(part, scene, ctx.center, at);
-      if (!importItems(items)) return;
+      const { shapes: items, variantSets } = placePage(part, scene, ctx.center, at);
+      if (!importItems(items, variantSets)) return;
       select(items.filter((s) => !s.parent && s.kind !== 'wire').map((s) => s.id));
       if (!at) fit(projectScene(items).filter((s) => s.kind !== 'wire'));
     } catch {
@@ -2121,6 +2130,8 @@ export function Pinraft({
     return true;
   };
   const reveal = (id: string) => {
+    // A host can insert and reveal an object in a single event before React renders again.
+    const all = board.get();
     const item = all.shapes.find((s) => s.id === id);
     if (
       !item ||
@@ -3315,6 +3326,11 @@ export function Pinraft({
             );
           }}
           reveal={reveal}
+          revealVariant={(id) => {
+            const found = reveal(id);
+            if (found) panelTo('properties');
+            return found;
+          }}
           ctx={ctx}
           extensions={extensions}
           close={() => panelTo('')}

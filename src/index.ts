@@ -43,3 +43,15 @@ export { pageFragment } from './transfer';
 export { compareGraphs } from './compare';
 export { useBoardSelector, subscribeSelector } from './selector';
 export { playbackSize } from './scroll-screen';
+export {
+  createVariantSet,
+  duplicateVariant,
+  availableVariants,
+  setVariantValues,
+  switchVariant,
+  removeVariant,
+  renameVariantSet,
+  dissolveVariantSet,
+  variantCaption,
+  type VariantMember,
+} from './variants';

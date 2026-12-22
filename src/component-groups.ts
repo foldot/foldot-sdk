@@ -13,6 +13,7 @@ export function canGroupComponents(items: readonly Shape[], all?: readonly Shape
     items.every(
       (s) =>
         !s.instanceOf &&
+        !s.variantSet &&
         !s.hidden &&
         s.parent === first.parent &&
         (s.page ?? firstSheet.id) === (first.page ?? firstSheet.id) &&

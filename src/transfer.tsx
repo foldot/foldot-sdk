@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { descendants, firstSheet, type Shape, type DocumentData } from './contract';
+import { descendants, firstSheet, uid, type Shape, type DocumentData } from './contract';
 import { copyFragment, pasteFragment } from './fragment';
 import { projectScene } from './scene';
 import { canvasOverviewBounds } from './viewport';
@@ -15,10 +15,53 @@ export function pageFragment(data: DocumentData, page: string, selection?: reado
   );
   const visible = shapes.filter((s) => !hidden.has(s.id) && s.kind !== 'comment');
   const copy = copyFragment(visible, selection ?? visible.map((s) => s.id));
+  const included = new Set(copy.shapes.map((s) => s.id));
+  const complete = new Set<string>();
+  const originals = new Map(data.shapes.map((s) => [s.id, s]));
+  for (const s of copy.shapes) {
+    const set = originals.get(s.id)?.variantSet;
+    if (set) complete.add(set);
+  }
+  for (const s of data.shapes) if (s.variantSet && !included.has(s.id)) complete.delete(s.variantSet);
+  const sets = data.variantSets?.filter((set) => complete.has(set.id));
   return {
     ...copy,
     title: 'Selection',
-    shapes: copy.shapes.map((s) => ({ ...s, style: undefined, library: undefined })),
+    ...(sets?.length ? { variantSets: sets } : {}),
+    shapes: copy.shapes.map((s) => {
+      const source = originals.get(s.id)!;
+      const member = source.variantSet && complete.has(source.variantSet);
+      return {
+        ...s,
+        style: undefined,
+        library: member ? true : undefined,
+        variantSet: member ? source.variantSet : undefined,
+        variantValues: member ? source.variantValues : undefined,
+      };
+    }),
+  };
+}
+
+// A portable page fragment already excludes hidden layers and comments. Paste
+// assigns new shape IDs in order. Never reuse a definition ID in another board.
+export function placePage(data: DocumentData, scene: Shape[], center: Point, at?: Point) {
+  const shapes = placeFragment(data, scene, center, at);
+  if (!data.variantSets?.length) return { shapes };
+  const keys = new Map(data.variantSets.map((set) => [set.id, uid()]));
+  const variantSets = data.variantSets.map((set) => ({ ...set, id: keys.get(set.id)! }));
+  if (shapes.length !== data.shapes.length) throw Error('Incomplete page fragment');
+  return {
+    variantSets,
+    shapes: shapes.map((s, i) => {
+      const source = data.shapes[i];
+      if (!source.variantSet) return s;
+      return {
+        ...s,
+        library: true,
+        variantSet: keys.get(source.variantSet),
+        variantValues: source.variantValues,
+      };
+    }),
   };
 }
 function bounds(items: Shape[]) {
