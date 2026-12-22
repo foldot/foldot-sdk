@@ -899,6 +899,31 @@ Use `createColorMode(name, frameIds, copyFromId)` to duplicate values under a fr
 
 This feature is on main. Use matching main commits of the editor and server. Older packages cannot read documents that contain the new mode entities.
 
+### Update from notes
+
+Use `reviewPrototype(board, frameId, additionalNoteIds)` on a screen generated on main. The review is read-only until you call `apply()`. The returned `changes` list names each field and its proposed change or the reason for keeping it. `count` excludes preserved fields. `frames` contains the resulting screen IDs in order, starting with the original entry point.
+
+~~~tsx
+import { Board, shape, prototypeFromNotes, reviewPrototype } from '@foldot/react'
+
+const a = shape('note', 0, 0, {text: 'Book a trip'})
+const b = shape('note', 250, 0, {text: 'Choose a time'})
+const c = shape('note', 500, 0, {text: 'Get a pass'})
+const board = new Board({version: 1, title: 'Trips', shapes: [a, b, c]})
+const screens = prototypeFromNotes([a, b], board.get().shapes)
+board.edit(screens)
+board.update(b.id, {text: 'Choose a sailing'})
+const review = reviewPrototype(board, screens[0].id, [c.id])
+export const changes = review.changes
+if (review.count) review.apply()
+export const graph = board.graph()
+board.destroy()
+~~~
+
+Pass the source notes already present in the board to `prototypeFromNotes`. Use `prototypeSources(items, frameId)` to find the screens in the set and read their `sourceNote` IDs. The first screen owns the group. Existing screens keep their IDs and geometry, except when an untouched stack needs more room for buttons. A stale plan throws if the board changed. Build a fresh plan and let the user review it. Each successful update is one undo step.
+
+[Island pass generator](examples/island-pass.mjs) · [Editor workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#update-from-notes) · [Server fields](https://github.com/foldot/foldot-server#update-from-notes)
+
 ### From workshop notes to an offline prototype
 
 On main, select 2–12 top-level, unlocked, ungrouped notes and choose **Properties → Create prototype**. Direct links and labeled connectors between selected notes become buttons. Without links, the screens follow reading order. Frames are ordinary editable objects. The source notes remain independent.

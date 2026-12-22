@@ -70,7 +70,8 @@ import { importImages } from './images';
 import { bindPastedVariables } from './transfer';
 import { copyFragment, pasteFragment } from './fragment';
 import { importSVG } from './import-svg';
-import { canPrototype, prototypeFromNotes } from './storyboard';
+import { StoryReview } from './story-review';
+import { canPrototype, prototypeFromNotes, prototypeSources } from './storyboard';
 import { type Presentation } from './presentation';
 import { PresentationExport } from './presentation-export';
 import { Player } from './player';
@@ -1364,6 +1365,38 @@ export function Foldot({
         ? applyAppearance(origin, fresh)
         : fresh;
     startWriting(card, point, menu.step);
+  }
+  const [story, reviewStory] = useState<string>();
+  const storyFrame = useMemo(() => {
+    if (!picked.length) return;
+    const frame = only?.kind === 'frame' ? only : only?.parent ? ids.get(only.parent) : undefined;
+    if (frame?.sourceNote) return frame;
+    if (!picked.every((s) => s.kind === 'note')) return;
+    const matching = doc.shapes.filter((s) => s.sourceNote && selection.has(s.sourceNote) && !s.hidden);
+    const roots = new Set(matching.map((s) => s.storyRoot ?? s.id));
+    return roots.size === 1 ? matching[0] : undefined;
+  }, [picked, ids, doc, selection]);
+  function reviewFromNotes() {
+    if (!storyFrame) return;
+    panelTo('');
+    context(undefined);
+    reviewStory(storyFrame.id);
+  }
+  function selectSourceNotes() {
+    if (!storyFrame) return;
+    const linked = prototypeSources(doc.shapes, storyFrame.id) ?? [];
+    const notes = linked.flatMap((f) => {
+      const note = f.sourceNote && ids.get(f.sourceNote);
+      return note && shown(note) ? [note] : [];
+    });
+    if (!notes.length) {
+      tell('No source notes available.');
+      return;
+    }
+    mode('select');
+    select(notes.map((s) => s.id));
+    fit(notes);
+    root.current?.focus({ preventScroll: true });
   }
   function createPrototype() {
     try {
@@ -2684,6 +2717,11 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (!play && !drag.current && !mod && !e.altKey && e.shiftKey && key === 'f' && storyFrame) {
+        e.preventDefault();
+        reviewFromNotes();
+        return;
+      }
       if (!play && !drag.current && !mod && !e.altKey && key === 'f1') {
         e.preventDefault();
         openPanel('help');
@@ -4642,6 +4680,8 @@ export function Foldot({
             { label: 'Formats', run: toggle('formats') },
             { label: 'Pen settings', run: toggle('path') },
             { label: 'Create prototype', disabled: !canPrototype(picked), run: createPrototype },
+            { label: 'Update from notes', hint: 'Shift F', disabled: !storyFrame, run: reviewFromNotes },
+            { label: 'Select source notes', disabled: !storyFrame, run: selectSourceNotes },
             {
               label: 'Select all',
               hint: 'Ctrl A',
@@ -4726,12 +4766,32 @@ export function Foldot({
           {extensions?.[drawing]?.draw?.label} · Drag on canvas · Esc to cancel
         </div>
       )}
+      {story && (
+        <StoryReview
+          board={board}
+          frameId={story}
+          close={() => {
+            reviewStory(undefined);
+            root.current?.focus({ preventScroll: true });
+          }}
+          applied={(screens) => {
+            reviewStory(undefined);
+            mode('select');
+            select([screens[0]]);
+            fit(board.get().shapes.filter((s) => screens.includes(s.id)));
+            root.current?.focus({ preventScroll: true });
+            tell('Prototype updated. Choose Present to try it.');
+          }}
+        />
+      )}
       {panel === 'properties' && picked.length > 0 && (
         <Inspector
           previewColors={previewColors}
           onPaletteOpen={setPaletteOpen}
           displayed={pickedScene[0]}
           createPrototype={canPrototype(picked) ? createPrototype : undefined}
+          reviewStory={storyFrame ? reviewFromNotes : undefined}
+          selectSources={selectSourceNotes}
           linkCopy={(id) => {
             try {
               const next = linkedFrame(board.get(), id);
@@ -5850,6 +5910,11 @@ export function Foldot({
                       </Action>
                     )}
                     {canPrototype(picked) && <Action run={createPrototype}>Create prototype</Action>}
+                    {storyFrame && (
+                      <Action run={reviewFromNotes} hint="Shift F">
+                        Update from notes
+                      </Action>
+                    )}
                     {canWrap && <Action run={() => wrapFrame(false)}>Create frame</Action>}
                     {canAutoLayout && (
                       <Action hint="Shift A" run={() => wrapFrame(true)}>

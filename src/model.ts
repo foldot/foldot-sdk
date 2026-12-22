@@ -722,6 +722,15 @@ export class Board {
         const point = world.get(s.id) ?? s;
         s = { ...s, x: point.x, y: point.y, anchor: undefined, pin: undefined };
       }
+      if (s.sourceNote && gone.has(s.sourceNote)) s = { ...s, sourceNote: undefined };
+      if (s.storyRoot && gone.has(s.storyRoot)) s = { ...s, sourceNote: undefined, storyRoot: undefined };
+      const prior = before.get(s.id);
+      if (
+        s.storySlot &&
+        prior &&
+        (prior.parent !== s.parent || (s.storySlot.role === 'action' && prior.to !== s.to))
+      )
+        s = { ...s, storySlot: undefined };
       if (s.branchOf && gone.has(s.branchOf)) s = { ...s, branchOf: undefined };
       if ((s.to && gone.has(s.to)) || (s.condition && gone.has(s.condition.otherwise)))
         s = { ...s, to: undefined, interaction: undefined, condition: undefined };

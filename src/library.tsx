@@ -13,6 +13,7 @@ export function instantiate(master: Shape, x: number, y: number, page = firstShe
     throw Error('Choose an original object');
   return {
     ...master,
+    storySlot: undefined,
     id: uid(),
     x: x - master.width / 2,
     y: y - master.height / 2,

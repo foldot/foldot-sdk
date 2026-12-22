@@ -78,6 +78,8 @@ export function Inspector({
   reveal,
   showCluster,
   createPrototype,
+  reviewStory,
+  selectSources,
   linkCopy,
   revealVariant,
   displayed,
@@ -89,6 +91,8 @@ export function Inspector({
   onPaletteOpen: (open: boolean) => void;
   showCluster: () => void;
   createPrototype?: () => void;
+  reviewStory?: () => void;
+  selectSources: () => void;
   linkCopy: (id: string) => void;
   revealVariant: (id: string) => boolean;
   displayed?: Shape;
@@ -214,6 +218,14 @@ export function Inspector({
           <X />
         </button>
       </header>
+      {reviewStory && (
+        <div className="pr-story-actions">
+          <button onClick={reviewStory} title="Update from notes · Shift F">
+            Update from notes
+          </button>
+          <button onClick={selectSources}>Select source notes</button>
+        </div>
+      )}
       {!locked && selection.every((v) => v.kind === 'frame') && (
         <ColorModes
           board={board}

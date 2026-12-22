@@ -19,6 +19,7 @@ export function copyFragment(
   const selected = topicBranch(shapes, descendants(shapes, ids));
   const world = new Map(projectScene(shapes).map((s) => [s.id, s]));
   const inside = (id?: string) => (id && selected.has(id) && world.has(id) ? id : undefined);
+  const linked = (s: Shape) => inside(s.sourceNote) && (!s.storyRoot || inside(s.storyRoot));
   const items = shapes.flatMap((s) => {
     if (s.kind === 'wire') return inside(s.from) && inside(s.to) ? [{ ...s, page: undefined }] : [];
     if (s.kind === 'comment' || !selected.has(s.id)) return [];
@@ -35,6 +36,9 @@ export function copyFragment(
       {
         ...item,
         parent,
+        sourceNote: linked(s) ? s.sourceNote : undefined,
+        storyRoot: linked(s) ? s.storyRoot : undefined,
+        storySlot: parent && linked(world.get(parent)!) ? s.storySlot : undefined,
         branchOf: inside(s.branchOf),
         page: undefined,
         style: undefined,

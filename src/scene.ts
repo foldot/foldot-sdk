@@ -38,6 +38,11 @@ export function paintOrder(scene: Shape[]) {
 }
 export function copyShapes(items: Shape[], dx: number, dy: number) {
   const ids = new Map(items.map((s) => [s.id, uid()]));
+  const linked = new Set(
+    items
+      .filter((s) => s.sourceNote && ids.has(s.sourceNote) && (!s.storyRoot || ids.has(s.storyRoot)))
+      .map((s) => s.id),
+  );
   const groups = new Map(items.filter((s) => s.group).map((s) => [s.group!, uid()]));
   return items.map((s, i) => {
     const nested = s.parent && ids.has(s.parent);
@@ -52,6 +57,9 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       z: Date.now() + i / 1000,
       x: s.x + (nested ? 0 : dx),
       y: s.y + (nested ? 0 : dy),
+      sourceNote: linked.has(s.id) ? ids.get(s.sourceNote!) : undefined,
+      storyRoot: linked.has(s.id) && s.storyRoot ? ids.get(s.storyRoot) : undefined,
+      storySlot: s.parent && linked.has(s.parent) ? s.storySlot : undefined,
       branchOf: s.branchOf ? ids.get(s.branchOf) : undefined,
       anchor: s.anchor ? (ids.get(s.anchor) ?? s.anchor) : undefined,
       replyTo: s.replyTo ? (ids.get(s.replyTo) ?? s.replyTo) : undefined,

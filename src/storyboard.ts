@@ -1,3 +1,4 @@
+import type { Board } from './model';
 import { firstSheet, shape, type Shape } from './contract';
 import { readingOrder } from './layout';
 
@@ -18,8 +19,12 @@ export function canPrototype(notes: readonly Shape[]) {
   );
 }
 
-// Produce ordinary editable layers in a single insert. No ongoing binding to the source notes.
+/** Editable screens. Notes are only read again on an explicit update. */
 export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shape[]) {
+  return generate(notes, items);
+}
+
+function generate(notes: readonly Shape[], items: readonly Shape[], startNote?: string) {
   if (!canPrototype(notes)) throw Error('Select 2–12 unlocked, ungrouped notes on the canvas.');
   const order = readingOrder([...notes]);
   const page = order[0].page;
@@ -33,9 +38,13 @@ export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shap
     links.set(s.to, (s.kind === 'wire' && s.text.trim()) || links.get(s.to) || '');
     targets.add(s.to);
   }
+  if (startNote) {
+    const start = order.findIndex((s) => s.id === startNote);
+    if (start > 0) order.unshift(...order.splice(start, 1));
+  }
   if (!targets.size) {
     for (let i = 1; i < order.length; i++) steps.get(order[i - 1].id)!.set(order[i].id, '');
-  } else {
+  } else if (!startNote) {
     const start = order.findIndex((s) => !targets.has(s.id) && steps.get(s.id)!.size);
     if (start > 0) order.unshift(...order.splice(start, 1));
   }
@@ -70,9 +79,11 @@ export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shap
       height,
       fill: '#fffdf8',
       text: 'Screen ' + number(i),
+      sourceNote: s.id,
       ...(i === 0 && { flowName: 'Flow ' + n }),
     }),
   );
+  for (const frame of frames.slice(1)) frame.storyRoot = frames[0].id;
   const index = new Map(order.map((s, i) => [s.id, i]));
   const result = [...frames];
   for (const [i, note] of order.entries()) {
@@ -80,13 +91,22 @@ export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shap
     const text = compact(note) || 'Step ' + number(i);
     const outgoing = Array.from(steps.get(note.id)!);
     result.push(
-      shape('rect', 24, 24, { page, parent, width: 272, height: 112, fill: note.fill, radius: 14 }),
+      shape('rect', 24, 24, {
+        page,
+        parent,
+        width: 272,
+        height: 112,
+        fill: note.fill,
+        radius: 14,
+        storySlot: { role: 'accent', value: note.fill },
+      }),
       shape('text', 40, 36, {
         page,
         parent,
         width: 238,
         height: 88,
         text: number(i),
+        storySlot: { role: 'index', value: number(i), ink: note.ink },
         size: 58,
         bold: true,
         ink: note.ink,
@@ -98,6 +118,7 @@ export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shap
         width: 272,
         height: 114,
         text,
+        storySlot: { role: 'title', value: text },
         size: text.length > 36 ? 16 : text.length > 24 ? 20 : 26,
         ink: '#172f39',
         bold: true,
@@ -110,20 +131,290 @@ export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shap
       const title = label(caption) || label(order[dest].text);
       const short = title && Array.from(title).length <= 25;
       result.push(
-        shape('button', 24, height - 24 - 60 * (actions.length - j) + 10, {
-          page,
-          parent,
-          width: 272,
-          height: 50,
-          fill: j ? '#d8eee8' : '#104b48',
-          ink: j ? '#104b48' : '#ffffff',
-          text: short ? title : 'Go to ' + number(dest),
-          to: frames[dest].id,
-          size: 15,
-        }),
+        actionButton(frames[i], frames[dest].id, short ? title : 'Go to ' + number(dest), j, actions.length),
       );
     });
   }
   const z = Date.now();
   return result.map((s, i) => ({ ...s, z: z + i }));
+}
+
+function actionButton(frame: Shape, to: string, text: string, index: number, total: number) {
+  return shape('button', 24, frame.height - 14 - 60 * (total - index), {
+    page: frame.page,
+    parent: frame.id,
+    width: 272,
+    height: 50,
+    fill: index ? '#d8eee8' : '#104b48',
+    ink: index ? '#104b48' : '#ffffff',
+    text,
+    to,
+    size: 15,
+    storySlot: { role: 'action', value: text },
+  });
+}
+
+export type PrototypeChange = {
+  screen: string;
+  field: 'Title' | 'Accent' | 'Number' | 'Button' | 'Screen' | 'Navigation';
+  before?: string;
+  after?: string;
+  kept?: string;
+};
+
+/** The first screen owns the group, independent of flow name and canvas positions. */
+export function prototypeSources(items: readonly Shape[], frameId: string) {
+  const frame = items.find((s) => s.id === frameId && s.kind === 'frame');
+  if (!frame?.sourceNote) return;
+  const id = frame.storyRoot ?? frame.id;
+  const root = items.find((s) => s.id === id && s.kind === 'frame' && s.sourceNote && !s.storyRoot);
+  if (!root) return;
+  return [root, ...items.filter((s) => s.storyRoot === id)];
+}
+
+/** Compare with the last generated value, never with a layer's position or name. */
+export function reviewPrototype(board: Board, frameId: string, additionalNotes: readonly string[] = []) {
+  const base = board.get();
+  const members = prototypeSources(base.shapes, frameId);
+  if (!members) throw Error('Choose a screen created from notes.');
+  const root = members[0],
+    page = root.page ?? firstSheet.id;
+  const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
+  const byId = new Map(items.map((s) => [s.id, s]));
+  const noteIds = [...members.map((s) => s.sourceNote!), ...new Set(additionalNotes)];
+  const notes = noteIds.map((id) => byId.get(id)).filter((s): s is Shape => !!s);
+  if (members.some((s) => s.parent || s.hidden || s.locked)) {
+    throw Error('Show, unlock and unnest the linked screens to update this prototype.');
+  }
+  if (notes.length !== noteIds.length)
+    throw Error('A source note is missing. Restore the note to update this prototype.');
+  if (!canPrototype(notes))
+    throw Error('Use 2–12 visible, unlocked, ungrouped notes outside frames on the same page.');
+  const draft = generate(notes, items, root.sourceNote);
+  const frames = draft.filter((s) => s.kind === 'frame');
+  const originals = new Map(members.map((s) => [s.sourceNote!, s]));
+  const map = new Map(frames.map((f) => [f.id, originals.get(f.sourceNote!) ?? f]));
+  const changes: PrototypeChange[] = [];
+  const edits: Shape[] = [];
+  const removed: string[] = [];
+  const references = new Set<string>();
+  for (const s of base.shapes) {
+    for (const id of [s.anchor, s.to, s.condition?.otherwise, s.from, s.instanceOf])
+      if (id) references.add(id);
+  }
+  const canEdit = (s: Shape) =>
+    !s.locked && !s.hidden && !s.library && !s.instanceOf && !s.component && !s.displayVariable;
+  let nextZ = items.reduce((z, s) => Math.max(z, s.z), Date.now()) + 1;
+  // Fill a free space to the right of an existing row before adding
+  // a new row. A return link below the row should not cut through a frame.
+  const occupied = items.filter((s) => !s.parent && !s.hidden && s.kind !== 'wire' && s.kind !== 'comment');
+  const positions = readingOrder(members);
+  const last = positions.at(-1)!;
+  let left = last.x + last.width + 88;
+  const bottom = Math.max(...members.map((f) => f.y + f.height));
+  let nextRowX = root.x;
+  function place(target: Shape) {
+    const fits = (x: number, y: number) =>
+      !occupied.some(
+        (s) =>
+          s.x < x + target.width + 24 &&
+          s.x + s.width > x - 24 &&
+          s.y < y + target.height + 24 &&
+          s.y + s.height > y - 24,
+      );
+    let x = left,
+      y = last.y;
+    if (x > root.x + 3 * 408 + 1 || !fits(x, y)) {
+      x = nextRowX;
+      y = Math.max(bottom + 100, frames[0].y);
+      while (!fits(x, y)) x += 408;
+      nextRowX = x + 408;
+    } else left += 408;
+    const frame = { ...target, storyRoot: root.id, x, y, z: nextZ++ };
+    occupied.push(frame);
+    return frame;
+  }
+  for (const target of frames) {
+    const frame = map.get(target.id)!;
+    const screen = frame.text;
+    const desired = draft
+      .filter((s) => s.parent === target.id)
+      .map((s) => ({ ...s, parent: frame.id, to: s.to ? map.get(s.to)!.id : undefined }));
+    if (frame === target) {
+      edits.push(place(target), ...desired.map((s) => ({ ...s, z: nextZ++ })));
+      changes.push({
+        screen,
+        field: 'Screen',
+        after: desired.find((s) => s.storySlot?.role === 'title')!.text,
+      });
+      continue;
+    }
+    const children = items.filter((s) => s.parent === frame.id);
+    for (const slot of desired) {
+      const next = slot.storySlot!;
+      if (next.role === 'action') continue;
+      const matches = children.filter((s) => s.storySlot?.role === next.role);
+      const old = matches[0];
+      const field = next.role === 'accent' ? 'Accent' : next.role === 'index' ? 'Number' : 'Title';
+      if (matches.length !== 1) {
+        changes.push({ screen, field, kept: 'Layer removed or duplicated' });
+        continue;
+      }
+      const prior = old.storySlot!;
+      const paint = next.role === 'accent';
+      const inkChange = prior.role === 'index' && next.role === 'index' && next.ink !== prior.ink;
+      if (prior.value === next.value && !inkChange) continue;
+      const value = paint ? old.fill : old.text;
+      if (
+        !canEdit(old) ||
+        value !== prior.value ||
+        old.marks?.length ||
+        old.style ||
+        old.textStyle ||
+        old.gradient ||
+        (inkChange && prior.role === 'index' && prior.ink !== old.ink)
+      ) {
+        changes.push({
+          screen,
+          field,
+          before: old.hidden ? undefined : value,
+          kept: old.hidden ? 'Hidden layer' : value !== prior.value ? 'Edited manually' : 'Protected layer',
+        });
+        continue;
+      }
+      const autoSize = (text: string) => (text.length > 36 ? 16 : text.length > 24 ? 20 : 26);
+      edits.push({
+        ...old,
+        storySlot: next,
+        ...(paint ? { fill: next.value } : { text: next.value }),
+        ...(next.role === 'title' && old.size === autoSize(prior.value) && { size: slot.size }),
+        ...(inkChange && { ink: slot.ink }),
+      });
+      changes.push({
+        screen,
+        field,
+        before: inkChange ? old.ink : value,
+        after: inkChange ? slot.ink : next.value,
+      });
+    }
+    const actions = desired.filter((s) => s.kind === 'button');
+    const existing = children.filter((s) => s.storySlot?.role === 'action').sort((a, b) => a.y - b.y);
+    const needed = new Set(actions.map((s) => s.to));
+    const sameSet =
+      actions.length === existing.length && actions.every((s) => existing.some((o) => o.to === s.to));
+    const byTarget = new Map(existing.map((s) => [s.to, s]));
+    // Reflow only an unmodified generated button stack. Untagged layers and
+    // custom interactions are never deleted to make space.
+    const untouched = existing.every((button, i) => {
+      if (
+        !button.to ||
+        !canEdit(button) ||
+        references.has(button.id) ||
+        button.text !== button.storySlot!.value
+      )
+        return false;
+      const baseline = actionButton(frame, button.to, button.text, i, existing.length);
+      return Object.keys({ ...baseline, ...button }).every(
+        (k) =>
+          ['id', 'z', 'storySlot', 'page'].includes(k) ||
+          button[k as keyof Shape] === baseline[k as keyof Shape],
+      );
+    });
+    const minimumHeight = 432 + 60 * Math.max(0, actions.length - 2);
+    const grow =
+      minimumHeight > frame.height &&
+      frame.height === 432 + 60 * Math.max(0, existing.length - 2) &&
+      frame.width === 320 &&
+      !frame.viewportHeight &&
+      !frame.angle &&
+      !occupied.some(
+        (s) =>
+          s.id !== frame.id &&
+          s.y < frame.y + minimumHeight + 16 &&
+          s.y + s.height > frame.y + frame.height &&
+          s.x < frame.x + frame.width &&
+          s.x + s.width > frame.x,
+      );
+    const layout = grow ? { ...frame, height: minimumHeight } : frame;
+    const firstY = layout.height - 14 - 60 * actions.length;
+    const obstructed =
+      frame.width < 320 ||
+      firstY < 280 ||
+      (frame.layout && frame.layout !== 'free') ||
+      children.some(
+        (s) =>
+          !s.hidden &&
+          s.storySlot?.role !== 'action' &&
+          s.y + s.height > firstY &&
+          s.y < frame.height - 24 &&
+          s.x < 296 &&
+          s.x + s.width > 24,
+      );
+    const reflow = !sameSet && existing.length > 0 && untouched && !obstructed;
+    if (reflow && grow) {
+      edits.push(layout);
+      changes.push({
+        screen,
+        field: 'Screen',
+        before: frame.height + ' px high',
+        after: layout.height + ' px high',
+      });
+    }
+    if (!sameSet && !reflow)
+      changes.push({
+        screen,
+        field: 'Navigation',
+        kept: obstructed ? 'Not enough clear space' : 'Custom or removed buttons',
+      });
+    for (const [i, action] of actions.entries()) {
+      const old = byTarget.get(action.to);
+      if (!old) {
+        if (reflow) {
+          edits.push({ ...actionButton(layout, action.to!, action.text, i, actions.length), z: nextZ++ });
+          changes.push({ screen, field: 'Button', after: action.text });
+        }
+        continue;
+      }
+      if (reflow) {
+        const fresh = actionButton(layout, action.to!, action.text, i, actions.length);
+        if (old.text !== action.text || old.y !== fresh.y || old.fill !== fresh.fill)
+          edits.push({ ...fresh, id: old.id, z: old.z });
+      } else if (old.storySlot!.value !== action.text) {
+        if (
+          !canEdit(old) ||
+          old.text !== old.storySlot!.value ||
+          old.marks?.length ||
+          old.condition ||
+          old.interaction ||
+          old.assignment
+        ) {
+          changes.push({
+            screen,
+            field: 'Button',
+            before: old.hidden ? undefined : old.text,
+            kept: old.hidden ? 'Hidden button' : 'Custom or protected button',
+          });
+          continue;
+        }
+        edits.push({ ...old, text: action.text, storySlot: action.storySlot });
+      }
+      if (old.storySlot!.value !== action.text)
+        changes.push({ screen, field: 'Button', before: old.text, after: action.text });
+    }
+    if (reflow)
+      for (const button of existing)
+        if (!needed.has(button.to)) {
+          removed.push(button.id);
+          changes.push({ screen, field: 'Button', before: button.text });
+        }
+  }
+  return {
+    changes,
+    count: changes.filter((c) => !c.kept).length,
+    frames: frames.map((f) => map.get(f.id)!.id),
+    apply() {
+      if (board.get() !== base) throw Error('The board changed. Review the latest notes before applying.');
+      if (edits.length || removed.length) board.edit(edits, removed);
+    },
+  };
 }

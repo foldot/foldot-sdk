@@ -176,10 +176,42 @@ export function validPort(port: unknown): port is ConnectionPort {
 export function samePort(a?: ConnectionPort, b?: ConnectionPort) {
   return a === b || (typeof a === 'object' && typeof b === 'object' && a.u === b.u && a.v === b.v);
 }
+export type StorySlot =
+  { role: 'title' | 'accent' | 'action'; value: string } | { role: 'index'; value: string; ink: string };
+function validStorySlot(slot: StorySlot, kind: Kind) {
+  if (
+    !slot ||
+    typeof slot !== 'object' ||
+    Array.isArray(slot) ||
+    Object.keys(slot).length !== (slot.role === 'index' ? 3 : 2) ||
+    !Object.hasOwn(slot, 'role') ||
+    !Object.hasOwn(slot, 'value') ||
+    typeof slot.value !== 'string'
+  )
+    return false;
+  switch (slot.role) {
+    case 'title':
+      return kind === 'text' && slot.value.length <= 128;
+    case 'action':
+      return kind === 'button' && slot.value.length <= 50;
+    case 'index':
+      return kind === 'text' && /^[0-9]{2}$/.test(slot.value) && color(slot.ink);
+    case 'accent':
+      return kind === 'rect' && color(slot.value);
+    default:
+      return false;
+  }
+}
+
 export type Shape = {
   assignment?: Assignment;
   condition?: Condition;
   displayVariable?: string;
+  /** Author-only links from generated screens to notes and their first screen. */
+  sourceNote?: string;
+  storyRoot?: string;
+  /** Last generated field, used to preserve subsequent edits. */
+  storySlot?: StorySlot;
   /** Optional starting point while a frame is at the top level. */
   flowName?: string;
   viewportWidth?: number;
@@ -399,7 +431,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -667,6 +699,9 @@ export function validate(data: DocumentData) {
       !s ||
       Object.keys(s).some((k) => !fields.has(k)) ||
       !key(s.id) ||
+      (s.sourceNote !== undefined && (s.kind !== 'frame' || !key(s.sourceNote))) ||
+      (s.storyRoot !== undefined && (s.kind !== 'frame' || !key(s.storyRoot))) ||
+      (s.storySlot !== undefined && !validStorySlot(s.storySlot, s.kind)) ||
       (s.variantSet !== undefined && !key(s.variantSet)) ||
       (s.variantValues !== undefined && !variantList(s.variantValues)) ||
       (s.colorMode !== undefined && (s.kind !== 'frame' || !key(s.colorMode))) ||
@@ -1092,6 +1127,15 @@ function projectMaps(
         }
       }
     }
+    if (deleted(s.sourceNote)) {
+      delete s.sourceNote;
+      repaired = true;
+    }
+    if (deleted(s.storyRoot)) {
+      delete s.storyRoot;
+      delete s.sourceNote;
+      repaired = true;
+    }
     if (deleted(s.to)) {
       delete s.to;
       repaired = true;
@@ -1223,6 +1267,8 @@ export type Relation = {
     | 'page'
     | 'parent'
     | 'branchOf'
+    | 'sourceNote'
+    | 'storyRoot'
     | 'replyTo'
     | 'anchor'
     | 'from'
@@ -1249,6 +1295,8 @@ export type Entity = {
 export type Graph = { contract: typeof contract; entities: Entity[]; relations: Relation[] };
 const refs = [
   'page',
+  'sourceNote',
+  'storyRoot',
   'parent',
   'branchOf',
   'replyTo',
@@ -1352,8 +1400,28 @@ export function checkRelations(
       }
     }
     if (!!s.anchor !== !!s.pin) throw Error('Invalid comment anchor');
-    if (!s.parent && !s.branchOf && !s.to && !s.instanceOf && !s.replyTo && !s.anchor) continue;
-    for (const field of ['parent', 'branchOf', 'replyTo', 'anchor', 'from', 'to', 'instanceOf'] as const) {
+    if (
+      !s.parent &&
+      !s.branchOf &&
+      !s.to &&
+      !s.instanceOf &&
+      !s.replyTo &&
+      !s.anchor &&
+      !s.sourceNote &&
+      !s.storyRoot
+    )
+      continue;
+    for (const field of [
+      'parent',
+      'branchOf',
+      'replyTo',
+      'anchor',
+      'from',
+      'to',
+      'instanceOf',
+      'sourceNote',
+      'storyRoot',
+    ] as const) {
       const value = s[field];
       if (!value) continue;
       const dest = ids.get(value);
@@ -1364,6 +1432,8 @@ export function checkRelations(
         (field === 'replyTo' && (dest.kind !== 'comment' || !!dest.replyTo)) ||
         (field !== 'replyTo' && dest.kind === 'comment') ||
         (field === 'parent' && dest.kind !== 'frame') ||
+        (field === 'sourceNote' && dest.kind !== 'note') ||
+        (field === 'storyRoot' && dest.kind !== 'frame') ||
         (field === 'instanceOf' && (dest.instanceOf || dest.kind !== s.kind)) ||
         (field !== 'instanceOf' && (dest.page ?? 'first') !== page)
       )
@@ -1664,6 +1734,9 @@ export function reviewDocument(data: DocumentData): DocumentData {
       variantValues: undefined,
       library: undefined,
       props: undefined,
+      storySlot: undefined,
+      storyRoot: undefined,
+      sourceNote: undefined,
       component: undefined,
     }));
 

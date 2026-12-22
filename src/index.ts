@@ -66,7 +66,13 @@ export {
   type VariantMember,
 } from './variants';
 export { presentationDocument, prototypeFlow, type Presentation } from './presentation';
-export { canPrototype, prototypeFromNotes } from './storyboard';
+export {
+  canPrototype,
+  prototypeFromNotes,
+  prototypeSources,
+  reviewPrototype,
+  type PrototypeChange,
+} from './storyboard';
 export {
   connectShapes,
   createsCycle,
