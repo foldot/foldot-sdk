@@ -1176,25 +1176,73 @@ export function Foldot({
     if (item && (item.kind !== 'frame' || lockedBy(item))) return;
     offerStep(source, point);
   }
-  function nextStep() {
-    if (!stepSource) return;
-    const bounds = rotatedBounds(stepSource);
+  function nextPosition(origin: Shape, width = 192, height = 192, gap = 80) {
+    const bounds = rotatedBounds(origin);
     const y = bounds.y + bounds.height / 2;
-    // Leave room for the widest choice plus a gap, also on a repeated branch.
-    let x = bounds.x + bounds.width + 176;
+    let x = bounds.x + bounds.width + width / 2 + gap;
     const row = scene
       .filter((s) => s.kind !== 'frame' && shown(s))
       .map(rotatedBounds)
+      .filter((box) => Math.abs(box.y + box.height / 2 - y) < (height + box.height) / 2 + 8)
       .sort((a, b) => a.x - b.x);
     for (const box of row) {
-      if (box.y < y + 104 && box.y + box.height > y - 104 && box.x < x + 104 && box.x + box.width > x - 104)
-        x = box.x + box.width + 176;
+      if (box.x >= x + width / 2 + 8) break;
+      x = Math.max(x, box.x + box.width + width / 2 + gap);
     }
-    offerStep({ id: stepSource.id }, { x, y });
+    return { x, y };
+  }
+  function nextStep() {
+    if (stepSource) offerStep({ id: stepSource.id }, nextPosition(stepSource));
+  }
+  function startWriting(card: Shape, point: Point, connection?: NewStep) {
+    const target = place({ ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 });
+    if (connection) {
+      const { source, routing } = connection;
+      if (!changeConnection(source.id, target, undefined, { fromPort: source.port }, routing)) return;
+      mode('select');
+      select([target.id]);
+    } else insert([target]);
+    // While typing a row of cards, move only as far as the next card needs.
+    const inset = (center: number, length: number, start: number, end: number) => {
+      const min = start + (length * z) / 2,
+        max = end - (length * z) / 2;
+      if (min > max) return (start + end) / 2 - center;
+      return Math.max(min, Math.min(max, center)) - center;
+    };
+    const dx = inset((point.x + cam.scrollX) * z, card.width, size.width < 680 ? 12 : 84, size.width - 16);
+    const dy = inset(
+      (point.y + cam.scrollY) * z,
+      card.height,
+      92,
+      size.height - (size.width < 680 ? 118 : 74),
+    );
+    if (dx || dy) camera((v) => ({ ...v, scrollX: v.scrollX + dx / z, scrollY: v.scrollY + dy / z }));
+    setEd(target.id);
+  }
+  const canRepeat = (s: Shape) =>
+    (s.kind === 'note' || diagramShape(s.kind)) &&
+    !s.component &&
+    !s.instanceOf &&
+    !s.library &&
+    canStartWire(s) &&
+    shown(s) &&
+    !lockedBy(s);
+  function repeatStep(origin: Shape) {
+    if (!canRepeat(origin)) return;
+    const { kind, width, height, sides, innerRadius, page } = origin;
+    const next = applyAppearance(origin, shape(kind, 0, 0, { width, height, sides, innerRadius, page }));
+    const point = nextPosition(origin, width, height, kind === 'note' ? 24 : 80);
+    startWriting(
+      next,
+      point,
+      kind === 'note'
+        ? undefined
+        : { source: { id: origin.id }, point, routing: tool === 'connect' ? nextRouting : 'curve' },
+    );
   }
   function addStep(kind: Kind) {
     if (!menu?.step) return;
-    const { source, point, routing } = menu.step;
+    const { source, point } = menu.step;
     context(undefined);
     root.current?.focus({ preventScroll: true });
     const origin = ids.get(source.id);
@@ -1210,14 +1258,7 @@ export function Foldot({
       origin.kind === kind || (kind !== 'note' && diagramShape(origin.kind))
         ? applyAppearance(origin, fresh)
         : fresh;
-    const target = place({ ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 });
-    const result = changeConnection(source.id, target, undefined, { fromPort: source.port }, routing);
-    if (!result) return;
-    mode('select');
-    select([target.id]);
-    if (menu.x < 72 || menu.x > size.width - 50 || menu.y < 80 || menu.y > size.height - 90)
-      focusAt(point.x, point.y);
-    setEd(target.id);
+    startWriting(card, point, menu.step);
   }
   function createPrototype() {
     try {
@@ -2656,6 +2697,20 @@ export function Foldot({
         wrapFrame(true);
         return;
       }
+      if (
+        mod &&
+        key === 'enter' &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !drag.current &&
+        !panel &&
+        stepSource &&
+        canRepeat(stepSource)
+      ) {
+        e.preventDefault();
+        if (!e.repeat) repeatStep(stepSource);
+        return;
+      }
       if (mod && key === 'g') {
         e.preventDefault();
         if (!locked && canArrange) board.edit(makeGroup(picked, e.shiftKey));
@@ -3486,6 +3541,10 @@ export function Foldot({
                         }
                         if (e.key === 'Enter' && !e.shiftKey && !s.table) {
                           e.preventDefault();
+                          if ((e.metaKey || e.ctrlKey) && !e.altKey && canRepeat(s)) {
+                            if (e.repeat) return;
+                            e.currentTarget.dataset.repeat = 'yes';
+                          }
                           select([s.id]);
                           root.current?.focus({ preventScroll: true });
                         }
@@ -3522,6 +3581,8 @@ export function Foldot({
                               : {}),
                           });
                         if (s.kind === 'text' && !value && !s.text) board.edit([], [s.id]);
+                        // Continue only after a successful draft merge. A conflict stays with the original note.
+                        if (e.target.dataset.repeat) repeatStep(s);
                       }}
                     />
                   ) : (
@@ -4360,6 +4421,15 @@ export function Foldot({
               label: 'Draw ' + route + ' connector',
               run: () => mode('connect', route),
             })),
+            ...(stepSource && canRepeat(stepSource)
+              ? [
+                  {
+                    label: stepSource.kind === 'note' ? 'Add next sticky note' : 'Add next connected shape',
+                    hint: 'Ctrl Enter',
+                    run: () => repeatStep(stepSource),
+                  },
+                ]
+              : []),
             { label: 'Connect to new shape', hint: 'Alt Shift N', disabled: !stepSource, run: nextStep },
             { label: 'Keyboard shortcuts', hint: 'F1', run: toggle('help') },
             { label: 'Cycle grid', hint: 'G', run: cycleGrid },

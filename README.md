@@ -118,6 +118,10 @@ On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dot
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
 
+### Keep typing
+
+On main the React editor handles **⌘ Enter** on Mac and **Ctrl Enter** on Windows and Linux. It repeats a selected or edited sticky note without a wire. For an ordinary rectangle, ellipse or polygon, the editor submits the fresh target and its connector to the host's `connectionRule` in one proposal. A rejected connection keeps the text already committed to the source. [Keyboard guide](https://github.com/foldot/foldot/blob/main/docs/guide.md#keep-typing)
+
 ### Connect to a new shape
 
 On main, pass a fresh shape to `connectShapes` to create the target and the wire in one edit. Use an ID for an existing target. A host can reject the proposed pair before either object enters history or sync.

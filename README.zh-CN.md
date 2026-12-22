@@ -99,6 +99,10 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
 
+## 连续输入
+
+在 main 的 React 编辑器中用 **⌘ Enter** 或 **Ctrl Enter** 连续输入。普通便签独立创建。矩形、椭圆和内置多边形会把新图形与连线一起提交给宿主的 `connectionRule`。规则拒绝时，原图形上刚提交的文字仍然保留。[键盘操作](https://github.com/foldot/foldot/blob/main/docs/guide.md#keep-typing)
+
 ## 创建目标和连线
 
 在 main 版，`connectShapes(board, source.id, target, options)` 的第三个参数可以传入新图形。图形和连线会一次写入、同步和撤销。目标需要使用新 ID，并与起点同页。父画框存在时使用画框内的相对坐标。宿主规则拒绝连接时，两者都不会写入。连接已有对象或修改已有连线时仍传目标 ID。[可编译示例](README.md#connect-to-a-new-shape) · [画板操作](https://github.com/foldot/foldot/blob/main/docs/guide.md#connect-to-a-new-shape)
