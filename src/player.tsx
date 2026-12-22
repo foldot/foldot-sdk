@@ -231,6 +231,9 @@ function Playback({
     toggleRef.current?.focus({ preventScroll: true });
   }
   function fitScale(frame: Shape) {
+    // At first mount the player has no measured size. Chromium on Linux can
+    // cache zero-sized SVG glyphs if the first paint uses a near-zero scale.
+    if (!size.width || !size.height) return 1;
     const viewport = playbackSize(frame);
     return Math.max(
       0.001,
