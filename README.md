@@ -118,6 +118,26 @@ On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dot
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
 
+### Connect to a new shape
+
+On main, pass a fresh shape to `connectShapes` to create the target and the wire in one edit. Use an ID for an existing target. A host can reject the proposed pair before either object enters history or sync.
+
+~~~tsx
+import { Board, connectShapes, shape } from '@foldot/react'
+
+const first = shape('note', 0, 0, {text: 'Find a studio'})
+const board = new Board({version: 1, title: 'Studio bookings', shapes: [first]})
+const next = shape('note', 300, 0, {text: 'Choose a time'})
+export const result = connectShapes(board, first.id, next, {
+  fromPort: 'right', autoRoute: true,
+  rule: ({target}) => target.kind === 'note' ? undefined : 'Choose a note.'
+})
+if (result.ok) board.undo()
+board.destroy()
+~~~
+
+The new shape needs an unused ID on the source page. Specify its parent frame and local coordinates when needed. Use a target ID when changing an existing edge with `edgeId`. A successful call returns the wire in `result.edge`. The shape and wire use the existing `foldot.board/1` contract. [Canvas workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#connect-to-a-new-shape)
+
 ### Connect anywhere on a shape
 
 On main, `ConnectionPort` accepts a named side or an `EdgePosition` object with `u` and `v` fields. Each coordinate is a fraction in [0, 1] measured from the top-left of the unrotated shape. Keep both values in a single endpoint property. The renderer projects this reference onto the current outline.

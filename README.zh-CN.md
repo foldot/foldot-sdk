@@ -99,6 +99,10 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
 
+## 创建目标和连线
+
+在 main 版，`connectShapes(board, source.id, target, options)` 的第三个参数可以传入新图形。图形和连线会一次写入、同步和撤销。目标需要使用新 ID，并与起点同页。父画框存在时使用画框内的相对坐标。宿主规则拒绝连接时，两者都不会写入。连接已有对象或修改已有连线时仍传目标 ID。[可编译示例](README.md#connect-to-a-new-shape) · [画板操作](https://github.com/foldot/foldot/blob/main/docs/guide.md#connect-to-a-new-shape)
+
 ## 自定义轮廓位置
 
 在 main 版，`ConnectionPort` 可使用边名或 `{u,v}` 对象。两个数均在 0 到 1 之间，按未旋转图形的宽高归一化。用 `nearestConnectionPoint` 把画布指针坐标映射到最近轮廓，`connectionPort` 可从同一位置得到投影坐标和朝外的单位向量。已有的连接规则可按字符串或对象区分两种落点。传入 null 解除单端固定。[接入示例](README.md#connect-anywhere-on-a-shape) · [混音台示例](examples/signal-flow.mjs)

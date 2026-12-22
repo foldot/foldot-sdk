@@ -2045,6 +2045,19 @@
   height: 36px;
   font-size: 14px;
 }
+.pr-root .pr-context[data-next-shape] {
+  width: min(226px, calc(100% - 16px));
+}
+.pr-step-title {
+  color: #526179;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 10px 6px;
+}
+.pr-context[data-next-shape] .pr-action {
+  height: 40px;
+  flex-shrink: 0;
+}
 .pr-context button:focus-visible {
   box-shadow: inset 0 0 0 2px var(--pr-main);
   outline: 0;

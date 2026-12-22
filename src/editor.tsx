@@ -276,6 +276,13 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['comment', 'Add comment', MessageCircle, 'C'],
   ['image', 'Image', ImagePlus, 'I'],
 ];
+const nextShapes = tools.filter((t): t is [Kind, string, typeof MousePointer2, string] =>
+  ['note', 'rect', 'diamond', 'ellipse'].includes(t[0]),
+);
+const diagramShape = (kind: Kind) => isPolygon(kind) || kind === 'rect' || kind === 'ellipse';
+const diagramPaint = { outline: true, ink: '#1e1e1e', size: 20 };
+const stickyPaint = (fill: string) => ({ fill, ink: fill === '#171717' ? '#ffffff' : '#171717' });
+type NewStep = { source: Snap; point: Point; routing: Shape['routing'] };
 const chord = (event: KeyboardEvent) =>
   (event.shiftKey ? 'Shift ' : '') +
   (event.code === 'Digit0'
@@ -405,7 +412,7 @@ export function Foldot({
     [pointer, point] = useState<Point>();
   const [interfaceVisible, setVisible] = useState(true);
   const [underPointer, setUnderPointer] = useState<string[]>([]);
-  const [menu, context] = useState<Point & { layers: string[] }>(),
+  const [menu, context] = useState<Point & { layers: string[]; step?: NewStep }>(),
     [laser, trail] = useState<Point[]>([]);
   const originalText = useRef('');
   const [conflict, recover] = useState<string>();
@@ -618,7 +625,7 @@ export function Foldot({
   function cardAt(p: Point) {
     return batch?.findLast((s) => s.x <= p.x && s.x + s.width >= p.x && s.y <= p.y && s.y + s.height >= p.y);
   }
-  const handleSource =
+  const stepSource =
     only &&
     pickedScene[0] &&
     shown(pickedScene[0]) &&
@@ -631,11 +638,14 @@ export function Foldot({
     !marquee &&
     !temp.length &&
     ['select', 'pan', 'connect'].includes(tool) &&
-    canStartWire(only) &&
-    Math.min(only.width, only.height) * z >= 22
+    canStartWire(only)
       ? pickedScene[0]
       : undefined;
-  const hint = wireDrag?.hit ?? (tool === 'connect' && !drag.current && !armed ? nearEdge : undefined);
+  const handleSource =
+    stepSource && Math.min(stepSource.width, stepSource.height) * z >= 22 ? stepSource : undefined;
+  const hint = menu?.step
+    ? undefined
+    : (wireDrag?.hit ?? (tool === 'connect' && !drag.current && !armed ? nearEdge : undefined));
   const highlight = hint && ids.get(hint.id);
   const starting = wireDrag?.source ?? armed;
   const startShape = starting && ids.get(starting.id);
@@ -1086,7 +1096,7 @@ export function Foldot({
   currentRule.current = connectionRule;
   function changeConnection(
     from: string,
-    to: string,
+    to: string | Shape,
     edgeId?: string,
     ports: { fromPort?: ConnectionPort | null; toPort?: ConnectionPort | null } = {},
     routing = nextRouting,
@@ -1118,6 +1128,96 @@ export function Foldot({
     );
     mode('select');
     if (result) chooseWire(result.id);
+  }
+  useLayoutEffect(() => {
+    if (!menu?.step) return;
+    const el = root.current?.querySelector('[data-next-shape]');
+    const kind = ids.get(menu.step.source.id)?.kind;
+    const index = Math.max(
+      0,
+      nextShapes.findIndex(([id]) => id === kind),
+    );
+    el?.querySelectorAll('button')[index]?.focus({ preventScroll: true });
+    function close(e: Event) {
+      if (!el?.contains(e.target as Node)) context(undefined);
+    }
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('focusin', close, true);
+    return () => {
+      document.removeEventListener('pointerdown', close, true);
+      document.removeEventListener('focusin', close, true);
+    };
+  }, [menu?.step]);
+  // The pending choice lives only in this editor. No object is created on drop.
+  function offerStep(source: Snap, point: Point) {
+    const x = (point.x + cam.scrollX) * z,
+      y = (point.y + cam.scrollY) * z;
+    armPort(undefined);
+    link(undefined);
+    panelTo('');
+    context({
+      x,
+      y,
+      layers: [],
+      step: { source, point, routing: tool === 'connect' ? nextRouting : 'curve' },
+    });
+  }
+  function offerAtDrop(source: Snap, point: Point) {
+    const r = root.current!.getBoundingClientRect();
+    const x = r.left + (point.x + cam.scrollX) * z,
+      y = r.top + (point.y + cam.scrollY) * z;
+    const top = document.elementFromPoint(x, y);
+    if (!top?.closest('.pr-stage') || !root.current!.contains(top)) return;
+    const id = document
+      .elementsFromPoint(x, y)
+      .find((node) => node.hasAttribute('data-shape') && root.current!.contains(node))
+      ?.getAttribute('data-shape');
+    const item = id ? ids.get(id) : cardAt(point);
+    if (item && (item.kind !== 'frame' || lockedBy(item))) return;
+    offerStep(source, point);
+  }
+  function nextStep() {
+    if (!stepSource) return;
+    const bounds = rotatedBounds(stepSource);
+    const y = bounds.y + bounds.height / 2;
+    // Leave room for the widest choice plus a gap, also on a repeated branch.
+    let x = bounds.x + bounds.width + 176;
+    const row = scene
+      .filter((s) => s.kind !== 'frame' && shown(s))
+      .map(rotatedBounds)
+      .sort((a, b) => a.x - b.x);
+    for (const box of row) {
+      if (box.y < y + 104 && box.y + box.height > y - 104 && box.x < x + 104 && box.x + box.width > x - 104)
+        x = box.x + box.width + 176;
+    }
+    offerStep({ id: stepSource.id }, { x, y });
+  }
+  function addStep(kind: Kind) {
+    if (!menu?.step) return;
+    const { source, point, routing } = menu.step;
+    context(undefined);
+    root.current?.focus({ preventScroll: true });
+    const origin = ids.get(source.id);
+    if (!origin || !canStartWire(origin) || !shown(origin) || lockedBy(origin)) {
+      tell('This starting object is no longer available.');
+      return;
+    }
+    const fresh = shape(kind, 0, 0, {
+      page: current.id === firstSheet.id ? undefined : current.id,
+      ...(kind === 'note' ? stickyPaint(colorNote) : diagramPaint),
+    });
+    const card =
+      origin.kind === kind || (kind !== 'note' && diagramShape(origin.kind))
+        ? applyAppearance(origin, fresh)
+        : fresh;
+    const target = place({ ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 });
+    const result = changeConnection(source.id, target, undefined, { fromPort: source.port }, routing);
+    if (!result) return;
+    mode('select');
+    select([target.id]);
+    if (menu.x < 72 || menu.x > size.width - 50 || menu.y < 80 || menu.y > size.height - 90)
+      focusAt(point.x, point.y);
+    setEd(target.id);
   }
   function createPrototype() {
     try {
@@ -1481,7 +1581,7 @@ export function Foldot({
     if (!menu) return;
     const x = menu.x / z - cam.scrollX,
       y = menu.y / z - cam.scrollY;
-    const s = shape(kind, x, y, kind === 'note' ? { fill: colorNote } : {});
+    const s = shape(kind, x, y, kind === 'note' ? stickyPaint(colorNote) : {});
     insert([place({ ...s, x: x - s.width / 2, y: y - s.height / 2 })]);
     setEd(s.id);
   }
@@ -1670,6 +1770,7 @@ export function Foldot({
     if (armed && !startPort && e.button === 0 && !space.current) {
       const hit = dropAt(at, armed.id);
       if (hit) finishConnection(armed, hit, tool === 'connect' ? nextRouting : 'curve');
+      else offerAtDrop(armed, a);
       armPort(undefined);
       dragWire(undefined);
       return;
@@ -1701,6 +1802,7 @@ export function Foldot({
             return;
           }
           if (draft.hit) finishConnection(source, draft.hit, tool === 'connect' ? nextRouting : 'curve');
+          else offerAtDrop(source, draft.point);
         },
       );
       return;
@@ -1993,20 +2095,11 @@ export function Foldot({
                 ...(brush === 'marker' ? { weight: Math.min(40, pen.weight * 4), opacity: 0.38 } : {}),
               }
             : kind === 'note' || kind === 'stack'
-              ? { fill: colorNote, ink: colorNote === '#171717' ? '#ffffff' : '#171717' }
+              ? stickyPaint(colorNote)
               : fixed
                 ? { width: fixed[0], height: fixed[1] }
-                : [
-                      'rect',
-                      'ellipse',
-                      'diamond',
-                      'triangle',
-                      'polygon',
-                      'star',
-                      'chevron',
-                      'callout',
-                    ].includes(kind)
-                  ? { outline: true, ink: '#1e1e1e', size: 20 }
+                : diagramShape(kind)
+                  ? diagramPaint
                   : {};
       let s = shape(kind, a.x, a.y, opts);
       const points: InkPoint[] = [{ ...a, pressure: e.pointerType === 'pen' ? e.pressure : 1 }];
@@ -2433,6 +2526,19 @@ export function Foldot({
         openPanel('help');
         return;
       }
+      if (menu?.step && !mod && !e.altKey && !e.shiftKey) {
+        const option = nextShapes.find((t) => t[3] === chord(e));
+        if (option) {
+          e.preventDefault();
+          if (!e.repeat) addStep(option[0]);
+          return;
+        }
+      }
+      if (!mod && e.altKey && e.shiftKey && e.code === 'KeyN' && !play && !drag.current && stepSource) {
+        e.preventDefault();
+        if (!e.repeat) nextStep();
+        return;
+      }
       if (e.key === 'Alt' && !drag.current) measure(hoverId.current);
       if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && !play) {
         e.preventDefault();
@@ -2489,7 +2595,7 @@ export function Foldot({
         });
         return;
       }
-      if (play) return;
+      if (play || menu?.step) return;
       if (following && !mod && !e.altKey) follow(undefined);
       if (tool === 'vector' && nodes.length && ['enter', 'delete', 'backspace'].includes(key)) {
         e.preventDefault();
@@ -3067,6 +3173,9 @@ export function Foldot({
       : [];
   const saveNative = () =>
     download(new Blob([JSON.stringify(board.graph())], { type: 'application/json' }), name + '.foldot');
+  const pendingWire: WireDrag | undefined = menu?.step
+    ? { side: 'new', source: menu.step.source, point: menu.step.point }
+    : wireDrag;
   const endpoints =
     activeWire && wireDrag && wireDrag.side !== 'new'
       ? (dragPreview(wireDrag, activeWire) ?? activePath)
@@ -3802,13 +3911,13 @@ export function Foldot({
             {tool === 'connect' && starting?.port && startShape && !handleSource && (
               <ConnectionHandles shape={startShape} zoom={z} highlight={starting.port} />
             )}
-            {wireDrag?.side === 'new' && (
+            {pendingWire?.side === 'new' && (
               <path
                 data-connection-preview=""
-                d={dragPreview(wireDrag)?.d}
+                d={dragPreview(pendingWire)?.d}
                 fill="none"
                 stroke={selectedLinkColor}
-                strokeDasharray={wireDrag.hit ? undefined : `${5 / z} ${4 / z}`}
+                strokeDasharray={pendingWire.hit ? undefined : `${5 / z} ${4 / z}`}
                 strokeWidth={2 / z}
                 markerEnd={'url(#' + arrow + '-selected)'}
               />
@@ -4251,6 +4360,7 @@ export function Foldot({
               label: 'Draw ' + route + ' connector',
               run: () => mode('connect', route),
             })),
+            { label: 'Connect to new shape', hint: 'Alt Shift N', disabled: !stepSource, run: nextStep },
             { label: 'Keyboard shortcuts', hint: 'F1', run: toggle('help') },
             { label: 'Cycle grid', hint: 'G', run: cycleGrid },
             { label: 'Minimap', hint: 'M', run: () => toggleMap(!overview) },
@@ -5271,10 +5381,22 @@ export function Foldot({
         <div
           className="pr-pop pr-context"
           role="menu"
-          aria-label="Canvas actions"
+          aria-label={menu?.step ? 'Connect to new shape' : 'Canvas actions'}
+          // WebKit focuses the canvas ancestor on mouse down, before the menu receives its click.
+          onMouseDown={menu?.step ? (e) => e.preventDefault() : undefined}
+          data-next-shape={menu?.step ? '' : undefined}
           ref={(el) => {
             if (!el) return;
             const y = menu?.y ?? (limits.y + cam.scrollY) * z;
+            if (menu?.step) {
+              el.style.left =
+                Math.max(
+                  8,
+                  menu.x + el.offsetWidth + 20 > size.width
+                    ? Math.min(size.width - el.offsetWidth - 8, menu.x - el.offsetWidth - 12)
+                    : menu.x + 12,
+                ) + 'px';
+            }
             el.style.top =
               Math.max(
                 8,
@@ -5290,7 +5412,30 @@ export function Foldot({
           }}
         >
           <ActionMenu.Provider value={true}>
-            {menu && !picked.length && (
+            {menu?.step && (
+              <>
+                <div className="pr-step-title" aria-hidden="true">
+                  Connect to new shape
+                </div>
+                {nextShapes.map(([kind, name, Icon, key]) => (
+                  <Action key={kind} run={() => addStep(kind)} hint={key}>
+                    <Icon />
+                    {name}
+                  </Action>
+                ))}
+                <hr />
+                <Action
+                  run={() => {
+                    context(undefined);
+                    root.current?.focus({ preventScroll: true });
+                  }}
+                  hint="Esc"
+                >
+                  Cancel
+                </Action>
+              </>
+            )}
+            {menu && !menu.step && !picked.length && (
               <>
                 <Action
                   run={async () => {
@@ -5351,7 +5496,7 @@ export function Foldot({
                 <Action run={() => copyPicture(false)}>Copy as SVG</Action>
               </>
             )}
-            {picked.length > 0 && (
+            {!menu?.step && picked.length > 0 && (
               <>
                 {menu && (
                   <>
@@ -5367,6 +5512,12 @@ export function Foldot({
                     >
                       Copy
                     </Action>
+                    {stepSource && (
+                      <Action run={nextStep} hint="Alt Shift N">
+                        <MoveUpRight />
+                        Connect to new shape
+                      </Action>
+                    )}
                     {menu.layers.length > 1 && (
                       <Action
                         run={() => {

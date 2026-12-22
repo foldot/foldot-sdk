@@ -107,3 +107,78 @@ test('cycle lookup ignores unrelated loops and a replaced edge, with only same-p
   assert.ok(result.ok);
   assert.equal(count, 2);
 });
+
+test('a fresh target and its wire share a history step, a rule check and a sync update', () => {
+  const { board, a } = setup();
+  const parent = shape('frame', 0, 300);
+  board.edit([parent]);
+  const peer = new Board(board.snapshot());
+  const before = board.graph();
+  const next = shape('diamond', 30, 20, { parent: parent.id });
+  const changes: number[] = [];
+  board.subscribe(() => changes.push(board.get().shapes.length));
+  const result = connectShapes(board, a.id, next, {
+    fromPort: { u: 0.21, v: 1 },
+    autoRoute: true,
+    routing: 'elbow',
+    rule: (ctx) => {
+      assert.equal(ctx.target.id, next.id);
+      assert.deepEqual(ctx.fromPort, { u: 0.21, v: 1 });
+      Object.assign(ctx.target, { text: 'Draft' });
+      return rule(ctx);
+    },
+  });
+  assert.ok(result.ok);
+  assert.deepEqual(changes, [7]);
+  assert.equal(result.edge.to, next.id);
+  assert.equal(result.edge.routing, 'elbow');
+  assert.equal(board.query({ kind: 'diamond' })[0].text, '');
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  const after = board.graph();
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.deepEqual(board.graph(), after);
+});
+
+test('refusing a fresh target never replaces an object or leaves a disconnected card', () => {
+  const { board, a, b } = setup();
+  const locked = shape('frame', 0, 300, { locked: true });
+  board.edit([locked]);
+  const next = shape('note', 0, 720);
+  const before = board.graph();
+  for (const target of [
+    a,
+    b,
+    { ...next, page: 'other' },
+    { ...next, width: -10 },
+    { ...next, parent: locked.id },
+    { ...next, parent: 'missing' },
+    { ...next, parent: a.id },
+    { ...next, locked: true },
+  ]) {
+    assert.equal(connectShapes(board, a.id, target).ok, false);
+  }
+  assert.equal(connectShapes(board, a.id, next, { edgeId: b.id }).ok, false);
+  assert.deepEqual(connectShapes(board, a.id, next, { rule: () => 'Not allowed' }), {
+    ok: false,
+    reason: 'Not allowed',
+  });
+  assert.deepEqual(board.graph(), before);
+  board.undo();
+  assert.equal(board.get().shapes.length, 4);
+});
+
+test('a new connection refuses a changed board and preserves edits made inside a rule', () => {
+  const { board, a, b } = setup();
+  const result = connectShapes(board, a.id, shape('rect', 230, 320), {
+    rule: () => {
+      board.update(b.id, { text: 'Concurrent update' });
+      return undefined;
+    },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(board.get().shapes.find((s) => s.id === b.id)?.text, 'Concurrent update');
+  assert.equal(board.get().shapes.length, 4);
+});

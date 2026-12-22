@@ -1,4 +1,6 @@
 import {
+  validate,
+  checkRelations,
   validPort,
   samePort,
   type ConnectionPort,
@@ -23,11 +25,12 @@ export type ConnectionContext = {
 export type ConnectionRule = (context: ConnectionContext) => string | undefined;
 export type ConnectionResult = { ok: true; edge: Shape } | { ok: false; reason: string };
 
-/** Create, reverse or retarget a diagram wire in a single undo step. */
+/** Create, reverse or retarget a diagram wire in a single undo step.
+ * Pass a fresh shape in place of a target ID to insert it together with a new wire. */
 export function connectShapes(
   board: Board,
   from: string,
-  to: string,
+  destination: string | Shape,
   options: {
     edgeId?: string;
     rule?: ConnectionRule;
@@ -40,8 +43,8 @@ export function connectShapes(
 ): ConnectionResult {
   const data = board.get();
   const ids = new Map(data.shapes.map((s) => [s.id, s]));
-  const source = ids.get(from),
-    target = ids.get(to);
+  const source = ids.get(from);
+  const target = typeof destination === 'string' ? ids.get(destination) : structuredClone(destination);
   const previous = options.edgeId === undefined ? undefined : ids.get(options.edgeId);
   const page = (s: Shape) => s.page ?? firstSheet.id;
   const reject = (reason: string): ConnectionResult => ({ ok: false, reason });
@@ -53,6 +56,19 @@ export function connectShapes(
     [source, target].some((s) => s.kind === 'wire' || s.kind === 'comment')
   )
     return reject('Choose two different objects on the same page.');
+  const to = target.id;
+  const creating = typeof destination !== 'string';
+  if (creating) {
+    if (options.edgeId !== undefined || ids.has(to))
+      return reject('Choose a new target and a new connection.');
+    try {
+      validate({ version: 1, title: data.title, shapes: [target] });
+      ids.set(to, target);
+      checkRelations(ids, data.pages, data.textStyles, data.variantSets, data.colorModes, data.variables);
+    } catch {
+      return reject('Choose a valid new object.');
+    }
+  }
   if (
     options.edgeId !== undefined &&
     (!previous ||
@@ -116,7 +132,7 @@ export function connectShapes(
     !samePort(previous.fromPort, fromPort) ||
     !samePort(previous.toPort, toPort)
   )
-    board.edit([edge]);
+    board.edit(creating ? [target, edge] : [edge]);
   return { ok: true, edge };
 }
 

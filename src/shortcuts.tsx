@@ -59,6 +59,7 @@ const groups: Record<string, readonly Entry[]> = {
   ],
   Connectors: [
     ['Draw a connection', 'L'],
+    ['Connect to new shape', 'Alt Shift N'],
     ['Straight path', '1'],
     ['Bézier curve', '2'],
     ['Elbow path', '3'],
@@ -221,8 +222,9 @@ export function ShortcutGuide({
               <h3>{title}</h3>
               {title === 'Connectors' && (
                 <small>
-                  Drag a blue point to move it. Drag a hollow point to add one. Double-click a point to remove
-                  it. Drag text along the line.
+                  Drag a connector to empty space to add a shape. Press N, R, O or D to choose, or Esc to
+                  cancel. Drag a hollow point to add a waypoint. Double-click a point to remove it. Drag text
+                  along the line.
                 </small>
               )}
               {title === 'Getting started' && (
