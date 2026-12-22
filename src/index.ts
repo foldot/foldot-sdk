@@ -4,7 +4,7 @@ export * from './editor';
 export * from './canvas-table';
 export { arrangeBoxes, noteLines } from './arrange';
 export { wireOffset, wireLabelPercent } from './waypoints';
-export { diagramPaths } from './connector';
+export { diagramPaths, connectionPort, connectionPorts } from './connector';
 export { projectScene, download } from './scene';
 export type { Command, EditorContext, Extension } from './inspector';
 export { frameScene, vector, raster, copyShapes } from './scene';

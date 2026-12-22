@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
-import type { Shape } from './contract';
+import { connectionSides, type Shape, type ConnectionSide } from './contract';
 import { linkColor, patterns } from './connector';
 
 export const dashChoices = [
@@ -33,9 +33,11 @@ function Sample({ dash, color }: { dash: Shape['dash']; color: string }) {
 }
 export function LineSettings({
   wire,
+  bindSide,
   change,
 }: {
   wire: Shape;
+  bindSide: (which: 'fromPort' | 'toPort', side: ConnectionSide | null) => void;
   change: (patch: Partial<Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads'>>) => void;
 }) {
   const [open, toggle] = useState(false);
@@ -78,6 +80,25 @@ export function LineSettings({
       </button>
       {open && (
         <div className="pr-line-sheet" role="group" aria-label="Line appearance">
+          <div className="pr-endpoint-choices">
+            {(['fromPort', 'toPort'] as const).map((key) => (
+              <label key={key}>
+                {key === 'fromPort' ? 'Start side' : 'End side'}
+                <select
+                  aria-label={key === 'fromPort' ? 'Start side' : 'End side'}
+                  value={wire[key] ?? ''}
+                  onChange={(event) => bindSide(key, (event.target.value || null) as ConnectionSide | null)}
+                >
+                  <option value="">Auto</option>
+                  {connectionSides.map((s) => (
+                    <option key={s} value={s}>
+                      {s[0].toUpperCase() + s.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
           <b>Line style</b>
           <div className="pr-line-grid">
             {dashChoices.map(([value, name]) => (

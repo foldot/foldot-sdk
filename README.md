@@ -118,6 +118,27 @@ On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dot
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
 
+### Connect from a side
+
+Set fromPort and toPort in `connectShapes` to choose local sides. Each takes `'top'`, `'right'`, `'bottom'` or `'left'`. On an existing wire, leave the option out to keep the side of an unchanged endpoint. Pass `null` to release one end. The wire record omits the corresponding property for automatic placement.
+
+~~~tsx
+import { Board, connectShapes, connectionPorts, projectScene, shape, type ConnectionRule } from '@foldot/react'
+
+const a = shape('rect', 0, 0)
+const b = shape('ellipse', 460, 110, { angle: 0.18 })
+const board = new Board({version: 1, title: 'Review', shapes: [a, b]})
+const rule: ConnectionRule = ({ fromPort, toPort }) =>
+  fromPort === 'right' && toPort === 'left' ? undefined : 'Use the output and input sides.'
+export const result = connectShapes(board, a.id, b.id, {
+  fromPort: 'right', toPort: 'left', autoRoute: true, rule
+})
+export const handles = connectionPorts(projectScene(board.get().shapes).find(s => s.id === b.id)!)
+board.destroy()
+~~~
+
+A connection rule receives the proposed sides and the previous wire when editing. A rejection leaves the graph and undo history intact. Changing the object on one end resets that side unless you specify a new one. Reversing the wire swaps both sides in one edit. Use `connectionPorts(projectedNode)` for all four locations or `connectionPort(projectedNode, 'top')` for one. Each includes the point and its outward unit vector in board coordinates. [Review loop source](examples/review-loop.mjs) uses fixed sides on a rotated card. Build all three components from main for these fields.
+
 ### Automatic connector routing
 
 On main, use `connectShapes(board, sourceId, targetId, { routing: 'curve', autoRoute: true })`. Set autoRoute on a new wire or use `board.update(edgeId, { autoRoute: true })` on an existing one. The editor enables it on new links. SDK helpers keep the earlier default unless the caller opts in. Straight links ignore this setting.

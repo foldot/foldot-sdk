@@ -2,7 +2,7 @@ import { autoRouting, detourFor, obstacleIndex, type Obstacles } from './obstacl
 import { traceWire, type Endpoints as Ends } from './waypoints';
 import { isPolygon, polygonPoints } from './geometry';
 import { rotatedBounds } from './viewport';
-import type { Shape } from './contract';
+import { connectionSides, type ConnectionSide, type Shape } from './contract';
 
 // A round, open tip. Its vertex sits exactly on the shaft endpoint and both
 // strokes have the same weight. One marker unit equals half a stroke width.
@@ -89,6 +89,27 @@ export function edgePoint(s: Shape, vertical: boolean, sign: number, offset = 0)
   return { x: cx + (vertical ? v : sign * u), y: cy + (vertical ? sign * u : v) };
 }
 
+/** Project a named local side onto the real, rotated outline in page coordinates. */
+export function connectionPort(s: Shape, side: ConnectionSide) {
+  const vertical = side === 'top' || side === 'bottom',
+    sign = side === 'top' || side === 'left' ? -1 : 1;
+  const local = edgePoint({ ...s, angle: 0 }, vertical, sign);
+  const cx = s.x + s.width / 2,
+    cy = s.y + s.height / 2;
+  const c = Math.cos(s.angle),
+    t = Math.sin(s.angle);
+  const normal = { x: (vertical ? -t : c) * sign, y: (vertical ? c : t) * sign };
+  return {
+    side,
+    normal,
+    x: cx + (local.x - cx) * c - (local.y - cy) * t,
+    y: cy + (local.x - cx) * t + (local.y - cy) * c,
+  };
+}
+export function connectionPorts(s: Shape) {
+  return connectionSides.map((side) => connectionPort(s, side));
+}
+
 function direction(a: Shape, b: Shape, ids: ReadonlyMap<string, Shape>, diagram = false) {
   const frame = !diagram && a.parent && ids.get(a.parent);
   if (frame && b.kind === 'frame' && b.x < frame.x)
@@ -114,17 +135,38 @@ export function connectionEnds(
   ids: ReadonlyMap<string, Shape>,
   ports: Ports = {},
   diagram = false,
+  wire?: Pick<Shape, 'fromPort' | 'toPort'>,
 ): Ends {
   const { vertical, sign, below } = direction(a, b, ids, diagram);
   const start = edgePoint(a, vertical, sign, ports.start);
   const end = edgePoint(b, vertical, below === undefined ? -sign : 1, ports.end);
-  return { ...start, tx: end.x, ty: end.y, vertical, below };
+  const first = wire?.fromPort && connectionPort(a, wire.fromPort);
+  const last = wire?.toPort && connectionPort(b, wire.toPort);
+  if (!first && !last) return { ...start, tx: end.x, ty: end.y, vertical, below };
+  const n = vertical ? { x: 0, y: sign } : { x: sign, y: 0 };
+  return {
+    x: first?.x ?? start.x,
+    y: first?.y ?? start.y,
+    tx: last?.x ?? end.x,
+    ty: last?.y ?? end.y,
+    vertical,
+    outgoing: first?.normal ?? n,
+    incoming: last?.normal ?? { x: -n.x, y: -n.y },
+  };
 }
 
 // Rank both ends of a diagram wire together, including opposite directions.
 // Prototype hotspots keep their single outgoing port.
 export function inletOffsets(
-  links: readonly { id: string; from?: string; to?: string; kind?: Shape['kind']; hidden?: boolean }[],
+  links: readonly {
+    id: string;
+    from?: string;
+    to?: string;
+    kind?: Shape['kind'];
+    hidden?: boolean;
+    fromPort?: ConnectionSide;
+    toPort?: ConnectionSide;
+  }[],
   ids: ReadonlyMap<string, Shape>,
   shown: (s: Shape) => boolean = () => true,
 ) {
@@ -146,8 +188,8 @@ export function inletOffsets(
       const position = vertical ? peer.x + peer.width / 2 : peer.y + peer.height / 2;
       groups.get(key)!.ports.push({ id: link.id, side, position, peer: peer.id });
     }
-    if (link.kind === 'wire') add(a, b, 'start', sign);
-    add(b, a, 'end', below === undefined ? -sign : 1);
+    if (link.kind === 'wire' && !link.fromPort) add(a, b, 'start', sign);
+    if (!link.toPort) add(b, a, 'end', below === undefined ? -sign : 1);
   }
   for (const { space, ports } of groups.values()) {
     if (ports.length < 2) continue;
@@ -193,12 +235,12 @@ export function wirePath(
   ports?: Ports,
   blocks?: Obstacles,
 ) {
-  const ends = connectionEnds(a, b, ids, ports, true);
+  const ends = connectionEnds(a, b, ids, ports, true, w);
   const auto = autoRouting(w);
   const bend = (w.routing ?? 'curve') === 'curve' ? ((auto ? undefined : w.bend) ?? ports?.bend ?? 0) : 0;
-  if (auto && blocks) {
+  if ((auto && blocks) || (ends.outgoing && w.routing !== 'straight' && !w.waypoints?.length && !bend)) {
     const direct = traceWire(ends, w.routing, bend, undefined, w.labelPercent, true);
-    const turns = detourFor(w, a, b, ends, direct.samples!, ids, blocks);
+    const turns = detourFor(w, a, b, ends, direct.samples!, ids, auto && blocks ? blocks : () => []);
     return traceWire(ends, w.routing, turns ? 0 : bend, undefined, w.labelPercent, false, turns);
   }
   return routeWire(ends, w.routing, bend, auto ? undefined : w.waypoints, w.labelPercent);

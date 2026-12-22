@@ -3719,3 +3719,28 @@
     display: none;
   }
 }
+.pr-ports circle[data-port]:hover {
+  fill: #295be028;
+}
+.pr-root .pr-endpoint-choices {
+  display: flex;
+  gap: 12px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid #e4e9ef;
+}
+.pr-root .pr-endpoint-choices label {
+  padding: 0;
+  align-items: stretch;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #526174;
+}
+.pr-root .pr-endpoint-choices select {
+  font-size: 13px;
+  border: 1px solid #dfe5ec;
+  color: #182337;
+}

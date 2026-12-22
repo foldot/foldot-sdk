@@ -99,6 +99,12 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
 
+## 固定连线端点
+
+在 main 版的 `connectShapes` 调用中使用 `fromPort` 和 `toPort` 指定对象自身的 top、right、bottom 或 left 边。传入已有 edgeId 时，省略选项保留同一端点的固定边，显式传 null 解除固定。换对象时默认重选，反向时两边对调。连接规则可读取拟使用的两条边，拒绝时不会新增撤销记录。
+
+用 `connectionPorts` 查询投影后对象的四个落点及朝外方向，或用 `connectionPort` 查询单个位置。[可编译示例](README.md#connect-from-a-side)和[Review loop 源码](examples/review-loop.mjs)需要配套的 main 版本。
+
 ## 自动避障
 
 在 main 上使用 `connectShapes(board, from, to, { routing: 'curve', autoRoute: true })`，或用 `board.update(id, { autoRoute: true })` 开启。编辑器对新建曲线和折线默认开启。SDK 创建函数需要显式开启。将当前页可见物体的投影坐标传给 `diagramPaths`。结果中的 `detour` 在无需绕行时为 undefined，绕行时为临时拐点列表，受阻时为 null。请直接渲染 `d`，避免把临时拐点写入画板。[接入示例](README.md#automatic-connector-routing)需要配套的 main 版本。

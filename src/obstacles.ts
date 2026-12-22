@@ -73,8 +73,14 @@ type Step = { x: number; y: number; cost: number; prev?: Step };
 // Sweep from the first attachment to the second. At each column the best
 // path can keep its lane or change lanes along an unobstructed vertical run.
 // A turn penalty keeps a small extra distance preferable to a zigzag.
-function sweep(start: Point, end: Point, blocks: Rect[], top: number, bottom: number) {
-  const lead = Math.min(10, (end.x - start.x) / 4);
+function sweep(
+  start: Point,
+  end: Point,
+  blocks: Rect[],
+  top: number,
+  bottom: number,
+  lead = Math.min(10, (end.x - start.x) / 4),
+) {
   const left = start.x + lead,
     right = end.x - lead;
   const columns = sorted([
@@ -89,13 +95,13 @@ function sweep(start: Point, end: Point, blocks: Rect[], top: number, bottom: nu
   ]);
   let best = ys.map((y): Step | undefined => (y === start.y ? { x: start.x, y, cost: 0 } : undefined));
   let previous = start.x;
-  for (const x of [...columns, end.x]) {
+  for (const [k, x] of [...columns, end.x].entries()) {
     const active = blocks.filter((r) => r.left < x && r.right > previous);
     const walls = active.filter((r) => r.right > x);
     const direct = best.map((state, i) =>
       state && !active.some((r) => r.top < ys[i] && ys[i] < r.bottom) ? state : undefined,
     );
-    if (x === end.x) {
+    if (k === columns.length) {
       let step = direct[ys.indexOf(end.y)];
       if (!step) return;
       const turns: Point[] = [];
@@ -167,7 +173,13 @@ export function detourFor(
     end = project(reverse ? first : last);
   const low = Math.min(start.y, end.y),
     high = Math.max(start.y, end.y);
-  const area = { left: start.x - pad, right: end.x + pad, top: low - 320 - pad, bottom: high + 320 + pad };
+  const margin = ends.outgoing ? 320 + pad : pad;
+  const area = {
+    left: start.x - margin,
+    right: end.x + margin,
+    top: low - 320 - pad,
+    bottom: high + 320 + pad,
+  };
   const orient = (r: Rect): Rect =>
     ends.vertical ? { left: r.top, right: r.bottom, top: r.left, bottom: r.right } : r;
   const source = ancestors(a, ids),
@@ -201,9 +213,28 @@ export function detourFor(
       top: box.top - pad,
       bottom: box.bottom + pad,
     };
-    if (rect.left >= end.x || rect.right <= start.x) continue;
+    if (!ends.outgoing && (rect.left >= end.x || rect.right <= start.x)) continue;
     blocks.push(rect);
     if (!blocked) blocked = path.some((p, i) => i > 0 && crosses(path[i - 1], p, rect));
+  }
+  if (ends.outgoing && ends.incoming) {
+    const dx = last.x - first.x,
+      dy = last.y - first.y;
+    const facing =
+      ends.outgoing.x * dx + ends.outgoing.y * dy > 0 && ends.incoming.x * dx + ends.incoming.y * dy < 0;
+    if (!blocked && facing && w.routing !== 'elbow') return;
+    if (blocks.length > 64) return null;
+    return portTurns(
+      first,
+      last,
+      ends.outgoing,
+      ends.incoming,
+      a,
+      b,
+      blocks.map(orient),
+      frame,
+      w.routing === 'elbow',
+    );
   }
   if (!blocked) return;
   // Bound work for unusually dense corridors. The ordinary route remains editable.
@@ -236,4 +267,97 @@ export function detourFor(
     if (!turns?.length) return null;
   }
   return (reverse ? turns.reverse() : turns).map(project);
+}
+
+// A fixed side can face away from its peer. Exit both endpoint boxes first,
+// then try the same forward search in both axes between the two lead points.
+function portTurns(
+  from: Point,
+  to: Point,
+  out: Point,
+  into: Point,
+  a: Shape,
+  b: Shape,
+  walls: Rect[],
+  frame: Shape | undefined,
+  elbow: boolean,
+): Point[] | null | undefined {
+  if (from.x > to.x || (from.x === to.x && from.y > to.y)) {
+    const reverse = portTurns(to, from, into, out, b, a, walls, frame, elbow);
+    return reverse ? reverse.reverse() : reverse;
+  }
+  const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+  const gap = Math.min(20, distance(from, to) / 6);
+  const box = (s: Shape) => {
+    const r = rotatedBounds(s);
+    return { left: r.x - gap, top: r.y - gap, right: r.x + r.width + gap, bottom: r.y + r.height + gap };
+  };
+  const startBox = box(a),
+    endBox = box(b);
+  function exit(p: Point, normal: Point, r: Rect) {
+    const n = elbow
+      ? Math.abs(normal.x) >= Math.abs(normal.y)
+        ? { x: Math.sign(normal.x), y: 0 }
+        : { x: 0, y: Math.sign(normal.y) }
+      : normal;
+    if (n.x === 0) return { x: p.x, y: n.y > 0 ? r.bottom : r.top };
+    if (n.y === 0) return { x: n.x > 0 ? r.right : r.left, y: p.y };
+    const dx = n.x ? ((n.x > 0 ? r.right : r.left) - p.x) / n.x : Infinity;
+    const dy = n.y ? ((n.y > 0 ? r.bottom : r.top) - p.y) / n.y : Infinity;
+    const k = Math.max(0, Math.min(dx, dy)) + 0.000001;
+    return { x: p.x + n.x * k, y: p.y + n.y * k };
+  }
+  const first = exit(from, out, startBox),
+    last = exit(to, into, endBox);
+  const limit = frame
+    ? {
+        left: frame.x + 4,
+        top: frame.y + 4,
+        right: frame.x + frame.width - 4,
+        bottom: frame.y + frame.height - 4,
+      }
+    : undefined;
+  if (
+    limit &&
+    [first, last].some((p) => p.x < limit.left || p.x > limit.right || p.y < limit.top || p.y > limit.bottom)
+  )
+    return null;
+  if (walls.some((r) => crosses(from, first, r) || crosses(last, to, r))) return null;
+  const obstacles = [startBox, endBox, ...walls];
+  let best: Point[] | undefined,
+    cost = Infinity;
+  for (const vertical of [false, true]) {
+    const project = (p: Point) => (vertical ? { x: p.y, y: p.x } : p);
+    const flipped = project(first).x > project(last).x;
+    const start = project(flipped ? last : first),
+      end = project(flipped ? first : last);
+    const blocks = vertical
+      ? obstacles.map((r) => ({ left: r.top, top: r.left, right: r.bottom, bottom: r.right }))
+      : obstacles;
+    const low = limit ? (vertical ? limit.left : limit.top) : Math.min(start.y, end.y) - 320;
+    const high = limit ? (vertical ? limit.right : limit.bottom) : Math.max(start.y, end.y) + 320;
+    const turns = sweep(start, end, blocks, low, high, 0);
+    if (!turns) continue;
+    const route = [from, first, ...(flipped ? turns.reverse() : turns).map(project), last, to];
+    const clean: Point[] = [];
+    for (const p of route) {
+      const q = clean.at(-1),
+        r = clean.at(-2);
+      if (q && q.x === p.x && q.y === p.y) continue;
+      if (
+        q &&
+        r &&
+        ((r.x === q.x && q.x === p.x) || (r.y === q.y && q.y === p.y)) &&
+        Math.abs(distance(r, q) + distance(q, p) - distance(r, p)) < 1e-7
+      )
+        clean.pop();
+      clean.push(p);
+    }
+    const score = clean.reduce((total, p, i) => (i ? total + distance(p, clean[i - 1]) + 24 : 0), 0);
+    if (score < cost) {
+      best = clean;
+      cost = score;
+    }
+  }
+  return !best ? null : best.length < 3 ? undefined : best.slice(1, -1);
 }

@@ -1,4 +1,12 @@
-import { ancestors, firstSheet, foldedTopics, wire, type Shape } from './contract';
+import {
+  connectionSides,
+  type ConnectionSide,
+  ancestors,
+  firstSheet,
+  foldedTopics,
+  wire,
+  type Shape,
+} from './contract';
 import type { Board } from './model';
 
 export type ConnectionContext = {
@@ -7,6 +15,9 @@ export type ConnectionContext = {
   /** Other diagram edges on this page, excluding the one being changed. */
   wires: readonly Readonly<Shape>[];
   previous?: Readonly<Shape>;
+  /** Proposed endpoint sides after retargeting or reversal. */
+  fromPort?: ConnectionSide;
+  toPort?: ConnectionSide;
 };
 export type ConnectionRule = (context: ConnectionContext) => string | undefined;
 export type ConnectionResult = { ok: true; edge: Shape } | { ok: false; reason: string };
@@ -16,7 +27,15 @@ export function connectShapes(
   board: Board,
   from: string,
   to: string,
-  options: { edgeId?: string; rule?: ConnectionRule; routing?: Shape['routing']; autoRoute?: boolean } = {},
+  options: {
+    edgeId?: string;
+    rule?: ConnectionRule;
+    routing?: Shape['routing'];
+    autoRoute?: boolean;
+    /** Pass null to release an existing side back to automatic placement. */
+    fromPort?: ConnectionSide | null;
+    toPort?: ConnectionSide | null;
+  } = {},
 ): ConnectionResult {
   const data = board.get();
   const ids = new Map(data.shapes.map((s) => [s.id, s]));
@@ -49,11 +68,30 @@ export function connectShapes(
     )
   )
     return reject('Choose visible, unlocked objects.');
+  if ([options.fromPort, options.toPort].some((side) => side != null && !connectionSides.includes(side)))
+    return reject('Choose a valid connection side.');
+  const reversed = previous?.from === to && previous.to === from;
+  const fromPort =
+    options.fromPort !== undefined
+      ? (options.fromPort ?? undefined)
+      : reversed
+        ? previous.toPort
+        : previous?.from === from
+          ? previous.fromPort
+          : undefined;
+  const toPort =
+    options.toPort !== undefined
+      ? (options.toPort ?? undefined)
+      : reversed
+        ? previous.fromPort
+        : previous?.to === to
+          ? previous.toPort
+          : undefined;
   if (options.rule) {
     const wires = data.shapes.filter((s) => s.kind === 'wire' && s !== previous && page(s) === page(source));
     try {
       // The callback cannot mutate a live board through the proposed connection.
-      const problem = options.rule(structuredClone({ source, target, previous, wires }));
+      const problem = options.rule(structuredClone({ source, target, previous, wires, fromPort, toPort }));
       if (problem !== undefined)
         return reject(typeof problem === 'string' && problem.trim() ? problem : 'Connection rejected.');
     } catch {
@@ -63,11 +101,21 @@ export function connectShapes(
   }
   const edge = previous ? { ...previous, from, to } : wire(source, target, options.routing);
   if (!previous && options.autoRoute) edge.autoRoute = true;
-  if (previous?.from === to && previous.to === from) {
+  if (fromPort) edge.fromPort = fromPort;
+  else delete edge.fromPort;
+  if (toPort) edge.toPort = toPort;
+  else delete edge.toPort;
+  if (reversed) {
     if (previous.waypoints) edge.waypoints = [...previous.waypoints].reverse();
     if (previous.labelPercent !== undefined) edge.labelPercent = 100 - previous.labelPercent;
   }
-  if (previous?.from !== from || previous?.to !== to) board.edit([edge]);
+  if (
+    previous?.from !== from ||
+    previous?.to !== to ||
+    previous.fromPort !== fromPort ||
+    previous.toPort !== toPort
+  )
+    board.edit([edge]);
   return { ok: true, edge };
 }
 

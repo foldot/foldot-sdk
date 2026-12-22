@@ -1,7 +1,14 @@
 import type { Shape } from './contract';
 
 export type Point = { x: number; y: number };
-export type Endpoints = Point & { tx: number; ty: number; vertical?: boolean; below?: number };
+export type Endpoints = Point & {
+  tx: number;
+  ty: number;
+  vertical?: boolean;
+  below?: number;
+  outgoing?: Point;
+  incoming?: Point;
+};
 const subdivisions = 24;
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 const mix = (a: Point, b: Point, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -26,7 +33,7 @@ export function traceWire(
   const vertices = [start, ...points, end];
   const grips: Point[] = [];
   const samples = [start];
-  const sample = measure || points.length > 0 || labelPercent !== undefined || !!detour;
+  const sample = !!ends.outgoing || measure || points.length > 0 || labelPercent !== undefined || !!detour;
   let d = 'M ' + x + ' ' + y;
   const line = (p: Point, axis?: 'H' | 'V') => {
     d += axis === 'H' ? ' H ' + p.x : axis === 'V' ? ' V ' + p.y : ' L ' + p.x + ' ' + p.y;
@@ -54,6 +61,11 @@ export function traceWire(
       next = vertices[i + 1];
     if (!prev || !next) {
       const n = prev ?? next;
+      const normal = prev ? ends.incoming : ends.outgoing;
+      if (normal) {
+        const scale = distance(n, here) * 0.38 * (prev ? -1 : 1);
+        return point(normal.x * scale, normal.y * scale);
+      }
       const main = vertical ? n.y - here.y : n.x - here.x;
       const side = vertical ? ty - y : tx - x;
       const size =
@@ -79,11 +91,25 @@ export function traceWire(
       const radius = routing === 'curve' ? Math.min(32, before / 2, after / 2) : 0;
       const enter = radius ? mix(c, prev, radius / before) : c;
       const leave = radius ? mix(c, next, radius / after) : c;
-      if (distance(enter, last) > 0.00001) line(enter, enter.y === last.y ? 'H' : 'V');
+      if (distance(enter, last) > 0.00001)
+        line(enter, enter.y === last.y ? 'H' : enter.x === last.x ? 'V' : undefined);
       if (radius) cubic(enter, mix(enter, c, 0.55228475), mix(leave, c, 0.55228475), leave);
       last = leave;
     }
-    line(end, last.y === end.y ? 'H' : 'V');
+    line(end, last.y === end.y ? 'H' : last.x === end.x ? 'V' : undefined);
+  } else if (routing === 'curve' && !via.length && ends.outgoing && ends.incoming) {
+    const len = distance(start, end) * 0.42;
+    const c = point(x + ends.outgoing.x * len, y + ends.outgoing.y * len);
+    const h = point(tx + ends.incoming.x * len, ty + ends.incoming.y * len);
+    // Split at the natural midpoint so a drag keeps both endpoint tangents.
+    const delta = point(((c.x - x + h.x - tx) * 3) / 8, ((c.y - y + h.y - ty) * 3) / 8);
+    const join = point(mid.x + delta.x, mid.y + delta.y);
+    if (bend) {
+      const u = point((tx - x + h.x - c.x) / 8, (ty - y + h.y - c.y) / 8);
+      cubic(start, mix(start, c, 0.5), point(join.x - u.x, join.y - u.y), join);
+      cubic(join, point(join.x + u.x, join.y + u.y), mix(h, end, 0.5), end);
+    } else cubic(start, c, h, end);
+    grips.push(join);
   } else if (routing === 'curve' && !via.length) {
     // Preserve the single-bend route when there are no explicit waypoints.
     const main = vertical ? ty - y : tx - x;
@@ -109,8 +135,20 @@ export function traceWire(
         cubic(a, point(a.x + u.x, a.y + u.y), point(b.x - v.x, b.y - v.y), b);
         grips.push(samples[samples.length - 1 - subdivisions / 2]);
       } else {
+        const firstVertical =
+          i === 1 && ends.outgoing ? Math.abs(ends.outgoing.y) > Math.abs(ends.outgoing.x) : !!vertical;
+        const lastVertical =
+          i === vertices.length - 1 && ends.incoming
+            ? Math.abs(ends.incoming.y) > Math.abs(ends.incoming.x)
+            : !!vertical;
         if (routing === 'straight') line(b);
-        else if (vertical) {
+        else if (firstVertical !== lastVertical) {
+          const corner = firstVertical ? point(a.x, b.y) : point(b.x, a.y);
+          line(corner, firstVertical ? 'V' : 'H');
+          line(b, firstVertical ? 'H' : 'V');
+          grips.push(corner);
+          continue;
+        } else if (firstVertical) {
           line(point(a.x, m.y), 'V');
           line(point(b.x, m.y), 'H');
           line(b, 'V');
@@ -140,9 +178,11 @@ export function traceWire(
   }
   if (detour) grips.push(atPercent(50));
   const label =
-    (via.length || detour || labelPercent !== undefined) && length ? atPercent(labelPercent ?? 50) : mid;
+    (via.length || detour || ends.outgoing || labelPercent !== undefined) && length
+      ? atPercent(labelPercent ?? 50)
+      : mid;
   let bounds;
-  if (via.length || detour) {
+  if (via.length || detour || ends.outgoing) {
     const xs = samples.map((p) => p.x),
       ys = samples.map((p) => p.y);
     const left = Math.min(...xs),
@@ -160,7 +200,7 @@ export function traceWire(
     grips,
     bounds,
     length:
-      via.length || measure || detour
+      via.length || measure || detour || ends.outgoing
         ? length
         : routing === 'elbow'
           ? Math.abs(tx - x) + Math.abs(ty - y)
