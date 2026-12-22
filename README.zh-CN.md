@@ -93,6 +93,12 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 用 `orderedAssignment` 组合赋值、加减或布尔切换。用 `branchCondition` 设置全部满足（all）或任一满足（any），匹配时进入主目标，否则走备用目标。读取已有文档可用 `assignmentSteps` 和 `conditionTests`。自定义播放器需检查 valid，再一次应用 writes 中的全部值。某一步失败时不会提交部分结果。作者可在 Player 开启 inspectVariables 试填值，默认关闭。详见[可编译的接入示例](README.md#ordered-actions-and-compound-conditions)。
 
+## 线型和键盘操作
+
+用 `board.update(edge.id, { dash: 'dash-dot', weight: 3, stroke: '#008575', arrowheads: 'both' })` 设置双向点划线。直线、贝塞尔曲线和折线共享这些样式。箭头独立绘制，保持实线。详见[可用选项](README.md#wire-styling-and-keyboard-access)。
+
+宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
+
 ## 贝塞尔连线
 
 用 `board.update(edge.id, { bend: -44 })` 调整曲线中点。横向连线正值向下，纵向连线正值向右，单位是画布坐标。零值固定在正中，设成 `undefined` 恢复自动分流。直线和折线会保留这个值。编辑器、播放器和 SVG 导出使用相同的路径计算。外部应用可用 [diagramPaths](README.md#editable-diagram-paths) 获取每条连线的路径、端点和标签坐标。可运行[印刷审稿示例](examples/print-desk.mjs)生成对应画板。协作时请一起升级编辑器和服务端。

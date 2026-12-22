@@ -231,7 +231,8 @@ export type Shape = {
   sides?: number;
   innerRadius?: number;
   stroke?: string;
-  dash?: 'solid' | 'dashed' | 'dotted';
+  dash?: 'solid' | 'dashed' | 'dotted' | 'short-dash' | 'long-dash' | 'dash-dot';
+  arrowheads?: 'end' | 'both' | 'none';
   reverse?: boolean;
   flip?: boolean;
   outline?: boolean;
@@ -363,7 +364,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing bend replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing bend replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -689,7 +690,11 @@ export function validate(data: DocumentData) {
       (s.innerRadius !== undefined &&
         (s.kind !== 'star' || !number(s.innerRadius) || s.innerRadius < 0.05 || s.innerRadius > 0.95)) ||
       (s.stroke !== undefined && !color(s.stroke)) ||
-      (s.dash !== undefined && !['solid', 'dashed', 'dotted'].includes(s.dash)) ||
+      (s.dash !== undefined &&
+        !['solid', 'dashed', 'dotted'].includes(s.dash) &&
+        (s.kind !== 'wire' || !['short-dash', 'long-dash', 'dash-dot'].includes(s.dash))) ||
+      (s.arrowheads !== undefined &&
+        (s.kind !== 'wire' || !['end', 'both', 'none'].includes(s.arrowheads))) ||
       (s.weight !== undefined && (!number(s.weight) || s.weight < 1 || s.weight > 40)) ||
       [s.parent, s.to, s.style, s.component, s.page, s.group].some((k) => k !== undefined && !key(k)) ||
       [s.horizontal, s.vertical].some((c) => c !== undefined && !constraints.includes(c)) ||

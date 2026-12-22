@@ -16,11 +16,11 @@ export const arrowTip = {
 };
 export const tipPath = 'M 3 1.5 L 10 6 L 3 10.5';
 
-export function svgArrowTip() {
-  const attributes = Object.entries(arrowTip)
+export function svgArrowTip(id = 'arrow', color = linkColor, both = false) {
+  const attributes = Object.entries(both ? { ...arrowTip, orient: 'auto-start-reverse' } : arrowTip)
     .map(([k, v]) => k + '="' + v + '"')
     .join(' ');
-  return `<marker id="arrow" ${attributes}><path d="${tipPath}" fill="none" stroke="${linkColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
+  return `<marker id="${id}" ${attributes}><path d="${tipPath}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
 }
 
 type Ends = { x: number; y: number; tx: number; ty: number; vertical?: boolean; below?: number };
@@ -252,4 +252,38 @@ export function bendBounds(paths: ReturnType<typeof diagramPaths>) {
 export function dashLength({ x, y, tx, ty, below }: Ends) {
   const length = below !== undefined ? Math.abs(tx - x) + 2 * below - y - ty : Math.hypot(tx - x, ty - y);
   return 12 * Math.max(1, Math.round(length / 12));
+}
+
+// Dash runs use stroke-width units. Center a painted run on the start and
+// choose a whole number of periods so each tip meets a painted endpoint.
+export const patterns = {
+  solid: [],
+  dotted: [0.08, 2.4],
+  'short-dash': [2, 2.5],
+  dashed: [4, 3],
+  'long-dash': [8, 4],
+  'dash-dot': [5, 2.5, 0.08, 2.5],
+};
+export function wirePaint(s: Shape, path: ReturnType<typeof wirePath>, zoom = 1, selected = false) {
+  const { x, y, mx, my, tx, ty } = path;
+  const stroke =
+    s.stroke && /^#[0-9a-f]{6}$/i.test(s.stroke) ? s.stroke : selected ? selectedLinkColor : linkColor;
+  const strokeWidth = ((s.weight ?? 2) + (selected ? 0.5 : 0)) / zoom;
+  const pattern = patterns[s.dash ?? 'solid'].map((n) => n * strokeWidth);
+  const period = pattern.reduce((a, b) => a + b, 0);
+  const length =
+    s.routing === 'elbow'
+      ? Math.abs(tx - x) + Math.abs(ty - y)
+      : Math.hypot(mx - x, my - y) + Math.hypot(tx - mx, ty - my);
+  return {
+    stroke,
+    strokeWidth,
+    ...(period
+      ? {
+          strokeDasharray: pattern.join(' '),
+          strokeDashoffset: pattern[0] / 2,
+          pathLength: period * Math.max(1, Math.round(length / period)),
+        }
+      : {}),
+  };
 }

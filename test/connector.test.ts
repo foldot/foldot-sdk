@@ -230,3 +230,41 @@ test('manual wire bends merge with a concurrent label, preserve position on reve
   assert.equal(reopened.query({ kind: 'wire' })[0].bend, 61);
   for (const doc of [board, peer, reopened]) doc.destroy();
 });
+
+test('all route and dash combinations round-trip and export with colored, oriented markers', () => {
+  const a = shape('rect', 12, 20),
+    b = shape('ellipse', 440, 200);
+  for (const route of ['curve', 'straight', 'elbow'] as const)
+    for (const dash of ['solid', 'dotted', 'short-dash', 'dashed', 'long-dash', 'dash-dot'] as const)
+      for (const arrowheads of ['both', 'end', 'none'] as const) {
+        const edge = { ...wire(a, b, route), stroke: '#d30867', weight: 4, dash, arrowheads, bend: 37 };
+        const board = new Board({ version: 1, title: 'Links', shapes: [a, b, edge] });
+        const copy = new Board(board.graph());
+        const current = copy.query({ kind: 'wire' })[0];
+        assert.deepEqual(
+          [current.dash, current.arrowheads, current.stroke, current.routing, current.weight],
+          [dash, arrowheads, '#d30867', route, 4],
+        );
+        const { svg } = vector(copy.get().shapes);
+        assert.equal(svg.includes('stroke-dasharray'), dash !== 'solid');
+        assert.equal(svg.includes('marker-start='), arrowheads === 'both');
+        assert.equal(svg.includes('marker-end='), arrowheads !== 'none');
+        assert.equal(svg.includes('auto-start-reverse'), arrowheads === 'both');
+        assert.ok(svg.includes('stroke="#d30867" stroke-width="4"'));
+        board.destroy();
+        copy.destroy();
+      }
+});
+test('connector-only settings reject invalid values and never change other kinds', () => {
+  const a = shape('rect', 12, 20),
+    b = shape('ellipse', 440, 200);
+  const edge = wire(a, b);
+  const board = new Board({ version: 1, title: 'Links', shapes: [a, b, edge] });
+  const before = board.graph();
+  assert.throws(() => board.update(a.id, { dash: 'dash-dot' }));
+  assert.throws(() => board.update(a.id, { arrowheads: 'end' }));
+  assert.throws(() => board.update(edge.id, { dash: 'bad' as never }));
+  assert.throws(() => board.update(edge.id, { arrowheads: 'bad' as never }));
+  assert.deepEqual(board.graph(), before);
+  board.destroy();
+});

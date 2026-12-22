@@ -5,6 +5,7 @@ import {
   aroundRow,
   linkColor,
   svgArrowTip,
+  wirePaint,
   inletOffsets,
   edgePoint,
   diagramPaths,
@@ -409,11 +410,23 @@ export function vector(
       )
       .join('') +
     connections
-      .map((s) => {
+      .map((s, index) => {
         const path = routes.get(s.id);
         if (!path) return '';
+        const paint = wirePaint(s, path);
+        const both = s.arrowheads === 'both';
+        const custom = both || !!s.stroke;
+        const id = custom ? 'wire-' + index : 'arrow';
+        const marker =
+          s.arrowheads === 'none'
+            ? ''
+            : ` marker-end="url(#${id})"` + (both ? ` marker-start="url(#${id})"` : '');
+        const dash = paint.strokeDasharray
+          ? ` stroke-dasharray="${paint.strokeDasharray}" stroke-dashoffset="${paint.strokeDashoffset}" pathLength="${paint.pathLength}"`
+          : '';
         return (
-          `<path fill="none" stroke="${linkColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" d="${path.d}"/>` +
+          (custom && marker ? svgArrowTip(id, paint.stroke, both) : '') +
+          `<path fill="none" stroke="${paint.stroke}" stroke-width="${paint.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${marker}${dash} d="${path.d}"/>` +
           (s.text
             ? `<text x="${path.mx}" y="${path.my}" dominant-baseline="middle" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" fill="#302858" stroke="white" stroke-width="6" paint-order="stroke">${esc(s.text)}</text>`
             : '')

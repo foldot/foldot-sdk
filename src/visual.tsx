@@ -1,4 +1,4 @@
-import { arrowTip, tipPath, linkColor } from './connector';
+import { arrowTip, tipPath, linkColor, wirePaint, type wirePath } from './connector';
 import { compoundPath } from './boolean';
 import { paintCSS, gradientGeometry } from './paint';
 import { useId } from 'react';
@@ -221,9 +221,9 @@ export function box(s: Shape) {
   };
 }
 
-export function ArrowMarker({ id, color = linkColor }: { id: string; color?: string }) {
+export function ArrowMarker({ id, color = linkColor, both }: { id: string; color?: string; both?: boolean }) {
   return (
-    <marker id={id} {...arrowTip}>
+    <marker id={id} {...arrowTip} orient={both ? 'auto-start-reverse' : 'auto'}>
       <path
         d={tipPath}
         fill="none"
@@ -233,5 +233,43 @@ export function ArrowMarker({ id, color = linkColor }: { id: string; color?: str
         strokeLinejoin="round"
       />
     </marker>
+  );
+}
+
+export function DiagramLine({
+  wire,
+  path,
+  marker,
+  selected = false,
+  zoom = 1,
+}: {
+  wire: Shape;
+  path: ReturnType<typeof wirePath>;
+  marker: string;
+  selected?: boolean;
+  zoom?: number;
+}) {
+  const local = useId();
+  const both = wire.arrowheads === 'both';
+  const custom = both || !!wire.stroke;
+  const props = wirePaint(wire, path, zoom, selected);
+  const tip = wire.arrowheads === 'none' ? undefined : 'url(#' + (custom ? local : marker) + ')';
+  return (
+    <>
+      {custom && tip && (
+        <defs>
+          <ArrowMarker id={local} color={props.stroke} both={both} />
+        </defs>
+      )}
+      <path
+        d={path.d}
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        {...props}
+        markerStart={both ? tip : undefined}
+        markerEnd={tip}
+      />
+    </>
   );
 }

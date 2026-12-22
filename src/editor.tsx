@@ -1,4 +1,6 @@
-import { ArrowMarker } from './visual';
+import { LineSettings, dashChoices, ends } from './line-settings';
+import { ShortcutGuide, KeyTips } from './shortcuts';
+import { ArrowMarker, DiagramLine } from './visual';
 import {
   diagramPaths,
   bendBounds,
@@ -251,21 +253,23 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['erase', 'Eraser', Eraser, 'E'],
   ['laser', 'Laser pointer', Laser, 'K'],
   ['diamond', 'Diamond', Diamond, 'D'],
-  ['triangle', 'Triangle', Triangle, ''],
-  ['polygon', 'Polygon', Hexagon, ''],
-  ['star', 'Star', Star, ''],
-  ['chevron', 'Chevron', ChevronRight, ''],
-  ['callout', 'Callout', MessageSquare, ''],
-  ['line', 'Line', Minus, ''],
+  ['triangle', 'Triangle', Triangle, 'Shift T'],
+  ['polygon', 'Polygon', Hexagon, 'Shift P'],
+  ['star', 'Star', Star, 'Shift S'],
+  ['chevron', 'Chevron', ChevronRight, 'Shift V'],
+  ['callout', 'Callout', MessageSquare, 'Shift B'],
+  ['line', 'Line', Minus, 'Shift L'],
   ['arrow', 'Arrow', ArrowUpRight, 'A'],
   ['frame', 'Frame', Frame, 'F'],
   ['button', 'Button', RectangleHorizontal, 'B'],
   ['connect', 'Connect', MoveUpRight, 'L'],
-  ['table', 'Table', Table2, ''],
-  ['topic', 'Mind map', Network, ''],
+  ['table', 'Table', Table2, 'Shift G'],
+  ['topic', 'Mind map', Network, 'Shift M'],
   ['comment', 'Add comment', MessageCircle, 'C'],
-  ['image', 'Image', ImagePlus, ''],
+  ['image', 'Image', ImagePlus, 'I'],
 ];
+const chord = (event: KeyboardEvent) =>
+  (event.shiftKey ? 'Shift ' : '') + (event.code === 'Digit0' ? '0' : event.key.toUpperCase());
 const colors = ['#ffe893', '#ffb19b', '#dbd5ff', '#9be6d1', '#b0d7ff', '#ffffff', '#5346df', '#152f32'];
 const center = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
 type Point = { x: number; y: number; pressure?: number };
@@ -426,6 +430,11 @@ export function Foldot({
   const activePath = activeWire && routes.get(activeWire.id);
   const [bending, previewBend] = useState<number>();
   const bendValue = bending ?? activePath?.bend ?? 0;
+  function styleWire(patch: Partial<Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads' | 'routing'>>) {
+    if (!activeWire) return;
+    const current = board.get().shapes.find((s) => s.id === activeWire.id);
+    if (current && !current.locked && !current.hidden) board.update(current.id, patch);
+  }
   function setBend(w: Shape, bend?: number) {
     const current = board.get().shapes.find((s) => s.id === w.id);
     if (
@@ -436,10 +445,10 @@ export function Foldot({
       current.to !== w.to ||
       current.routing !== w.routing ||
       current.bend !== w.bend ||
-      current.bend === bend
+      (current.bend === bend && current.routing !== 'straight')
     )
       return;
-    board.update(w.id, { bend });
+    board.update(w.id, { bend, routing: 'curve' });
   }
   const comments = useMemo(
     () => rawComments.map((s) => (s.anchor ? { ...s, ...pinLocation(s, ids) } : s)),
@@ -2058,6 +2067,11 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (!play && !drag.current && !mod && !e.altKey && key === 'f1') {
+        e.preventDefault();
+        openPanel('help');
+        return;
+      }
       if (e.key === 'Alt' && !drag.current) measure(hoverId.current);
       if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && !play) {
         e.preventDefault();
@@ -2143,6 +2157,16 @@ export function Foldot({
         openPanel('palette');
         return;
       }
+      if (!drag.current && !e.altKey && mod && ['-', '=', '+'].includes(key)) {
+        e.preventDefault();
+        zoomStep(key === '-' ? -1 : 1);
+        return;
+      }
+      if (!drag.current && !mod && e.altKey && e.code === 'Digit2') {
+        e.preventDefault();
+        if (pickedScene.length) fit(pickedScene);
+        return;
+      }
       if (mod && key === '0') {
         e.preventDefault();
         zoom(1 / z);
@@ -2220,6 +2244,32 @@ export function Foldot({
         return;
       }
       if (mod || e.altKey) return;
+      if (
+        !drag.current &&
+        (key !== 'enter' || !(e.target as HTMLElement).closest('button,summary,a[href]')) &&
+        activeWire &&
+        !activeWire.locked &&
+        activePath
+      ) {
+        const command = wireCommands.find((a) => a.hint === chord(e));
+        if (command) {
+          e.preventDefault();
+          if (!e.repeat || key === '[' || key === ']') command.run();
+          return;
+        }
+      }
+      if (
+        key === 'enter' &&
+        e.shiftKey &&
+        frames.length &&
+        !drag.current &&
+        !(e.target as HTMLElement).closest('button,a,summary')
+      ) {
+        e.preventDefault();
+        panelTo('');
+        show({ start: selectedFrame });
+        return;
+      }
       if (key === 'backspace' || key === 'delete') {
         e.preventDefault();
         if (activeWire && !activeWire.locked) {
@@ -2256,15 +2306,32 @@ export function Foldot({
         setEd(only.id);
         return;
       }
-      if (key === 'm') {
+      if (drag.current) return;
+      if (['pageup', 'pagedown'].includes(key) && picked.length && !locked) {
+        e.preventDefault();
+        order(key === 'pageup', !e.shiftKey);
+        return;
+      }
+      if (!e.shiftKey && key === 's') {
+        e.preventDefault();
+        openPanel('shapes');
+        return;
+      }
+      if (!e.shiftKey && key === 'g') {
+        e.preventDefault();
+        cycleGrid();
+        return;
+      }
+      if (key === 'm' && !e.shiftKey) {
         toggleMap(!overview);
         return;
       }
-      if (key === 'n' || key === 'f') {
+      if (!e.shiftKey && (key === 'n' || key === 'f')) {
         openPanel(key === 'n' ? 'note' : 'frame');
         return;
       }
       if (key === '?' || key === '/') {
+        e.preventDefault();
         openPanel('help');
         return;
       }
@@ -2273,8 +2340,12 @@ export function Foldot({
         return;
       }
       if (key === '1') fit();
-      const t = tools.find((t) => t[3] && t[3].toLowerCase() === key);
-      if (t) mode(t[0]);
+      const t = tools.find((t) => t[3] === chord(e));
+      if (t) {
+        e.preventDefault();
+        if (t[0] === 'image') file.current?.click();
+        else mode(t[0]);
+      }
     };
   });
   useLayoutEffect(() => {
@@ -2424,13 +2495,15 @@ export function Foldot({
                 ]
               : []),
           ]),
-          ...(commands ?? []).map((c) => ({
-            label: c.label,
-            disabled: c.enabled ? !c.enabled(ctx) : false,
-            run: () => {
-              runCommand(c.id);
-            },
-          })),
+          ...(commands ?? [])
+            .filter((c) => panel === 'palette' || !c.paletteOnly)
+            .map((c) => ({
+              label: c.label,
+              disabled: c.enabled ? !c.enabled(ctx) : false,
+              run: () => {
+                runCommand(c.id);
+              },
+            })),
         ];
   const toggle = (id: string) => () => openPanel(id);
   const choice = (t: Tool) => () => mode(t);
@@ -2513,6 +2586,72 @@ export function Foldot({
   const sizeText = (delta: number) => {
     if (only) patch({ size: Math.min(300, Math.max(6, only.size + delta)) });
   };
+  const cycleGrid = () => changeGrid(grid === 'plain' ? 'grid' : grid === 'grid' ? 'dots' : 'plain');
+  const bendBy = (delta: number) => {
+    if (!activeWire || !activePath) return;
+    setBend(activeWire, Math.max(-10000, Math.min(10000, activePath.bend + delta)));
+  };
+  const wireCommands: QuickAction[] =
+    activeWire && activePath && !activeWire.locked
+      ? [
+          ...(['straight', 'curve', 'elbow'] as const).map((routing, i) => ({
+            label: 'Connector · ' + routing,
+            hint: String(i + 1),
+            run: () => styleWire({ routing }),
+          })),
+          {
+            label: 'Edit connector label',
+            hint: 'Enter',
+            run: () => {
+              const field = root.current?.querySelector<HTMLInputElement>(
+                '.pr-routing input[aria-label="Connector label"]',
+              );
+              field?.focus();
+              field?.select();
+            },
+          },
+          {
+            label: 'Reverse connector',
+            hint: 'Shift R',
+            run: () => changeConnection(activeWire.to!, activeWire.from!, activeWire.id),
+          },
+          {
+            label: 'Cycle line pattern',
+            hint: 'Shift D',
+            run: () =>
+              styleWire({
+                dash: dashChoices[
+                  (dashChoices.findIndex(([k]) => k === (activeWire.dash ?? 'solid')) + 1) %
+                    dashChoices.length
+                ][0],
+              }),
+          },
+          {
+            label: 'Cycle arrowheads',
+            hint: 'Shift E',
+            run: () =>
+              styleWire({
+                arrowheads:
+                  ends[
+                    (ends.findIndex(([k]) => k === (activeWire.arrowheads ?? 'end')) + 1) % ends.length
+                  ][0],
+              }),
+          },
+          { label: 'Decrease bend', hint: '[', run: () => bendBy(-10) },
+          { label: 'Increase bend', hint: ']', run: () => bendBy(10) },
+          { label: 'Reset bend', hint: 'Shift 0', run: () => setBend(activeWire) },
+          ...dashChoices.map(([dash, label]) => ({
+            label: 'Line style · ' + label,
+            run: () => styleWire({ dash }),
+          })),
+          ...ends.map(([arrowheads, label]) => ({
+            label: 'Arrowheads · ' + label,
+            run: () => styleWire({ arrowheads }),
+          })),
+        ]
+      : [];
+  const saveNative = () =>
+    download(new Blob([JSON.stringify(board.graph())], { type: 'application/json' }), name + '.foldot');
   const name = doc.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff -]/g, '').slice(0, 90) || 'Foldot';
   return (
     <div
@@ -2655,7 +2794,11 @@ export function Foldot({
           if ((e.target as Element).closest('[data-foldot-control]')) return;
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
           const { wire, wireLabel, bend } = (e.target as HTMLElement).dataset;
-          if (bend) return;
+          if (bend) {
+            if (activeWire?.id === bend && !activeWire.locked && activeWire.routing !== 'straight')
+              setBend(activeWire);
+            return;
+          }
           if (wire || wireLabel) {
             const field = root.current?.querySelector<HTMLInputElement>(
               '.pr-routing input[aria-label="Connector label"]',
@@ -3108,17 +3251,17 @@ export function Foldot({
                   wireDrag.side === 'end' ? target : b,
                   ids,
                 );
-              } else if (active && bending !== undefined) route = routeWire(route, w.routing, bending);
+              } else if (active && bending !== undefined) route = routeWire(route, 'curve', bending);
               const { d: path, x, y, tx, ty, mx, my, vertical } = route;
               const selectable = !port && !drawing && ['pan', 'select'].includes(tool);
               return (
                 <g key={w.id}>
-                  <path
-                    d={path}
-                    fill="none"
-                    stroke={active ? selectedLinkColor : linkColor}
-                    strokeWidth={(active ? 2.5 : 2) / z}
-                    markerEnd={'url(#' + arrow + (active ? '-selected' : '') + ')'}
+                  <DiagramLine
+                    wire={w}
+                    path={route}
+                    zoom={z}
+                    selected={active}
+                    marker={arrow + (active ? '-selected' : '')}
                   />
                   <path
                     data-wire={w.id}
@@ -3148,7 +3291,7 @@ export function Foldot({
                       {w.text}
                     </text>
                   )}
-                  {active && !w.locked && (w.routing ?? 'curve') === 'curve' && !wireDrag && (
+                  {active && !w.locked && w.routing !== 'elbow' && !wireDrag && (
                     <g transform={`translate(${mx} ${my - (w.text ? 9 + 14 / z : 0)}) scale(${1 / z})`}>
                       <circle r={5} fill={selectedLinkColor} stroke="white" strokeWidth={2} />
                       <circle
@@ -3404,13 +3547,35 @@ export function Foldot({
           {(['curve', 'straight', 'elbow'] as const).map((route) => (
             <button
               key={route}
+              aria-label={route}
+              title={route[0].toUpperCase() + route.slice(1)}
               aria-pressed={(activeWire.routing ?? 'curve') === route}
-              onClick={() => board.update(activeWire.id, { routing: route })}
+              onClick={() => styleWire({ routing: route })}
             >
-              {route}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d={
+                    route === 'straight'
+                      ? 'M3 19 21 5'
+                      : route === 'elbow'
+                        ? 'M3 19H12V5H21'
+                        : 'M3 19C15 19 9 5 21 5'
+                  }
+                />
+              </svg>
             </button>
           ))}
-          {activePath && (activeWire.routing ?? 'curve') === 'curve' && (
+          <em />
+          <LineSettings key={activeWire.id} wire={activeWire} change={styleWire} />
+          <em />
+          {activePath && activeWire.routing !== 'elbow' && (
             <>
               <label>
                 Bend
@@ -3437,7 +3602,7 @@ export function Foldot({
               </label>
               <Btn
                 label="Reset connector bend"
-                disabled={activeWire.bend === undefined}
+                disabled={activeWire.bend === undefined || activeWire.routing === 'straight'}
                 run={() => setBend(activeWire)}
               >
                 <RotateCcw />
@@ -3569,14 +3734,60 @@ export function Foldot({
             ...tools
               .filter((t) => t[0] !== 'image')
               .map(([id, label, , hint]) => ({ label, hint, run: choice(id) })),
-            { label: 'Upload image', run: () => file.current?.click() },
+            { label: 'Upload image', hint: 'I', run: () => file.current?.click() },
+            { label: 'Shapes and lines', hint: 'S', run: toggle('shapes') },
+            { label: 'Keyboard shortcuts', hint: 'F1', run: toggle('help') },
+            { label: 'Cycle grid', hint: 'G', run: cycleGrid },
+            { label: 'Minimap', hint: 'M', run: () => toggleMap(!overview) },
+            { label: 'Zoom and navigation', run: toggle('navigation') },
+            { label: 'Actual size', hint: 'Ctrl 0', run: () => zoom(1 / z) },
+            { label: 'Toggle full screen', run: full },
+            { label: 'Present', disabled: !frames.length, run: () => show({ start: selectedFrame }) },
+            { label: 'Comments', run: toggle('comments') },
+            { label: 'Formats', run: toggle('formats') },
+            { label: 'Pen settings', run: toggle('path') },
+            { label: 'Create prototype', disabled: !canPrototype(picked), run: createPrototype },
+            {
+              label: 'Select all',
+              hint: 'Ctrl A',
+              run: () => {
+                chooseWire(undefined);
+                select(doc.shapes.map((s) => s.id));
+              },
+            },
+            { label: locked ? 'Unlock' : 'Lock', hint: 'Ctrl Shift L', disabled: !picked.length, run: lock },
+            {
+              label: 'Group',
+              hint: 'Ctrl G',
+              disabled: locked || !canArrange,
+              run: () => board.edit(makeGroup(picked, false)),
+            },
+            {
+              label: 'Ungroup',
+              hint: 'Ctrl Shift G',
+              disabled: locked || !picked.some((s) => s.group),
+              run: () => board.edit(makeGroup(picked, true)),
+            },
+            {
+              label: 'Bring to front',
+              hint: 'PageUp',
+              disabled: locked || !picked.length,
+              run: () => order(true, true),
+            },
+            {
+              label: 'Send to back',
+              hint: 'PageDown',
+              disabled: locked || !picked.length,
+              run: () => order(false, true),
+            },
+            ...wireCommands,
             {
               label: interfaceVisible ? 'Hide interface' : 'Show interface',
               hint: 'Ctrl \\',
               run: () => setInterfaceVisible(!interfaceVisible),
             },
             { label: 'Layers', hint: 'Alt O', run: toggle('layers') },
-            { label: 'Find and replace', run: toggle('find') },
+            { label: 'Find and replace', hint: 'Ctrl F', run: toggle('find') },
             { label: 'Components', run: toggle('library') },
             ...(votes ? [{ label: 'Voting', run: toggle('vote') }] : []),
             { label: 'Timer', run: toggle('timer') },
@@ -3588,15 +3799,28 @@ export function Foldot({
               disabled: !canAutoLayout,
               run: () => wrapFrame(true),
             },
-            { label: 'Copy style', disabled: !only, run: copyAppearance },
-            { label: 'Paste style', disabled: locked || !appearance || !picked.length, run: pasteAppearance },
-            { label: 'Fit all', run: () => fit() },
-            { label: 'Zoom to selection', disabled: !picked.length, run: () => fit(pickedScene) },
-            { label: 'Undo', disabled: !board.canUndo(), run: () => historyStep(false) },
-            { label: 'Redo', disabled: !board.canRedo(), run: () => historyStep(true) },
-            { label: 'Duplicate', disabled: !picked.length || locked, run: duplicate },
+            { label: 'Copy style', hint: 'Ctrl Alt C', disabled: !only, run: copyAppearance },
+            {
+              label: 'Paste style',
+              hint: 'Ctrl Alt V',
+              disabled: locked || !appearance || !picked.length,
+              run: pasteAppearance,
+            },
+            { label: 'Fit all', hint: 'Shift 1', run: () => fit() },
+            {
+              label: 'Zoom to selection',
+              hint: 'Shift 2',
+              disabled: !picked.length,
+              run: () => fit(pickedScene),
+            },
+            { label: 'Undo', hint: 'Ctrl Z', disabled: !board.canUndo(), run: () => historyStep(false) },
+            { label: 'Redo', hint: 'Ctrl Shift Z', disabled: !board.canRedo(), run: () => historyStep(true) },
+            { label: 'Duplicate', hint: 'Ctrl D', disabled: !picked.length || locked, run: duplicate },
             { label: 'Properties', disabled: !picked.length, run: toggle('properties') },
             { label: 'Export', run: toggle('export') },
+            { label: 'Save .foldot', run: saveNative },
+            { label: 'Export SVG', run: () => downloadPicture(false) },
+            { label: 'Export PNG', run: () => downloadPicture(true) },
             ...pluginActions,
           ]}
         />
@@ -4131,51 +4355,16 @@ export function Foldot({
           hideInterface={() => setInterfaceVisible(false)}
         />
       )}
+      <KeyTips root={root} />
       {panel === 'help' && (
-        <div className="pr-pop pr-help">
-          <header>
-            <b>Keyboard shortcuts</b>
-            <Btn label="Close help" run={toggle('help')}>
-              <X />
-            </Btn>
-          </header>
-          {tools
-            .filter((t) => t[3])
-            .map(([t, label, Icon, k]) => (
-              <Action key={t} run={activate(t)} hint={k}>
-                <Icon />
-                {label}
-              </Action>
-            ))}
-          <hr />
-          <Action run={() => setInterfaceVisible(!interfaceVisible)} hint={'Ctrl \\'}>
-            <Expand />
-            {interfaceVisible ? 'Hide interface' : 'Show interface'}
-          </Action>
-          <Action run={toggle('layers')} hint="Alt O">
-            <Layers />
-            Layers
-          </Action>
-          <Action run={fitAll} hint="Shift 1">
-            <Scan />
-            Fit to screen
-          </Action>
-          <Action
-            disabled={!pickedScene.length}
-            run={() => {
-              fit(pickedScene);
-              panelTo('');
-            }}
-            hint="Shift 2"
-          >
-            <Scan />
-            Zoom to selection
-          </Action>
-          <p>
-            Hold Space or drag with the right mouse button to pan. Double-click to edit. Shift-click to select
-            more. Hold Alt or Option and hover to measure spacing. Press Esc to cancel.
-          </p>
-        </div>
+        <ShortcutGuide
+          tools={[...tools.map(([, label, , key]) => [label, key] as const), ['Shapes and lines', 'S']]}
+          close={() => {
+            panelTo('');
+            root.current?.focus({ preventScroll: true });
+          }}
+          palette={() => panelTo('palette')}
+        />
       )}
       {picked.length > 0 &&
         !paletteOpen &&
@@ -4817,16 +5006,7 @@ export function Foldot({
       )}
       {panel === 'export' && (
         <div className="pr-pop pr-export">
-          <button
-            onClick={() =>
-              download(
-                new Blob([JSON.stringify(board.graph())], { type: 'application/json' }),
-                name + '.foldot',
-              )
-            }
-          >
-            Save .foldot
-          </button>
+          <button onClick={saveNative}>Save .foldot</button>
           {picked.length > 0 && (
             <button
               onClick={() => {

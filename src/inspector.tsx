@@ -53,6 +53,7 @@ export type EditorContext = {
   fit: () => void;
 };
 export type Command = {
+  paletteOnly?: boolean;
   contextMenu?: boolean;
   id: string;
   label: string;

@@ -1,5 +1,5 @@
-import { ArrowMarker } from './visual';
-import { inletOffsets, linkColor, type Ports, wirePath } from './connector';
+import { ArrowMarker, DiagramLine } from './visual';
+import { inletOffsets, type Ports, wirePath } from './connector';
 import { ancestors, isOverlay, usesDestination, type Overlay, type PrototypeTransition } from './contract';
 import { paintOrder, frameScene } from './scene';
 import { ScrollOffset, Screen, playbackSize, type Visit, type Positions } from './scroll-screen';
@@ -718,18 +718,22 @@ function PlaybackLink({
   const a = pinnedA && !pinnedB ? shift(start) : start;
   const b = pinnedB && !pinnedA ? shift(end) : end;
   const wire = s.kind === 'wire';
-  const { mx, my, d } = wirePath(s, a, b, ids, inlet);
+  const path = wirePath(s, a, b, ids, inlet);
+  const { mx, my, d } = path;
   return (
     <g>
-      <path
-        d={d}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-        stroke={wire ? linkColor : '#54988e'}
-        strokeWidth="2"
-        markerEnd={wire ? 'url(#' + marker + ')' : undefined}
-      />
+      {wire ? (
+        <DiagramLine wire={s} path={path} marker={marker} />
+      ) : (
+        <path
+          d={d}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+          stroke="#54988e"
+          strokeWidth="2"
+        />
+      )}
       {wire && s.text && (
         <text
           x={mx}

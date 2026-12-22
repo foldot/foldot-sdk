@@ -1,4 +1,5 @@
 import { useRef, useState, useLayoutEffect } from 'react';
+import { shortcutLabel } from './controls';
 import { Search } from 'lucide-react';
 export type QuickAction = {
   label: string;
@@ -89,7 +90,7 @@ export function Palette({
             ) : (
               a.label
             )}
-            <kbd>{a.hint}</kbd>
+            <kbd aria-hidden="true">{a.hint && shortcutLabel(a.hint)}</kbd>
           </button>
         ))}
         {!matches.length && <p>{title === 'Quick actions' ? 'No matching actions' : 'No matching layers'}</p>}

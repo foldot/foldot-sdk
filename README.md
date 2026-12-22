@@ -112,6 +112,12 @@ board.destroy()
 
 A wire stores only its optional `bend` offset in board units, from −10000 to 10000. Positive moves the midpoint down on horizontal routes or right on vertical routes. Set it to zero to center the midpoint or `undefined` to restore automatic routing. The renderer computes ports and control points as nodes move. Straight and elbow routes ignore the offset. Use matching main builds when exchanging files or collaborating with manual bends.
 
+### Wire styling and keyboard access
+
+On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dotted`, `short-dash`, `dashed`, `long-dash` or `dash-dot` for `dash`. The `arrowheads` property accepts `none`, `end` (default) or `both`. Use a six-digit hex `stroke` and numeric `weight`. For example, `board.update(edge.id, { dash: 'dash-dot', weight: 3, stroke: '#008575', arrowheads: 'both' })` is one undo step. The stroke pattern applies only to the shaft. Serialized data retains the bend when switching routes.
+
+Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
+
 ### Diagram connection rules
 
 On main, pass a synchronous `connectionRule` to Foldot to check the Connect tool, dragging either endpoint, and Reverse connector. The [release planner](https://github.com/foldot/foldot-sdk/blob/main/examples/workspace.tsx) allows dependencies between task cards and rejects cycles. Press L, click Beta rollout, then click User interviews to see the rule in action.
