@@ -1,6 +1,7 @@
 import {
-  connectionSides,
-  type ConnectionSide,
+  validPort,
+  samePort,
+  type ConnectionPort,
   ancestors,
   firstSheet,
   foldedTopics,
@@ -16,8 +17,8 @@ export type ConnectionContext = {
   wires: readonly Readonly<Shape>[];
   previous?: Readonly<Shape>;
   /** Proposed endpoint sides after retargeting or reversal. */
-  fromPort?: ConnectionSide;
-  toPort?: ConnectionSide;
+  fromPort?: ConnectionPort;
+  toPort?: ConnectionPort;
 };
 export type ConnectionRule = (context: ConnectionContext) => string | undefined;
 export type ConnectionResult = { ok: true; edge: Shape } | { ok: false; reason: string };
@@ -33,8 +34,8 @@ export function connectShapes(
     routing?: Shape['routing'];
     autoRoute?: boolean;
     /** Pass null to release an existing side back to automatic placement. */
-    fromPort?: ConnectionSide | null;
-    toPort?: ConnectionSide | null;
+    fromPort?: ConnectionPort | null;
+    toPort?: ConnectionPort | null;
   } = {},
 ): ConnectionResult {
   const data = board.get();
@@ -68,7 +69,7 @@ export function connectShapes(
     )
   )
     return reject('Choose visible, unlocked objects.');
-  if ([options.fromPort, options.toPort].some((side) => side != null && !connectionSides.includes(side)))
+  if ([options.fromPort, options.toPort].some((side) => side != null && !validPort(side)))
     return reject('Choose a valid connection side.');
   const reversed = previous?.from === to && previous.to === from;
   const fromPort =
@@ -101,9 +102,9 @@ export function connectShapes(
   }
   const edge = previous ? { ...previous, from, to } : wire(source, target, options.routing);
   if (!previous && options.autoRoute) edge.autoRoute = true;
-  if (fromPort) edge.fromPort = fromPort;
+  if (fromPort) edge.fromPort = typeof fromPort === 'object' ? { ...fromPort } : fromPort;
   else delete edge.fromPort;
-  if (toPort) edge.toPort = toPort;
+  if (toPort) edge.toPort = typeof toPort === 'object' ? { ...toPort } : toPort;
   else delete edge.toPort;
   if (reversed) {
     if (previous.waypoints) edge.waypoints = [...previous.waypoints].reverse();
@@ -112,8 +113,8 @@ export function connectShapes(
   if (
     previous?.from !== from ||
     previous?.to !== to ||
-    previous.fromPort !== fromPort ||
-    previous.toPort !== toPort
+    !samePort(previous.fromPort, fromPort) ||
+    !samePort(previous.toPort, toPort)
   )
     board.edit([edge]);
   return { ok: true, edge };

@@ -1,5 +1,5 @@
 import { canStartWire, ConnectionHandles, nearestPort, type Snap, type WireDrag } from './connection-handles';
-import { connectionSides, type ConnectionSide } from './contract';
+import { connectionSides, samePort, type ConnectionSide, type ConnectionPort } from './contract';
 import { autoRouting, obstacleIndex } from './obstacles';
 import { traceWire } from './waypoints';
 import { Route as RouteSymbol } from 'lucide-react';
@@ -358,6 +358,8 @@ export function Foldot({
   );
   const [wireDrag, dragWire] = useState<WireDrag>();
   const [armed, armPort] = useState<Snap>();
+  const [nearEdge, showEdge] = useState<Snap>();
+  const precise = useRef(false);
   const [deviceTimer] = useState(() => new WorkshopTimer());
   const [showPointers, setPointers] = useState(true);
   const [sharing, shareView] = useState(false);
@@ -491,8 +493,8 @@ export function Foldot({
       current.routing !== w.routing ||
       current.bend !== w.bend ||
       current.autoRoute !== w.autoRoute ||
-      current.fromPort !== w.fromPort ||
-      current.toPort !== w.toPort ||
+      !samePort(current.fromPort, w.fromPort) ||
+      !samePort(current.toPort, w.toPort) ||
       current.labelPercent !== w.labelPercent ||
       latestRoutes.current.get(w.id)?.d !== original.d ||
       JSON.stringify(current.waypoints) !== JSON.stringify(w.waypoints)
@@ -633,12 +635,20 @@ export function Foldot({
     Math.min(only.width, only.height) * z >= 22
       ? pickedScene[0]
       : undefined;
-  const hint = wireDrag?.hit;
+  const hint = wireDrag?.hit ?? (tool === 'connect' && !drag.current && !armed ? nearEdge : undefined);
   const highlight = hint && ids.get(hint.id);
+  const starting = wireDrag?.source ?? armed;
+  const startShape = starting && ids.get(starting.id);
   const draftBlocks = useMemo(
-    () => (wireDrag || armed ? obstacleIndex(scene, shown) : undefined),
-    [!!wireDrag, !!armed, ids, folded],
+    () => (wireDrag || armed || port ? obstacleIndex(scene, shown) : undefined),
+    [!!wireDrag, !!armed, !!port, ids, folded],
   );
+  function portAt(s: Shape, p: Point, outer = false) {
+    const size = Math.min(s.width, s.height);
+    const range = Math.min((outer ? 17 : 14) / z, size * 0.34);
+    // On small cards the midpoint magnet should leave room for a precise drop on either side.
+    return nearestPort(s, p, range, precise.current ? 0 : Math.min(10 / z, size * 0.18));
+  }
   function dropAt(p: Point, skip: string): Snap | undefined {
     const local = world(p);
     const top = document
@@ -650,7 +660,7 @@ export function Foldot({
       if (item.id === skip || lockedBy(item) || !shown(item)) return;
       return {
         id: item.id,
-        port: nearestPort(item, local, Math.min(21 / z, Math.min(item.width, item.height) * 0.38)),
+        port: portAt(item, local),
       };
     }
     // A small outside halo lets a drop just beyond the painted edge snap.
@@ -669,11 +679,14 @@ export function Foldot({
         lockedBy(node)
       )
         continue;
-      const side = nearestPort(node, local, limit);
+      const side = portAt(node, local, true);
       if (side) {
         const hit = connectionPort(node, side);
-        limit = Math.hypot(hit.x - local.x, hit.y - local.y);
-        best = { id: node.id, port: side };
+        const distance = Math.hypot(hit.x - local.x, hit.y - local.y);
+        if (distance < limit) {
+          limit = distance;
+          best = { id: node.id, port: side };
+        }
       }
     }
     // A containing frame is also the empty canvas for its own children.
@@ -703,6 +716,7 @@ export function Foldot({
     const provisional: Shape = {
       ...(wire ?? fixed),
       id: wire?.id ?? '',
+      weight: wire?.weight,
       kind: 'wire',
       from: a.id,
       to: b.id,
@@ -918,6 +932,7 @@ export function Foldot({
   }
   const mode = (t: Tool, routing: Shape['routing'] = 'curve') => {
     armPort(undefined);
+    showEdge(undefined);
     dragWire(undefined);
     if (t === 'connect') setNextRouting(routing);
     movePin(undefined);
@@ -1073,7 +1088,7 @@ export function Foldot({
     from: string,
     to: string,
     edgeId?: string,
-    ports: { fromPort?: ConnectionSide | null; toPort?: ConnectionSide | null } = {},
+    ports: { fromPort?: ConnectionPort | null; toPort?: ConnectionPort | null } = {},
     routing = nextRouting,
   ) {
     const result = connectShapes(board, from, to, {
@@ -1090,7 +1105,7 @@ export function Foldot({
     tell('');
     return result.edge;
   }
-  function bindSide(which: 'fromPort' | 'toPort', side: ConnectionSide | null) {
+  function bindSide(which: 'fromPort' | 'toPort', side: ConnectionPort | null) {
     if (activeWire) changeConnection(activeWire.from!, activeWire.to!, activeWire.id, { [which]: side });
   }
   function finishConnection(source: Snap, dest: Snap, routing: Shape['routing']) {
@@ -1479,6 +1494,8 @@ export function Foldot({
     mode('frame');
   }
   function begin(e: Pointer) {
+    precise.current = e.altKey;
+    showEdge(undefined);
     if ((e.target as Element).closest('[data-foldot-control]') && e.button === 0) return;
     measure(undefined);
     hoverId.current = undefined;
@@ -1657,8 +1674,18 @@ export function Foldot({
       dragWire(undefined);
       return;
     }
-    if (startPort && handleSource && e.button === 0 && !space.current) {
-      const source = { id: handleSource.id, port: startPort };
+    const edgeStart =
+      currentTool === 'connect' && !port && !armed && !startPort && e.button === 0 && !space.current
+        ? dropAt(at, '')
+        : undefined;
+    const sourceHandle =
+      startPort && handleSource
+        ? { id: handleSource.id, port: startPort }
+        : edgeStart?.port && canStartWire(ids.get(edgeStart.id)!)
+          ? edgeStart
+          : undefined;
+    if (sourceHandle && e.button === 0 && !space.current) {
+      const source = sourceHandle;
       e.currentTarget.setPointerCapture(e.pointerId);
       armPort(undefined);
       let draft: WireDrag | undefined;
@@ -1703,8 +1730,8 @@ export function Foldot({
             current.hidden ||
             current.from !== activeWire.from ||
             current.to !== activeWire.to ||
-            current.fromPort !== activeWire.fromPort ||
-            current.toPort !== activeWire.toPort
+            !samePort(current.fromPort, activeWire.fromPort) ||
+            !samePort(current.toPort, activeWire.toPort)
           )
             return;
           changeConnection(
@@ -1887,6 +1914,9 @@ export function Foldot({
       return;
     }
     if (currentTool === 'connect' || port) {
+      const targetHit =
+        port && currentTool === 'connect' && ids.get(port)?.kind !== 'button' ? dropAt(at, port) : undefined;
+      if (targetHit?.port) item = ids.get(targetHit.id);
       if (!item) {
         link(undefined);
         return;
@@ -1901,14 +1931,15 @@ export function Foldot({
         source?.kind === 'button' && item.parent && item.parent !== source.parent ? item.parent : item.id;
       if (source && !source.locked && destination !== port) {
         if (currentTool === 'connect' && source.kind !== 'button') {
-          if (!wires.some((w) => w.from === source.id && w.to === item.id)) {
-            const edge = changeConnection(source.id, item.id);
-            mode('select');
-            if (edge) chooseWire(edge.id);
-          } else {
-            mode('select');
-            chooseWire(wires.find((w) => w.from === source.id && w.to === item.id)?.id);
-          }
+          const id = item.id;
+          const existing = wires.find((w) => w.from === source.id && w.to === id);
+          const edge =
+            existing ??
+            changeConnection(source.id, id, undefined, {
+              toPort: targetHit?.id === id ? targetHit.port : undefined,
+            });
+          mode('select');
+          if (edge) chooseWire(edge.id);
           return;
         }
         if (
@@ -2245,6 +2276,11 @@ export function Foldot({
     );
   }
   function movePointer(e: Pointer) {
+    precise.current = e.altKey;
+    if (tool === 'connect' && !drag.current && !armed && !e.buttons && e.pointerType !== 'touch') {
+      const hit = dropAt(pt(e), port ?? '');
+      showEdge(hit?.port ? hit : undefined);
+    }
     if (penPointer.current !== undefined && e.pointerId !== penPointer.current) return;
     if (!drag.current && !e.buttons && e.pointerType !== 'touch' && picked.length) {
       hoverId.current = (e.target as Element).closest<HTMLElement>('[data-shape]')?.dataset.shape;
@@ -3031,6 +3067,10 @@ export function Foldot({
       : [];
   const saveNative = () =>
     download(new Blob([JSON.stringify(board.graph())], { type: 'application/json' }), name + '.foldot');
+  const endpoints =
+    activeWire && wireDrag && wireDrag.side !== 'new'
+      ? (dragPreview(wireDrag, activeWire) ?? activePath)
+      : activePath;
   const name = doc.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff -]/g, '').slice(0, 90) || 'Foldot';
   return (
     <div
@@ -3164,6 +3204,7 @@ export function Foldot({
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
         onPointerLeave={() => {
+          showEdge(undefined);
           hoverId.current = undefined;
           measure(undefined);
           point(undefined);
@@ -3530,12 +3571,15 @@ export function Foldot({
             </defs>
             {port && pointer && ids.has(port) && (
               <path
-                d={connector(
-                  ids.get(port)!,
-                  { ...ids.get(port)!, x: pointer.x, y: pointer.y, width: 0, height: 0, kind: 'rect' },
-                  ids,
-                  tool === 'connect' && ids.get(port)?.kind !== 'button' ? nextRouting : 'curve',
-                )}
+                d={
+                  tool === 'connect' && ids.get(port)?.kind !== 'button'
+                    ? dragPreview({ side: 'new', source: { id: port }, point: pointer, hit: nearEdge })?.d
+                    : connector(
+                        ids.get(port)!,
+                        { ...ids.get(port)!, x: pointer.x, y: pointer.y, width: 0, height: 0, kind: 'rect' },
+                        ids,
+                      )
+                }
                 fill="none"
                 stroke={linkColor}
                 strokeDasharray="5 4"
@@ -3626,7 +3670,7 @@ export function Foldot({
               if (!route) return null;
               const active = activeWire?.id === w.id;
               if (active && wireDrag && wireDrag.side !== 'new') {
-                route = dragPreview(wireDrag, w) ?? route;
+                route = endpoints ?? route;
               } else if (active && bending !== undefined)
                 route = routeWire(route, 'curve', bending, undefined, w.labelPercent);
               else if (
@@ -3652,7 +3696,7 @@ export function Foldot({
                   wirePreview.waypoints ?? w.waypoints,
                   wirePreview.labelPercent ?? w.labelPercent,
                 );
-              const { d: path, x, y, tx, ty, mx, my, vertical } = route;
+              const { d: path, mx, my, vertical } = route;
               const grip = route.grips[0];
               const lift =
                 w.text &&
@@ -3726,25 +3770,27 @@ export function Foldot({
                       </circle>
                     </g>
                   )}
-                  {active &&
-                    !w.locked &&
-                    (['start', 'end'] as const).map((side) => (
-                      <circle
-                        key={side}
-                        data-anchor={side}
-                        cx={side === 'start' ? x : tx}
-                        cy={side === 'start' ? y : ty}
-                        r={(side === 'start' ? 5 : 12) / z}
-                        fill={side === 'start' ? 'white' : 'transparent'}
-                        stroke={selectedLinkColor}
-                        strokeOpacity={side === 'start' ? 1 : 0.6}
-                        strokeWidth={(side === 'start' ? 2 : 1.5) / z}
-                        style={{ pointerEvents: 'all', cursor: 'crosshair' }}
-                      />
-                    ))}
                 </g>
               );
             })}
+            {/* Keep both handles above every hit path, even where wires converge. */}
+            {activeWire &&
+              endpoints &&
+              !activeWire.locked &&
+              (['start', 'end'] as const).map((side) => (
+                <circle
+                  key={side}
+                  data-anchor={side}
+                  cx={side === 'start' ? endpoints.x : endpoints.tx}
+                  cy={side === 'start' ? endpoints.y : endpoints.ty}
+                  r={(side === 'start' ? 5 : 12) / z}
+                  fill={side === 'start' ? 'white' : 'transparent'}
+                  stroke={selectedLinkColor}
+                  strokeOpacity={side === 'start' ? 1 : 0.6}
+                  strokeWidth={(side === 'start' ? 2 : 1.5) / z}
+                  style={{ pointerEvents: 'all', cursor: 'crosshair' }}
+                />
+              ))}
             {handleSource && (
               <ConnectionHandles
                 shape={handleSource}
@@ -3752,6 +3798,9 @@ export function Foldot({
                 source
                 highlight={armed?.port ?? wireDrag?.source?.port}
               />
+            )}
+            {tool === 'connect' && starting?.port && startShape && !handleSource && (
+              <ConnectionHandles shape={startShape} zoom={z} highlight={starting.port} />
             )}
             {wireDrag?.side === 'new' && (
               <path

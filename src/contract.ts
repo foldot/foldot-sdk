@@ -155,6 +155,25 @@ export function branchCondition(
 
 export const connectionSides = ['top', 'right', 'bottom', 'left'] as const;
 export type ConnectionSide = (typeof connectionSides)[number];
+export type EdgePosition = { u: number; v: number };
+export type ConnectionPort = ConnectionSide | EdgePosition;
+export function validPort(port: unknown): port is ConnectionPort {
+  if (typeof port === 'string') return connectionSides.includes(port as ConnectionSide);
+  if (
+    !port ||
+    typeof port !== 'object' ||
+    Array.isArray(port) ||
+    Object.keys(port).length !== 2 ||
+    !Object.hasOwn(port, 'u') ||
+    !Object.hasOwn(port, 'v')
+  )
+    return false;
+  const { u, v } = port as EdgePosition;
+  return [u, v].every((n) => Number.isFinite(n) && n >= 0 && n <= 1);
+}
+export function samePort(a?: ConnectionPort, b?: ConnectionPort) {
+  return a === b || (typeof a === 'object' && typeof b === 'object' && a.u === b.u && a.v === b.v);
+}
 export type Shape = {
   assignment?: Assignment;
   condition?: Condition;
@@ -197,9 +216,9 @@ export type Shape = {
   /** A link without an explicit interaction navigates as before. */
   interaction?: Interaction;
   from?: string;
-  /** A side in each endpoint's local space. Missing sides are chosen automatically. */
-  fromPort?: ConnectionSide;
-  toPort?: ConnectionSide;
+  /** Local sides or normalized outline points. Missing ports are chosen automatically. */
+  fromPort?: ConnectionPort;
+  toPort?: ConnectionPort;
   /** Curve midpoint offset in board units. Positive is down for horizontal links, right for vertical. */
   bend?: number;
   /** Recompute a clear path for a curved or elbow wire. Manual controls stay stored. */
@@ -759,9 +778,7 @@ export function validate(data: DocumentData) {
           !Number.isInteger(s.labelPercent) ||
           s.labelPercent < 5 ||
           s.labelPercent > 95)) ||
-      [s.fromPort, s.toPort].some(
-        (side) => side !== undefined && (s.kind !== 'wire' || !connectionSides.includes(side)),
-      ) ||
+      [s.fromPort, s.toPort].some((side) => side !== undefined && (s.kind !== 'wire' || !validPort(side))) ||
       (s.autoRoute !== undefined && (s.kind !== 'wire' || typeof s.autoRoute !== 'boolean')) ||
       (s.bend !== undefined && (s.kind !== 'wire' || !number(s.bend) || Math.abs(s.bend) > 10000)) ||
       (s.routing !== undefined &&

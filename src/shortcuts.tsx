@@ -67,6 +67,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Cycle arrowheads', 'Shift E'],
     ['Reverse connector', 'Shift R'],
     ['Release fixed endpoints', 'Shift U'],
+    ['Skip midpoint snapping', 'Alt Drag'],
     ['Edit label', 'Enter'],
     ['Decrease bend', '['],
     ['Increase bend', ']'],

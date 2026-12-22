@@ -118,6 +118,27 @@ On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dot
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
 
+### Connect anywhere on a shape
+
+On main, `ConnectionPort` accepts a named side or an `EdgePosition` object with `u` and `v` fields. Each coordinate is a fraction in [0, 1] measured from the top-left of the unrotated shape. Keep both values in a single endpoint property. The renderer projects this reference onto the current outline.
+
+~~~tsx
+import { Board, connectShapes, nearestConnectionPoint, connectionPort, projectScene, shape } from '@foldot/react'
+
+const input = shape('rect', 0, 80)
+const mixer = shape('rect', 480, 0, {width: 212, height: 320, radius: 16})
+const board = new Board({version: 1, title: 'Signal flow', shapes: [input, mixer]})
+const node = projectScene(board.get().shapes).find(s => s.id === mixer.id)!
+const port = nearestConnectionPoint(node, {x: 477, y: 61})
+export const position = connectionPort(node, port)
+export const result = connectShapes(board, input.id, mixer.id, {
+  fromPort: 'right', toPort: port, autoRoute: true
+})
+board.destroy()
+~~~
+
+Pass board coordinates to `nearestConnectionPoint` and a projected shape, including its current rotation. A host receiving a connection rule should check whether a port is a string or an object before using it. Use `null` to detach a fixed point while keeping the relationship. See [Signal flow](examples/signal-flow.mjs) and the [editing guide](https://github.com/foldot/foldot/blob/main/docs/guide.md#connect-anywhere-on-a-shape). Alpha.80 predates these fields.
+
 ### Connect from a side
 
 Set fromPort and toPort in `connectShapes` to choose local sides. Each takes `'top'`, `'right'`, `'bottom'` or `'left'`. On an existing wire, leave the option out to keep the side of an unchanged endpoint. Pass `null` to release one end. The wire record omits the corresponding property for automatic placement.

@@ -3348,7 +3348,7 @@
   background: white;
   text-align: left;
   overflow: auto;
-  max-height: min(480px, calc(100cqh - 206px));
+  max-height: min(554px, calc(100cqh - 228px));
 }
 .pr-line-sheet b {
   display: block;
@@ -3743,4 +3743,27 @@
   font-size: 13px;
   border: 1px solid #dfe5ec;
   color: #182337;
+}
+.pr-root .pr-endpoint-choices > div {
+  flex: 1;
+  min-width: 0;
+}
+.pr-root .pr-port-coordinates {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.pr-root .pr-port-coordinates label {
+  font-size: 11px;
+  min-width: 0;
+}
+.pr-root .pr-routing .pr-port-coordinates input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  padding: 5px 3px;
+  appearance: textfield;
+}
+.pr-root .pr-routing .pr-port-coordinates input::-webkit-inner-spin-button {
+  appearance: none;
 }

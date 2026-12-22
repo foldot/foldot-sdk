@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
-import { connectionSides, type Shape, type ConnectionSide } from './contract';
+import {
+  connectionSides,
+  type Shape,
+  type ConnectionSide,
+  type ConnectionPort,
+  type EdgePosition,
+} from './contract';
 import { linkColor, patterns } from './connector';
 
 export const dashChoices = [
@@ -37,7 +43,7 @@ export function LineSettings({
   change,
 }: {
   wire: Shape;
-  bindSide: (which: 'fromPort' | 'toPort', side: ConnectionSide | null) => void;
+  bindSide: (which: 'fromPort' | 'toPort', side: ConnectionPort | null) => void;
   change: (patch: Partial<Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads'>>) => void;
 }) {
   const [open, toggle] = useState(false);
@@ -51,6 +57,7 @@ export function LineSettings({
     }
     function escape(e: KeyboardEvent) {
       if (e.key === 'Escape') {
+        if (e.target instanceof HTMLInputElement && ref.current?.contains(e.target)) return;
         e.preventDefault();
         e.stopPropagation();
         toggle(false);
@@ -82,21 +89,12 @@ export function LineSettings({
         <div className="pr-line-sheet" role="group" aria-label="Line appearance">
           <div className="pr-endpoint-choices">
             {(['fromPort', 'toPort'] as const).map((key) => (
-              <label key={key}>
-                {key === 'fromPort' ? 'Start side' : 'End side'}
-                <select
-                  aria-label={key === 'fromPort' ? 'Start side' : 'End side'}
-                  value={wire[key] ?? ''}
-                  onChange={(event) => bindSide(key, (event.target.value || null) as ConnectionSide | null)}
-                >
-                  <option value="">Auto</option>
-                  {connectionSides.map((s) => (
-                    <option key={s} value={s}>
-                      {s[0].toUpperCase() + s.slice(1)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <EndPosition
+                key={key}
+                start={key === 'fromPort'}
+                value={wire[key]}
+                update={(v) => bindSide(key, v)}
+              />
             ))}
           </div>
           <b>Line style</b>
@@ -153,6 +151,89 @@ export function LineSettings({
               </button>
             ))}
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EndPosition({
+  start,
+  value,
+  update,
+}: {
+  start: boolean;
+  value?: ConnectionPort;
+  update: (side: ConnectionPort | null) => void;
+}) {
+  const title = start ? 'Start' : 'End';
+  const point = typeof value === 'object' ? value : undefined;
+  return (
+    <div>
+      <label>
+        {title} side
+        <select
+          aria-label={title + ' side'}
+          value={point ? 'custom' : String(value ?? '')}
+          onChange={(event) => {
+            const side = event.target.value;
+            if (side === 'custom') {
+              const prior = value ?? (start ? 'right' : 'left');
+              update({
+                u: prior === 'left' ? 0 : prior === 'right' ? 1 : 0.5,
+                v: prior === 'top' ? 0 : prior === 'bottom' ? 1 : 0.5,
+              });
+            } else update((side || null) as ConnectionSide | null);
+          }}
+        >
+          <option value="">Auto</option>
+          {connectionSides.map((s) => (
+            <option key={s} value={s}>
+              {s[0].toUpperCase() + s.slice(1)}
+            </option>
+          ))}
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      {point && (
+        <div className="pr-port-coordinates">
+          {(['u', 'v'] as const).map((axis) => {
+            const label = axis === 'u' ? 'X' : 'Y';
+            const display = String(Math.round(point[axis] * 10000) / 100);
+            return (
+              <label key={axis}>
+                {label} %
+                <input
+                  aria-label={title + ' ' + label + ' percent'}
+                  type="number"
+                  step="any"
+                  min={0}
+                  max={100}
+                  key={display}
+                  defaultValue={display}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      e.currentTarget.value = display;
+                      e.currentTarget.blur();
+                    }
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const el = e.currentTarget;
+                    const n = el.valueAsNumber;
+                    if (!el.validity.valid || !Number.isFinite(n)) el.value = display;
+                    else if (n !== Number(display))
+                      update({ ...point, [axis]: n / 100 } satisfies EdgePosition);
+                  }}
+                />
+              </label>
+            );
+          })}
         </div>
       )}
     </div>

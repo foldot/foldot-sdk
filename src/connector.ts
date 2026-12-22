@@ -1,8 +1,9 @@
+import { perimeterPoint } from './perimeter';
 import { autoRouting, detourFor, obstacleIndex, type Obstacles } from './obstacles';
 import { traceWire, type Endpoints as Ends } from './waypoints';
 import { isPolygon, polygonPoints } from './geometry';
 import { rotatedBounds } from './viewport';
-import { connectionSides, type ConnectionSide, type Shape } from './contract';
+import { connectionSides, type ConnectionPort, type Shape } from './contract';
 
 // A round, open tip. Its vertex sits exactly on the shaft endpoint and both
 // strokes have the same weight. One marker unit equals half a stroke width.
@@ -90,7 +91,8 @@ export function edgePoint(s: Shape, vertical: boolean, sign: number, offset = 0)
 }
 
 /** Project a named local side onto the real, rotated outline in page coordinates. */
-export function connectionPort(s: Shape, side: ConnectionSide) {
+export function connectionPort<T extends ConnectionPort>(s: Shape, side: T) {
+  if (typeof side !== 'string') return { side, ...perimeterPoint(s, side) };
   const vertical = side === 'top' || side === 'bottom',
     sign = side === 'top' || side === 'left' ? -1 : 1;
   const local = edgePoint({ ...s, angle: 0 }, vertical, sign);
@@ -164,8 +166,8 @@ export function inletOffsets(
     to?: string;
     kind?: Shape['kind'];
     hidden?: boolean;
-    fromPort?: ConnectionSide;
-    toPort?: ConnectionSide;
+    fromPort?: ConnectionPort;
+    toPort?: ConnectionPort;
   }[],
   ids: ReadonlyMap<string, Shape>,
   shown: (s: Shape) => boolean = () => true,
