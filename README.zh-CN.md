@@ -24,7 +24,9 @@ npm run demo
 
 ## 接入 React
 
-运行 `npm run build` 和 `npm pack ./dist`。将生成的 tgz 文件复制到已有的 React 18.3.1 或 19 应用目录，运行 `npm install ./foldot-react-VERSION.tgz`，将 VERSION 换成实际版本。构建工具需要支持 CSS 导入。无需依赖 npm 公共发布。
+从 [Foldot SDK alpha.80](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0-alpha.80) 下载 `foldot-react-0.1.0-alpha.80.tgz`，放入 React 项目根目录，运行 `npm install ./foldot-react-0.1.0-alpha.80.tgz`。同一版本的 HTML 附件可离线体验。
+
+自行构建时运行 `npm run build` 和 `npm pack ./dist`。将生成的 tgz 文件复制到已有的 React 18.3.1 或 19 应用目录，运行 `npm install ./foldot-react-VERSION.tgz`，将 VERSION 换成实际版本。构建工具需要支持 CSS 导入。无需依赖 npm 公共发布。
 
 ~~~tsx
 import { Foldot } from '@foldot/react'
@@ -90,5 +92,9 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 ## 多步操作与复合条件
 
 用 `orderedAssignment` 组合赋值、加减或布尔切换。用 `branchCondition` 设置全部满足（all）或任一满足（any），匹配时进入主目标，否则走备用目标。读取已有文档可用 `assignmentSteps` 和 `conditionTests`。自定义播放器需检查 valid，再一次应用 writes 中的全部值。某一步失败时不会提交部分结果。作者可在 Player 开启 inspectVariables 试填值，默认关闭。详见[可编译的接入示例](README.md#ordered-actions-and-compound-conditions)。
+
+## 贝塞尔连线
+
+用 `board.update(edge.id, { bend: -44 })` 调整曲线中点。横向连线正值向下，纵向连线正值向右，单位是画布坐标。零值固定在正中，设成 `undefined` 恢复自动分流。直线和折线会保留这个值。编辑器、播放器和 SVG 导出使用相同的路径计算。外部应用可用 [diagramPaths](README.md#editable-diagram-paths) 获取每条连线的路径、端点和标签坐标。可运行[印刷审稿示例](examples/print-desk.mjs)生成对应画板。协作时请一起升级编辑器和服务端。
 
 默认连接线使用三次贝塞尔曲线和圆角开放式箭头。旧文件保留原扩展名时可用 `readBoardFile` 导入。新文件和选区使用 .foldot，图谱契约是 `foldot.board/1`。

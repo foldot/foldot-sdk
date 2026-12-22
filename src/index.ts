@@ -3,6 +3,7 @@ export * from './sync';
 export * from './editor';
 export * from './canvas-table';
 export { arrangeBoxes, noteLines } from './arrange';
+export { diagramPaths } from './connector';
 export { projectScene, download } from './scene';
 export type { Command, EditorContext, Extension } from './inspector';
 export { frameScene, vector, raster, copyShapes } from './scene';

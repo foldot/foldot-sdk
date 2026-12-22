@@ -1,8 +1,13 @@
+import { nearPolygon, isPolygon } from '../src/geometry';
+import { Board } from '../src/model';
+import { connectShapes } from '../src/connections';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shape, wire } from '../src/contract';
 import {
   connector,
+  edgePoint,
+  diagramPaths,
   connectorPath,
   connectionEnds,
   arrowTip,
@@ -104,4 +109,124 @@ test('side-by-side prototypes leave buttons horizontally and return underneath t
   assert.equal(pts.at(-4), back.tx);
   assert.equal(pts[5], pts[7]);
   assert.equal(pts[7], pts[9]);
+});
+
+test('rotated rounded boxes, ellipses and polygons meet their actual outline even at a shifted port', () => {
+  for (const kind of [
+    'ellipse',
+    'rect',
+    'triangle',
+    'diamond',
+    'polygon',
+    'star',
+    'callout',
+    'chevron',
+  ] as const) {
+    for (const angle of [0, 0.12, -0.33, Math.PI / 4, Math.PI / 2, 1.9, Math.PI, -2.62]) {
+      const s = shape(kind, 83, -174, { width: 186, height: 92, angle, radius: 36 });
+      for (const vertical of [true, false])
+        for (const sign of [-1, 1])
+          for (const shift of [-200, -17, 0, 9, 180]) {
+            const end = edgePoint(s, vertical, sign, shift);
+            const dx = end.x - s.x - 93,
+              dy = end.y - s.y - 46;
+            const x = dx * Math.cos(angle) + dy * Math.sin(angle),
+              y = dy * Math.cos(angle) - dx * Math.sin(angle);
+            const msg = [kind, angle, sign, vertical, shift, x, y].join(' ');
+            if (isPolygon(s.kind)) assert.ok(nearPolygon(s, x + 93, y + 46, 1e-6), msg);
+            else if (kind === 'ellipse') assert.ok(Math.abs((x / 93) ** 2 + (y / 46) ** 2 - 1) < 1e-7, msg);
+            else
+              assert.ok(
+                Math.abs(Math.hypot(Math.max(0, Math.abs(x) - 57), Math.max(0, Math.abs(y) - 10)) - 36) <
+                  1e-7,
+                msg,
+              );
+          }
+    }
+  }
+  const chevron = shape('chevron', 0, 0, { width: 200, height: 100 });
+  assert.equal(edgePoint(chevron, false, -1).x, 50);
+  assert.equal(edgePoint(chevron, false, 1).x, 200);
+});
+
+test('parallel and reciprocal paths get separate ports and label positions without persisting automatic bends', () => {
+  for (const vertical of [true, false]) {
+    const a = shape('rect', 0, 0),
+      b = shape('ellipse', vertical ? 24 : 460, vertical ? 460 : -12);
+    const ids = new Map([a, b].map((s) => [s.id, s]));
+    const out = wire(a, b),
+      back = wire(b, a),
+      third = wire(a, b);
+    const wires = [out, back, third];
+    const paths = diagramPaths(wires, ids);
+    assert.equal(new Set([...paths.values()].map((p) => (vertical ? p.mx : p.my))).size, 3);
+    const p = paths.get(out.id)!,
+      q = paths.get(back.id)!;
+    assert.ok(vertical ? p.x < q.tx && p.tx < q.x : p.y < q.ty && p.ty < q.y);
+    assert.equal(out.bend, undefined);
+    assert.equal(diagramPaths([out, { ...back, hidden: true }], ids).get(out.id)!.bend, 0);
+    assert.equal(diagramPaths(wires, ids, (s) => s.id !== b.id).size, 0);
+    assert.equal(diagramPaths([{ ...out, bend: 0 }, back], ids).get(out.id)!.bend, 0);
+  }
+});
+
+test('a wire bend preserves end tangents, a smooth join, label placement and whole-board export bounds', () => {
+  for (const vertical of [false, true])
+    for (const bend of [-430, 617]) {
+      const a = shape('rect', 10, 20),
+        b = shape('rect', vertical ? 64 : 520, vertical ? 520 : 64);
+      const ids = new Map([a, b].map((s) => [s.id, s]));
+      const w = { ...wire(a, b), bend, text: 'Bend' };
+      const path = diagramPaths([w], ids).get(w.id)!;
+      const [x, y, hx, hy, cx, cy, mx, my, dx, dy, kx, ky, tx, ty] = numbers(path.d);
+      assert.equal(vertical ? hx : hy, vertical ? x : y);
+      assert.equal(vertical ? kx : ky, vertical ? tx : ty);
+      assert.ok(Math.abs(2 * mx - cx - dx) < 1e-7 && Math.abs(2 * my - cy - dy) < 1e-7);
+      assert.equal(path.mx, mx);
+      assert.equal(path.my, my);
+      assert.equal(vertical ? mx : my, (vertical ? x + tx : y + ty) / 2 + bend);
+      const { svg } = vector([a, b, w]);
+      assert.ok(svg.includes('d="' + path.d + '"') && svg.includes(`<text x="${mx}" y="${my}"`));
+      const [left, top, width, height] = numbers(svg.match(/viewBox="([^"]+)"/)![1]);
+      assert.ok(mx > left && mx < left + width && my > top && my < top + height);
+      for (const routing of ['straight', 'elbow'] as const) {
+        const other = diagramPaths([{ ...w, routing }], ids).get(w.id)!;
+        assert.equal(other.bend, 0);
+        assert.equal(other.d, connector(a, b, ids, routing));
+      }
+    }
+});
+
+test('manual wire bends merge with a concurrent label, preserve position on reverse and undo independently', () => {
+  const a = shape('rect', 0, 0),
+    b = shape('rect', 440, 0),
+    edge = wire(a, b);
+  const data = { title: 'Review', version: 1 as const, shapes: [a, b, edge] };
+  for (const bend of [Infinity, NaN, 1e6, -10001])
+    assert.throws(() => new Board({ ...data, shapes: [a, b, { ...edge, bend }] }));
+  assert.throws(() => new Board({ ...data, shapes: [{ ...a, bend: 3 }, b, edge] }));
+  const board = new Board(data),
+    peer = new Board(board.snapshot());
+  board.update(edge.id, { bend: 61 });
+  peer.update(edge.id, { text: 'Proof' });
+  board.merge(peer.snapshot());
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  const current = () => board.query({ kind: 'wire' })[0];
+  const ids = new Map([a, b].map((s) => [s.id, s]));
+  const path = () => diagramPaths([current()], ids).get(edge.id)!;
+  const before = path();
+  assert.ok(connectShapes(board, b.id, a.id, { edgeId: edge.id }).ok);
+  assert.equal(path().my, before.my);
+  assert.equal(path().x, before.tx);
+  board.undo();
+  assert.equal(path().d, before.d);
+  board.undo();
+  assert.equal(current().text, 'Proof');
+  assert.equal(current().bend, undefined);
+  board.redo();
+  assert.equal(current().bend, 61);
+  const reopened = new Board(board.graph());
+  assert.equal(reopened.query({ kind: 'wire' })[0].bend, 61);
+  for (const doc of [board, peer, reopened]) doc.destroy();
 });

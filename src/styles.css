@@ -1475,7 +1475,21 @@
   padding: 9px 12px;
   margin-top: 12px;
 }
+.pr-routing label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 9px;
+  color: #535767;
+  font-size: 13px;
+}
+.pr-root .pr-routing input[type='number'] {
+  width: 80px;
+}
 .pr-routing {
+  width: max-content;
+  flex-wrap: wrap;
+  justify-content: center;
   left: 50%;
   top: 80px;
   transform: translateX(-50%);

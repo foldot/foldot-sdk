@@ -1,7 +1,7 @@
 import { ArrowMarker } from './visual';
-import { inletOffsets, linkColor } from './connector';
+import { inletOffsets, linkColor, type Ports, wirePath } from './connector';
 import { ancestors, isOverlay, usesDestination, type Overlay, type PrototypeTransition } from './contract';
-import { paintOrder, frameScene, connectionEnds, connector } from './scene';
+import { paintOrder, frameScene } from './scene';
 import { ScrollOffset, Screen, playbackSize, type Visit, type Positions } from './scroll-screen';
 import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ValueField } from './value-field';
@@ -705,7 +705,7 @@ function PlaybackLink({
   start: Shape;
   end: Shape;
   marker: string;
-  inlet?: number;
+  inlet?: Ports;
   ids: Map<string, Shape>;
   pinnedA: boolean;
   pinnedB: boolean;
@@ -715,11 +715,11 @@ function PlaybackLink({
   const a = pinnedA && !pinnedB ? shift(start) : start;
   const b = pinnedB && !pinnedA ? shift(end) : end;
   const wire = s.kind === 'wire';
-  const { x, y, tx, ty } = connectionEnds(a, b, ids, inlet);
+  const { mx, my, d } = wirePath(s, a, b, ids, inlet);
   return (
     <g>
       <path
-        d={connector(a, b, ids, s.routing, inlet)}
+        d={d}
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
@@ -729,8 +729,8 @@ function PlaybackLink({
       />
       {wire && s.text && (
         <text
-          x={(x + tx) / 2}
-          y={(y + ty) / 2}
+          x={mx}
+          y={my}
           dominantBaseline="middle"
           textAnchor="middle"
           fontSize="14"

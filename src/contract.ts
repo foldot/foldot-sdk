@@ -195,6 +195,8 @@ export type Shape = {
   /** A link without an explicit interaction navigates as before. */
   interaction?: Interaction;
   from?: string;
+  /** Curve midpoint offset in board units. Positive is down for horizontal links, right for vertical. */
+  bend?: number;
   routing?: 'straight' | 'elbow' | 'curve';
   replyTo?: string;
   /** Root comment target. x and y retain the last explicit page position. */
@@ -361,7 +363,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing bend replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -728,6 +730,7 @@ export function validate(data: DocumentData) {
       (s.kind === 'wire'
         ? !key(s.from) || !key(s.to) || s.from === s.to || !!s.parent || !!s.instanceOf
         : s.from !== undefined) ||
+      (s.bend !== undefined && (s.kind !== 'wire' || !number(s.bend) || Math.abs(s.bend) > 10000)) ||
       (s.routing !== undefined &&
         (s.kind !== 'wire' || !['straight', 'elbow', 'curve'].includes(s.routing))) ||
       (s.branchOf !== undefined && (s.kind !== 'topic' || !key(s.branchOf))) ||

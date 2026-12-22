@@ -6,6 +6,10 @@ import {
   linkColor,
   svgArrowTip,
   inletOffsets,
+  edgePoint,
+  diagramPaths,
+  bendBounds,
+  type Ports,
   dashLength,
 } from './connector';
 export { connector, connectionEnds } from './connector';
@@ -112,7 +116,7 @@ export function prototypePaths(ids: Map<string, Shape>, shown: (s: Shape) => boo
     if (other) links.push({ id: s.id + ':else', from: s.id, to: other.id, alternate: true });
   }
   const offsets = inletOffsets(links, ids);
-  function route(a: Shape, b: Shape, alternate: boolean, offset: number) {
+  function route(a: Shape, b: Shape, alternate: boolean, offset?: Ports) {
     const ends = connectionEnds(a, b, ids, offset);
     const name = { source: a.id, alternate };
     const origin = a.parent && ids.get(a.parent);
@@ -146,10 +150,8 @@ export function prototypePaths(ids: Map<string, Shape>, shown: (s: Shape) => boo
         }
       }
       if (blocked) {
-        const x = a.x + a.width * (alternate ? 0.32 : 0.5),
-          y = a.y + a.height;
-        const tx = b.x + b.width * (alternate ? 0.68 : 0.5),
-          ty = b.y + b.height;
+        const { x, y } = edgePoint(a, true, 1, alternate ? -a.width * 0.18 : 0);
+        const { x: tx, y: ty } = edgePoint(b, true, 1, alternate ? b.width * 0.18 : 0);
         const level = floor + (alternate ? 66 : 56);
         const d = aroundRow(x, y, tx, ty, level);
         return { ...name, x, y, tx, ty, d, below: level };
@@ -158,7 +160,7 @@ export function prototypePaths(ids: Map<string, Shape>, shown: (s: Shape) => boo
     return { ...name, ...ends, d: connectorPath(ends, a.routing) };
   }
   for (const link of links)
-    paths.push(route(ids.get(link.from)!, ids.get(link.to)!, link.alternate, offsets.get(link.id) ?? 0));
+    paths.push(route(ids.get(link.from)!, ids.get(link.to)!, link.alternate, offsets.get(link.id)));
   return paths;
 }
 
@@ -178,13 +180,14 @@ export function vector(
   scene = paintOrder(scene.filter((s) => s.kind !== 'comment' && !hidden.has(s.id)));
   const connections = scene.filter((s) => s.kind === 'wire');
   scene = scene.filter((s) => s.kind !== 'wire');
-  const b = viewport ?? canvasOverviewBounds(scene),
+  const ids = new Map(scene.map((s) => [s.id, s]));
+  const routes = diagramPaths(connections, ids);
+  const b = viewport ?? canvasOverviewBounds([...scene, ...bendBounds(routes)]),
     w = viewport ? b.width : Math.ceil(b.width + 64),
     h = viewport ? b.height : Math.ceil(b.height + 100);
   const esc = (text: string) =>
     text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-  const ids = new Map(scene.map((s) => [s.id, s]));
-  const offsets = inletOffsets(connections, ids);
+
   const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" width="' +
     w +
@@ -406,26 +409,16 @@ export function vector(
       )
       .join('') +
     connections
-      .map((s) =>
-        s.to && s.from && ids.has(s.to) && ids.has(s.from)
-          ? '<path fill="none" stroke="' +
-            linkColor +
-            '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" d="' +
-            connector(ids.get(s.from)!, ids.get(s.to)!, ids, s.routing, offsets.get(s.id)) +
-            '"/>' +
-            (s.from && s.text
-              ? (() => {
-                  const { x, y, tx, ty } = connectionEnds(
-                    ids.get(s.from!)!,
-                    ids.get(s.to!)!,
-                    ids,
-                    offsets.get(s.id),
-                  );
-                  return `<text x="${(x + tx) / 2}" y="${(y + ty) / 2}" dominant-baseline="middle" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" fill="#302858" stroke="white" stroke-width="6" paint-order="stroke">${esc(s.text)}</text>`;
-                })()
-              : '')
-          : '',
-      )
+      .map((s) => {
+        const path = routes.get(s.id);
+        if (!path) return '';
+        return (
+          `<path fill="none" stroke="${linkColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" d="${path.d}"/>` +
+          (s.text
+            ? `<text x="${path.mx}" y="${path.my}" dominant-baseline="middle" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" fill="#302858" stroke="white" stroke-width="6" paint-order="stroke">${esc(s.text)}</text>`
+            : '')
+        );
+      })
       .join('') +
     '</svg>';
   return { svg, w, h };

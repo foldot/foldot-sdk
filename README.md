@@ -8,7 +8,7 @@ For an earlier clone, update the remote. `git remote set-url origin https://gith
 
 Embed an infinite canvas in a React application. Use local documents, bring your own persistence, or connect to a [Foldot server](https://github.com/foldot/foldot-server).
 
-Build the React package from main with the commands below. The [release archive](https://github.com/foldot/foldot-sdk/releases) contains earlier packages. Use React 18.3 or 19 and a bundler that handles CSS imports.
+Download `foldot-react-0.1.0-alpha.80.tgz` from the [Foldot SDK prerelease](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0-alpha.80). Run `npm install ./foldot-react-0.1.0-alpha.80.tgz` in your React 18.3.1 or 19 app. Use a bundler that handles CSS imports.
 
 [Typed widget example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx) · [Host controls](#host-controls) · [Document model](#document-contract) · [Collaboration](#live-guest-cursors) · [Playback](#standalone-prototype-playback)
 
@@ -23,7 +23,7 @@ npm pack ./dist
 
 Install the resulting tarball in a React 18.3.1 or 19 app. No registry release is required.
 
-**Migration.** Build from main for `@foldot/react`. Use the `Foldot` component, `FoldotProps` and `@foldot/react/styles.css`. Earlier release archives keep the package and export names they shipped with. Upgrade the editor and server together.
+**Migration.** The package name from alpha.80 onward is `@foldot/react`. Use the `Foldot` component, `FoldotProps` and `@foldot/react/styles.css`. Earlier release archives keep the package and export names they shipped with. Upgrade the editor and server together.
 
 ~~~tsx
 import { Foldot } from '@foldot/react'
@@ -36,7 +36,7 @@ export default function App() {
 
 ## Try the release planner
 
-Download the standalone HTML from [the SDK example release](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0-alpha.79) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
+Download the standalone HTML from [the SDK example release](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0-alpha.80) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
 
 ![Release planner built with the React SDK](https://raw.githubusercontent.com/foldot/foldot-sdk/main/docs/workspace.png)
 
@@ -91,6 +91,26 @@ See [the workspace example](examples/workspace.tsx) for a task card whose Done b
 Use [the tested example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
 
 The parser receives unknown data both during creation and when opening a document. Return a plain object with JSON-compatible values. Each top-level field is encoded as one JSON string in props. New widgets merge separate fields independently. Nested values are atomic. Older binary snapshots may keep atomic props. Choose a stable fallback label at creation for hosts without the renderer and for review links. A renderer or inspector that fails during rendering shows a local fallback. Extensions run with host privileges. Only load trusted implementations.
+
+### Editable diagram paths
+
+The editor, player and SVG exporter share the same diagram geometry. Use `diagramPaths` for custom overlays. Pass links in paint order, a map of projected nodes for one page and, optionally, a visibility predicate for the endpoints. The return value maps wire IDs to SVG paths in `d`, endpoints in `x, y, tx, ty` and label centers in `mx, my`. See [Print desk](examples/print-desk.mjs) for an editable graph.
+
+~~~tsx
+import { Board, diagramPaths, projectScene, shape, wire } from '@foldot/react'
+
+const a = shape('diamond', 0, 0)
+const b = shape('ellipse', 450, 60, { angle: 0.3 })
+const edge = wire(a, b)
+const board = new Board({ version: 1, title: 'Review', shapes: [a, b, edge] })
+board.update(edge.id, { bend: -44 })
+const scene = projectScene(board.get().shapes)
+const paths = diagramPaths(scene.filter(s => s.kind === 'wire'), new Map(scene.map(s => [s.id, s])))
+export const labelAnchor = paths.get(edge.id)
+board.destroy()
+~~~
+
+A wire stores only its optional `bend` offset in board units, from −10000 to 10000. Positive moves the midpoint down on horizontal routes or right on vertical routes. Set it to zero to center the midpoint or `undefined` to restore automatic routing. The renderer computes ports and control points as nodes move. Straight and elbow routes ignore the offset. Use matching main builds when exchanging files or collaborating with manual bends.
 
 ### Diagram connection rules
 
