@@ -48,3 +48,9 @@ main 中 Foldot 和 Pinraft 指向同一组件，FoldotProps 和 PinraftProps �
 main 的 React 编辑器支持 `connectionRule`。创建连线、拖动任一端点和反转方向时，回调收到起点、终点、同页其他连线和被修改的旧连线副本。返回提示文字可拒绝此次操作，返回 undefined 允许提交。也可在自定义命令中调用 `connectShapes`，传入同一规则和可选的 edgeId。
 
 运行示例，按 L，从 Beta rollout 连接到 User interviews，宿主会提示形成循环。规则只检查本机连线操作，不覆盖直接写入、导入、粘贴、原型跳转或远程合并。离线编辑合并后仍需复核业务约束。[查看完整示例](README.md#diagram-connection-rules)。
+
+## 命名原型流程
+
+在顶层画框设置 `flowName`，主分支的 Player 会提供流程切换。调用 `prototypeFlow(shapes, start)` 查看参与流程的画框及方向键可以访问的屏幕。只作为弹层打开的画框不会打断正常翻页。
+
+`presentationDocument(board.get(), pageId, startId, 'flow')` 导出单条流程，起点无效会报错。第四个参数省略时仍导出整页。播放时使用返回的 initial 和 flowOnly。在线查看链接的起点不限制访问范围。[示例代码](README.md#named-prototype-flows) · [夜航渡轮](examples/night-ferry.mjs)

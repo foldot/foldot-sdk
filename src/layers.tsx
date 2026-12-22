@@ -47,7 +47,7 @@ export function Layers({
     }
   const term = query.trim().toLowerCase();
   const matches = (s: Shape) =>
-    [s.name, s.text, s.kind, ...(term && s.table ? Object.values(s.table.cells) : [])].some((v) =>
+    [s.name, s.text, s.kind, s.flowName, ...(term && s.table ? Object.values(s.table.cells) : [])].some((v) =>
       v?.toLowerCase().includes(term),
     );
   function visit(s: Shape): Shape[] {
@@ -200,7 +200,7 @@ export function Layers({
         </button>
       )}
       {rows.slice(first, first + limit).map((s) => {
-        const title = s.name || s.text || s.kind;
+        const title = (frames && s.flowName ? s.flowName + ' · ' : '') + (s.name || s.text || s.kind);
         const parentLocked = ancestors(s, names).some((v) => v.locked);
         const hidden = s.hidden || ancestors(s, names).some((v) => v.hidden);
         const disabled = parentLocked || s.locked;

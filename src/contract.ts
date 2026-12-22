@@ -72,6 +72,8 @@ function validInteraction(value: Interaction) {
 }
 export type Sizing = 'fixed' | 'fill' | 'hug';
 export type Shape = {
+  /** Optional starting point while a frame is at the top level. */
+  flowName?: string;
   viewportWidth?: number;
   viewportHeight?: number;
   fixedOnScroll?: boolean;
@@ -273,7 +275,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name library variantSet variantValues horizontal vertical viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name library variantSet variantValues horizontal vertical flowName viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from routing replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
     ' ',
   ),
 );
@@ -474,6 +476,13 @@ export function validate(data: DocumentData) {
             ['wire', 'comment', 'path', 'arrow', 'line'].includes(s.kind) ||
             (v === 'hug' && s.kind !== 'frame')),
       ) ||
+      (s.flowName !== undefined &&
+        (s.kind !== 'frame' ||
+          typeof s.flowName !== 'string' ||
+          !s.flowName ||
+          s.flowName !== s.flowName.trim() ||
+          s.flowName.length > 80 ||
+          /[\r\n]/.test(s.flowName))) ||
       [s.viewportWidth, s.viewportHeight].some(
         (n) => n !== undefined && (s.kind !== 'frame' || !number(n) || n < 1 || n > 1000000),
       ) ||

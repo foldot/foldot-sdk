@@ -60,6 +60,9 @@ export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shap
       top = Math.max(top, s.y + s.height + 100);
   }
   const number = (i: number) => String(i + 1).padStart(2, '0');
+  const names = new Set(items.map((item) => item.flowName));
+  let n = 1;
+  while (names.has('Flow ' + n)) n++;
   const frames = order.map((s, i) =>
     shape('frame', left + (i % cols) * 408, top + Math.floor(i / cols) * (height + 100), {
       page,
@@ -67,6 +70,7 @@ export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shap
       height,
       fill: '#fffdf8',
       text: 'Screen ' + number(i),
+      ...(i === 0 && { flowName: 'Flow ' + n }),
     }),
   );
   const index = new Map(order.map((s, i) => [s.id, i]));

@@ -29,7 +29,8 @@ import { importImages } from './images';
 import { copyFragment, pasteFragment } from './fragment';
 import { importSVG } from './import-svg';
 import { canPrototype, prototypeFromNotes } from './storyboard';
-import { presentationDocument, type Presentation } from './presentation';
+import { type Presentation } from './presentation';
+import { PresentationExport } from './presentation-export';
 import { Player } from './player';
 import { Visual, box } from './visual';
 import { Spline } from 'lucide-react';
@@ -384,7 +385,7 @@ export function Pinraft({
     [ed, setEd] = useState<string>(),
     [temp, preview] = useState<Shape[]>([]);
   const [port, link] = useState<string>(),
-    [play, show] = useState<string>(),
+    [play, show] = useState<{ start?: string; preview?: Presentation }>(),
     [panel, panelTo] = useState('');
   const [marquee, mark] = useState<ReturnType<typeof bounds>>(),
     [message, tell] = useState('');
@@ -449,7 +450,7 @@ export function Pinraft({
     !locked &&
     !picked.some((s) => s.kind === 'frame') &&
     (!container?.layout || container.layout === 'free');
-  const page = play && ids.get(play);
+  const selectedFrame = only?.kind === 'frame' ? (ancestors(only, ids).at(-1)?.id ?? only.id) : undefined;
   const z = cam.zoom.value;
   // Reuse passive item elements during pans. Interactive handles and text editors
   // are rendered separately and never cached.
@@ -1955,7 +1956,7 @@ export function Pinraft({
             root.current?.focus({ preventScroll: true });
             return;
           }
-          if (page) {
+          if (play) {
             show(undefined);
             return;
           }
@@ -3456,7 +3457,7 @@ export function Pinraft({
           disabled={!frames.length}
           run={() => {
             panelTo('');
-            show(only?.kind === 'frame' ? (ancestors(only, ids).at(-1)?.id ?? only.id) : frames[0].id);
+            show({ start: selectedFrame });
           }}
         >
           <Play />
@@ -4596,29 +4597,25 @@ export function Pinraft({
           )}
           {(onExportHTML || onExportPresentation) && <hr />}
           {onExportHTML && (
-            <button aria-label="Editable HTML" className="pr-handoff" onClick={() => onExportHTML(all)}>
-              <span>Editable HTML</span>
-              <small>Full board, including hidden layers and comments. Edit offline and save a copy.</small>
-            </button>
+            <div className="pr-handoff">
+              <button aria-describedby={arrow + '-source-info'} onClick={() => onExportHTML(all)}>
+                Editable HTML
+              </button>
+              <small id={arrow + '-source-info'}>
+                Full board, including hidden layers and comments. Edit offline and save a copy.
+              </small>
+            </div>
           )}
           {onExportPresentation && (
-            <button
-              aria-label="Presentation HTML"
-              className="pr-handoff"
-              disabled={!frames.length}
-              onClick={() =>
-                onExportPresentation(
-                  presentationDocument(all, current.id, only?.kind === 'frame' ? only.id : undefined),
-                )
-              }
-            >
-              <span>Presentation HTML</span>
-              <small>
-                {frames.length
-                  ? 'Play only. All visible frames on this page and their original images.'
-                  : 'Add a visible frame to present this page.'}
-              </small>
-            </button>
+            <PresentationExport
+              key={current.id}
+              data={all}
+              page={current.id}
+              frames={frames}
+              selected={selectedFrame}
+              preview={(preview) => show({ preview })}
+              download={onExportPresentation}
+            />
           )}
           <hr />
           <label>
@@ -4704,9 +4701,10 @@ export function Pinraft({
       )}
       {play && (
         <Player
-          scene={[...scene, ...wires]}
-          initial={play}
-          components={components}
+          scene={play.preview ? projectScene(play.preview.data.shapes) : [...scene, ...wires]}
+          initial={play.preview?.initial ?? play.start}
+          flowOnly={play.preview?.flowOnly}
+          components={play.preview ? undefined : components}
           onClose={(target) => {
             show(undefined);
             if (target) fit([target]);

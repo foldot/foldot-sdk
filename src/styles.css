@@ -2687,24 +2687,108 @@
   color: #963526;
 }
 
-.pr-root .pr-export .pr-handoff {
-  display: grid;
-  height: auto;
-  gap: 3px;
-  padding: 8px 10px;
-  white-space: normal;
-  text-align: left;
-  flex-shrink: 0;
-}
-.pr-root .pr-export .pr-handoff span {
+.pr-root .pr-export .pr-handoff button {
+  width: 100%;
   font-weight: 650;
 }
 .pr-root .pr-export .pr-handoff small {
-  padding: 0;
+  display: block;
   line-height: 1.4;
   font-size: 12px;
-  font-weight: 400;
+  padding: 0 10px 6px;
 }
 .pr-root .pr-export > * {
   flex-shrink: 0;
+}
+
+.pr-root .pr-flow-name {
+  display: grid;
+  gap: 5px;
+  padding: 4px 0;
+  color: #435367;
+  font-size: 12px;
+}
+.pr-root .pr-flow-name input {
+  width: 100%;
+  color: #182337;
+  background: #f2f5f7;
+  padding: 8px;
+  border-radius: 7px;
+}
+.pr-play[data-flows] {
+  padding-top: 50px;
+}
+.pr-player select.pr-flow-switch {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(320px, 85%);
+  color: white;
+  background: #323345;
+  border: 1px solid #52546c;
+  border-radius: 9px;
+  padding: 7px 12px;
+  text-overflow: ellipsis;
+  height: 36px;
+  color-scheme: dark;
+}
+.pr-root .pr-presentation-export {
+  margin: 3px 4px;
+  padding: 7px 6px;
+  background: #f1f7f6;
+  border-radius: 9px;
+}
+.pr-root .pr-presentation-export label {
+  padding: 0 3px;
+  font-size: 12px;
+}
+.pr-root .pr-presentation-export select {
+  max-width: 70%;
+  color: #075d56;
+  background: white;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  padding: 6px 4px;
+}
+.pr-root .pr-presentation-export select:hover {
+  background: #fff;
+}
+.pr-root .pr-presentation-export > div {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.pr-root .pr-presentation-export button {
+  background: #fff;
+  justify-content: center;
+  font-weight: 600;
+  padding: 0 6px;
+  color: #075d56;
+}
+.pr-root .pr-presentation-export button:first-child {
+  flex: 1;
+}
+.pr-root .pr-presentation-export button:hover {
+  background: #dbedea;
+}
+.pr-root .pr-presentation-export summary {
+  display: flex;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 8px 4px;
+  color: #365558;
+}
+.pr-root .pr-presentation-export ol {
+  margin: 0 0 8px;
+  padding: 0 5px 0 24px;
+  max-height: 120px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.pr-root .pr-presentation-export small {
+  display: block;
+  line-height: 1.4;
+  padding: 3px 4px;
 }

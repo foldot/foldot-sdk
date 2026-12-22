@@ -1,18 +1,61 @@
 import { ancestors, firstSheet, reviewDocument, type DocumentData, type Shape } from './contract';
 
-export type Presentation = { data: DocumentData; initial?: string };
+export type Presentation = { data: DocumentData; initial?: string; flowOnly?: boolean };
+
+/** Walk the prototype from one starting frame. Overlay-only frames have no slide number. */
+export function prototypeFlow(shapes: readonly Shape[], start: string) {
+  const ids = new Map(shapes.map((s) => [s.id, s]));
+  const entry = ids.get(start);
+  if (!entry || entry.kind !== 'frame' || entry.hidden || entry.parent) return;
+  const page = entry.page ?? firstSheet.id;
+  const destinations = new Map<string, { frame: Shape; overlay: boolean }[]>();
+  function owner(s: Shape | undefined) {
+    if (!s || s.hidden || (s.page ?? firstSheet.id) !== page) return;
+    const parents = ancestors(s, ids);
+    if (parents.some((p) => p.hidden)) return;
+    const frame = parents.at(-1) ?? s;
+    return frame.kind === 'frame' ? frame : undefined;
+  }
+  for (const s of shapes) {
+    // A frame's own link is not a hotspot in its slide. Diagram wires do not navigate.
+    if (!s.parent || !s.to || s.kind === 'wire' || s.kind === 'comment') continue;
+    const from = owner(s),
+      target = owner(ids.get(s.to));
+    if (!from || !target || from === target) continue;
+    if (!destinations.has(from.id)) destinations.set(from.id, []);
+    destinations.get(from.id)!.push({ frame: target, overlay: !!s.interaction });
+  }
+  const included = new Set([entry]);
+  const screens = new Set([entry]);
+  for (const source of included) {
+    for (const { frame, overlay } of destinations.get(source.id) ?? []) {
+      included.add(frame);
+      if (!overlay) screens.add(frame);
+    }
+  }
+  return { frames: [...included], screens: [...screens] };
+}
 
 /** Visible frames on one page. Unframed notes and links to them stay with the author. */
-export function presentationDocument(data: DocumentData, page = firstSheet.id, start?: string): Presentation {
+export function presentationDocument(
+  data: DocumentData,
+  page = firstSheet.id,
+  start?: string,
+  scope: 'page' | 'flow' = 'page',
+): Presentation {
   const { shapes } = reviewDocument({
     ...data,
     shapes: data.shapes.filter((s) => (s.page ?? firstSheet.id) === page),
   });
   const ids = new Map(shapes.map((s) => [s.id, s]));
   const frames = new Map<string, string>();
+  const flow = scope === 'flow' && start ? prototypeFlow(shapes, start) : undefined;
+  if (scope === 'flow' && !flow) throw Error('Choose a visible starting frame on this page.');
+  const included = flow && new Set(flow.frames.map((frame) => frame.id));
   for (const item of shapes) {
     if (item.kind !== 'frame' && !item.parent) continue;
-    frames.set(item.id, ancestors(item, ids).at(-1)?.id ?? item.id);
+    const owner = ancestors(item, ids).at(-1)?.id ?? item.id;
+    if (!included || included.has(owner)) frames.set(item.id, owner);
   }
   if (!frames.size) throw Error('This page has no visible frames.');
   const visible = shapes.filter((s) => {
@@ -27,6 +70,7 @@ export function presentationDocument(data: DocumentData, page = firstSheet.id, s
     id: keys.get(s.id)!,
     z: i,
     name: undefined,
+    flowName: undefined,
     page: undefined,
     group: undefined,
     locked: undefined,
@@ -38,5 +82,6 @@ export function presentationDocument(data: DocumentData, page = firstSheet.id, s
   return {
     data: { version: 1, title: 'Presentation', shapes: items },
     initial: start ? key(frames.get(start)) : undefined,
+    ...(flow && { flowOnly: true }),
   };
 }

@@ -14,6 +14,9 @@ test('notes yield an editable prototype in reading order without mutating its so
   assert.deepEqual(notes, original);
   assert.ok(draft.every((s) => s.page === 'work'));
   const frames = draft.filter((s) => s.kind === 'frame');
+  assert.equal(frames[0].flowName, 'Flow 1');
+  assert.equal(frames.filter((s) => s.flowName).length, 1);
+  assert.equal(prototypeFromNotes(notes, [...notes, ...draft])[0].flowName, 'Flow 2');
   const buttons = draft.filter((s) => s.kind === 'button');
   assert.deepEqual(
     buttons.map((s) => s.text),

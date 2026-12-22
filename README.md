@@ -148,9 +148,30 @@ Pass an array of `PictureExport` objects to the editor's `exporters` prop. Each 
 
 Render `<BoardViewer data={document} />` for a zoomable scene with page navigation. For live previews use `watchBoard(endpoint, viewToken, receive, status)` and call the returned function on unmount. Use a view token issued by the server for access control. UI restrictions alone do not enforce permissions. Custom React embeds use their plain text fallback.
 
+### Named prototype flows
+
+On main, set a frame's optional `flowName` to a trimmed, single-line name of 1–80 UTF-16 code units. Only visible top-level frames start a flow. New note prototypes name the first frame automatically. To clear a start, update the frame with `{ flowName: undefined }`. The property travels through the same graph, undo history and collaboration path as other frame settings.
+
+~~~tsx
+import { Board, Player, shape, prototypeFlow, presentationDocument, projectScene } from '@pinraft/react'
+
+const start = shape('frame', 0, 0, { flowName: 'Check in' })
+const pass = shape('frame', 380, 0, { text: 'Ticket' })
+const open = shape('button', 20, 40, { parent: start.id, to: pass.id, text: 'Show ticket' })
+const board = new Board({ version: 1, title: 'Boarding', shapes: [start, pass, open] })
+export const route = prototypeFlow(board.get().shapes, start.id)
+const cut = presentationDocument(board.get(), 'first', start.id, 'flow')
+export const player = <Player scene={projectScene(cut.data.shapes)} initial={cut.initial}
+  flowOnly={cut.flowOnly} onClose={() => {}} />
+~~~
+
+`prototypeFlow(shapes, start)` returns the reachable frames and the subset of screens used by keyboard navigation, or undefined for a missing, hidden or nested start. It follows prototype links, including links inside overlays. Diagram wires cannot expand the flow. `presentationDocument` defaults to the whole page for existing callers. Its fourth argument `'flow'` requires a visible starting frame on the requested page. The projection strips flow names and remaps identifiers. Pass the remapped initial ID and flowOnly flag to Player. For a live review, `<BoardViewer initialFlow={frameId} data={document} />` opens at a named starting frame. A starting point does not narrow review access.
+
+Build [Night ferry](https://github.com/pinraft/pinraft-sdk/blob/main/examples/night-ferry.mjs) with `npm run build` and `node examples/night-ferry.mjs > night-ferry.pinraft`. It includes two independent journeys and a gate overlay. Upgrade the editor and server together before sharing named flows.
+
 ### Standalone prototype playback
 
-Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.
+Render Player with a projected single-page scene, an optional initial frame ID, optional trusted components, onNavigate and onClose callbacks. For example, use `scene={projectScene(board.query({page: 'first'}))}`. Back follows navigation history. Previous and Next use frame reading order for the full page and follow reachable screens for a named flow. The player owns keyboard navigation while open. Use a positioned container sized to the available viewport.
 
 Use the [print shop generator](examples/print-shop.mjs) for a six-frame example. Run `npm run build`, then `node examples/print-shop.mjs > print-shop.pinraft`. Open the file in Foldot or pass the parsed graph to `new Board(graph)`.
 
@@ -505,8 +526,8 @@ const edge = { ...wire(a, b), text: 'Book' }
 const board = new Board({ version: 1, title: 'Walks', shapes: [a, b, edge] })
 const screens = prototypeFromNotes([a, b], board.get().shapes)
 board.edit(screens)
-const playback = presentationDocument(board.get(), 'first', screens[0].id)
-export const payload = { graph: toGraph(playback.data), initial: playback.initial }
+const playback = presentationDocument(board.get(), 'first', screens[0].id, 'flow')
+export const payload = { graph: toGraph(playback.data), initial: playback.initial, flowOnly: playback.flowOnly }
 ~~~
 
-One undo removes the generated screens. Pass the current page’s shapes and wires in the second argument. With a custom host, provide `onExportHTML` for the whole editable document and `onExportPresentation` for the current page's visible frames. The latter receives a filtered snapshot and a remapped starting frame. See the [standalone player](https://github.com/pinraft/pinraft/blob/main/src/presentation.tsx). Original image pixels and playback data remain readable in the file. The projection omits off-frame notes, comments, other pages, hidden layers, palette definitions and custom widget properties. Unknown widgets show fallback text.
+One undo removes the generated screens. Pass the current page’s shapes and wires in the second argument. With a custom host, provide `onExportHTML` for the whole editable document and `onExportPresentation` for the chosen flow or visible frames. The latter receives a filtered snapshot and a remapped starting frame. See the [standalone player](https://github.com/pinraft/pinraft/blob/main/src/presentation.tsx). Original image pixels and playback data remain readable in the file. The projection omits off-frame notes, comments, other pages, hidden layers, palette definitions and custom widget properties. Unknown widgets show fallback text.

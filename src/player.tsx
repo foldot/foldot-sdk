@@ -8,19 +8,82 @@ import { Visual, box } from './visual';
 import type { Components } from './editor';
 import type { Shape } from './contract';
 import { readingOrder } from './layout';
+import { prototypeFlow } from './presentation';
 export interface PlayerProps {
   scene: Shape[];
   initial?: string;
+  /** Lock playback to the screens and overlays reachable from initial. */
+  flowOnly?: boolean;
   components?: Components;
   onOverlayChange?: (stack: readonly Shape[]) => void;
   onNavigate?: (frame: Shape, index: number) => void;
   onClose: (target?: Shape) => void;
 }
-export function Player({ scene, initial, components, onNavigate, onOverlayChange, onClose }: PlayerProps) {
-  const frames = useMemo(
-    () => readingOrder(scene.filter((s) => s.kind === 'frame' && !s.parent && !s.hidden)),
-    [scene],
+export function Player(props: PlayerProps) {
+  const roots = useMemo(
+    () => readingOrder(props.scene.filter((s) => s.kind === 'frame' && !s.parent && !s.hidden)),
+    [props.scene],
   );
+  const entries = roots.filter((f) => f.flowName);
+  const [choice, choose] = useState(() =>
+    props.initial ? entries.find((f) => f.id === props.initial)?.id : entries[0]?.id,
+  );
+  const start = props.flowOnly ? props.initial : choice;
+  const scoped = !!props.flowOnly || !!start;
+  const available = !!props.flowOnly || entries.some((f) => f.id === start);
+  const flow = useMemo(
+    () => (start && available ? prototypeFlow(props.scene, start) : undefined),
+    [props.scene, start, available],
+  );
+  // Losing the active entry must not expose unrelated slides or turn a flow into page playback.
+  const frames = scoped ? (flow?.screens ?? []) : roots;
+  const picker =
+    !props.flowOnly && entries.length > 0 ? (
+      <select
+        className="pr-flow-switch"
+        aria-label="Prototype flow"
+        value={start ?? ''}
+        onChange={(e) => choose(e.target.value || undefined)}
+      >
+        <option value="">All frames</option>
+        {entries.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.flowName} · {f.text}
+          </option>
+        ))}
+      </select>
+    ) : null;
+  const initial = scoped ? start : entries.some((f) => f.id === props.initial) ? undefined : props.initial;
+  return (
+    <Playback
+      {...props}
+      key={start ?? ''}
+      initial={initial}
+      frames={frames}
+      included={flow?.frames ?? frames}
+      picker={picker}
+      scoped={scoped}
+    />
+  );
+}
+
+function Playback({
+  scene,
+  initial,
+  components,
+  onNavigate,
+  onOverlayChange,
+  onClose,
+  frames,
+  included,
+  picker,
+  scoped,
+}: PlayerProps & {
+  frames: Shape[];
+  included: Shape[];
+  picker: React.ReactNode;
+  scoped: boolean;
+}) {
   const [layers, layer] = useState<(Overlay & { id: string; trigger: string })[]>([]);
   const positions = useRef<Positions>(new WeakMap());
   const [trail, set] = useState<Visit[]>([{ id: initial ?? frames[0]?.id }]);
@@ -30,7 +93,7 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
   const page = frames.find((s) => s.id === trail.at(-1)?.id) ?? frames[0];
   const index = frames.indexOf(page);
-  const byId = useMemo(() => new Map(frames.map((f) => [f.id, f])), [frames]);
+  const byId = useMemo(() => new Map(included.map((f) => [f.id, f])), [included]);
   const missing = layers.findIndex((l) => !byId.has(l.id) || page?.id === l.id);
   const active = missing < 0 ? layers : layers.slice(0, missing);
   const depth = active.length;
@@ -105,7 +168,7 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
   const viewport = playbackSize(page);
   const scale = Math.max(
     0.001,
-    Math.min((size.width - 48) / viewport.width, (size.height - 132) / viewport.height),
+    Math.min((size.width - 48) / viewport.width, (size.height - (picker ? 182 : 132)) / viewport.height),
   );
   function renderFrame(frame: Shape, level: number, factor: number) {
     const slide = frameScene(scene, frame);
@@ -137,7 +200,8 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
             const target = dest ? (parents.at(-1) ?? dest) : undefined;
             const action = s.interaction;
             const overlay = action && usesDestination(action) ? action : undefined;
-            const available = target && !dest?.hidden && !parents.some((f) => f.hidden);
+            const available =
+              target && !dest?.hidden && !parents.some((f) => f.hidden) && (!scoped || byId.has(target.id));
             const enabled =
               enabledLayer &&
               (action?.action === 'back'
@@ -317,10 +381,12 @@ export function Player({ scene, initial, components, onNavigate, onOverlayChange
     >
       <div
         className="pr-play"
+        data-flows={picker ? true : undefined}
         onClick={(e) => {
           if (e.target === e.currentTarget && depth && active[depth - 1].dismissOutside !== false) dismiss();
         }}
       >
+        {picker}
         <div className="pr-prototype-stage">
           {renderFrame(page, 0, scale)}
           {active.map((entry, i) => {

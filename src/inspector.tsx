@@ -21,7 +21,7 @@ import { isPolygon } from './geometry';
 import { projectScene } from './projection';
 import { frameLayout, frameInsets } from './frame-layout';
 import { type Board, type Shape } from './model';
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { X, Copy, Unlink, RotateCcw } from 'lucide-react';
 export type Extension = {
   picture?: (item: Shape) => Shape[];
@@ -458,6 +458,7 @@ export function Inspector({
             <>
               <hr />
               <b>Prototype</b>
+              <FlowName key={s.id} frame={s} board={board} />
               <label className="pr-swap">
                 Scrolling
                 <select
@@ -949,6 +950,66 @@ export function Inspector({
         </>
       )}
     </div>
+  );
+}
+
+function FlowName({ frame, board }: { frame: Shape; board: Board }) {
+  const [draft, setDraft] = useState<{ original?: string; text: string }>();
+  const [error, warn] = useState('');
+  function commit(value: string, expected?: string) {
+    const current = board.get().shapes.find((s) => s.id === frame.id);
+    setDraft(undefined);
+    if (!current || current.parent || current.locked || current.flowName !== expected) {
+      warn('The flow changed. Check the latest name and try again.');
+      return;
+    }
+    const name = value.trim() || undefined;
+    if (name !== expected) board.update(current.id, { flowName: name });
+    warn('');
+  }
+  return (
+    <>
+      <label className="pr-flow-name">
+        Flow starting point
+        <input
+          aria-label="Flow name"
+          placeholder="Name this flow"
+          maxLength={80}
+          value={draft?.text ?? frame.flowName ?? ''}
+          onFocus={() => {
+            setDraft({ original: frame.flowName, text: frame.flowName ?? '' });
+            warn('');
+          }}
+          onChange={(e) =>
+            setDraft({ original: draft ? draft.original : frame.flowName, text: e.target.value })
+          }
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              e.stopPropagation();
+              e.preventDefault();
+              if (e.key === 'Escape') e.currentTarget.dataset.cancel = 'true';
+              e.currentTarget.blur();
+            }
+          }}
+          onBlur={(e) => {
+            if (e.currentTarget.dataset.cancel) {
+              delete e.currentTarget.dataset.cancel;
+              setDraft(undefined);
+              return;
+            }
+            if (draft && draft.text !== (draft.original ?? '')) commit(draft.text, draft.original);
+            else setDraft(undefined);
+          }}
+        />
+      </label>
+      {error && <small role="alert">{error}</small>}
+      {frame.flowName ? (
+        <button onClick={() => commit('', frame.flowName)}>Remove flow start</button>
+      ) : (
+        <small>Name this frame to start a flow in Present and Export.</small>
+      )}
+    </>
   );
 }
 

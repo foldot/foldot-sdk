@@ -43,11 +43,26 @@ export function watchBoard(
   };
 }
 
-export function BoardViewer({ data, status }: { data: DocumentData; status?: SyncStatus }) {
+export function BoardViewer({
+  data,
+  status,
+  initialFlow,
+}: {
+  data: DocumentData;
+  status?: SyncStatus;
+  initialFlow?: string;
+}) {
   const pages = data.pages ?? [firstSheet];
-  const [id, choose] = useState(pages[0].id);
+  const [entry] = useState(
+    () =>
+      initialFlow &&
+      data.shapes.find(
+        (s) => s.id === initialFlow && s.kind === 'frame' && !s.parent && !s.hidden && s.flowName,
+      ),
+  );
+  const [id, choose] = useState(entry ? (entry.page ?? firstSheet.id) : pages[0].id);
   const page = pages.find((p) => p.id === id) ?? pages[0];
-  const [playing, play] = useState(false);
+  const [playing, play] = useState<string | undefined>(entry ? entry.id : undefined);
   const [scale, zoom] = useState(1);
   const scroller = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
@@ -72,8 +87,9 @@ export function BoardViewer({ data, status }: { data: DocumentData; status?: Syn
         <strong>{data.title}</strong>
         <span>View only</span>
         <span role="status">{status}</span>
-        {scene.some((s) => s.kind === 'frame' && !s.hidden) && (
-          <button onClick={() => play(true)}>Present</button>
+        {initialFlow && !entry && <span>Flow unavailable</span>}
+        {scene.some((s) => s.kind === 'frame' && !s.parent && !s.hidden) && (
+          <button onClick={() => play('')}>Present</button>
         )}
         <select
           value={page.id}
@@ -113,7 +129,9 @@ export function BoardViewer({ data, status }: { data: DocumentData; status?: Syn
       >
         <img draggable={false} alt={page.name} src={url} style={{ width: w * factor, height: h * factor }} />
       </div>
-      {playing && <Player scene={scene} onClose={() => play(false)} />}
+      {playing !== undefined && (
+        <Player scene={scene} initial={playing || undefined} onClose={() => play(undefined)} />
+      )}
     </section>
   );
 }
