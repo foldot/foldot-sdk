@@ -876,7 +876,27 @@ export function Foldot({
   }
   const visible = canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z });
   const autoCamera = useRef<typeof center | undefined>(undefined);
-  const fit = (shapes = scene, area = size, auto = false, extra: ReturnType<typeof bendBounds> = []) => {
+  const measured = useRef({ width: 0, height: 0 });
+  // A fit command can arrive between a host resize and the observer's next
+  // render. Consume the new dimensions now so it won't recenter twice.
+  function viewportSize() {
+    const box = root.current;
+    const before = measured.current;
+    if (!box) return before;
+    const width = box.clientWidth,
+      height = box.clientHeight;
+    if (!width || !height || (width === before.width && height === before.height)) return before;
+    const area = { width, height };
+    measured.current = area;
+    setSize(area);
+    return area;
+  }
+  const fit = (
+    shapes = scene,
+    area = viewportSize(),
+    auto = false,
+    extra: ReturnType<typeof bendBounds> = [],
+  ) => {
     const wholePage = shapes === scene;
     shapes = shapes.filter(shown);
     if (!shapes.length) {
@@ -908,7 +928,7 @@ export function Foldot({
       const lines = new Map(wireSelection.map((w) => [w.id, routes.get(w.id)!]));
       fit(
         [...endpoints].map((id) => ids.get(id)!),
-        size,
+        viewportSize(),
         false,
         bendBounds(lines),
       );
@@ -2629,7 +2649,6 @@ export function Foldot({
     mark(undefined);
     guide({});
   }
-  const measured = useRef({ width: 0, height: 0 });
   const live = useRef({ scene, frames, fit, cam });
   live.current = { scene, frames, fit, cam };
   const initialized = useRef(false);
@@ -2643,13 +2662,9 @@ export function Foldot({
     const box = root.current;
     if (!box) return;
     const resize = () => {
-      const area = { width: box.clientWidth, height: box.clientHeight };
-      if (!area.width || !area.height) return;
       const before = measured.current;
-      const changed = area.width !== before.width || area.height !== before.height;
-      if (!changed && initialized.current) return;
-      measured.current = area;
-      setSize(area);
+      const area = viewportSize();
+      if (!area.width || !area.height || (area === before && initialized.current)) return;
       const currentView = live.current;
       if (!initialized.current || autoCamera.current === currentView.cam) {
         currentView.fit(
