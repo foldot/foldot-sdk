@@ -469,7 +469,8 @@ export function Inspector({
             <>
               <b>Prototype</b>
               <small>
-                Make a screen per step. Follow connectors or use reading order. Keep the originals.
+                Make a screen per step, including steps in different frames. Follow connections or use reading
+                order.
               </small>
               <button onClick={createPrototype}>Create prototype</button>
               <button onClick={openDesign} title="Use frame design · Shift H">

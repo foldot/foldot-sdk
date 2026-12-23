@@ -1201,9 +1201,34 @@ export function previewEditorialFlow(board: Board) {
 
 Build first. Run `node examples/flow-prototype.mjs` to print the sample graph or add `--screens` for the generated screens. Add `--zh` for Chinese. Import the graph with `new Board(graph)`.
 
-The planner follows outgoing direct links and visible connectors from the chosen start, visiting each eligible step once. Branches follow connection order. A cycle does not duplicate its starting step. Multiple links to one target become one button. The last nonempty connector caption wins. Only unlocked, visible notes and diagram shapes outside groups and frames on this page are eligible. The planner throws for fewer than two or more than twelve reachable sources. The `excluded` count reports distinct links from reachable sources to ineligible destinations. Hidden connectors are ignored.
+The planner follows outgoing direct links and visible connectors from the chosen start, visiting each eligible step once. Branches follow connection order. A cycle does not duplicate its starting step. Multiple links to one target become one button. The last nonempty connector caption wins. Only unlocked, visible notes and diagram shapes outside groups on this page are eligible. Their containing frames must also be visible, unlocked and ungrouped. The planner throws for fewer than two or more than twelve reachable sources. The `excluded` count reports distinct links from reachable sources to ineligible destinations. Hidden connectors are ignored.
 
 The returned preview is separate from the pending edit. Call `apply()` only after review. It rejects a stale board and otherwise writes all screens in one undo step and returns the screen IDs. Pass a `ScreenDesign` as the third argument to use an existing frame. For explicit selections use `prototypeFromNotes`, which also accepts diagram shapes. The existing `sourceNote` relation now points to either kind of source. Use matching SDK, Canvas and Server builds. [Editor example](https://github.com/foldot/foldot/blob/main/docs/guide.md#prototype-from-flow)
+
+### Prototype across frames
+
+Build the SDK and run `node examples/studio-handoff.mjs` to print the sample. Add `--screens` for the generated screens or `--zh` for Chinese. Import the graph with `new Board(graph)`.
+
+~~~ts
+import { planFlowPrototype, reviewPrototype, type Board } from '@foldot/react'
+
+export function previewHandoff(board: Board) {
+  const plan = planFlowPrototype(board, 'draft')
+  return { frames: plan.containers, draft: plan.preview, create: plan.apply }
+}
+
+export function previewAdditions(board: Board, screen: string) {
+  const review = reviewPrototype(board, screen)
+  if (review.connected.length && review.frames.length + review.connected.length <= 12) {
+    return reviewPrototype(board, screen, review.connected)
+  }
+  return review
+}
+~~~
+
+Show the preview before calling `apply()`. The `containers` array lists distinct outer source frame IDs. The `connected` array on a review contains reachable steps without a screen. Replan with the chosen IDs to add them. An edit by a collaborator invalidates the plan.
+
+For explicit selections, pass the full ID map to `canPrototype(selection, ids)` or `prototypeSource(item, ids)` when steps have parents. Pass the original board shapes to `prototypeFromNotes`. The planner projects the layout before ordering and positioning screens. Stored child coordinates stay local. Hidden, locked and grouped ancestors or generated screens block traversal. Only linked screens are exported with flow scope unless a link leads back into the drawing. Page scope can include the source frames. [Walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#prototype-across-frames)
 
 ### Update from notes
 
@@ -1232,7 +1257,7 @@ Pass source notes or diagram shapes already present in the board to `prototypeFr
 
 ### From workshop notes to an offline prototype
 
-On main, select 2–12 top-level, unlocked, ungrouped notes and choose **Properties → Create prototype**. Direct links and labeled connectors between selected notes become buttons. Without links, the screens follow reading order. Frames are ordinary editable objects. The source notes remain independent.
+On main, select 2–12 unlocked, ungrouped notes and choose **Properties → Create prototype**. Direct links and labeled connectors between selected notes become buttons. Without links, the screens follow reading order. Frames are ordinary editable objects. The source notes remain independent.
 
 ~~~tsx
 import { Board, shape, wire, prototypeFromNotes, presentationDocument, toGraph } from '@foldot/react'

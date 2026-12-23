@@ -866,6 +866,27 @@ export function Foldot({
       : undefined;
   const handleSource =
     stepSource && Math.min(stepSource.width, stepSource.height) * z >= 22 ? stepSource : undefined;
+  // Do not let a touch port take over a nearby step. Hairlines and
+  // captions have no usable center target, so they do not push ports away.
+  const touchCenters = useMemo(() => {
+    if (!touchTargets || !handleSource) return [];
+    const margin = 110 / z;
+    const b = rotatedBounds(handleSource);
+    return scene.flatMap((s) => {
+      if (s.id === handleSource.id || s.kind === 'frame' || Math.min(s.width, s.height) * z < 16) return [];
+      const x = s.x + s.width / 2,
+        y = s.y + s.height / 2;
+      if (
+        x < b.x - margin ||
+        x > b.x + b.width + margin ||
+        y < b.y - margin ||
+        y > b.y + b.height + margin ||
+        !shown(s)
+      )
+        return [];
+      return [{ x, y }];
+    });
+  }, [touchTargets, handleSource, scene, folded, z]);
   const hint = menu?.step
     ? undefined
     : (wireDrag?.hit ?? (tool === 'connect' && !drag.current && !armed ? nearEdge : undefined));
@@ -1687,7 +1708,7 @@ export function Foldot({
   const [designNotes, setDesignNotes] = useState<{ ids: string[]; connected?: boolean }>();
   const flowStart =
     only &&
-    prototypeSource(only) &&
+    prototypeSource(only, ids) &&
     !ed &&
     !play &&
     !drawing &&
@@ -1703,7 +1724,7 @@ export function Foldot({
     context(undefined);
     setDesignNotes({ ids: [flowStart.id], connected: true });
   }
-  const canDesign = only ? prototypeSource(only) : canPrototype(picked);
+  const canDesign = only ? prototypeSource(only, ids) : canPrototype(picked, ids);
   function openDesign() {
     if (!canDesign) return;
     panelTo('');
@@ -1753,7 +1774,7 @@ export function Foldot({
   }
   function createPrototype() {
     try {
-      const items = prototypeFromNotes(picked, [...scene, ...wires]);
+      const items = prototypeFromNotes(picked, [...doc.shapes, ...wires]);
       const screens = items.filter((s) => s.kind === 'frame');
       insert(items);
       panelTo('');
@@ -4688,6 +4709,15 @@ export function Foldot({
               <ConnectionHandles
                 shape={handleSource}
                 touch={touchTargets}
+                coversObject={(x, y) =>
+                  touchCenters.some((center) => Math.hypot(center.x - x, center.y - y) * z < 36)
+                }
+                viewport={{
+                  x: -cam.scrollX,
+                  y: -cam.scrollY,
+                  width: size.width / z,
+                  height: size.height / z,
+                }}
                 quick={quickOrigin && !menu ? quickHover : undefined}
                 underlay={selectionTone}
                 zoom={z}
@@ -5278,7 +5308,7 @@ export function Foldot({
             { label: 'Formats', run: toggle('formats') },
             { label: 'Pen settings', run: toggle('path') },
             { label: 'Prototype from flow', hint: 'Alt Shift P', disabled: !flowStart, run: previewFlow },
-            { label: 'Create prototype', disabled: !canPrototype(picked), run: createPrototype },
+            { label: 'Create prototype', disabled: !canPrototype(picked, ids), run: createPrototype },
             { label: 'Use frame design', hint: 'Shift H', disabled: !canDesign, run: openDesign },
             ...(only?.instanceOf
               ? [
@@ -5461,7 +5491,7 @@ export function Foldot({
           previewColors={previewColors}
           onPaletteOpen={setPaletteOpen}
           displayed={pickedScene[0]}
-          createPrototype={canPrototype(picked) ? createPrototype : undefined}
+          createPrototype={canPrototype(picked, ids) ? createPrototype : undefined}
           openDesign={canDesign ? openDesign : undefined}
           previewFlow={flowStart ? previewFlow : undefined}
           reviewLabel={reviewLabel}
@@ -6880,7 +6910,7 @@ export function Foldot({
                         Prototype from flow
                       </Action>
                     )}
-                    {canPrototype(picked) && <Action run={createPrototype}>Create prototype</Action>}
+                    {canPrototype(picked, ids) && <Action run={createPrototype}>Create prototype</Action>}
                     {canDesign && (
                       <Action run={openDesign} hint="Shift H">
                         Use frame design

@@ -30,6 +30,8 @@ export function ConnectionHandles({
   zoom,
   source = false,
   touch = false,
+  coversObject,
+  viewport,
   quick,
   underlay,
   highlight,
@@ -38,6 +40,8 @@ export function ConnectionHandles({
   zoom: number;
   source?: boolean;
   touch?: boolean;
+  coversObject?: (x: number, y: number) => boolean;
+  viewport?: { x: number; y: number; width: number; height: number };
   quick?: ConnectionSide;
   underlay?: 'light' | 'dark' | 'image';
   highlight?: ConnectionPort;
@@ -52,11 +56,50 @@ export function ConnectionHandles({
         // Start just past the resize handles. Leave the rotation knob at top center.
         const space = touch ? 48 : 28;
         const shift = source && side === 'top' ? -space : 0;
-        const dx = source ? n.x * space + c * shift : 0,
+        let dx = source ? n.x * space + c * shift : 0,
           dy = source ? n.y * space + t * shift : 0;
+        // Keep a full touch target while moving it away from a nearby
+        // object's center. The port itself stays on its original edge.
+        let moved = false;
+        if (source && touch && coversObject?.(x + dx / zoom, y + dy / zoom)) {
+          for (const distance of [48, -48, 36, -36]) {
+            const u = dx - n.y * distance,
+              v = dy + n.x * distance;
+            if (side === 'top' && Math.abs(u * c + v * t) < 44) continue;
+            if (coversObject(x + u / zoom, y + v / zoom)) continue;
+            dx = u;
+            dy = v;
+            moved = true;
+            break;
+          }
+        }
+        if (source && touch && viewport) {
+          const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+          const u = clamp(dx, (viewport.x - x) * zoom + 22, (viewport.x + viewport.width - x) * zoom - 22);
+          const v = clamp(dy, (viewport.y - y) * zoom + 22, (viewport.y + viewport.height - y) * zoom - 22);
+          if (
+            (u !== dx || v !== dy) &&
+            u * n.x + v * n.y >= 24 &&
+            !coversObject?.(x + u / zoom, y + v / zoom)
+          ) {
+            dx = u;
+            dy = v;
+            moved = true;
+          }
+        }
         const active = highlight === side;
         return (
           <g key={side} transform={`translate(${x + dx / zoom} ${y + dy / zoom}) scale(${1 / zoom})`}>
+            {moved && (
+              <path
+                d={`M${-dx} ${-dy}L0 0`}
+                fill="none"
+                stroke="var(--fd-ui-active)"
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                pointerEvents="none"
+              />
+            )}
             {active && <circle r="13" fill={selectedLinkColor} fillOpacity=".14" />}
             <circle
               r={4}

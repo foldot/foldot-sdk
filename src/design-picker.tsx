@@ -2,7 +2,13 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Plus, PanelsTopLeft, X, Route, ArrowRight, RotateCcw } from 'lucide-react';
 import { firstSheet, type Board, type Shape, type DocumentData } from './model';
 import { screenDesign, type ScreenDesign } from './screen-design';
-import { prototypeSource, canPrototype, prototypeFromNotes, planFlowPrototype } from './storyboard';
+import {
+  sourcePath,
+  prototypeSource,
+  canPrototype,
+  prototypeFromNotes,
+  planFlowPrototype,
+} from './storyboard';
 import { frameScene, projectScene, vector } from './scene';
 
 function fieldsAvailable(shapes: Shape[], design: ScreenDesign) {
@@ -283,20 +289,30 @@ export function NoteChooser({
   selected,
   select,
   existing = 0,
+  sources,
   diagram = false,
 }: {
   candidates: Shape[];
   selected: string[];
   select: (next: string[]) => void;
   existing?: number;
+  sources: ReadonlyMap<string, Shape>;
   diagram?: boolean;
 }) {
   const [open, toggle] = useState(!existing && selected.length < 2);
+  const [filter, show] = useState('');
+  const paths = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const s of candidates)
+      if (s.parent && !names.has(s.parent)) names.set(s.parent, sourcePath(s, sources));
+    return names;
+  }, [candidates, sources]);
+  const visible = filter && paths.has(filter) ? candidates.filter((s) => s.parent === filter) : candidates;
   return (
     <details open={open} onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>
         <Plus size={16} />
-        {diagram
+        {diagram || paths.size > 0
           ? existing
             ? 'Include more steps'
             : 'Choose steps'
@@ -305,8 +321,25 @@ export function NoteChooser({
             : 'Choose notes'}
         {selected.length ? ' (' + selected.length + ')' : ''}
       </summary>
+      {open && paths.size > 0 && (
+        <label className="pr-source-filter">
+          Filter by frame
+          <select
+            aria-label="Filter by frame"
+            value={paths.has(filter) ? filter : ''}
+            onChange={(event) => show(event.target.value)}
+          >
+            <option value="">All steps</option>
+            {[...paths].map(([id, path]) => (
+              <option key={id} value={id}>
+                {path}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {open &&
-        candidates.map((s) => (
+        visible.map((s) => (
           <label key={s.id}>
             <input
               type="checkbox"
@@ -317,7 +350,10 @@ export function NoteChooser({
               }
             />
             <i style={{ background: s.fill }} />
-            <span>{s.text.trim() || s.name || (s.kind === 'note' ? 'Untitled note' : s.kind)}</span>
+            <span className="pr-source-step">
+              {s.text.trim() || s.name || (s.kind === 'note' ? 'Untitled note' : s.kind)}
+              {s.parent && <small title={paths.get(s.parent)}>{paths.get(s.parent)}</small>}
+            </span>
           </label>
         ))}
     </details>
@@ -341,10 +377,14 @@ export function DesignDialog({
   const [revision, read] = useState(() => board.get());
   const [noteIds, select] = useState(initialNotes);
   const [page] = useState(() => revision.shapes.find((s) => s.id === initialNotes[0])?.page ?? firstSheet.id);
-  const availableNotes = (data: DocumentData) =>
-    data.shapes.filter((s) => prototypeSource(s) && (s.page ?? firstSheet.id) === page);
+  const sources = useMemo(() => new Map(revision.shapes.map((s) => [s.id, s])), [revision]);
+  const availableNotes = (data: DocumentData) => {
+    const ids = data === revision ? sources : new Map(data.shapes.map((s) => [s.id, s]));
+    return data.shapes.filter((s) => prototypeSource(s, ids) && (s.page ?? firstSheet.id) === page);
+  };
   const candidates = useMemo(() => availableNotes(revision), [revision, page]);
   const options = useMemo(() => designFrames(revision), [revision]);
+  const defaultDesign = !options.length;
   const [design, choose] = useState(() =>
     !connected && options.length ? screenDesign(revision.shapes, options[0].id) : undefined,
   );
@@ -360,10 +400,10 @@ export function DesignDialog({
         return { message: e instanceof Error ? e.message : 'Could not trace this flow.' };
       }
     }
-    if (!design) return {};
+    if (!design && !defaultDesign) return {};
     const ids = new Set(noteIds);
     const notes = candidates.filter((s) => ids.has(s.id));
-    if (notes.length !== noteIds.length || !canPrototype(notes)) return {};
+    if (notes.length !== noteIds.length || !canPrototype(notes, sources)) return {};
     try {
       return { items: prototypeFromNotes(notes, revision.shapes, design) };
     } catch (e) {
@@ -371,7 +411,8 @@ export function DesignDialog({
     }
   }, [revision, noteIds, design, candidates, connected, board, initialNotes]);
   const count = connected ? (preview.plan?.sources.length ?? 0) : noteIds.length;
-  const diagram = connected || candidates.some((s) => s.kind !== 'note' && noteIds.includes(s.id));
+  const diagram =
+    connected || candidates.some((s) => (s.parent || s.kind !== 'note') && noteIds.includes(s.id));
   const title = connected ? 'Prototype from flow' : 'Use frame design';
   const unit = diagram ? 'steps' : 'notes';
   useLayoutEffect(() => {
@@ -395,7 +436,7 @@ export function DesignDialog({
     <dialog
       ref={ref}
       className="pr-story-review pr-design-dialog"
-      data-connected={connected || undefined}
+      data-connected={connected || defaultDesign || undefined}
       aria-label={title}
       onPaste={(e) => e.stopPropagation()}
       onCut={(e) => e.stopPropagation()}
@@ -435,18 +476,26 @@ export function DesignDialog({
               preview.plan && (
                 <p className="pr-flow-hint">
                   Try a branch before creating screens.
+                  {preview.plan.containers.length > 0 && (
+                    <span className="pr-source-context">
+                      Source {preview.plan.containers.length === 1 ? 'frame' : 'frames'} ·{' '}
+                      {preview.plan.containers
+                        .map((id) => sources.get(id)?.name || sources.get(id)?.text || 'Untitled frame')
+                        .join(' · ')}
+                    </span>
+                  )}
                   {preview.plan.excluded > 0 && (
                     <span>
                       {' '}
                       {preview.plan.excluded} {preview.plan.excluded === 1 ? 'link skipped' : 'links skipped'}
-                      . Only visible, unlocked notes and diagram shapes outside groups and frames can become
-                      screens.
+                      . Hidden, locked and grouped steps or frames are skipped.
                     </span>
                   )}
                 </p>
               )
             ) : (
               <NoteChooser
+                sources={sources}
                 diagram={diagram}
                 candidates={candidates}
                 selected={noteIds}
@@ -456,8 +505,14 @@ export function DesignDialog({
                 }}
               />
             )}
+            {!connected && defaultDesign && (
+              <p className="pr-flow-hint">
+                Using the default design. Choose at least two steps, or add a frame with a text layer and a
+                button to use your own design.
+              </p>
+            )}
             <DesignPicker
-              interactive={connected}
+              interactive={connected || defaultDesign}
               optional={connected}
               diagram={diagram}
               data={revision}

@@ -27,7 +27,10 @@ export function StoryReview({
   const ref = useRef<HTMLDialogElement>(null);
   const [revision, read] = useState(() => board.get());
   const [extra, include] = useState<string[]>([]);
-  const options = useMemo(() => designFrames(revision), [revision]);
+  const options = useMemo(
+    () => designFrames(revision).filter((f) => !f.sourceNote && !f.storyRoot),
+    [revision],
+  );
   const [design, choose] = useState(() => linkedScreenDesign(revision.shapes, frameId));
   const [error, warn] = useState('');
   const stale = revision !== board.get();
@@ -36,8 +39,9 @@ export function StoryReview({
   const ids = new Set(screens.map((f) => f.sourceNote));
   const diagram = revision.shapes.some((s) => ids.has(s.id) && s.kind !== 'note');
   const label = diagram ? 'Update from flow' : 'Update from notes';
+  const sources = useMemo(() => new Map(revision.shapes.map((s) => [s.id, s])), [revision]);
   const candidates = revision.shapes.filter(
-    (s) => prototypeSource(s) && !ids.has(s.id) && (s.page ?? firstSheet.id) === page,
+    (s) => prototypeSource(s, sources) && !ids.has(s.id) && (s.page ?? firstSheet.id) === page,
   );
   const preview = useMemo(() => {
     try {
@@ -47,6 +51,8 @@ export function StoryReview({
     }
   }, [revision, extra, board, frameId, design]);
   const plan = preview.plan;
+  const connected = plan?.connected ?? [];
+  const fits = screens.length + extra.length + connected.length <= 12;
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showModal();
@@ -101,12 +107,34 @@ export function StoryReview({
         ) : (
           <>
             <p>Review the changes before updating. Your source objects stay as they are.</p>
+            {connected.length > 0 && (
+              <div className="pr-connected-steps">
+                <p>
+                  {connected.length === 1
+                    ? '1 connected step has no screen.'
+                    : connected.length + ' connected steps have no screens.'}
+                  {!fits && ' A prototype can have up to 12 screens. Include fewer steps if there is room.'}
+                </p>
+                {fits && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      include([...extra, ...connected]);
+                      warn('');
+                    }}
+                  >
+                    Include connected steps
+                  </button>
+                )}
+              </div>
+            )}
             {!!candidates.length && screens.length < 12 && (
               <NoteChooser
                 candidates={candidates}
                 selected={extra}
                 select={include}
                 existing={screens.length}
+                sources={sources}
                 diagram={diagram}
               />
             )}

@@ -107,7 +107,15 @@ export function Editors() {
 
 运行 `node examples/flow-prototype.mjs --zh` 生成示例，附加 `--screens` 可输出带原型的画板。加载示例后，调用 `planFlowPrototype(board, 'draft')`。通过 `sources` 读取按步骤排列的来源 ID，通过 `excluded` 查看跳过的关联数，通过 `preview` 渲染预览。确认后调用 `apply()` 一次写入并返回屏幕 ID。过期预览会报错，需要重新计算。
 
-从指定起点沿有向连线和直接链接前进，分支按连接顺序访问。循环和汇合只生成一份屏幕。同一对起点和终点只生成一个按钮，使用最后一个非空连线标题。支持 2 至 12 个同页、可见、未锁定、未编组的顶层便签和图形。可传入第三个参数 `ScreenDesign` 复用设计。保留现有 `sourceNote` 关系名，允许它指向流程图形。请同步升级三个仓库。
+从指定起点沿有向连线和直接链接前进，分支按连接顺序访问。循环和汇合只生成一份屏幕。同一对起点和终点只生成一个按钮，使用最后一个非空连线标题。支持 2 至 12 个同页、可见、未锁定、未编组的便签和图形。可传入第三个参数 `ScreenDesign` 复用设计。保留现有 `sourceNote` 关系名，允许它指向流程图形。请同步升级三个仓库。
+
+### 跨画框生成原型
+
+构建后运行 `node examples/studio-handoff.mjs --zh` 获取中文示例。加载画板，调用 `planFlowPrototype(board, 'draft')`。返回的 `containers` 列出源步骤所属的最外层画框 ID。规划器按实际布局排列屏幕，原步骤保留画框内的本地坐标。
+
+`reviewPrototype(board, screenId)` 返回的 `connected` 列出尚未生成屏幕的可达步骤。选择需要追加的 ID，传给 `reviewPrototype` 的第三个参数，复核预览再调用 `apply()`。原型合计最多 12 步。使用 `canPrototype(selection, ids)` 和 `prototypeSource(item, ids)` 校验嵌套步骤时，传入完整的 ID 映射。隐藏、锁定、编组的祖先和已生成屏幕中的内容不可作为来源。
+
+演示时按命名流程导出可避免带出无关画框。全页导出会包含可见的源画框，手工跳回源画框的流程也会包含它。
 
 ## 从便签更新原型
 
@@ -115,7 +123,7 @@ export function Editors() {
 
 ## 把便签生成的原型交给别人
 
-在 main 中将 2 至 12 张同页、未锁定、未编组的顶层便签和当前页的对象、连线传给 `prototypeFromNotes`，再用一次 `board.edit` 插入结果。生成的画框和按钮可以单独修改，一次撤销会移除全部新对象。原始便签保持不变。
+在 main 中将 2 至 12 张同页、未锁定、未编组的便签和当前页的对象、连线传给 `prototypeFromNotes`，再用一次 `board.edit` 插入结果。生成的画框和按钮可以单独修改，一次撤销会移除全部新对象。原始便签保持不变。
 
 宿主传入 `onExportHTML` 时收到全量可编辑文档。传入 `onExportPresentation` 时收到当前页可见画框的播放数据和重映射后的起点。也可直接调用 `presentationDocument`。演示文件仍能读取播放所需数据和原图。详见[示例代码](README.md#from-workshop-notes-to-an-offline-prototype)。
 

@@ -1,20 +1,65 @@
 import { prepareScreen, type ScreenDesign } from './screen-design';
 import type { Board } from './model';
-import { firstSheet, shape, isDiagramKind, type Shape } from './contract';
+import { ancestors, firstSheet, shape, isDiagramKind, projectFrames, type Shape } from './contract';
 import { bendBounds, diagramPaths } from './connector';
+import { rotatedBounds } from './viewport';
 import { readingOrder } from './layout';
 
-export function prototypeSource(s: Shape) {
-  return (s.kind === 'note' || isDiagramKind(s.kind)) && !s.locked && !s.hidden && !s.parent && !s.group;
+type Sources = ReadonlyMap<string, Shape>;
+const pageOf = (s: Shape) => s.page ?? firstSheet.id;
+
+/** A nested source is eligible only with its full, editable ancestry.
+ * A generated screen's decorations are never steps in another flow. */
+export function prototypeSource(s: Shape, ids?: Sources) {
+  if (!(s.kind === 'note' || isDiagramKind(s.kind)) || s.hidden || s.locked || s.group || s.storySlot)
+    return false;
+  if (!s.parent) return true;
+  if (!ids || typeof ids.get !== 'function') return false;
+  const parents = ancestors(s, ids);
+  return (
+    !!parents.length &&
+    !parents.at(-1)!.parent &&
+    parents.every(
+      (f) =>
+        f.kind === 'frame' &&
+        !f.hidden &&
+        !f.locked &&
+        !f.group &&
+        !f.sourceNote &&
+        !f.storyRoot &&
+        pageOf(f) === pageOf(s),
+    )
+  );
 }
 
-export function canPrototype(notes: readonly Shape[]) {
+export function canPrototype(notes: readonly Shape[], ids?: Sources) {
   return (
     notes.length >= 2 &&
     notes.length <= 12 &&
     new Set(notes.map((s) => s.id)).size === notes.length &&
-    notes.every((s) => prototypeSource(s) && (s.page ?? firstSheet.id) === (notes[0].page ?? firstSheet.id))
+    notes.every((s) => prototypeSource(s, ids) && pageOf(s) === pageOf(notes[0]))
   );
+}
+
+/** A path in the editor is derived from the current frame names, never stored. */
+export function sourcePath(s: Shape, ids: Sources) {
+  return ancestors(s, ids)
+    .reverse()
+    .map((f) => f.name?.trim() || f.text.trim() || 'Untitled frame')
+    .join(' / ');
+}
+
+function sourceGeometry(notes: readonly Shape[], items: readonly Shape[]) {
+  const ids = new Map(items.map((s) => [s.id, s]));
+  if (!canPrototype(notes, ids))
+    throw Error('Choose 2–12 visible, unlocked steps on one page. Check their frames and groups.');
+  const pageItems = items.filter((s) => pageOf(s) === pageOf(notes[0]));
+  const scene = projectFrames(pageItems);
+  const world = new Map(scene.map((s) => [s.id, s]));
+  const steps = notes.map((s) => (s.parent ? world.get(s.id) : s));
+  if (!steps.every((s): s is Shape => !!s && prototypeSource(s, ids)))
+    throw Error('A source step is missing or unavailable.');
+  return { steps, scene };
 }
 
 /** Editable screens. Notes are only read again on an explicit update. */
@@ -29,7 +74,8 @@ function buildScreens(
   start?: string,
 ) {
   const template = design && prepareScreen(items, design);
-  const draft = generate(notes, items, start, template?.width, template?.height);
+  const geometry = sourceGeometry(notes, items);
+  const draft = generate(geometry.steps, geometry.scene, start, template?.width, template?.height);
   if (!template) return draft;
   const screens: Shape[] = [],
     layers: Shape[] = [];
@@ -56,18 +102,10 @@ function connections(nodes: readonly Shape[], items: readonly Shape[]) {
   return steps;
 }
 
-/** Trace visible connections from a single start. Repeated destinations,
- * joins and cycles generate one screen per source. Only apply() writes. */
-export function planFlowPrototype(board: Board, startId: string, design?: ScreenDesign) {
-  const base = board.get();
-  const first = base.shapes.find((s) => s.id === startId);
-  if (!first || !prototypeSource(first))
-    throw Error('Choose a visible, unlocked note or diagram shape outside frames and groups.');
-  const page = first.page ?? firstSheet.id;
-  const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
-  const index = new Map(items.filter(prototypeSource).map((s) => [s.id, s]));
+function traceSources(items: readonly Shape[], starts: string[], all: Sources) {
+  const index = new Map(items.filter((s) => prototypeSource(s, all)).map((s) => [s.id, s]));
   const outgoing = connections([...index.values()], items);
-  const reachable = new Set([startId]);
+  const reachable = new Set(starts);
   let excluded = 0;
   for (const id of reachable) {
     for (const to of outgoing.get(id)!.keys()) {
@@ -76,19 +114,36 @@ export function planFlowPrototype(board: Board, startId: string, design?: Screen
         continue;
       }
       reachable.add(to);
-      if (reachable.size > 12)
-        throw Error('This flow has more than 12 steps. Select a smaller set and choose Create prototype.');
     }
   }
-  if (reachable.size < 2)
+  return { nodes: [...reachable].map((id) => index.get(id)!), excluded };
+}
+
+/** Trace visible connections from a single start. Repeated destinations,
+ * joins and cycles generate one screen per source. Only apply() writes. */
+export function planFlowPrototype(board: Board, startId: string, design?: ScreenDesign) {
+  const base = board.get();
+  const first = base.shapes.find((s) => s.id === startId);
+  const all = new Map(base.shapes.map((s) => [s.id, s]));
+  if (!first || !prototypeSource(first, all))
+    throw Error(
+      'Choose a visible note or diagram shape. Unlock it and its frames and remove any group first.',
+    );
+  const page = first.page ?? firstSheet.id;
+  const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
+  const { nodes, excluded } = traceSources(items, [startId], all);
+  if (nodes.length > 12)
+    throw Error('This flow has more than 12 steps. Select a smaller set and choose Create prototype.');
+  if (nodes.length < 2)
     throw Error('Connect this step to another visible, unlocked note or diagram shape on the canvas.');
-  const nodes = [...reachable].map((id) => index.get(id)!);
   const generated = buildScreens(nodes, base.shapes, design, startId);
+  const containers = [...new Set(nodes.flatMap((s) => (s.parent ? [ancestors(s, all).at(-1)!.id] : [])))];
   const frames = generated.filter((s) => s.kind === 'frame' && !s.parent);
   const ordered = frames.map((s) => s.sourceNote!);
   const ids = frames.map((s) => s.id);
   return {
     sources: ordered,
+    containers,
     excluded,
     preview: structuredClone(generated),
     apply() {
@@ -108,8 +163,6 @@ function generate(
   screenHeight?: number,
   keepReadingOrder = false,
 ) {
-  if (!canPrototype(notes))
-    throw Error('Select 2–12 unlocked, ungrouped notes or diagram shapes on the canvas.');
   let order = readingOrder([...notes]);
   const page = order[0].page;
   const steps = connections(order, items);
@@ -146,16 +199,20 @@ function generate(
   };
   const height = screenHeight ?? 432 + 60 * Math.max(0, ...Array.from(steps.values(), (to) => to.size - 2));
   let top = Math.max(...order.map((s) => s.y + s.height)) + 100;
+  // Reserve the displayed footprint of enclosing frames and overflowing
+  // children. Authored child x/y are relative and may be ignored by layout.
+  const sceneIds = new Map(items.map((s) => [s.id, s]));
   for (const s of items) {
     if (
-      !s.parent &&
-      !s.hidden &&
-      s.kind !== 'wire' &&
-      (s.page ?? firstSheet.id) === (page ?? firstSheet.id) &&
-      s.x + s.width >= left - 40 &&
-      s.x <= left + cols * (width + 88)
+      s.hidden ||
+      s.kind === 'wire' ||
+      s.kind === 'comment' ||
+      (s.parent && ancestors(s, sceneIds).some((p) => p.hidden))
     )
-      top = Math.max(top, s.y + s.height + 100);
+      continue;
+    const b = rotatedBounds(s);
+    if (b.x + b.width >= left - 40 && b.x <= left + cols * (width + 88))
+      top = Math.max(top, b.y + b.height + 100);
   }
   // Source loops can extend well below the lowest node. Leave the same
   // margin beneath the visible curve as beneath the original artwork.
@@ -285,16 +342,16 @@ export function reviewPrototype(
   const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
   const byId = new Map(items.map((s) => [s.id, s]));
   const noteIds = [...members.map((s) => s.sourceNote!), ...new Set(additionalNotes)];
-  const notes = noteIds.map((id) => byId.get(id)).filter((s): s is Shape => !!s);
+  const raw = noteIds.map((id) => byId.get(id)).filter((s): s is Shape => !!s);
   if (members.some((s) => s.parent || s.hidden || s.locked)) {
     throw Error('Show, unlock and unnest the linked screens to update this prototype.');
   }
-  if (notes.length !== noteIds.length)
-    throw Error('A source is missing. Restore it to update this prototype.');
-  if (!canPrototype(notes))
-    throw Error(
-      'Use 2–12 visible, unlocked, ungrouped notes or diagram shapes outside frames on the same page.',
-    );
+  if (raw.length !== noteIds.length) throw Error('A source is missing. Restore it to update this prototype.');
+  const { steps: notes, scene } = sourceGeometry(raw, items);
+  const known = new Set(noteIds);
+  const connected = traceSources(items, noteIds, byId)
+    .nodes.filter((s) => !known.has(s.id))
+    .map((s) => s.id);
   const template = design && additionalNotes.length ? prepareScreen(base.shapes, design) : undefined;
   // Keep the established numbering of note-only prototypes made before
   // flow tracing, even when a branch points to a different visual row.
@@ -304,7 +361,7 @@ export function reviewPrototype(
     readingOrder(notes)
       .filter((s) => s.id !== root.sourceNote && sourceOrder.includes(s.id))
       .every((s, i) => s.id === sourceOrder[i + 1]);
-  const draft = generate(notes, items, root.sourceNote, undefined, undefined, legacyOrder);
+  const draft = generate(notes, scene, root.sourceNote, undefined, undefined, legacyOrder);
   const additions: Shape[] = [];
   const frames = draft.filter((s) => s.kind === 'frame');
   const originals = new Map(members.map((s) => [s.sourceNote!, s]));
@@ -333,7 +390,7 @@ export function reviewPrototype(
   let nextZ = items.reduce((z, s) => Math.max(z, s.z), Date.now()) + 1;
   // Fill a free space to the right of an existing row before adding
   // a new row. A return link below the row should not cut through a frame.
-  const occupied = items.filter((s) => !s.parent && !s.hidden && s.kind !== 'wire' && s.kind !== 'comment');
+  const occupied = scene.filter((s) => !s.parent && !s.hidden && s.kind !== 'wire' && s.kind !== 'comment');
   const positions = readingOrder(members);
   const last = positions.at(-1)!;
   let left = last.x + last.width + 88;
@@ -576,6 +633,8 @@ export function reviewPrototype(
   }
   return {
     changes,
+    /** Unrepresented reachable steps. Replan with the chosen IDs to add them. */
+    connected,
     count: changes.filter((c) => !c.kept).length,
     frames: frames.map((f) => map.get(f.id)!.id),
     additions: structuredClone(additions),

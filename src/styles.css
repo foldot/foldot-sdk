@@ -6143,3 +6143,75 @@
     padding: 8px 16px;
   }
 }
+.pr-root .pr-story-review .pr-source-step {
+  flex: 1;
+  min-width: 0;
+}
+.pr-root .pr-story-review .pr-source-step small {
+  display: block;
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-root .pr-story-review label.pr-source-filter {
+  display: grid;
+  gap: var(--fd-space-2);
+  font: var(--fd-type-label);
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-story-review .pr-source-filter select {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  padding-inline: var(--fd-field-inset);
+  height: var(--fd-field-size);
+  border-radius: var(--fd-radius-control);
+  border: 1px solid var(--fd-ui-control-edge);
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+  font: var(--fd-type-control);
+  text-overflow: ellipsis;
+}
+.pr-root .pr-story-review[data-connected] .pr-flow-hint .pr-source-context {
+  display: block;
+  font: var(--fd-type-label);
+  color: var(--fd-ui-muted);
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+.pr-root .pr-presentation-export small.pr-source-warning {
+  color: var(--fd-ui-caution);
+  font: var(--fd-type-label);
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+.pr-root .pr-story-review .pr-connected-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fd-space-2);
+  align-items: center;
+  background: var(--fd-ui-stage);
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--fd-radius-control);
+}
+.pr-root .pr-story-review .pr-connected-steps p {
+  flex: 1 1 160px;
+  color: var(--fd-ui-ink);
+  font: var(--fd-type-label);
+}
+.pr-root .pr-story-review .pr-connected-steps button {
+  color: var(--fd-ui-active);
+  background: var(--fd-ui-tint);
+  border: 1px solid var(--fd-ui-active);
+  min-height: var(--fd-field-size);
+  padding: 4px 12px;
+  font: var(--fd-type-label);
+  white-space: normal;
+}
+.pr-root .pr-story-review .pr-connected-steps button:hover {
+  color: var(--fd-ui-on-active);
+  background: var(--fd-ui-active);
+}
