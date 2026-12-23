@@ -5417,7 +5417,7 @@ export function Foldot({
           <MousePointer2 />
         </Btn>
         {size.width > 680 && (
-          <>
+          <span className="pr-wide-tools">
             <Btn label="Pan (H)" active={currentTool === 'pan'} run={choice('pan')}>
               <Hand />
             </Btn>
@@ -5427,7 +5427,7 @@ export function Foldot({
             <Btn flyout="frame" label="Frame (F)" run={activate('frame')} active={currentTool === 'frame'}>
               <Frame />
             </Btn>
-          </>
+          </span>
         )}
         <Btn flyout="note" label="Sticky note (N)" run={activate('note')} active={currentTool === 'note'}>
           <StickyNote />
@@ -5460,7 +5460,7 @@ export function Foldot({
           <Pencil />
         </Btn>
         {size.width > 680 && (
-          <>
+          <span className="pr-wide-tools">
             <Btn label="Eraser (E)" run={choice('erase')} active={currentTool === 'erase'}>
               <Eraser />
             </Btn>
@@ -5474,7 +5474,7 @@ export function Foldot({
               <MessageCircle />
             </Btn>
             <em />
-          </>
+          </span>
         )}
         <Btn
           flyout="more"

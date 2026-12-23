@@ -5268,6 +5268,33 @@
     padding: 0;
   }
 }
+/* Container queries run before ResizeObserver can move commands into More.
+   Hide the outgoing controls during that first narrow frame as well. */
+@container (width <= 680px) {
+  .pr-root .pr-tools .pr-wide-tools {
+    display: none;
+  }
+}
+.pr-root .pr-wide-tools {
+  display: contents;
+}
+@container (width <= 576px) {
+  .pr-root .pr-top button[title='Export'],
+  .pr-root .pr-actions button[title='Follow a view'] {
+    display: none;
+  }
+}
+@container (width < 376px) {
+  .pr-root .pr-top button[title='Redo'],
+  .pr-root .pr-zoom button[title='Follow a view'] {
+    display: none;
+  }
+}
+@container (width < 328px) {
+  .pr-root .pr-top button[title='Undo'] {
+    display: none;
+  }
+}
 @container (max-width: 680px) {
   .pr-root .pr-bar:not(.pr-routing, .pr-tools),
   .pr-root .pr-tools[data-bottom] {
