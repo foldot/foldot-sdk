@@ -107,6 +107,8 @@ export function planConnectorStep(
     expandFrame?: boolean;
     /** Separately allow stored size changes to fixed ancestors of the shared frame. */
     expandAncestors?: boolean;
+    /** Move only the outer frame to clear a new page overlap. Reject if this cannot fit. */
+    avoidOverlap?: boolean;
     rule?: ConnectionRule;
   } = {},
 ): ConnectorStep | Rejected {
@@ -167,6 +169,7 @@ export function planConnectorStep(
       world,
       percent,
       slot: options.slot,
+      avoidOverlap: options.avoidOverlap,
     });
     if (typeof placement === 'string') return reject(placement);
     if ('reason' in placement)

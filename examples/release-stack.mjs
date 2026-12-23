@@ -2,6 +2,7 @@
 import { Board, shape, wire } from '../dist/index.js';
 
 const zh = process.argv.includes('--zh');
+const crowded = process.argv.includes('--neighbor');
 const label = (en, cn) => (zh ? cn : en);
 const ink = '#102339';
 const boardFrame = shape('frame', 0, 0, {
@@ -94,12 +95,29 @@ const guide = shape('text', 0, 0, {
     '选中连线，点击 Insert step，输入「团队评审」。核对三层画框的尺寸后确认扩展。',
   ),
 });
+const calendar = shape('rect', 0, 504, {
+  id: 'calendar',
+  z: 9,
+  width: 728,
+  height: 96,
+  radius: 12,
+  size: 22,
+  bold: true,
+  fill: '#FFE9B9',
+  ink: '#67451A',
+  text: label('Publication calendar', '发布日历'),
+});
+if (crowded)
+  guide.text = label(
+    'Insert Review on the line. Move the frame up to leave the calendar in place.',
+    '在连线上插入「团队评审」。选择向上移动画框，保留发布日历的位置。',
+  );
 const board = new Board({
   version: 1,
   title: label('Editorial studio · Nested frames', '内容工作室 · 嵌套画框'),
   paper: '#f5f7f6',
   grid: 'dots',
-  shapes: [boardFrame, title, section, grid, draft, publish, route, guide],
+  shapes: [boardFrame, title, section, grid, draft, publish, route, guide, ...(crowded ? [calendar] : [])],
 });
 process.stdout.write(JSON.stringify(board.graph(), null, 2) + '\n');
 board.destroy();

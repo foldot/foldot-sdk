@@ -5561,7 +5561,10 @@
   font: var(--fd-type-label);
   white-space: normal;
 }
-.pr-root .pr-quick-choices button:is(:hover, :focus-visible) {
+.pr-root .pr-quick-choices button:hover:not(:focus) {
+  background: transparent;
+}
+.pr-root .pr-quick-choices button:focus {
   background: var(--fd-ui-tint);
   color: var(--fd-ui-active);
 }
@@ -5890,4 +5893,50 @@
 .pr-root .pr-frame-growth strong {
   font: var(--fd-type-label);
   white-space: nowrap;
+}
+
+.pr-root .pr-frame-position {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--fd-ui-caution);
+  font: var(--fd-type-label);
+}
+.pr-root .pr-frame-position[data-clear='true'] {
+  color: var(--fd-ui-active);
+}
+.pr-root .pr-frame-position svg {
+  background: var(--fd-ui-stage);
+  width: 76px;
+  height: 56px;
+  border-radius: var(--fd-radius-control);
+  overflow: hidden;
+}
+.pr-root .pr-frame-position span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--fd-ui-ink);
+}
+.pr-root .pr-frame-position [role='group'] {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pr-root .pr-frame-position button {
+  color: var(--fd-ui-ink);
+  flex: 1 1 auto;
+  border: 1px solid var(--fd-ui-control-edge);
+  font: var(--fd-type-label);
+  padding: 4px 8px;
+  white-space: normal;
+}
+.pr-root .pr-frame-position [aria-pressed='true'] {
+  background: var(--fd-ui-tint);
+  border-color: var(--fd-ui-active);
+  color: var(--fd-ui-active);
+  font-weight: 600;
 }

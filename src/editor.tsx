@@ -1334,7 +1334,8 @@ export function Foldot({
   useLayoutEffect(() => {
     if (!menu?.step) return;
     const el = root.current?.querySelector('[data-next-shape]');
-    const kind = ids.get(menu.step.source.id)?.kind;
+    // A direction change reopens this picker. Keep its current shape.
+    const kind = quickKind ?? ids.get(menu.step.source.id)?.kind;
     const index = Math.max(
       0,
       nextShapes.findIndex(([id]) => id === kind),
@@ -1353,7 +1354,7 @@ export function Foldot({
   // The pending choice lives only in this editor. No object is created on drop.
   function offerStep(source: Snap, point: Point, side?: ConnectionSide) {
     hoverPort(undefined);
-    previewKind(undefined);
+    if (!side || !menu?.step) previewKind(undefined);
     const x = (point.x + cam.scrollX) * z,
       y = (point.y + cam.scrollY) * z;
     armPort(undefined);
@@ -6450,8 +6451,10 @@ export function Foldot({
                       aria-label={name}
                       title={name + ' · ' + key}
                       data-kind-choice={kind}
-                      onPointerEnter={(e) => {
-                        if (e.pointerType !== 'touch') previewKind(kind);
+                      onPointerMove={(e) => {
+                        // Only real pointer movement should take over from keyboard navigation.
+                        if (e.pointerType !== 'touch' && e.currentTarget !== document.activeElement)
+                          e.currentTarget.focus({ preventScroll: true });
                       }}
                       onFocus={() => previewKind(kind)}
                       onClick={() => addStep(kind)}

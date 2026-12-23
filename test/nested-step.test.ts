@@ -258,3 +258,119 @@ test('nested insert step refuses to write a derived grid Fill size or move a loc
   assert.match(plan.reason, /Unlock/);
   assert.deepEqual(before, locked.graph());
 });
+
+const calendar = () => shape('rect', 140, 350, { id: 'calendar', width: 320, height: 100, text: 'Calendar' });
+test('step clearance reports new page overlaps without moving a frame by default', () => {
+  const board = setup({
+    extra: [
+      calendar(),
+      shape('rect', 100, 324, { id: 'transparent', opacity: 0 }),
+      shape('rect', 100, 330, { id: 'hidden', hidden: true }),
+      shape('rect', 100, 468, { id: 'touching' }),
+      shape('rect', 660, 340, { id: 'beside' }),
+      shape('rect', 110, 310, { id: 'already-overlapping' }),
+      shape('frame', 510, 334, { id: 'other', width: 120, height: 120 }),
+      shape('rect', 0, 0, { id: 'child', parent: 'other' }),
+    ],
+  });
+  const before = board.graph();
+  const check = planConnectorStep(board, 'link', options);
+  assert.ok(check.ok && check.layout?.clearance);
+  const c = check.layout.clearance;
+  assert.deepEqual(c.bounds, { x: 100, y: 64, width: 560, height: 404 });
+  assert.deepEqual(c.overlaps.map((s) => s.id).sort(), ['calendar', 'other']);
+  assert.equal(c.moved, false);
+  assert.deepEqual(board.graph(), before);
+  assert.ok(check.apply().ok);
+  assert.equal(scene(board).get('sheet')!.y, 64);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+});
+test('step clearance moves only the outer frame, previews the final paths and undoes on both peers', () => {
+  const board = setup({ extra: [{ ...calendar(), locked: true }] }),
+    before = board.graph(),
+    peer = new Board(board.snapshot());
+  const proposed = planConnectorStep(board, 'link', options);
+  assert.ok(proposed.ok);
+  assert.deepEqual(proposed.layout?.clearance?.offset, { x: 0, y: -144 });
+  const plan = planConnectorStep(board, 'link', { ...options, avoidOverlap: true });
+  assert.ok(plan.ok && plan.layout?.clearance?.moved);
+  const preview = plan.previewSVG('Review');
+  assert.doesNotMatch(preview, /Calendar/);
+  assert.equal(board.canUndo(), false);
+  assert.ok(plan.apply('Review').ok);
+  const view = scene(board),
+    after = board.graph();
+  assert.equal(view.get('calendar')!.y, 350);
+  assert.equal(view.get('sheet')!.y, -80);
+  assert.equal(view.get('sheet')!.height, 404);
+  assert.equal(view.get(plan.card.id)!.y, plan.preview.find((s) => s.id === plan.card.id)!.y);
+  const paths = diagramPaths(
+    board.query({ kind: 'wire' }),
+    new Map([...view].filter(([, s]) => s.kind !== 'wire')),
+  );
+  for (const leg of board.query({ kind: 'wire' }))
+    assert.ok(preview.includes('d="' + paths.get(leg.id)!.d + '"'));
+  peer.merge(board.snapshot());
+  assert.deepEqual(peer.graph(), after);
+  assert.deepEqual(new Board(after).graph(), after);
+  board.undo();
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), before);
+  assert.deepEqual(peer.graph(), before);
+  board.redo();
+  assert.deepEqual(board.graph(), after);
+});
+test('step clearance refuses to shift into other work or move locked children and grouped roots', () => {
+  for (const config of [
+    { extra: [calendar(), shape('rect', 120, -30, { id: 'above' })] },
+    { extra: [calendar(), shape('rect', 0, 0, { parent: 'sheet', width: 20, height: 20, locked: true })] },
+    { root: { group: 'group' }, extra: [calendar()] },
+  ]) {
+    const board = setup(config),
+      before = board.graph();
+    const plan = planConnectorStep(board, 'link', options);
+    assert.ok(plan.ok && plan.layout?.clearance);
+    assert.equal(plan.layout.clearance.offset, undefined);
+    const blocked = planConnectorStep(board, 'link', { ...options, avoidOverlap: true });
+    assert.ok(!blocked.ok);
+    assert.match(blocked.reason, /space/);
+    assert.deepEqual(board.graph(), before);
+    assert.equal(board.canUndo(), false);
+  }
+});
+test('step clearance handles horizontal, diagonal and rotated neighbors', () => {
+  const right = shape('rect', 700, 84, { id: 'right', width: 30, height: 48 });
+  for (const extra of [[right], [right, calendar()]]) {
+    const board = setup({ lane: { layout: 'horizontal' }, extra });
+    const plan = planConnectorStep(board, 'link', { ...options, kind: 'note', avoidOverlap: true });
+    assert.ok(plan.ok && plan.layout?.clearance?.moved);
+    const { offset } = plan.layout.clearance;
+    assert.ok(offset && offset.x < 0);
+    assert.equal(offset.y < 0, extra.length === 2);
+    assert.ok(plan.apply().ok);
+    const root = scene(board).get('sheet')!;
+    assert.equal(root.x + root.width, 660);
+    if (extra.length === 2) assert.equal(root.y + root.height, 324);
+  }
+  const rotated = shape('rect', 620, 500, { width: 180, height: 16, angle: Math.PI / 2 });
+  const board = setup({ extra: [{ ...rotated, x: 530 }] });
+  const plan = planConnectorStep(board, 'link', { ...options, avoidOverlap: true });
+  assert.ok(plan.ok && plan.layout?.clearance?.moved);
+});
+test('step clearance retains the expansion and rule gates and rejects a stale move', () => {
+  const board = setup({ extra: [calendar()] }),
+    before = board.graph();
+  assert.equal(planConnectorStep(board, 'link', { avoidOverlap: true }).ok, false);
+  const denied = planConnectorStep(board, 'link', { ...options, avoidOverlap: true, rule: () => 'Denied' });
+  assert.ok(denied.ok && !denied.apply().ok);
+  assert.deepEqual(board.graph(), before);
+  const pending = planConnectorStep(board, 'link', { ...options, avoidOverlap: true });
+  board.update('calendar', { y: 540 });
+  assert.ok(pending.ok && !pending.apply().ok);
+  const fresh = planConnectorStep(board, 'link', { ...options, avoidOverlap: true });
+  assert.ok(fresh.ok);
+  assert.equal(fresh.layout?.clearance, undefined);
+  assert.ok(fresh.apply().ok);
+  assert.equal(scene(board).get('sheet')!.y, 64);
+});

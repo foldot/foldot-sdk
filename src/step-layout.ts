@@ -1,3 +1,4 @@
+import { stepClearance, type StepClearance } from './step-clearance';
 import { ancestors, compareShapes, type Shape } from './contract';
 import { frameInsets } from './frame-layout';
 import { projectScene } from './projection';
@@ -23,6 +24,8 @@ export type StepLayout = {
   requiresExpansion: boolean;
   /** Frames on the parent chain whose sizes change, innermost first. */
   frameChanges?: StepFrameChange[];
+  /** Only present when expansion would introduce an overlap on the page. */
+  clearance?: StepClearance;
 };
 
 type Input = {
@@ -35,6 +38,7 @@ type Input = {
   world: ReadonlyMap<string, Shape>;
   percent: number;
   slot?: number;
+  avoidOverlap?: boolean;
 };
 
 type Placement = {
@@ -216,6 +220,15 @@ export function placeInLayout(
     resized.add(raw.id);
     projected = project();
   }
+  const root = chain.at(-1)!;
+  const clearance = stepClearance(root, items, world, projected);
+  if (clearance && input.avoidOverlap) {
+    if (!clearance.offset) return blocked('Make space around the outer frame before inserting.');
+    const { x, y } = clearance.offset;
+    patches.set(root.id, { ...(patches.get(root.id) ?? root), x: root.x + x, y: root.y + y });
+    projected = project();
+    clearance.moved = true;
+  }
   const frame = projected.get(parent.id)!;
   const frameChanges: StepFrameChange[] = [];
   for (const raw of chain) {
@@ -282,6 +295,7 @@ export function placeInLayout(
       after: size(frame),
       requiresExpansion: resized.has(parent.id),
       frameChanges,
+      ...(clearance && { clearance }),
     },
   };
 }
