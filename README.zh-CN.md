@@ -41,6 +41,16 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 用自己的画框生成原型
+
+在 main 版，把 `board.get().shapes` 和画框 ID 传给 `screenDesign`。它优先沿用已绑定的图层，否则建议字号最大的文本和第一个按钮。可以替换 `title` 和 `action`，也可以用 `index` 指定另一层文本显示序号，用 `accent` 指定一个矩形跟随便签颜色。图层必须是该画框的可见直接子层。
+
+将配置传给 `prototypeFromNotes(notes, items, design)`，预览通过后调用 `board.edit(screens)`。追加便签时用 `reviewPrototype(board, frameId, extraIds, design)`。先展示 `plan.additions` 和 `plan.changes`，再由用户确认 `plan.apply()`。若协作者已改动画板，需要重新生成预览。设计只影响新增的屏幕。
+
+新屏保留可见图稿和文字，按当前排版复制为可编辑的独立图层。跳转来自便签流程。其他按钮、组件绑定、小部件和原有交互不会带入。分支按钮上方空间不足或指定图层无效时，生成会在写入前报错。
+
+[可运行的代码](README.md#use-a-frame-design) · [Ridge Club 示例](examples/ridge-club.mjs)
+
 ## 从便签更新原型
 
 在 main 版，`prototypeFromNotes` 的源便签需要存在于同一画板中。用 `prototypeSources(items, frameId)` 查找同组画框，通过各自的 `sourceNote` 获取便签 ID。调用 `reviewPrototype(board, frameId, additionalNoteIds)` 预览差异，最后一个参数可选。检查 changes 后调用 apply()，整次更新只需一次撤销。预览后画板内容发生变化时，需要重新生成预览再提交。[可编译示例](README.md#update-from-notes) · [Island pass](examples/island-pass.mjs)
@@ -101,7 +111,7 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 用 `board.update(edge.id, { dash: 'dash-dot', weight: 3, stroke: '#008575', arrowheads: 'both' })` 设置双向点划线。直线、贝塞尔曲线和折线共享这些样式。箭头独立绘制，保持实线。详见[可用选项](README.md#wire-styling-and-keyboard-access)。
 
-宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。F1 搜索快捷键。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
+宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。在 main 版，问号打开离线帮助中心，F1 直达快捷键。搜索在编辑器内完成，查询词和画板内容都不会发送给搜索服务。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。
 
 ## 选择相似连线
 

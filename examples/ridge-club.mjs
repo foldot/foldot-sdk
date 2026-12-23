@@ -1,0 +1,110 @@
+// npm run build && node examples/ridge-club.mjs > ridge-club.foldot
+import { Board, shape, wire } from '../dist/index.js';
+const ink = '#152e35',
+  paper = '#fffdf5',
+  teal = '#13594e',
+  moss = '#216b56',
+  blue = '#467f94',
+  plum = '#79618b',
+  sun = '#ff8048';
+const items = [];
+function add(id, kind, x, y, width, height, options = {}) {
+  const item = shape(kind, x, y, {
+    id,
+    z: items.length,
+    width,
+    height,
+    ink,
+    fill: paper,
+    align: 'left',
+    ...options,
+  });
+  items.push(item);
+  return item;
+}
+const tag = { font: 'monospace', size: 13, bold: true, letterSpacing: 0.06, ink: teal };
+add('heading', 'text', 0, 0, 640, 65, { text: 'Ridge Club', size: 52, letterSpacing: -0.06, bold: true });
+add('stamp', 'text', 660, 16, 600, 42, { text: 'TRIP PLANNER   /   SCREEN DESIGN', align: 'right', ...tag });
+add('guide', 'text', 0, 82, 1240, 42, {
+  text: 'Select the first three notes and press Shift H. Use the Summit card from the Design page.',
+  size: 21,
+  ink: '#365260',
+});
+const labels = ['Find a trail', 'Choose a date', 'Reserve a spot', 'View packing list'];
+const notes = labels.map((text, i) =>
+  add('note-' + i, 'note', i * 356, 175, 192, 154, {
+    text,
+    fill: ['#c7eacf', '#c9e6f4', '#ffcbac', '#e0d3f0'][i],
+    size: 21,
+    bold: true,
+    align: 'center',
+  }),
+);
+for (const [i, text] of ['Explore dates', 'Check spots', 'Prepare'].entries())
+  items.push({
+    ...wire(notes[i], notes[i + 1]),
+    z: 20 + i,
+    id: 'line-' + i,
+    text,
+    stroke: teal,
+    weight: 2.5,
+    dash: i === 2 ? 'dashed' : 'solid',
+  });
+add('hint', 'text', 0, 378, 1140, 42, {
+  text: 'LATER    /    Include the last note when you update the prototype with Shift F.',
+  ...tag,
+  size: 15,
+});
+const page = 'art';
+const frame = add('summit', 'frame', 60, 50, 360, 516, {
+  page,
+  fill: paper,
+  radius: 20,
+  text: 'Summit card',
+});
+function layer(id, kind, x, y, width, height, options) {
+  return add(id, kind, x, y, width, height, { page, parent: frame.id, ...options });
+}
+layer('banner', 'rect', 18, 18, 324, 204, { fill: '#c7eacf', name: 'Sky', radius: 16 });
+layer('sun', 'ellipse', 235, 42, 72, 72, { fill: sun });
+layer('peak', 'triangle', 84, 66, 235, 141, { fill: blue, stroke: blue, weight: 1 });
+layer('snow', 'triangle', 177.5, 65, 48, 29, { fill: paper, stroke: paper, weight: 1 });
+layer('ridge', 'triangle', 32, 107, 203, 100, { fill: moss, stroke: moss, weight: 1 });
+layer('close', 'triangle', 135, 138, 178, 69, { fill: teal, stroke: teal, weight: 1 });
+layer('badge', 'text', 36, 31, 104, 48, {
+  text: '01',
+  name: 'Step',
+  size: 23,
+  font: 'monospace',
+  bold: true,
+});
+layer('brand', 'text', 25, 240, 290, 27, { text: 'RIDGE CLUB   /   DAY HIKE', name: 'Trail label', ...tag });
+layer('title', 'text', 24, 274, 312, 87, {
+  text: 'Choose a trail',
+  name: 'Headline',
+  size: 32,
+  letterSpacing: -0.038,
+  bold: true,
+});
+layer('action', 'button', 24, 437, 312, 54, {
+  text: 'Continue',
+  name: 'Primary action',
+  size: 17,
+  align: 'center',
+  ink: paper,
+  fill: ink,
+  bold: true,
+  radius: 27,
+});
+const board = new Board({
+  version: 1,
+  title: 'Ridge Club',
+  pages: [
+    { id: 'first', name: 'Workshop' },
+    { id: page, name: 'Design' },
+  ],
+  shapes: items,
+  grid: 'dots',
+});
+process.stdout.write(JSON.stringify(board.graph(), null, 2) + '\n');
+board.destroy();

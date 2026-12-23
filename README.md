@@ -116,7 +116,7 @@ A wire with no waypoints can store a `bend` offset in board units, from −10000
 
 On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dotted`, `short-dash`, `dashed`, `long-dash` or `dash-dot` for `dash`. The `arrowheads` property accepts `none`, `end` (default) or `both`. Use a six-digit hex `stroke` and numeric `weight`. For example, `board.update(edge.id, { dash: 'dash-dot', weight: 3, stroke: '#008575', arrowheads: 'both' })` is one undo step. The stroke pattern applies only to the shaft. Serialized data retains the bend when switching routes.
 
-Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. F1 opens a searchable keyboard guide. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
+Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. On main, the question mark opens the offline Help Center and F1 goes directly to shortcuts. Help search runs inside the editor. It sends no search terms or board content to a service. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
 
 ### Select matching connectors
 
@@ -898,6 +898,36 @@ export const displayed = board.query({kind: 'text'})[0].ink;
 Use `createColorMode(name, frameIds, copyFromId)` to duplicate values under a fresh ID. Use `applyColorMode(modeId, frameIds)` to assign a mode or pass undefined to inherit. Reset a single color with `setModeColor(modeId, colorId, undefined)`. Rename with `renameColorMode`, remove with `removeColorMode`, and query directly assigned frames with `board.query({colorMode: modeId})`. A board can hold up to 100 modes. Run `node examples/observatory.mjs > observatory.foldot` after building to generate the [Solstice example](examples/observatory.mjs).
 
 This feature is on main. Use matching main commits of the editor and server. Older packages cannot read documents that contain the new mode entities.
+
+### Use a frame design
+
+On main, call `screenDesign(items, frameId)` to suggest a title and an action from a visible top-level frame. Pass the original board shapes, including all pages. The suggestion prefers previously bound layers and otherwise picks the largest text and first button. Override the suggested IDs to choose other direct children. Optional `index` and `accent` bind a second text layer and a rectangle.
+
+~~~tsx
+import { Board, shape, screenDesign, prototypeFromNotes, reviewPrototype } from '@foldot/react'
+
+const a = shape('note', 0, 0, { text: 'Choose a hike' })
+const b = shape('note', 240, 0, { text: 'Check the date' })
+const c = shape('note', 480, 0, { text: 'Book a place' })
+const frame = shape('frame', 900, 0, { width: 360, height: 480 })
+const title = shape('text', 24, 80, { parent: frame.id, width: 312, size: 32 })
+const button = shape('button', 24, 390, { parent: frame.id, width: 312, height: 48 })
+const board = new Board({ version: 1, title: 'Hikes', shapes: [a, b, c, frame, title, button] })
+const items = board.get().shapes
+const design = screenDesign(items, frame.id)
+if (!design) throw Error('Add text and a button inside a visible frame')
+const screens = prototypeFromNotes([a, b], items, design)
+board.edit(screens)
+const plan = reviewPrototype(board, screens[0].id, [c.id], design)
+export const additions = plan.additions
+if (plan.count) plan.apply()
+export const graph = board.graph()
+board.destroy()
+~~~
+
+The fourth argument of `reviewPrototype` affects only new screens. `additions` is an independent preview of the new frames and layers. Rebuild a stale plan before applying. Each screen gets a snapshot of the visible artwork with independent IDs. Layout positions are resolved, links follow the notes and secondary buttons, widgets, source interactions and component bindings are omitted. Branching needs room above the button. Invalid bindings or a blocked stack throw before editing.
+
+[Generate Ridge Club](examples/ridge-club.mjs) · [Try it in Canvas](https://github.com/foldot/foldot/blob/main/docs/guide.md#use-a-frame-design)
 
 ### Update from notes
 

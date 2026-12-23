@@ -1,0 +1,246 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BoxSelect,
+  FileDown,
+  Keyboard,
+  PanelsTopLeft,
+  Play,
+  Search,
+  Spline,
+  StickyNote,
+  X,
+} from 'lucide-react';
+import { shortcutLabel } from './controls';
+
+const guides = [
+  {
+    title: 'Capture ideas on sticky notes',
+    icon: StickyNote,
+    summary: 'Type a series of notes or paste a list.',
+    keywords: 'brainstorm bulk create quick add stickies',
+    steps: [
+      'Press N and click the canvas to place a note. Type one idea.',
+      'Press Ctrl Enter to continue on a new note to the right. Use Shift Enter for a line break in the same note.',
+      'To start from a list, leave text editing and paste several lines onto an empty part of the canvas. Choose sticky notes if prompted.',
+    ],
+    tip: 'Quick creation needs one unlocked note. On a shape the same shortcut also draws a connector.',
+  },
+  {
+    title: 'Draw and style connectors',
+    icon: Spline,
+    summary: 'Bend a line, change dashes or swap arrows.',
+    keywords: 'bezier wire link path dotted dashed arrowhead straight curve elbow diagram',
+    steps: [
+      'Press L and choose two objects. Select the line or its label to show the floating toolbar.',
+      'Press 1 for straight, 2 for a Bézier curve or 3 for an elbow. Drag the blue dot on a straight line to bend it. Use [ and ] for smaller adjustments.',
+      'Open Line style for weight, color and dashes. Set each tip separately in Start and End. Shift D cycles patterns and Shift Y swaps the tips.',
+    ],
+    tip: 'Shift-click more lines to style them together. On touch screens use Select multiple connectors.',
+  },
+  {
+    title: 'Arrange a selection',
+    icon: BoxSelect,
+    summary: 'Select, group and position layers.',
+    keywords: 'move align zoom resize lock frame nudge',
+    steps: [
+      'Press V to select. Drag around several objects or Shift-click each one. Press Shift 2 to zoom to the selection.',
+      'Use the arrow keys to move by one unit. Hold Shift to move by ten. Press Ctrl G to move the selection as a group.',
+      'Press Ctrl Shift G to ungroup. Use Shift 1 to fit everything on screen.',
+    ],
+    tip: 'If an object will not move, check the lock on the object and its parent in Layers.',
+  },
+  {
+    title: 'Design screens from notes',
+    icon: PanelsTopLeft,
+    summary: 'Use your own frame as a starting point.',
+    keywords: 'prototype template design frame ridge club source title action button',
+    steps: [
+      'Make a top-level frame with a text layer and a button directly inside it. The frame can be on another page.',
+      'Select one note and open Properties → Use frame design. Choose 2–12 unlocked, ungrouped notes outside frames on the same page. Or select them together and press Shift H.',
+      'Choose a frame, title and button. Optionally map the step number and note color. Check each preview, then choose Create screens.',
+    ],
+    tip: 'Screens are independent copies. Check for extra text and leave space above the button for branches. Use Properties → Create prototype on multiple notes for the default design.',
+  },
+  {
+    title: 'Update and play a prototype',
+    icon: Play,
+    summary: 'Review changes and follow a flow.',
+    keywords: 'prototype playback notes apply present restart changes',
+    steps: [
+      'Change a source note or the label on a connector. Select a linked note or a generated screen and press Shift F.',
+      'Review the proposed changes. Choose Include more notes to add a screen. Check the design and navigation, then choose Apply changes.',
+      'Press Shift Enter to present. Click the buttons to check the flow. Press Esc to close an overlay or leave playback.',
+    ],
+    tip: 'A manual edit can protect a title or a button from updates. If someone edits the board during review, refresh the preview before applying.',
+  },
+  {
+    title: 'Hand off an offline file',
+    icon: FileDown,
+    summary: 'Choose editable source or playback only.',
+    keywords: 'export save download handoff html presentation copy .foldot share',
+    steps: [
+      'In Foldot Canvas, open Export. Choose Editable HTML to include the editor and full board, including other pages, hidden layers and comments.',
+      'Open the trusted file offline, edit it and choose Save a copy. Check the new download before closing the window.',
+      'For playback only, choose Presentation HTML. Check the included frames and open the downloaded file to test the buttons.',
+    ],
+    tip: 'Presentation files still contain readable content and original images. A downloaded copy cannot be revoked. Use Save .foldot for board data alone.',
+  },
+];
+
+export const normalizeHelp = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+const platform = (text: string) => text.replace(/Ctrl (?:Shift )?(?:Enter|G)/g, (key) => shortcutLabel(key));
+
+export function HelpCenter({
+  shortcuts,
+  query,
+  search,
+  matches,
+  design,
+}: {
+  query: string;
+  search: (value: string) => void;
+  matches: readonly (readonly [string, string])[];
+  shortcuts: (term: string) => void;
+  design?: () => void;
+}) {
+  const [guide, read] = useState<(typeof guides)[number]>();
+  const root = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const previous = useRef<number | undefined>(undefined);
+  const words = normalizeHelp(query.trim()).split(/\s+/);
+  const results =
+    query.trim().length === 1 && matches.length
+      ? []
+      : guides.filter((g) => {
+          const content = normalizeHelp([g.title, g.summary, g.keywords, ...g.steps, g.tip].join(' '));
+          return words.every((word) => content.includes(word));
+        });
+  const count = (n: number, name: string) => n + ' ' + name + (n === 1 ? '' : 's');
+  useLayoutEffect(() => {
+    if (guide) back.current?.focus();
+    else {
+      const row =
+        previous.current === undefined
+          ? undefined
+          : root.current?.querySelectorAll<HTMLButtonElement>('[data-guide]')[previous.current];
+      (row ?? input.current)?.focus();
+    }
+  }, [guide]);
+  if (guide)
+    return (
+      <div className="pr-guide-page" tabIndex={0} role="region" aria-label={guide.title}>
+        <button ref={back} onClick={() => read(undefined)}>
+          <ArrowLeft /> Help Center
+        </button>
+        <article>
+          <guide.icon />
+          <h3>{guide.title}</h3>
+          <ol>
+            {guide.steps.map((step) => (
+              <li key={step}>{platform(step)}</li>
+            ))}
+          </ol>
+          <p>{guide.tip}</p>
+          {guide.icon === PanelsTopLeft && design && (
+            <button className="pr-guide-action" onClick={design}>
+              Use frame design <ArrowRight />
+            </button>
+          )}
+        </article>
+      </div>
+    );
+  return (
+    <div
+      ref={root}
+      className="pr-help-home"
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+        const rows = Array.from(root.current!.querySelectorAll<HTMLButtonElement>('[data-guide]'));
+        if (e.key === 'Enter' && e.target === input.current) {
+          e.preventDefault();
+          rows[0]?.click();
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const index = rows.indexOf(e.target as HTMLButtonElement);
+          const next = e.key === 'ArrowDown' ? index + 1 : index < 0 ? rows.length - 1 : index - 1;
+          (rows[next] ?? input.current)?.focus();
+        }
+      }}
+    >
+      <div className="pr-help-search">
+        <h3>How can we help?</h3>
+        <label>
+          <Search />
+          <input
+            ref={input}
+            aria-label="Search Help Center"
+            placeholder="Search guides or shortcuts"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          {query && (
+            <button
+              aria-label="Clear help search"
+              onClick={() => {
+                search('');
+                input.current?.focus();
+              }}
+            >
+              <X />
+            </button>
+          )}
+        </label>
+      </div>
+      <div className="pr-help-list" key={query} role="region" aria-label="Help topics" tabIndex={0}>
+        <div role="status" className="pr-guide-title">
+          {query.trim()
+            ? count(results.length, 'guide') + ' · ' + count(matches.length, 'shortcut')
+            : 'Explore guides'}
+        </div>
+        <div className="pr-guide-grid">
+          {results.map((g, index) => (
+            <button
+              data-guide=""
+              key={g.title}
+              onClick={() => {
+                previous.current = index;
+                read(g);
+              }}
+            >
+              <g.icon />
+              <span>
+                <strong>{g.title}</strong>
+                <small>{g.summary}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+        {!results.length && !matches.length && <p>Try “connector”, “prototype” or “offline”.</p>}
+        {matches.length ? (
+          <button
+            data-guide=""
+            className="pr-guide-keys pr-guide-matches"
+            onClick={() => shortcuts(query.trim())}
+          >
+            {matches.slice(0, 3).map(([name, key]) => (
+              <span key={name}>
+                {name} <kbd>{shortcutLabel(key)}</kbd>
+              </span>
+            ))}
+            <strong>
+              View matching shortcuts <ArrowRight />
+            </strong>
+          </button>
+        ) : (
+          <button data-guide="" className="pr-guide-keys" onClick={() => shortcuts('')}>
+            <Keyboard /> Keyboard shortcuts <kbd>F1</kbd>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

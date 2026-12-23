@@ -728,7 +728,10 @@ export class Board {
       if (
         s.storySlot &&
         prior &&
-        (prior.parent !== s.parent || (s.storySlot.role === 'action' && prior.to !== s.to))
+        (prior.parent !== s.parent ||
+          (s.storySlot.role === 'action' &&
+            prior.to !== s.to &&
+            (prior.storySlot === s.storySlot || !s.to || s.storySlot.value !== s.text)))
       )
         s = { ...s, storySlot: undefined };
       if (s.branchOf && gone.has(s.branchOf)) s = { ...s, branchOf: undefined };

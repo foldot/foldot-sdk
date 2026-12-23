@@ -1,7 +1,9 @@
+import { NoteChooser, DesignPicker, designFrames } from './design-picker';
+import type { ScreenDesign } from './screen-design';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Plus, RefreshCw, X } from 'lucide-react';
+import { ArrowRight, RefreshCw, X } from 'lucide-react';
 import { firstSheet, type Board } from './model';
-import { prototypeSources, reviewPrototype } from './storyboard';
+import { prototypeNote, prototypeSources, reviewPrototype } from './storyboard';
 
 function Value({ value }: { value: string }) {
   return (
@@ -25,28 +27,23 @@ export function StoryReview({
   const ref = useRef<HTMLDialogElement>(null);
   const [revision, read] = useState(() => board.get());
   const [extra, include] = useState<string[]>([]);
+  const options = useMemo(() => designFrames(revision), [revision]);
+  const [design, choose] = useState<ScreenDesign>();
   const [error, warn] = useState('');
   const stale = revision !== board.get();
   const screens = prototypeSources(revision.shapes, frameId) ?? [];
   const page = screens[0]?.page ?? firstSheet.id;
   const ids = new Set(screens.map((f) => f.sourceNote));
   const candidates = revision.shapes.filter(
-    (s) =>
-      s.kind === 'note' &&
-      !s.hidden &&
-      !s.locked &&
-      !s.parent &&
-      !s.group &&
-      !ids.has(s.id) &&
-      (s.page ?? firstSheet.id) === page,
+    (s) => prototypeNote(s) && !ids.has(s.id) && (s.page ?? firstSheet.id) === page,
   );
   const preview = useMemo(() => {
     try {
-      return { plan: reviewPrototype(board, frameId, extra) };
+      return { plan: reviewPrototype(board, frameId, extra, design) };
     } catch (e) {
       return { message: e instanceof Error ? e.message : 'Unable to review this prototype.' };
     }
-  }, [revision, extra, board, frameId]);
+  }, [revision, extra, board, frameId, design]);
   const plan = preview.plan;
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -56,6 +53,7 @@ export function StoryReview({
   const refresh = () => {
     read(board.get());
     include([]);
+    choose(undefined);
     warn('');
   };
   function apply() {
@@ -70,7 +68,7 @@ export function StoryReview({
   return (
     <dialog
       ref={ref}
-      className="pr-story-review"
+      className={'pr-story-review' + (extra.length && design ? ' pr-design-dialog' : '')}
       onPaste={(e) => e.stopPropagation()}
       onCut={(e) => e.stopPropagation()}
       onCopy={(e) => e.stopPropagation()}
@@ -98,74 +96,74 @@ export function StoryReview({
       <div className="pr-story-body" role="region" aria-label="Prototype changes" tabIndex={0}>
         {stale ? (
           <p role="status">The board changed. Refresh to review the latest notes.</p>
-        ) : preview.message ? (
-          <p role="alert">{preview.message}</p>
         ) : (
-          plan && (
-            <>
-              <p>Review the changes before updating. Your notes stay as they are.</p>
-              {!!candidates.length && screens.length < 12 && (
-                <details>
-                  <summary>
-                    <Plus size={16} />
-                    Include more notes{extra.length ? ' (' + extra.length + ')' : ''}
-                  </summary>
-                  {candidates.map((s) => (
-                    <label key={s.id}>
-                      <input
-                        type="checkbox"
-                        checked={extra.includes(s.id)}
-                        disabled={!extra.includes(s.id) && extra.length + screens.length >= 12}
-                        onChange={(e) =>
-                          include(e.target.checked ? [...extra, s.id] : extra.filter((id) => id !== s.id))
-                        }
-                      />
-                      <i style={{ background: s.fill }} />
-                      <span>{s.text.trim() || 'Untitled note'}</span>
-                    </label>
-                  ))}
-                </details>
-              )}
-              <div className="pr-story-tally" role="status">
-                <strong>
-                  {plan.count === 0
-                    ? 'No changes to apply'
-                    : plan.count === 1
-                      ? '1 change'
-                      : plan.count + ' changes'}
-                </strong>
-                {plan.changes.length > plan.count && <span>{plan.changes.length - plan.count} kept</span>}
-              </div>
-              {plan.changes.length > 0 && (
-                <ul>
-                  {plan.changes.map(({ screen, field, before, after, kept }, i) => (
-                    <li key={i}>
-                      <div className="pr-story-row">
-                        <span>
-                          {screen} · {field}
-                        </span>
-                        <b data-kept={!!kept} data-removed={after === undefined && !kept}>
-                          {kept
-                            ? 'Keep'
-                            : before === undefined
-                              ? 'Add'
-                              : after === undefined
-                                ? 'Remove'
-                                : 'Update'}
-                        </b>
-                      </div>
-                      <div className="pr-story-diff">
-                        {before !== undefined && <Value value={before} />}
-                        {after !== undefined && before !== undefined && <ArrowRight size={15} />}
-                        {after !== undefined && <Value value={after} />}
-                        {kept && <span>{kept}</span>}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )
+          <>
+            <p>Review the changes before updating. Your notes stay as they are.</p>
+            {!!candidates.length && screens.length < 12 && (
+              <NoteChooser
+                candidates={candidates}
+                selected={extra}
+                select={include}
+                existing={screens.length}
+              />
+            )}
+            {!!extra.length && !!options.length && (
+              <DesignPicker
+                data={revision}
+                options={options}
+                design={design}
+                choose={choose}
+                preview={plan?.additions}
+                optional
+              />
+            )}
+            {preview.message ? (
+              <p role="alert">{preview.message}</p>
+            ) : (
+              plan && (
+                <>
+                  <div className="pr-story-tally" role="status">
+                    <strong>
+                      {plan.count === 0
+                        ? 'No changes to apply'
+                        : plan.count === 1
+                          ? '1 change'
+                          : plan.count + ' changes'}
+                    </strong>
+                    {plan.changes.length > plan.count && <span>{plan.changes.length - plan.count} kept</span>}
+                  </div>
+                  {plan.changes.length > 0 && (
+                    <ul>
+                      {plan.changes.map(({ screen, field, before, after, kept }, i) => (
+                        <li key={i}>
+                          <div className="pr-story-row">
+                            <span>
+                              {screen} · {field}
+                            </span>
+                            <b data-kept={!!kept} data-removed={after === undefined && !kept}>
+                              {kept
+                                ? 'Keep'
+                                : before === undefined
+                                  ? 'Add'
+                                  : after === undefined
+                                    ? 'Remove'
+                                    : 'Update'}
+                            </b>
+                          </div>
+                          <div className="pr-story-diff">
+                            {before !== undefined && <Value value={before} />}
+                            {after !== undefined && before !== undefined && <ArrowRight size={15} />}
+                            {after !== undefined && <Value value={after} />}
+                            {kept && <span>{kept}</span>}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )
+            )}
+          </>
         )}
         {error && <p role="alert">{error}</p>}
       </div>

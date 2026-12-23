@@ -78,6 +78,7 @@ export function Inspector({
   reveal,
   showCluster,
   createPrototype,
+  openDesign,
   reviewStory,
   selectSources,
   linkCopy,
@@ -91,6 +92,7 @@ export function Inspector({
   onPaletteOpen: (open: boolean) => void;
   showCluster: () => void;
   createPrototype?: () => void;
+  openDesign?: () => void;
   reviewStory?: () => void;
   selectSources: () => void;
   linkCopy: (id: string) => void;
@@ -218,6 +220,13 @@ export function Inspector({
           <X />
         </button>
       </header>
+      {selection.length === 1 && openDesign && (
+        <div className="pr-story-actions">
+          <button onClick={openDesign} title="Use frame design · Shift H">
+            Use frame design
+          </button>
+        </div>
+      )}
       {reviewStory && (
         <div className="pr-story-actions">
           <button onClick={reviewStory} title="Update from notes · Shift F">
@@ -303,6 +312,9 @@ export function Inspector({
                     Make a screen per note. Follow connectors or use reading order. Keep the notes.
                   </small>
                   <button onClick={createPrototype}>Create prototype</button>
+                  <button onClick={openDesign} title="Use frame design · Shift H">
+                    Use frame design
+                  </button>
                 </>
               )}
               <b>Cluster notes</b>

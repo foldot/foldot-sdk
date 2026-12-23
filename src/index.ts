@@ -91,3 +91,5 @@ export {
 } from './prototype-state';
 export { readBoardFile, FileImportError, type FileImporter, type FileImporters } from './importers';
 export { selectionColors, recolorSelection, type SelectionColor } from './selection-colors';
+
+export { screenDesign, type ScreenDesign } from './screen-design';

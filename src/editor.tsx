@@ -1,3 +1,4 @@
+import { DesignDialog } from './design-picker';
 import { canStartWire, ConnectionHandles, nearestPort, type Snap, type WireDrag } from './connection-handles';
 import { connectionSides, samePort, wireTips, type ConnectionSide, type ConnectionPort } from './contract';
 import { autoRouting, obstacleIndex } from './obstacles';
@@ -71,7 +72,7 @@ import { bindPastedVariables } from './transfer';
 import { copyFragment, pasteFragment } from './fragment';
 import { importSVG } from './import-svg';
 import { StoryReview } from './story-review';
-import { canPrototype, prototypeFromNotes, prototypeSources } from './storyboard';
+import { prototypeNote, canPrototype, prototypeFromNotes, prototypeSources } from './storyboard';
 import { type Presentation } from './presentation';
 import { PresentationExport } from './presentation-export';
 import { Player } from './player';
@@ -1367,6 +1368,14 @@ export function Foldot({
     startWriting(card, point, menu.step);
   }
   const [story, reviewStory] = useState<string>();
+  const [designNotes, setDesignNotes] = useState<string[]>();
+  const canDesign = only ? prototypeNote(only) : canPrototype(picked);
+  function openDesign() {
+    if (!canDesign) return;
+    panelTo('');
+    context(undefined);
+    setDesignNotes(picked.map((s) => s.id));
+  }
   const storyFrame = useMemo(() => {
     if (!picked.length) return;
     const frame = only?.kind === 'frame' ? only : only?.parent ? ids.get(only.parent) : undefined;
@@ -2717,14 +2726,19 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (!play && !drag.current && !mod && !e.altKey && e.shiftKey && key === 'h' && canDesign) {
+        e.preventDefault();
+        openDesign();
+        return;
+      }
       if (!play && !drag.current && !mod && !e.altKey && e.shiftKey && key === 'f' && storyFrame) {
         e.preventDefault();
         reviewFromNotes();
         return;
       }
-      if (!play && !drag.current && !mod && !e.altKey && key === 'f1') {
+      if (!play && !drag.current && !mod && !e.altKey && (key === 'f1' || key === '?' || key === '/')) {
         e.preventDefault();
-        openPanel('help');
+        if (!e.repeat) openPanel(key === 'f1' ? 'help' : 'guide');
         return;
       }
       if (menu?.step && !mod && !e.altKey && !e.shiftKey) {
@@ -3021,11 +3035,6 @@ export function Foldot({
       }
       if (!e.shiftKey && (key === 'n' || key === 'f')) {
         openPanel(key === 'n' ? 'note' : 'frame');
-        return;
-      }
-      if (key === '?' || key === '/') {
-        e.preventDefault();
-        openPanel('help');
         return;
       }
       if (key === '-' || key === '=' || key === '+') {
@@ -4669,6 +4678,7 @@ export function Foldot({
                 ]
               : []),
             { label: 'Connect to new shape', hint: 'Alt Shift N', disabled: !stepSource, run: nextStep },
+            { label: 'Help Center', hint: '?', run: toggle('guide') },
             { label: 'Keyboard shortcuts', hint: 'F1', run: toggle('help') },
             { label: 'Cycle grid', hint: 'G', run: cycleGrid },
             { label: 'Minimap', hint: 'M', run: () => toggleMap(!overview) },
@@ -4680,6 +4690,7 @@ export function Foldot({
             { label: 'Formats', run: toggle('formats') },
             { label: 'Pen settings', run: toggle('path') },
             { label: 'Create prototype', disabled: !canPrototype(picked), run: createPrototype },
+            { label: 'Use frame design', hint: 'Shift H', disabled: !canDesign, run: openDesign },
             { label: 'Update from notes', hint: 'Shift F', disabled: !storyFrame, run: reviewFromNotes },
             { label: 'Select source notes', disabled: !storyFrame, run: selectSourceNotes },
             {
@@ -4766,6 +4777,24 @@ export function Foldot({
           {extensions?.[drawing]?.draw?.label} · Drag on canvas · Esc to cancel
         </div>
       )}
+      {designNotes && (
+        <DesignDialog
+          board={board}
+          noteIds={designNotes}
+          close={() => {
+            setDesignNotes(undefined);
+            root.current?.focus({ preventScroll: true });
+          }}
+          applied={(screens) => {
+            setDesignNotes(undefined);
+            mode('select');
+            select([screens[0]]);
+            fit(board.get().shapes.filter((s) => screens.includes(s.id)));
+            root.current?.focus({ preventScroll: true });
+            tell('Prototype created. Choose Present to try it.');
+          }}
+        />
+      )}
       {story && (
         <StoryReview
           board={board}
@@ -4790,6 +4819,7 @@ export function Foldot({
           onPaletteOpen={setPaletteOpen}
           displayed={pickedScene[0]}
           createPrototype={canPrototype(picked) ? createPrototype : undefined}
+          openDesign={canDesign ? openDesign : undefined}
           reviewStory={storyFrame ? reviewFromNotes : undefined}
           selectSources={selectSourceNotes}
           linkCopy={(id) => {
@@ -5286,7 +5316,7 @@ export function Foldot({
         <Btn label="Zoom and navigation" run={toggle('navigation')} active={panel === 'navigation'}>
           <ChevronDown />
         </Btn>
-        <Btn label="Help" run={toggle('help')}>
+        <Btn label="Help" run={toggle('guide')}>
           <CircleHelp />
         </Btn>
       </div>
@@ -5321,8 +5351,10 @@ export function Foldot({
         />
       )}
       <KeyTips root={root} />
-      {panel === 'help' && (
+      {(panel === 'help' || panel === 'guide') && (
         <ShortcutGuide
+          startOnGuides={panel === 'guide'}
+          design={canDesign ? openDesign : undefined}
           tools={[...tools.map(([, label, , key]) => [label, key] as const), ['Shapes and lines', 'S']]}
           close={() => {
             panelTo('');
@@ -5910,6 +5942,11 @@ export function Foldot({
                       </Action>
                     )}
                     {canPrototype(picked) && <Action run={createPrototype}>Create prototype</Action>}
+                    {canDesign && (
+                      <Action run={openDesign} hint="Shift H">
+                        Use frame design
+                      </Action>
+                    )}
                     {storyFrame && (
                       <Action run={reviewFromNotes} hint="Shift F">
                         Update from notes

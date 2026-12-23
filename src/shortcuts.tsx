@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ExternalLink, Keyboard, Search, X } from 'lucide-react';
+import { HelpCenter, normalizeHelp } from './help-center';
+import { CircleHelp, ExternalLink, Keyboard, Search, X } from 'lucide-react';
 import { shortcutLabel } from './controls';
 
 type Entry = readonly [string, string];
@@ -91,6 +92,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Reset connector path', 'Shift 0'],
   ],
   Playback: [
+    ['Use frame design', 'Shift H'],
     ['Update from notes', 'Shift F'],
     ['Present', 'Shift Enter'],
     ['Previous or next frame', '← →'],
@@ -114,18 +116,21 @@ export function ShortcutGuide({
   tools,
   close,
   palette,
+  startOnGuides,
+  design,
 }: {
+  startOnGuides: boolean;
+  design?: () => void;
   tools: readonly Entry[];
   close: () => void;
   palette: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [guides, showGuides] = useState(startOnGuides);
   const [query, search] = useState('');
   const [tab, choose] = useState('All');
   const entries: Record<string, readonly Entry[]> = { ...groups, Tools: tools };
-  const filter = query
-    .trim()
-    .toLowerCase()
+  const filter = normalizeHelp(query.trim())
     .replace(/(command|cmd|⌘|control)/g, 'ctrl ')
     .replaceAll('⌥', 'alt ')
     .replaceAll('⇧', 'shift ');
@@ -145,22 +150,30 @@ export function ShortcutGuide({
     .map((title) => ({
       title,
       items: entries[title].filter(([label, key]) => {
-        const text = [label, key, shortcutLabel(key), title].join(' ').toLowerCase();
-        if (filter.length === 1) return key.toLowerCase().split(' ').includes(filter);
-        return words.every((word) => text.includes(word));
+        const text = normalizeHelp([label, key, shortcutLabel(key), title].join(' '));
+        return words.every((word) =>
+          word.length === 1 ? key.toLowerCase().split(' ').includes(word) : text.includes(word),
+        );
       }),
     }))
     .filter((s) => s.items.length);
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showModal();
-    el.querySelector('input')?.focus();
     return () => el.close();
   }, []);
+  useLayoutEffect(() => {
+    ref.current?.querySelector('input')?.focus();
+  }, [guides]);
+  function keyboard(term = '') {
+    search(term);
+    choose('All');
+    showGuides(false);
+  }
   return (
     <dialog
       ref={ref}
-      aria-label="Keyboard shortcuts"
+      aria-label={guides ? 'Help Center' : 'Keyboard shortcuts'}
       className="pr-shortcuts"
       onCancel={close}
       onCopy={(e) => e.stopPropagation()}
@@ -174,7 +187,8 @@ export function ShortcutGuide({
         if (e.nativeEvent.isComposing) return;
         if (e.key === 'F1') {
           e.preventDefault();
-          close();
+          if (guides) keyboard();
+          else close();
         }
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
           e.preventDefault();
@@ -184,78 +198,117 @@ export function ShortcutGuide({
     >
       <div>
         <header>
-          <Keyboard />
-          <h2>Keyboard shortcuts</h2>
+          {guides ? <CircleHelp /> : <Keyboard />}
+          <h2>{guides ? 'Help Center' : 'Keyboard shortcuts'}</h2>
+          {guides ? (
+            <button className="pr-guide-switch" aria-label="Keyboard shortcuts" onClick={() => keyboard()}>
+              <Keyboard />
+              <span>Shortcuts</span>
+            </button>
+          ) : (
+            <button
+              className="pr-guide-switch"
+              aria-label="Help Center"
+              onClick={() => {
+                search('');
+                choose('All');
+                showGuides(true);
+              }}
+            >
+              <CircleHelp />
+              <span>Help Center</span>
+            </button>
+          )}
           <button aria-label="Close help" onClick={close}>
             <X />
           </button>
         </header>
-        <label>
-          <Search />
-          <input
-            aria-label="Search shortcuts"
-            placeholder="Search by action or key"
-            value={query}
-            onChange={(e) => {
-              search(e.target.value);
-              choose('All');
-            }}
+        {guides ? (
+          <HelpCenter
+            shortcuts={keyboard}
+            design={design}
+            query={query}
+            search={search}
+            matches={query.trim() ? result.flatMap((section) => section.items) : []}
           />
-          {query && (
-            <button
-              aria-label="Clear shortcut search"
-              onClick={() => {
-                search('');
-                ref.current?.querySelector('input')?.focus();
-              }}
-            >
-              <X />
-            </button>
-          )}
-        </label>
-        <nav aria-label="Shortcut categories">
-          {['All', ...sections].map((s) => (
-            <button
-              key={s}
-              aria-pressed={tab === s}
-              onClick={() => {
-                choose(s);
-                search('');
-              }}
-            >
-              {s === 'Getting started' ? 'Basics' : s}
-            </button>
-          ))}
-        </nav>
-        <div className="pr-key-list" tabIndex={0} role="region" aria-label="Shortcut list" key={tab + query}>
-          {result.map(({ title, items }) => (
-            <section key={title}>
-              <h3>{title}</h3>
-              {title === 'Connectors' && (
-                <small>
-                  Shift-click lines or labels to edit together. On touch, use Select multiple connectors. Drag
-                  a connector to empty space to add a shape. Press N, R, O or D to choose, or Esc to cancel.
-                  Drag a hollow point to add a waypoint. Double-click a point to remove it. Drag text along
-                  the line.
-                </small>
+        ) : (
+          <>
+            <label>
+              <Search />
+              <input
+                aria-label="Search shortcuts"
+                placeholder="Search by action or key"
+                value={query}
+                onChange={(e) => {
+                  search(e.target.value);
+                  choose('All');
+                }}
+              />
+              {query && (
+                <button
+                  aria-label="Clear shortcut search"
+                  onClick={() => {
+                    search('');
+                    ref.current?.querySelector('input')?.focus();
+                  }}
+                >
+                  <X />
+                </button>
               )}
-              {title === 'Getting started' && (
-                <small>Press F2, then type the letters on a control. Esc cancels.</small>
-              )}
-              {items.map(([name, keys]) => (
-                <div key={name}>
-                  <span>{name}</span>
-                  <span>
-                    {keys.split(' ').map((k, i) => (
-                      <kbd key={i}>{shortcutLabel(k)}</kbd>
-                    ))}
-                  </span>
-                </div>
+            </label>
+            <nav aria-label="Shortcut categories">
+              {['All', ...sections].map((s) => (
+                <button
+                  key={s}
+                  aria-pressed={tab === s}
+                  onClick={() => {
+                    choose(s);
+                    search('');
+                  }}
+                >
+                  {s === 'Getting started' ? 'Basics' : s}
+                </button>
               ))}
-            </section>
-          ))}
-          {!result.length && <p role="status">No shortcuts found. Try a tool name or open Quick actions.</p>}
-        </div>
+            </nav>
+            <div
+              className="pr-key-list"
+              tabIndex={0}
+              role="region"
+              aria-label="Shortcut list"
+              key={tab + query}
+            >
+              {result.map(({ title, items }) => (
+                <section key={title}>
+                  <h3>{title}</h3>
+                  {title === 'Connectors' && (
+                    <small>
+                      Shift-click lines or labels to edit together. On touch, use Select multiple connectors.
+                      Drag a connector to empty space to add a shape. Press N, R, O or D to choose, or Esc to
+                      cancel. Drag a hollow point to add a waypoint. Double-click a point to remove it. Drag
+                      text along the line.
+                    </small>
+                  )}
+                  {title === 'Getting started' && (
+                    <small>Press F2, then type the letters on a control. Esc cancels.</small>
+                  )}
+                  {items.map(([name, keys]) => (
+                    <div key={name}>
+                      <span>{name}</span>
+                      <span>
+                        {keys.split(' ').map((k, i) => (
+                          <kbd key={i}>{shortcutLabel(k)}</kbd>
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                </section>
+              ))}
+              {!result.length && (
+                <p role="status">No shortcuts found. Try a tool name or open Quick actions.</p>
+              )}
+            </div>
+          </>
+        )}
         <footer>
           <button onClick={palette}>
             Quick actions <kbd>{shortcutLabel('Ctrl K')}</kbd>
