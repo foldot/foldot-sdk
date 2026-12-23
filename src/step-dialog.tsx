@@ -1,8 +1,81 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Circle, Diamond, Square, StickyNote, X } from 'lucide-react';
+import type { StepClearance } from './step-clearance';
 import type { Board } from './model';
 import type { ConnectionRule } from './connections';
 import { planConnectorStep, type StepKind, type ConnectorStep } from './insert-step';
+
+type Position = 'keep' | 'move';
+
+function FramePosition({
+  review,
+  name,
+  selected,
+  choose,
+}: {
+  review: StepClearance;
+  name: string;
+  selected?: Position;
+  choose: (value: Position) => void;
+}) {
+  const { bounds, overlaps, offset, moved } = review;
+  const frame = moved && offset ? { ...bounds, x: bounds.x + offset.x, y: bounds.y + offset.y } : bounds;
+  const pad = Math.max(bounds.width, bounds.height) * 0.18;
+  const left = bounds.x + (offset?.x ?? 0) - pad;
+  const top = bounds.y + (offset?.y ?? 0) - pad;
+  const movement =
+    offset &&
+    [offset.x && 'left ' + Math.ceil(-offset.x) + ' px', offset.y && 'up ' + Math.ceil(-offset.y) + ' px']
+      .filter(Boolean)
+      .join(', ');
+  return (
+    <section className="pr-frame-position" data-clear={moved} aria-label="Outer frame position">
+      <svg
+        aria-hidden="true"
+        viewBox={[left, top, bounds.x + bounds.width + pad - left, bounds.y + bounds.height + pad - top].join(
+          ' ',
+        )}
+      >
+        <rect
+          {...frame}
+          fill="var(--fd-ui-tint)"
+          stroke="var(--fd-ui-active)"
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
+        />
+        {overlaps.slice(0, 12).map(({ id, bounds: box }) => (
+          <rect
+            key={id}
+            {...box}
+            fill="currentColor"
+            fillOpacity=".24"
+            stroke="currentColor"
+            strokeDasharray="3 2"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+      <div role="status">
+        <strong>{moved ? 'Overlap avoided' : selected === 'keep' ? 'Keeping overlap' : 'New overlap'}</strong>
+        <span title={name}>
+          {overlaps.length > 1 && overlaps.length + ' objects · '}
+          {name}
+        </span>
+        {!offset && <p>No clear move. Make space first or keep the overlap.</p>}
+      </div>
+      <div role="group" aria-label="Choose placement">
+        {offset && (
+          <button type="button" aria-pressed={selected === 'move'} onClick={() => choose('move')}>
+            Move frame {movement}
+          </button>
+        )}
+        <button type="button" aria-pressed={selected === 'keep'} onClick={() => choose('keep')}>
+          Keep overlap
+        </button>
+      </div>
+    </section>
+  );
+}
 
 const choices = [
   ['note', 'Sticky note', StickyNote],
@@ -33,8 +106,15 @@ export function StepDialog({
   const [issue, warn] = useState('');
   const [slot, setSlot] = useState<number>();
   const [expand, setExpand] = useState(false);
+  const [placement, choose] = useState<Position>();
+  function resetApproval() {
+    setExpand(false);
+    choose(undefined);
+    warn('');
+  }
   const stale = board.get() !== revision;
   // Typing changes only the new label. Reuse the route and placement plan.
+  const avoidOverlap = placement === 'move';
   const plan = useMemo(
     () =>
       stale
@@ -46,15 +126,22 @@ export function StepDialog({
             slot,
             expandFrame: true,
             expandAncestors: true,
+            avoidOverlap,
           }),
-    [board, revision, stale, id, kind, percent, rule, slot],
+    [board, revision, stale, id, kind, percent, rule, slot, avoidOverlap],
   );
   const layout = plan?.layout;
   const gap = layout ?? (plan && !plan.ok ? plan.gap : undefined);
   const changes = layout?.frameChanges ?? [];
   const fixed = changes.filter((c) => c.resize);
   const showFrames = changes.some((c) => c.frameId !== layout?.frameId);
-  const needsConsent = fixed.length > 0 && !expand;
+  const review = layout?.clearance;
+  const affected = useMemo(() => {
+    if (!review) return [];
+    const ids = new Set(review.overlaps.map((s) => s.id));
+    return revision.shapes.filter((s) => ids.has(s.id)).map((s) => s.name || s.text || s.kind);
+  }, [review, revision]);
+  const needsConsent = (fixed.length > 0 && !expand) || (!!review && !placement);
   const picture = useMemo(() => {
     if (!plan?.ok) return;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(plan.previewSVG(text));
@@ -85,8 +172,7 @@ export function StepDialog({
           if (stale) {
             refresh(board.get());
             setSlot(undefined);
-            setExpand(false);
-            warn('');
+            resetApproval();
             return;
           }
           if (!plan?.ok || needsConsent) return;
@@ -121,8 +207,7 @@ export function StepDialog({
                 title={title}
                 onClick={() => {
                   pick(value);
-                  setExpand(false);
-                  warn('');
+                  resetApproval();
                 }}
               >
                 <Icon />
@@ -169,6 +254,17 @@ export function StepDialog({
                   )}
                 </div>
               )}
+              {review && (
+                <FramePosition
+                  review={review}
+                  name={affected.join(' · ')}
+                  selected={placement}
+                  choose={(value) => {
+                    choose(value);
+                    warn('');
+                  }}
+                />
+              )}
               {showFrames && (
                 <ul className="pr-frame-growth" aria-label="Frame size changes">
                   {changes.map((change) => {
@@ -204,8 +300,7 @@ export function StepDialog({
                     aria-valuetext={`Gap ${gap.slot} of ${gap.slots} from the start`}
                     onChange={(e) => {
                       setSlot(e.target.valueAsNumber);
-                      setExpand(false);
-                      warn('');
+                      resetApproval();
                     }}
                   />
                 </label>

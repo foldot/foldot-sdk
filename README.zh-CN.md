@@ -237,6 +237,10 @@ export function previewNestedStep(board: Board, edgeId: string, rule?: Connectio
 
 `frameChanges` 由内向外列出受影响的画框。每项有 `frameId`、`before`、`after` 和 `resize`。后者为真时需要改写尺寸，为假时尺寸由自适应或填充规则重新计算。即便共同画框的 `requiresExpansion` 是假，也请检查全部变化。先显示清单，用户确认后调用 `confirm()`。若其他编辑者已改动画板，需要重新预览和确认。调用 `plan.previewSVG(name)` 可复用整页的避障和端点分配结果，预览只绘制局部图形。
 
+外框扩展后会与页面上的其他顶层对象产生新重叠时，`layout.clearance` 会列出画框标识、预览边界、相交对象的标识与边界。若可向反方向扩展，还会给出位移 `offset`。编辑器要求用户确认位置。SDK 默认保持原位。若希望避让，保留原选项并加上 `avoidOverlap: true` 重新规划，核对 `layout.clearance.moved` 和预览，再提交。无可用位移时该请求会被拒绝。扩框仍需单独授权。
+
+检测范围是当前页可见顶层对象的外接矩形，不计已有重叠、连线与评论。画框可以沿一个或两个方向反向扩展。超出父框的内容需要另行检查。给下方命令加上 `--neighbor` 可生成带日历的示例。
+
 构建 SDK 后运行 `node examples/release-stack.mjs --zh` 可生成中文示例。文档格式和服务端存储方式不变。
 
 ## 连续输入

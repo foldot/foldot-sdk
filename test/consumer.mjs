@@ -132,6 +132,10 @@ try {
   if(!both.ok||!both.apply('Review').ok)throw Error('Missing nested step')
   nested.undo()
   if(nested.get().shapes.length!==5)throw Error('Incomplete nested frame undo')
+  nested.edit([shape('rect',470,0,{id:'aside',text:'Calendar',width:180,height:96})])
+  const clear=planConnectorStep(nested,'nested-link',{expandFrame:true,expandAncestors:true,avoidOverlap:true})
+  if(!clear.ok||!clear.layout?.clearance?.moved||clear.layout.clearance.overlaps[0]?.id!=='aside'||!clear.apply('Review').ok)throw Error('Missing frame clearance')
+  if(nested.get().shapes.find(s=>s.id==='aside')?.x!==470)throw Error('Neighbor moved')
   nested.destroy()
   function Tracks(){
     const api=useRef<EditorHandle|null>(null)
