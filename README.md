@@ -247,6 +247,24 @@ Inspect `plan.layout` for `mode`, `frameId`, `slot`, `slots`, `before`, `after` 
 
 Run `node examples/studio-lane.mjs` after building the SDK to print a complete [sample board](https://github.com/foldot/foldot/blob/main/examples/studio-lane.foldot). Add `--zh` for the Chinese version.
 
+### Change diagram shapes
+
+```ts
+import { changeShapes, diagramKinds, type Board } from '@foldot/react'
+
+export function markDecision(board: Board) {
+  const result = changeShapes(board, ['review'], 'diamond')
+  if (!result.ok) throw new Error(result.reason)
+  return result.changed
+}
+```
+
+Build first and run `node examples/change-shape.mjs` to print the sample graph. Add `--decision` to print the transformed graph or `--zh` for Chinese. Use `diagramKinds` for the eight supported destinations.
+
+Pass a list of IDs to change one or more ordinary diagram shapes in one undo step. The result lists only changed IDs. A missing, locked, hidden or incompatible layer rejects the entire request. Components, linked copies, source layers with copies and template slots are protected. Pass the host's optional `ConnectionRule` as the fourth argument. It sees both proposed endpoints of each affected wire and can reject the edit. The editor uses the same rule and never invokes it for hover previews.
+
+The object ID, local bounds, text, comments and links stay intact. Sides transfer between stars and polygons. A star's inner radius is omitted for other kinds. Update Canvas, SDK and Server together before sharing linked typography on polygons. The file contract stays `foldot.board/1`. Earlier versions restrict which kinds can use a text style.
+
 ### Preview nested frame changes
 
 On main, the planner can expand several fixed frames in one transaction. `expandFrame` still covers only the shared auto-layout frame. Pass `expandAncestors: true` separately to propose a stored resize higher up. The board remains untouched until you call `apply`.

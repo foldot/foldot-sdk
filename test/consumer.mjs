@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {importSVG,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {importSVG,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -137,6 +137,12 @@ try {
   if(!clear.ok||!clear.layout?.clearance?.moved||clear.layout.clearance.overlaps[0]?.id!=='aside'||!clear.apply('Review').ok)throw Error('Missing frame clearance')
   if(nested.get().shapes.find(s=>s.id==='aside')?.x!==470)throw Error('Neighbor moved')
   nested.destroy()
+  const changed=changeShapes(tracks,['b'],'diamond',({target})=>target.id==='b'&&target.kind==='diamond'?'Keep this step':undefined)
+  if(changed.ok||changed.reason!=='Keep this step')throw Error('Missing host shape constraint')
+  const converted=changeShapes(tracks,['a','b'],'polygon')
+  if(!converted.ok||converted.changed.length!==2||tracks.query({kind:'wire'}).length!==2)throw Error('Incomplete replacement')
+  tracks.undo()
+  if(tracks.query({kind:'rect'}).length!==3)throw Error('Partial replacement undo')
   function Tracks(){
     const api=useRef<EditorHandle|null>(null)
     const [links,set]=useState<string[]>([])

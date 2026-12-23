@@ -1,3 +1,5 @@
+import { changeShapes, canChangeShape, withKind } from './change-shape';
+import { isDiagramKind as diagramShape } from './contract';
 import { StepDialog } from './step-dialog';
 import { BetweenHorizontalStart } from 'lucide-react';
 import { quickCard, quickPosition } from './quick-create';
@@ -177,6 +179,8 @@ import {
   PanelTop,
   Pointer as Laser,
   SquareStack,
+  Shapes,
+  Check,
   ArrowUpRight,
   Clipboard,
   SlidersHorizontal,
@@ -338,7 +342,7 @@ const directionKeys: Record<string, ConnectionSide | undefined> = {
   arrowdown: 'bottom',
   arrowleft: 'left',
 };
-const diagramShape = (kind: Kind) => isPolygon(kind) || kind === 'rect' || kind === 'ellipse';
+const shapeChoices = nextShapes.filter(([kind]) => diagramShape(kind));
 const diagramPaint = { outline: true, ink: '#1e1e1e', size: 20 };
 const stickyPaint = (fill: string) => ({ fill, ink: fill === '#171717' ? '#ffffff' : '#171717' });
 type NewStep = { source: Snap; point: Point; routing: Shape['routing']; side?: ConnectionSide };
@@ -495,7 +499,13 @@ export function Foldot({
     [pointer, point] = useState<Point>();
   const [interfaceVisible, setVisible] = useState(true);
   const [underPointer, setUnderPointer] = useState<string[]>([]);
-  const [menu, context] = useState<Point & { layers: string[]; step?: NewStep }>(),
+  const [menu, context] = useState<
+      Point & {
+        layers: string[];
+        step?: NewStep;
+        change?: { base: DocumentData; ids: Set<string>; original?: Kind };
+      }
+    >(),
     [laser, trail] = useState<Point[]>([]);
   const originalText = useRef('');
   const [conflict, recover] = useState<string>();
@@ -534,15 +544,21 @@ export function Foldot({
   const [marquee, mark] = useState<ReturnType<typeof bounds>>(),
     [message, tell] = useState('');
   const arrow = useId().replaceAll(':', '');
+  const changing = menu?.change;
+  const shapeMenu = changing || menu?.step;
+  const choices = changing ? shapeChoices : nextShapes;
+  const previewType = changing && changing.base === all ? quickKind : undefined;
   const scene = useMemo(() => {
     const draft = new Map(constrainedEdits(doc.shapes, temp).map((s) => [s.id, s]));
     const merged = doc.shapes.map((s) => {
       const next = draft.get(s.id);
       draft.delete(s.id);
+      if (previewType && diagramShape(previewType) && changing?.ids.has(s.id))
+        return withKind(s, previewType);
       return next || s;
     });
     return paintOrder(projectScene([...merged, ...draft.values()]));
-  }, [doc, temp]);
+  }, [doc, temp, changing, previewType]);
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
   const folded = useMemo(() => foldedTopics(doc.shapes), [doc]);
   const topics = useMemo(() => scene.filter((s) => s.kind === 'topic'), [scene]);
@@ -738,6 +754,23 @@ export function Foldot({
   const canArrange = picked.length > 1 && picked.every((s) => s.parent === picked[0].parent);
   const locked = picked.some((s) => !!lockedBy(s));
   const pickedScene = useMemo(() => picked.flatMap((s) => ids.get(s.id) ?? []), [picked, ids]);
+  const independent = useMemo(
+    () =>
+      picked.length > 0 &&
+      picked.every(canChangeShape) &&
+      !all.shapes.some((s) => s.instanceOf && selection.has(s.instanceOf)),
+    [picked, all, selection],
+  );
+  const canChange =
+    !locked &&
+    !ed &&
+    !play &&
+    !drawing &&
+    !port &&
+    !temp.length &&
+    !marquee &&
+    independent &&
+    pickedScene.every(shown);
   const limits = canvasOverviewBounds(pickedScene);
   const hoverId = useRef<string | undefined>(undefined);
   const [measureId, measure] = useState<string>();
@@ -1331,16 +1364,57 @@ export function Foldot({
     mode('select');
     if (result) chooseWire(result.id);
   }
+  function openChange() {
+    if (!canChange) return;
+    panelTo('');
+    tell('');
+    previewKind(undefined);
+    context({
+      x: (limits.x + cam.scrollX) * z,
+      y: (limits.y + cam.scrollY) * z,
+      layers: [],
+      change: {
+        base: all,
+        ids: new Set(picked.map((s) => s.id)),
+        original: picked.every((s) => s.kind === picked[0].kind) ? picked[0].kind : undefined,
+      },
+    });
+  }
+  function chooseKind(kind: Kind) {
+    if (!changing) return addStep(kind);
+    if (!diagramShape(kind)) return;
+    context(undefined);
+    root.current?.focus({ preventScroll: true });
+    if (changing.base !== board.get()) {
+      tell('The board changed. Select the shapes again.');
+      return;
+    }
+    const result = changeShapes(board, [...changing.ids], kind, currentRule.current);
+    if (!result.ok) tell(result.reason);
+    else if (result.changed.length) rememberKind(kind);
+  }
   useLayoutEffect(() => {
-    if (!menu?.step) return;
+    if (
+      changing &&
+      (changing.base !== all ||
+        !canChange ||
+        picked.length !== changing.ids.size ||
+        picked.some((s) => !changing.ids.has(s.id)))
+    ) {
+      context(undefined);
+      tell('The board changed. Select the shapes again.');
+      root.current?.focus({ preventScroll: true });
+    }
+  }, [changing, all, picked, canChange]);
+  useLayoutEffect(() => {
+    if (!shapeMenu) return;
     const el = root.current?.querySelector('[data-next-shape]');
     // A direction change reopens this picker. Keep its current shape.
-    const kind = quickKind ?? ids.get(menu.step.source.id)?.kind;
-    const index = Math.max(
-      0,
-      nextShapes.findIndex(([id]) => id === kind),
-    );
-    el?.querySelectorAll('button')[index]?.focus({ preventScroll: true });
+    const kind = changing ? changing.original : (quickKind ?? ids.get(menu!.step!.source.id)?.kind);
+    const index = choices.findIndex(([id]) => id === kind);
+    // Mixed selections have no default shape. Focus Cancel until a tile is chosen.
+    const buttons = el?.querySelectorAll('button');
+    buttons?.[index >= 0 ? index : changing ? buttons.length - 1 : 0]?.focus({ preventScroll: true });
     function close(e: Event) {
       if (!el?.contains(e.target as Node)) context(undefined);
     }
@@ -1350,7 +1424,7 @@ export function Foldot({
       document.removeEventListener('pointerdown', close, true);
       document.removeEventListener('focusin', close, true);
     };
-  }, [menu?.step]);
+  }, [shapeMenu]);
   // The pending choice lives only in this editor. No object is created on drop.
   function offerStep(source: Snap, point: Point, side?: ConnectionSide) {
     hoverPort(undefined);
@@ -2949,6 +3023,11 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (!drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyS' && canChange && !menu) {
+        e.preventDefault();
+        if (!e.repeat) openChange();
+        return;
+      }
       if (!play && !drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyN' && activeWire) {
         e.preventDefault();
         if (!e.repeat) openInsertStep();
@@ -2998,11 +3077,11 @@ export function Foldot({
         }
         return;
       }
-      if (menu?.step && !mod && !e.altKey) {
-        const option = nextShapes.find((t) => t[3] === chord(e));
+      if (shapeMenu && !mod && !e.altKey) {
+        const option = choices.find((t) => t[3] === chord(e));
         if (option) {
           e.preventDefault();
-          if (!e.repeat) addStep(option[0]);
+          if (!e.repeat) chooseKind(option[0]);
           return;
         }
       }
@@ -3027,7 +3106,7 @@ export function Foldot({
       if (
         (menu || panel === 'order') &&
         (['arrowup', 'arrowdown', 'home', 'end'].includes(key) ||
-          (menu?.step && ['arrowleft', 'arrowright'].includes(key)))
+          (shapeMenu && ['arrowleft', 'arrowright'].includes(key)))
       ) {
         const entries = Array.from(
           root.current!.querySelectorAll<HTMLButtonElement>('.pr-context button:not(:disabled)'),
@@ -3086,7 +3165,7 @@ export function Foldot({
         });
         return;
       }
-      if (play || menu?.step) return;
+      if (play || shapeMenu) return;
       if (following && !mod && !e.altKey) follow(undefined);
       if (tool === 'vector' && nodes.length && ['enter', 'delete', 'backspace'].includes(key)) {
         e.preventDefault();
@@ -5114,6 +5193,7 @@ export function Foldot({
                   },
                 ]
               : []),
+            { label: 'Change shape', hint: 'Alt Shift S', disabled: !canChange, run: openChange },
             { label: 'Connect to new shape', hint: 'Alt Shift N', disabled: !stepSource, run: nextStep },
             { label: 'Help Center', hint: '?', run: toggle('guide') },
             { label: 'Keyboard shortcuts', hint: 'F1', run: toggle('help') },
@@ -5995,6 +6075,11 @@ export function Foldot({
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
               <Settings2 />
             </Btn>
+            {canChange && (
+              <Btn label="Change shape" run={openChange}>
+                <Shapes />
+              </Btn>
+            )}
             {stepSource && canRepeat(stepSource) && (
               <Btn
                 label="Quick create"
@@ -6377,17 +6462,20 @@ export function Foldot({
         <div
           className="pr-pop pr-context"
           role="menu"
-          aria-label={menu?.step ? 'Connect to new shape' : 'Canvas actions'}
+          aria-label={changing ? 'Change shape' : menu?.step ? 'Connect to new shape' : 'Canvas actions'}
           // WebKit focuses the canvas ancestor on mouse down, before the menu receives its click.
-          onMouseDown={menu?.step ? (e) => e.preventDefault() : undefined}
-          data-next-shape={menu?.step ? '' : undefined}
+          onMouseDown={shapeMenu ? (e) => e.preventDefault() : undefined}
+          data-next-shape={shapeMenu ? '' : undefined}
+          data-change-shape={changing ? '' : undefined}
           ref={(el) => {
             if (!el) return;
             const y = menu?.y ?? (limits.y + cam.scrollY) * z;
-            if (menu?.step?.side && quickPreview) {
+            if (changing || (menu?.step?.side && quickPreview)) {
               // Keep the menu still while hovering different shape tiles.
-              const origin = quickOrigin!;
-              const center = menu.step.point;
+              const origin = changing ? limits : quickOrigin!;
+              const center = changing
+                ? { x: limits.x + limits.width / 2, y: limits.y + limits.height / 2 }
+                : menu!.step!.point;
               const x = (center.x - origin.width / 2 + cam.scrollX) * z,
                 top = (center.y - origin.height / 2 + cam.scrollY) * z;
               const w = origin.width * z,
@@ -6403,12 +6491,39 @@ export function Foldot({
                 [centerX, top + h + gap],
                 [centerX, top - el.offsetHeight - gap],
               ];
-              const first = connectionPort(quickOrigin!, menu.step.side).normal;
-              const preferred =
-                Math.abs(first.x) > Math.abs(first.y) ? (first.x > 0 ? 0 : 1) : first.y > 0 ? 2 : 3;
-              const [left, y] = [candidates[preferred], ...candidates].find(
-                ([a, b]) => a >= gap && a <= mx && b >= gap && b <= my,
-              ) ?? [centerX, centerY];
+              const side = menu?.step?.side;
+              if (side && quickOrigin) {
+                const first = connectionPort(quickOrigin, side).normal;
+                const preferred =
+                  Math.abs(first.x) > Math.abs(first.y) ? (first.x > 0 ? 0 : 1) : first.y > 0 ? 2 : 3;
+                candidates.unshift(candidates[preferred]);
+              }
+              const fits = ([a, b]: number[]) => a >= gap && a <= mx && b >= gap && b <= my;
+              const options = candidates.filter(fits);
+              // Avoid covering the next step on a horizontal or vertical flow.
+              // If every position is occupied, favor the edge farther from the selection.
+              const away = [centerX, top + h / 2 < size.height / 2 ? Math.max(gap, my) : gap];
+              let position = options[0];
+              if (changing) {
+                const free = [...options, [mx, centerY], [gap, centerY], [centerX, my], [centerX, gap]].find(
+                  ([left, top]) =>
+                    fits([left, top]) &&
+                    !scene.some((s) => {
+                      if (!shown(s) || s.kind === 'frame') return false;
+                      const b = rotatedBounds(s);
+                      const x = (b.x + cam.scrollX) * z,
+                        y = (b.y + cam.scrollY) * z;
+                      return (
+                        x < left + el.offsetWidth + gap &&
+                        y < top + el.offsetHeight + gap &&
+                        x + b.width * z > left - gap &&
+                        y + b.height * z > top - gap
+                      );
+                    }),
+                );
+                position = free ?? position ?? away;
+              }
+              const [left, y] = position ?? [centerX, centerY];
               el.style.left = left + 'px';
               el.style.top = y + 'px';
               return;
@@ -6437,13 +6552,19 @@ export function Foldot({
           }}
         >
           <ActionMenu.Provider value={true}>
-            {menu?.step && (
+            {shapeMenu && (
               <>
                 <div className="pr-step-title" aria-hidden="true">
-                  {menu.step.side ? 'Quick create' : 'Connect to new shape'}
+                  {changing
+                    ? changing.ids.size === 1
+                      ? 'Change shape'
+                      : 'Change ' + changing.ids.size + ' shapes'
+                    : menu?.step?.side
+                      ? 'Quick create'
+                      : 'Connect to new shape'}
                 </div>
                 <div className="pr-quick-choices">
-                  {nextShapes.map(([kind, name, Icon, key]) => (
+                  {choices.map(([kind, name, Icon, key]) => (
                     <button
                       type="button"
                       role="menuitem"
@@ -6451,20 +6572,24 @@ export function Foldot({
                       aria-label={name}
                       title={name + ' · ' + key}
                       data-kind-choice={kind}
+                      aria-current={changing?.original === kind ? 'true' : undefined}
                       onPointerMove={(e) => {
                         // Only real pointer movement should take over from keyboard navigation.
                         if (e.pointerType !== 'touch' && e.currentTarget !== document.activeElement)
                           e.currentTarget.focus({ preventScroll: true });
                       }}
                       onFocus={() => previewKind(kind)}
-                      onClick={() => addStep(kind)}
+                      onClick={() => chooseKind(kind)}
                     >
                       <Icon />
                       <span>{name}</span>
+                      {changing?.original === kind && (
+                        <Check className="pr-current-shape" aria-hidden="true" />
+                      )}
                     </button>
                   ))}
                 </div>
-                {menu.step.side && (
+                {menu?.step?.side && (
                   <div className="pr-quick-directions" role="group" aria-label="Direction">
                     {connectionSides.map((side, i) => (
                       <button
@@ -6502,7 +6627,7 @@ export function Foldot({
                 </Action>
               </>
             )}
-            {menu && !menu.step && !picked.length && (
+            {menu && !shapeMenu && !picked.length && (
               <>
                 <Action
                   run={async () => {
@@ -6563,7 +6688,7 @@ export function Foldot({
                 <Action run={() => copyPicture(false)}>Copy as SVG</Action>
               </>
             )}
-            {!menu?.step && picked.length > 0 && (
+            {!shapeMenu && picked.length > 0 && (
               <>
                 {menu && (
                   <>
@@ -6579,6 +6704,12 @@ export function Foldot({
                     >
                       Copy
                     </Action>
+                    {canChange && (
+                      <Action run={openChange} hint="Alt Shift S">
+                        <Shapes />
+                        Change shape
+                      </Action>
+                    )}
                     {stepSource && (
                       <Action run={nextStep} hint="Alt Shift N">
                         <MoveUpRight />

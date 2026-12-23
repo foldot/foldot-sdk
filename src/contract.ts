@@ -35,6 +35,19 @@ export const kinds = [
   'wire',
 ] as const;
 export type Kind = (typeof kinds)[number];
+export const diagramKinds = [
+  'rect',
+  'ellipse',
+  'diamond',
+  'triangle',
+  'polygon',
+  'star',
+  'chevron',
+  'callout',
+] as const satisfies readonly Kind[];
+export type DiagramKind = (typeof diagramKinds)[number];
+export const isDiagramKind = (kind: Kind): kind is DiagramKind =>
+  (diagramKinds as readonly Kind[]).includes(kind);
 export const formats = ['bold', 'italic', 'underline', 'strike'] as const;
 export type Format = (typeof formats)[number];
 export type Mark = { start: number; end: number; format: Format };
@@ -369,7 +382,7 @@ export function textAppearance(s: Shape): Omit<TextStyle, 'id' | 'name'> {
   };
 }
 export function supportsTextStyle(s: Shape) {
-  return !s.instanceOf && ['text', 'note', 'button', 'rect', 'ellipse'].includes(s.kind);
+  return !s.instanceOf && (['text', 'note', 'button'].includes(s.kind) || isDiagramKind(s.kind));
 }
 export type ColorMode = { id: string; name: string; values: Record<string, string> };
 export type ColorStyle = { id: string; name: string; fill: string };
@@ -956,6 +969,27 @@ export function projectShape(
     if (Object.keys(variantPicks).length) choices?.set(id, variantPicks as Choices);
   }
   const result = { ...fields, ...(geometry as object), id } as Shape;
+  // A concurrent edit can set valid star parameters on a row whose kind
+  // has just changed. Keep the CRDT values for undo, but never export them
+  // on incompatible kinds. File/graph parsing still validates every field.
+  if (isDiagramKind(result.kind)) {
+    if (
+      result.kind !== 'star' &&
+      typeof result.innerRadius === 'number' &&
+      result.innerRadius >= 0.05 &&
+      result.innerRadius <= 0.95
+    )
+      delete result.innerRadius;
+    if (
+      result.kind !== 'star' &&
+      result.kind !== 'polygon' &&
+      result.sides !== undefined &&
+      Number.isInteger(result.sides) &&
+      result.sides >= 3 &&
+      result.sides <= 32
+    )
+      delete result.sides;
+  }
   if (fields.overrides && typeof fields.overrides === 'object' && !Array.isArray(fields.overrides)) {
     result.overrides = Object.keys(fields.overrides).sort();
   }

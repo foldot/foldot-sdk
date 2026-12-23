@@ -5578,6 +5578,24 @@
   width: min(268px, calc(100% - 24px));
   z-index: 12;
 }
+.pr-root .pr-pop.pr-context[data-change-shape] {
+  width: min(336px, calc(100% - 24px));
+}
+.pr-root [data-change-shape] .pr-quick-choices {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pr-root [data-change-shape] .pr-quick-choices button {
+  position: relative;
+  padding-inline: 0;
+}
+.pr-root [data-change-shape] .pr-quick-choices .pr-current-shape {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 16px;
+  height: 16px;
+  color: var(--fd-ui-active);
+}
 .pr-quick-directions,
 .pr-library-grid {
   display: grid;

@@ -31,9 +31,10 @@ const guides = [
     title: 'Draw and style connectors',
     icon: Spline,
     summary: 'Bend a line, change dashes or swap arrows.',
-    keywords: 'bezier wire link path dotted dashed arrowhead straight curve elbow diagram quick create',
+    keywords:
+      'bezier wire link path dotted dashed arrowhead straight curve elbow diagram quick create change shape swap replace convert',
     steps: [
-      'Select a shape and hover over an edge point. Click the plus, choose a shape and type. Press Ctrl Enter to continue to the right. Use Shapes and lines → More shapes to keep the library open. Press L to link existing objects.',
+      'Select a shape and hover over an edge point. Click the plus, choose a shape and type. Press Ctrl Enter to continue to the right. Use Shapes and lines → More shapes to keep the library open. Press L to link existing objects. Select diagram shapes and press Alt Shift S to change them in place. Hover to preview, then press Enter or Esc.',
       'Press 1 for straight, 2 for a Bézier curve or 3 for an elbow. Drag the blue dot on a straight line to bend it. Use [ and ] for smaller adjustments.',
       'Open Line style for weight, color and dashes. Set each tip separately in Start and End. Shift D cycles patterns and Shift Y swaps the tips.',
     ],

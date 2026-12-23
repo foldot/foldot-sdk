@@ -7,12 +7,12 @@ import {
   wire,
   validate,
   type Shape,
-  type Kind,
+  type DiagramKind,
+  isDiagramKind as isDiagram,
 } from './contract';
 import { type Board } from './model';
 import { connectionProblem, type ConnectionRule } from './connections';
 import { connectionEnds, inletOffsets, wirePath } from './connector';
-import { isPolygon } from './geometry';
 import { wireAppearance } from './wire-style';
 import { projectScene } from './projection';
 import { autoRouting, obstacleIndex } from './obstacles';
@@ -21,10 +21,7 @@ import { traceWire, wireOffset, wireLabelPercent, type Point } from './waypoints
 import { quickCard } from './quick-create';
 import { renderVector } from './scene';
 
-export type StepKind = Extract<
-  Kind,
-  'note' | 'rect' | 'ellipse' | 'diamond' | 'triangle' | 'polygon' | 'star' | 'callout' | 'chevron'
->;
+export type StepKind = 'note' | DiagramKind;
 type Rejected = { ok: false; reason: string; layout?: StepLayout; gap?: { slot: number; slots: number } };
 export type ConnectorStep = {
   ok: true;
@@ -41,7 +38,6 @@ export type ConnectorStep = {
   apply: (name?: string) => { ok: true } | Rejected;
 };
 const reject = (reason: string): Rejected => ({ ok: false, reason });
-const isDiagram = (kind: Kind) => isPolygon(kind) || kind === 'rect' || kind === 'ellipse';
 const pageOf = (s: Shape) => s.page ?? firstSheet.id;
 
 // Keep the chosen point on the main axis. Obstacles exclude intervals on

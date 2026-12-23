@@ -1,3 +1,4 @@
+export { changeShapes } from './change-shape';
 export * from './model';
 export * from './sync';
 export * from './editor';
