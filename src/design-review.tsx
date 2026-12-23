@@ -1,19 +1,52 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Layers, X, CircleAlert } from 'lucide-react';
+import { Layers, X, CircleAlert, Move, Undo2, Check } from 'lucide-react';
 import { firstSheet, type Board, type Shape } from './model';
 import { reviewDesignLayers, type DesignChange } from './design-changes';
 import { frameScene, projectScene, vector } from './scene';
 
-function Preview({ label, items, screen }: { label: string; items: Shape[]; screen: Shape }) {
+type Highlight = ReturnType<Plan['preview']>['highlights'][number];
+
+function overlay({ outline, regions, x, y, placed }: Highlight) {
+  const path = (rings: Highlight['outline']) =>
+    rings.flatMap((p) => p.map((r) => 'M' + r.map(([x, y]) => x + ' ' + y).join('L') + 'Z')).join(' ');
+  const color = placed ? '#00796d' : '#bb430a';
+  return `<g transform="translate(${x} ${y})" pointer-events="none">
+    <path d="${path(outline)}" stroke="${color}" stroke-width="1.5" stroke-dasharray="${placed ? 'none' : '5 3'}" vector-effect="non-scaling-stroke" fill="${color}" fill-opacity="0.07" fill-rule="evenodd"/>
+    <path d="${path(regions)}" fill="#ee651a" fill-opacity="0.32" fill-rule="evenodd"/>
+  </g>`;
+}
+
+function Preview({
+  label,
+  items,
+  screen,
+  highlight,
+}: {
+  label: string;
+  items: Shape[];
+  screen: Shape;
+  highlight?: Highlight;
+}) {
   const url = useMemo(() => {
     const visible = frameScene(projectScene(items), screen).map((s) =>
       s.kind === 'wire' ? s : { ...s, to: undefined, interaction: undefined, condition: undefined },
     );
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(vector(visible, screen).svg);
-  }, [items, screen]);
+    const svg = vector(visible, screen).svg;
+    const annotated = highlight
+      ? svg.slice(0, svg.lastIndexOf('</svg>')) + overlay(highlight) + '</svg>'
+      : svg;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(annotated);
+  }, [items, screen, highlight]);
   return (
     <figure>
-      <figcaption>{label}</figcaption>
+      <figcaption>
+        {label}
+        {highlight && (
+          <span className="pr-review-key" data-placed={highlight.placed}>
+            {highlight.placed ? 'New position' : 'Conflict'}
+          </span>
+        )}
+      </figcaption>
       <img alt={label + ' · ' + screen.text} src={url} />
     </figure>
   );
@@ -38,6 +71,10 @@ function Decisions({
   const [active, focus] = useState(initial);
   const [all, batch] = useState(false);
   const [chosen, setChosen] = useState(() => new Set(plan.selected));
+  const [placed, place] = useState(() => new Set<string>());
+  const pair = useRef<HTMLDivElement>(null);
+  const [inspected, inspect] = useState<string>();
+  const [noSpace, miss] = useState<string>();
   const [kept, keep] = useState(() => new Set<string>());
   const [error, warn] = useState('');
   const current = screens.find((s) => s.id === active)!;
@@ -47,8 +84,28 @@ function Decisions({
   const selected = targets.filter((c) => chosen.has(c.id)).map((c) => c.id);
   const retained = targets.filter((c) => kept.has(c.id)).map((c) => c.id);
   const count = selected.length + retained.length;
-  const view = useMemo(() => plan.preview(active, [...chosen]), [plan, active, chosen]);
+  const view = useMemo(() => plan.preview(active, [...chosen], [...placed]), [plan, active, chosen, placed]);
+  const highlight = view.highlights.find((v) => v.id === inspected) ?? view.highlights[0];
+  function position(c: DesignChange) {
+    inspect(c.id);
+    miss(undefined);
+    const next = new Set(placed);
+    if (placed.has(c.id)) next.delete(c.id);
+    else {
+      if (!plan.suggest(c.id)) {
+        miss(c.id);
+        return;
+      }
+      change(c, true);
+      next.add(c.id);
+    }
+    place(next);
+    if (pair.current && pair.current.getBoundingClientRect().top < 0)
+      pair.current.scrollIntoView({ block: 'nearest' });
+  }
   function change(c: DesignChange, checked: boolean) {
+    inspect(c.id);
+    miss(undefined);
     const next = new Set(chosen);
     if (checked) {
       next.add(c.id);
@@ -59,11 +116,12 @@ function Decisions({
       next.delete(c.id);
       for (const row of plan.changes) if (row.requires && !next.has(row.requires)) next.delete(row.id);
     }
+    if (!checked) place(new Set([...placed].filter((id) => next.has(id))));
     setChosen(next);
   }
   function apply() {
     try {
-      done(plan.apply(selected, retained));
+      done(plan.apply(selected, retained, [...placed]));
     } catch (e) {
       warn(e instanceof Error ? e.message : 'Unable to update these screens.');
     }
@@ -89,9 +147,9 @@ function Decisions({
           )}
         </div>
         <div className="pr-structure-columns">
-          <div className="pr-structure-pair">
+          <div ref={pair} className="pr-structure-pair">
             <Preview label="Before" items={view.before} screen={current} />
-            <Preview label="After" items={view.after} screen={current} />
+            <Preview label="After" items={view.after} screen={current} highlight={highlight} />
           </div>
           <div>
             <h3>Layers on {current.text || 'this screen'}</h3>
@@ -99,9 +157,17 @@ function Decisions({
             <ul>
               {group.map((c) => {
                 const needsParent = c.requires && !chosen.has(c.requires);
+                const point = placed.has(c.id) ? plan.suggest(c.id) : undefined;
                 const label = verbs[c.kind] + ' ' + c.label;
                 return (
-                  <li key={c.id}>
+                  <li
+                    key={c.id}
+                    data-inspecting={highlight?.id === c.id || undefined}
+                    onFocus={() => inspect(c.id)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') inspect(c.id);
+                    }}
+                  >
                     <label>
                       <input
                         type="checkbox"
@@ -119,10 +185,37 @@ function Decisions({
                           ? 'Include the parent frame first'
                           : c.detail}
                     </small>
-                    {!!c.warning && (
-                      <small className="pr-structure-warning">
-                        <CircleAlert />
-                        {c.warning}
+                    {point ? (
+                      <small className="pr-space-found" aria-live="polite">
+                        <Check />
+                        Local position · X {Math.round(point.x)}, Y {Math.round(point.y)}
+                      </small>
+                    ) : (
+                      c.warning && (
+                        <small className="pr-structure-warning">
+                          <CircleAlert />
+                          {c.warning}
+                        </small>
+                      )
+                    )}
+                    {c.warning && c.kind !== 'remove' && !c.blocked && (
+                      <button type="button" disabled={!!needsParent} onClick={() => position(c)}>
+                        {point ? (
+                          <>
+                            <Undo2 />
+                            Use original position
+                          </>
+                        ) : (
+                          <>
+                            <Move />
+                            Find space
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {c.id === noSpace && (
+                      <small role="alert">
+                        No clear space found. Leave this layer unchecked or adjust the design.
                       </small>
                     )}
                     {c.kind === 'remove' && !c.blocked && (
@@ -153,7 +246,8 @@ function Decisions({
               const rows = targets.filter((c) => c.screen === s.id);
               const n = rows.filter((c) => chosen.has(c.id) || kept.has(c.id)).length;
               const alerts = rows.filter(
-                (c) => c.blocked || (c.warning && (c.kind !== 'remove' || chosen.has(c.id))),
+                (c) =>
+                  c.blocked || (c.warning && !placed.has(c.id) && (c.kind !== 'remove' || chosen.has(c.id))),
               ).length;
               return (
                 <button key={s.id} aria-pressed={active === s.id} onClick={() => focus(s.id)}>
@@ -238,7 +332,7 @@ export function DesignReview({
         </span>
         <div>
           <h2>Review design layers</h2>
-          <p>Preview additions and moves. Removals are off by default.</p>
+          <p>Find space for conflicts before applying. Removals are off by default.</p>
         </div>
         <button aria-label="Close layer review" onClick={() => done(0)}>
           <X />

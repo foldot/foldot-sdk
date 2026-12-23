@@ -71,9 +71,17 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 在 main 版调用 `reviewDesignLayers(board, screenIds)`，传入关联同一份原始设计的一个或多个画框 ID。用 `plan.changes` 展示候选项，`plan.selected` 是没有警告的默认选择。用 `plan.preview(screenId, selected)` 获取修改前后的独立副本。确认后调用 `plan.apply(selected, keepLocal)`，一次写入并返回受影响的图层数。协作者改变画板后需要重新生成预览。
 
-选择项使用本次预览的 ID。`requires` 指向必须同时接受的新父画框。删除默认不勾选，若要保留为本地图层，将对应的删除候选 ID 传入第二个参数。被锁定、隐藏或有依赖的内容会受到保护。碰撞提示依据外接矩形，需要人工确认。用 `node examples/ridge-club.mjs --review` 生成示例。
+选择项使用本次预览的 ID。`requires` 指向必须同时接受的新父画框。删除默认不勾选，若要保留为本地图层，将对应的删除候选 ID 传入第二个参数。被锁定、隐藏或有依赖的内容会受到保护。碰撞提示会检查常见图形的轮廓，仍需人工确认。用 `node examples/ridge-club.mjs --review` 生成示例。
 
 [接入代码](README.md#review-design-layers)
+
+## 寻找图层空位
+
+在 main 版使用 `plan.suggest(changeId)` 获取相对父画框的建议坐标。如果找不到可用位置，返回 `undefined`。将要移动的变更 ID 同时放入已选列表和第三个参数，调用 `plan.preview(screen, selected, placed)` 预览，再调用 `plan.apply(selected, keepLocal, placed)` 确认。第二个参数仍用于保留本地副本。开启布局跟随后，只对发生移动的坐标设置局部覆盖。
+
+预览的 `highlights` 包含候选轮廓、与首个冲突图层相交的区域和父画框原点。也可以调用 `layerOverlap(a, b)` 比较同一坐标系中的两个图层。曲线采用采样，文字、图片及部分路径使用简化范围。需要用户检查最终效果。
+
+[可运行的接入示例](README.md#find-space-for-a-layer)
 
 ## 从便签更新原型
 

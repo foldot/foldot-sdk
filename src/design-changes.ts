@@ -3,7 +3,7 @@ import type { Board } from './model';
 import { copyDesignLayer, layoutOverrides, linkedLayer } from './screen-design';
 import { projectScene } from './projection';
 import { frameScene } from './scene';
-import { rotatedBounds } from './viewport';
+import { placementGeometry } from './design-overlap';
 
 export type DesignChange = {
   id: string;
@@ -17,12 +17,6 @@ export type DesignChange = {
 };
 type Edit = { change: DesignChange; item: Shape };
 const name = (s: Shape) => s.name?.trim() || s.text.trim().slice(0, 55) || s.kind;
-const overlaps = (a: Shape, b: Shape) => {
-  const l = rotatedBounds(a),
-    r = rotatedBounds(b);
-  return l.x < r.x + r.width && l.x + l.width > r.x && l.y < r.y + r.height && l.y + l.height > r.y;
-};
-
 /** Stage changes for one or more screens of the same original. Never copy behavior. */
 export function reviewDesignLayers(board: Board, screenIds: readonly string[]) {
   const base = board.get(),
@@ -57,6 +51,9 @@ export function reviewDesignLayers(board: Board, screenIds: readonly string[]) {
     for (const id of [s.from, s.to, s.condition?.otherwise, s.anchor, s.instanceOf, s.branchOf, s.parent])
       if (id) references.add(id);
   const edits: Edit[] = [];
+  const geometry = placementGeometry();
+  const candidates = new Map<string, { item: Shape; parent: Shape; collision?: Shape }>();
+  const suggestions = new Map<string, Shape | null>();
   const current = new Map(screens.map((f) => [f.id, [] as Shape[]]));
   const owner = new Map<string, string>();
   for (const item of items) {
@@ -179,23 +176,17 @@ export function reviewDesignLayers(board: Board, screenIds: readonly string[]) {
         }
       }
       if (!change.blocked) {
-        const bounds = rotatedBounds(item);
         const collision = copies.find(
           (c) =>
             c.id !== item.id &&
             c.parent === parent.id &&
             !c.hidden &&
             (c.storySlot || !c.instanceOf || layoutOverrides(c).length || c.to) &&
-            overlaps(c, item),
+            geometry.overlap(c, item),
         );
-        if (
-          bounds.x < 0 ||
-          bounds.y < 0 ||
-          bounds.x + bounds.width > parent.width ||
-          bounds.y + bounds.height > parent.height
-        )
-          change.warning = 'Extends outside ' + name(parent);
+        if (!geometry.inside(item, parent)) change.warning = 'Extends outside ' + name(parent);
         else if (collision) change.warning = 'Overlaps ' + name(collision);
+        if (change.warning) candidates.set(id, { item, parent, collision });
       }
       if (!layer) {
         matches.set(original.id, item);
@@ -232,7 +223,36 @@ export function reviewDesignLayers(board: Board, screenIds: readonly string[]) {
   for (const { change } of edits)
     if (!change.blocked && !change.warning && (!change.requires || defaults.has(change.requires)))
       defaults.add(change.id);
-  function stage(selected: readonly string[], keep: readonly string[]) {
+  // Reserve earlier suggestions even when they are not yet selected. This
+  // keeps every accepted placement stable as the reviewer changes decisions.
+  function suggest(id: string) {
+    const target = candidates.get(id);
+    if (!target) return;
+    if (!suggestions.has(id)) {
+      const screen = owner.get(target.parent.id) ?? edits.find((e) => e.change.id === id)!.change.screen;
+      const obstacles = [...current.get(screen)!];
+      for (const e of edits)
+        if (e.change.screen === screen && e.change.kind !== 'remove' && !e.change.blocked)
+          obstacles.push(e.item);
+      for (const e of edits) {
+        if (
+          e.change.screen !== screen ||
+          e.item.parent !== target.item.parent ||
+          !candidates.has(e.change.id)
+        )
+          continue;
+        if (!suggestions.has(e.change.id))
+          suggestions.set(e.change.id, geometry.suggest(e.item, target.parent, obstacles) ?? null);
+        const placed = suggestions.get(e.change.id);
+        if (placed) obstacles.push(placed);
+        if (e.change.id === id) break;
+      }
+    }
+    const placed = suggestions.get(id);
+    return placed ? { x: placed.x, y: placed.y } : undefined;
+  }
+  function stage(selected: readonly string[], keep: readonly string[], repositioned: readonly string[]) {
+    const relocate = new Set(repositioned);
     const wanted = new Set(selected),
       retained = new Set(keep),
       accepted = new Set<string>();
@@ -244,7 +264,14 @@ export function reviewDesignLayers(board: Board, screenIds: readonly string[]) {
         if (change.requires && !accepted.has(change.requires))
           throw Error('Include the new parent frame first.');
         if (change.kind === 'remove') removed.add(item.id);
-        else changed.set(item.id, item);
+        else if (relocate.has(change.id)) {
+          const pos = suggest(change.id);
+          if (!pos) throw Error('No clear space found for ' + change.label + '.');
+          const link = item.layoutLink && { ...item.layoutLink };
+          if (link && pos.x !== item.x) link.x = pos.x;
+          if (link && pos.y !== item.y) link.y = pos.y;
+          changed.set(item.id, { ...item, ...pos, layoutLink: link });
+        } else changed.set(item.id, item);
         accepted.add(change.id);
       } else if (change.kind === 'remove' && retained.has(change.id)) {
         changed.set(item.id, { ...item, designChange: undefined });
@@ -255,18 +282,51 @@ export function reviewDesignLayers(board: Board, screenIds: readonly string[]) {
   return {
     changes: edits.map((e) => ({ ...e.change })),
     selected: [...defaults],
-    preview(screenId: string, selected: readonly string[] = [...defaults]) {
+    suggest,
+    preview(
+      screenId: string,
+      selected: readonly string[] = [...defaults],
+      repositioned: readonly string[] = [],
+    ) {
       const before = current.get(screenId);
       if (!before) throw Error('Choose a reviewed screen.');
-      const { changed, removed } = stage(selected, []);
+      const { changed, removed } = stage(selected, [], repositioned);
       const after = new Map(before.map((s) => [s.id, s]));
       for (const id of removed) after.delete(id);
       for (const [id, s] of changed) if (after.has(id) || (s.parent && after.has(s.parent))) after.set(id, s);
-      return structuredClone({ before, after: [...after.values()].sort(compareShapes) });
+      const layers = [...after.values()].sort(compareShapes);
+      const projectedLayers = new Map(projectScene(layers).map((s) => [s.id, s]));
+      const highlights = [];
+      for (const { change } of edits) {
+        if (change.screen !== screenId) continue;
+        const candidate = candidates.get(change.id);
+        if (!candidate) continue;
+        const parent = projectedLayers.get(candidate.parent.id);
+        if (!parent) continue;
+        const actual = changed.get(candidate.item.id) ?? candidate.item;
+        const placed = repositioned.includes(change.id) && changed.has(candidate.item.id);
+        const shared =
+          !placed && candidate.collision && after.has(candidate.collision.id)
+            ? geometry.overlap(actual, candidate.collision)?.regions
+            : undefined;
+        highlights.push({
+          id: change.id,
+          x: parent.x,
+          y: parent.y,
+          outline: geometry.outline(actual),
+          regions: shared ?? [],
+          placed,
+        });
+      }
+      return structuredClone({ before, after: layers, highlights });
     },
-    apply(selected: readonly string[] = [...defaults], keep: readonly string[] = []) {
+    apply(
+      selected: readonly string[] = [...defaults],
+      keep: readonly string[] = [],
+      repositioned: readonly string[] = [],
+    ) {
       if (board.get() !== base) throw Error('The board changed. Refresh the review first.');
-      const { changed, removed } = stage(selected, keep);
+      const { changed, removed } = stage(selected, keep, repositioned);
       if (changed.size || removed.size) board.edit(structuredClone([...changed.values()]), [...removed]);
       return changed.size + removed.size;
     },

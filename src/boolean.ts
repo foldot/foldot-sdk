@@ -66,7 +66,7 @@ function flatten(points: number[][]) {
   });
   return out;
 }
-function polygons(s: Shape): MultiPolygon {
+export function polygons(s: Shape): MultiPolygon {
   let rings: MultiPolygon;
   if (s.kind === 'compound')
     rings = s.contours!.map((polygon) =>

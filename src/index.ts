@@ -102,3 +102,5 @@ export {
 } from './screen-design';
 
 export { reviewDesignLayers, type DesignChange } from './design-changes';
+
+export { layerOverlap, type DesignOverlap } from './design-overlap';

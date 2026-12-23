@@ -1017,9 +1017,39 @@ export function inspectScreens(board: Board, ids: string[]) {
 
 The returned `changes` use review-local IDs. Each row has a screen, kind, label and detail. A `requires` ID identifies a new parent frame. `selected` includes eligible additions and moves that have no warning. Removal always requires an explicit selection. Pass removal IDs as the second argument to keep those layers locally and dismiss their notices. Unselected decisions stay pending. Blocked rows cannot be applied, even if passed by ID. Preview results are independent copies. The return value of `apply` counts changed layers.
 
-The planner compares linked IDs, never layer names. It copies visible original artwork without behavior. It does not import wires, buttons, embeds or existing instances. Layer moves with local placement overrides stay put. Geometry warnings use bounding boxes and can include intentional overlaps. Check the preview before applying.
+The planner compares linked IDs, never layer names. It copies visible original artwork without behavior. It does not import wires, buttons, embeds or existing instances. Layer moves with local placement overrides stay put. Geometry warnings use the [layer footprint](#find-space-for-a-layer) and can include intentional overlaps. Check the preview before applying.
 
 [Download the review sample](https://github.com/foldot/foldot/blob/main/examples/ridge-review.foldot) · [Editor walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#review-design-layers) · [Storage](https://github.com/foldot/foldot-server#review-design-layers)
+
+### Find space for a layer
+
+On main, an editor can suggest a different position for a change that overlaps artwork or extends outside its parent. The suggestion moves only the incoming layer. Earlier suggestions reserve space so they remain stable while you compare changes.
+
+~~~tsx
+import { Board, reviewDesignLayers, layerOverlap, type Shape } from '@foldot/react'
+
+export function suggestPlacement(board: Board, screen: string) {
+  const plan = reviewDesignLayers(board, [screen])
+  const row = plan.changes.find(c => c.kind === 'add' && c.warning && !c.requires)
+  if (!row) return
+  const point = plan.suggest(row.id)
+  if (!point) return
+  const selected = [...plan.selected, row.id]
+  const placed = [row.id]
+  const { before, after, highlights } = plan.preview(screen, selected, placed)
+  return { point, before, after, highlights, confirm: () => plan.apply(selected, [], placed) }
+}
+
+export function inspectOverlap(a: Shape, b: Shape) {
+  return layerOverlap(a, b)?.regions
+}
+~~~
+
+Pass the same repositioned change IDs in the third argument of `preview` and `apply`. The second argument of `apply` still holds removal IDs to keep as local copies. Only selected changes are applied. The returned coordinates are relative to the parent. When layout links are enabled, only displaced coordinates get local overrides. An unavailable suggestion returns `undefined`. A stale review rejects the write.
+
+For each conflict, `highlights` supplies the candidate outline, the intersection with the first conflicting sibling and the parent origin in board coordinates. Shapes passed to `layerOverlap` must use the same coordinate system. It returns intersection polygons, including holes, or `undefined` for no area in common. Its `approximate` flag indicates a sampled contour or simplified footprint. Curves are sampled. Strokes, image transparency and text glyphs are not checked pixel by pixel. Large or open paths and unsupported artwork can use bounds. Inspect the result before committing.
+
+[Orbits generator](examples/orbits.mjs) · [Try the walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#find-space-for-a-layer)
 
 ### Update from notes
 
