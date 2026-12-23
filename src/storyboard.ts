@@ -113,14 +113,24 @@ function buildScreens(
   return [...screens, ...layers].map((s, i) => ({ ...s, z: draft[0].z + i }));
 }
 
+const label = (text: string) => text.trim().replace(/\s+/gu, ' ');
+
+// Trace destinations once, but let two named routes to the same step
+// describe different choices. An unlabelled link is only a fallback.
 function connections(nodes: readonly Shape[], items: readonly Shape[]) {
-  const steps = new Map(nodes.map((s) => [s.id, new Map<string, string>()]));
-  for (const s of items) {
+  const steps = new Map(nodes.map((s) => [s.id, new Map<string, Map<string, number>>()]));
+  for (const [i, s] of items.entries()) {
     if (s.hidden || !s.to) continue;
     const source = s.kind === 'wire' ? s.from! : s.id;
     const links = steps.get(source);
     if (!links || source === s.to) continue;
-    links.set(s.to, (s.kind === 'wire' && s.text.trim()) || links.get(s.to) || '');
+    const caption = s.kind === 'wire' ? label(s.text) : '';
+    const captions = links.get(s.to);
+    if (!captions) links.set(s.to, new Map([[caption, i]]));
+    else if (caption && !captions.has(caption)) {
+      captions.set(caption, captions.get('') ?? i);
+      captions.delete('');
+    }
   }
   return steps;
 }
@@ -198,7 +208,7 @@ function generate(
     if (start > 0) order.unshift(...order.splice(start, 1));
   }
   if (!targets.size) {
-    for (let i = 1; i < order.length; i++) steps.get(order[i - 1].id)!.set(order[i].id, '');
+    for (let i = 1; i < order.length; i++) steps.get(order[i - 1].id)!.set(order[i].id, new Map([['', i]]));
   } else if (!startNote) {
     const start = order.findIndex((s) => !targets.has(s.id) && steps.get(s.id)!.size);
     if (start > 0) order.unshift(...order.splice(start, 1));
@@ -213,12 +223,20 @@ function generate(
   }
   const left = Math.min(...order.map((s) => s.x));
   const cols = Math.min(4, order.length);
-  const label = (text: string) => text.trim().replace(/\s+/gu, ' ');
   const compact = (s: Shape) => {
     const words = Array.from(label(s.text));
     return words.length > 64 ? words.slice(0, 63).join('') + '…' : words.join('');
   };
-  const height = screenHeight ?? 432 + 60 * Math.max(0, ...Array.from(steps.values(), (to) => to.size - 2));
+  const routes = new Map(
+    order.map(({ id }) => {
+      const choices = [...steps.get(id)!].flatMap(([target, captions]) =>
+        [...captions].map(([caption, rank]) => ({ target, caption, rank })),
+      );
+      return [id, choices.sort((a, b) => a.rank - b.rank)];
+    }),
+  );
+  const height =
+    screenHeight ?? 432 + 60 * Math.max(0, ...Array.from(routes.values(), (to) => to.length - 2));
   let top = Math.max(...order.map((s) => s.y + s.height)) + 100;
   // Reserve the displayed footprint of enclosing frames and overflowing
   // children. Authored child x/y are relative and may be ignored by layout.
@@ -265,7 +283,7 @@ function generate(
   for (const [i, note] of order.entries()) {
     const parent = frames[i].id;
     const text = compact(note) || 'Step ' + number(i);
-    const outgoing = Array.from(steps.get(note.id)!);
+    const outgoing = routes.get(note.id)!;
     result.push(
       shape('rect', 24, 24, {
         page,
@@ -301,14 +319,22 @@ function generate(
         align: 'left',
       }),
     );
-    const actions = outgoing.length ? outgoing : [[order[0].id, 'Restart']];
-    actions.forEach(([target, caption], j) => {
+    const actions = outgoing.length ? outgoing : [{ target: order[0].id, caption: 'Restart' }];
+    let abbreviated = 0;
+    actions.forEach(({ target, caption }, j) => {
       const dest = index.get(target)!;
-      const title = label(caption) || label(order[dest].text);
-      const short = title && Array.from(title).length <= 25;
-      result.push(
-        actionButton(frames[i], frames[dest].id, short ? title : 'Go to ' + number(dest), j, actions.length),
-      );
+      const title = caption || label(order[dest].text);
+      const chars = Array.from(title);
+      const captions = steps.get(note.id)!.get(target);
+      let text = title && chars.length <= 25 ? title : 'Go to ' + number(dest);
+      if (captions && captions.size > 1 && chars.length > 25) {
+        // Preserve the ending too, as qualifiers often come last.
+        const summary = chars.slice(0, 8).join('') + '…' + chars.slice(-8).join('');
+        do {
+          text = ++abbreviated + ' · ' + summary;
+        } while (captions.has(text));
+      }
+      result.push(actionButton(frames[i], frames[dest].id, text, j, actions.length));
     });
   }
   const z = Date.now();
@@ -328,6 +354,39 @@ function actionButton(frame: Shape, to: string, text: string, index: number, tot
     size: 15,
     storySlot: { role: 'action', value: text },
   });
+}
+
+// Reserve exact matches before pairing renamed choices. A sibling that
+// survives a deletion keeps its ID, including on boards from earlier builds.
+function matchActions(actions: Shape[], existing: Shape[]) {
+  const unmatched = new Set(existing);
+  const exact = new Map<string, Map<string, Shape>>();
+  for (const button of existing) {
+    if (!button.to) continue;
+    const group = exact.get(button.to) ?? new Map<string, Shape>();
+    group.set(button.storySlot!.value, button);
+    exact.set(button.to, group);
+  }
+  const matches = actions.map((action) => {
+    const button = exact.get(action.to!)?.get(action.text);
+    return button && unmatched.delete(button) ? button : undefined;
+  });
+  const remaining = new Map<string, Shape[]>();
+  for (const button of [...unmatched].reverse()) {
+    if (!button.to) continue;
+    const group = remaining.get(button.to) ?? [];
+    group.push(button);
+    remaining.set(button.to, group);
+  }
+  for (const [i, action] of actions.entries()) {
+    if (matches[i]) continue;
+    const button = remaining.get(action.to!)?.pop();
+    if (button) {
+      matches[i] = button;
+      unmatched.delete(button);
+    }
+  }
+  return { matches, unmatched };
 }
 
 export type PrototypeChange = {
@@ -531,9 +590,8 @@ export function reviewPrototype(
     }
     const actions = desired.filter((s) => s.kind === 'button');
     const existing = children.filter((s) => s.storySlot?.role === 'action').sort((a, b) => a.y - b.y);
-    const needed = new Set(actions.map((s) => s.to));
-    const byTarget = new Map(existing.map((s) => [s.to, s]));
-    const sameSet = actions.length === existing.length && actions.every((s) => byTarget.has(s.to));
+    const { matches, unmatched } = matchActions(actions, existing);
+    const sameSet = actions.length === existing.length && !unmatched.size;
     // Reflow only an unmodified generated button stack. Untagged layers and
     // custom interactions are never deleted to make space.
     const untouched = existing.every((button, i) => {
@@ -625,7 +683,7 @@ export function reviewPrototype(
         kept: obstructed ? 'Not enough clear space' : 'Custom or removed buttons',
       });
     for (const [i, action] of actions.entries()) {
-      const old = byTarget.get(action.to);
+      const old = matches[i];
       if (!old) {
         if (reflow) {
           edits.push({ ...actionButton(layout, action.to!, action.text, i, actions.length), z: nextZ++ });
@@ -660,11 +718,10 @@ export function reviewPrototype(
         changes.push({ screen, field: 'Button', before: old.text, after: action.text });
     }
     if (reflow)
-      for (const button of existing)
-        if (!needed.has(button.to)) {
-          removed.push(button.id);
-          changes.push({ screen, field: 'Button', before: button.text });
-        }
+      for (const button of unmatched) {
+        removed.push(button.id);
+        changes.push({ screen, field: 'Button', before: button.text });
+      }
   }
   if (base.shapes.length - removed.length + edits.filter((s) => !byId.has(s.id)).length > maxBoardShapes)
     throw capacityError();

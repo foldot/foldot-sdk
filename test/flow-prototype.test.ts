@@ -101,7 +101,7 @@ test('prototype from flow follows directed branches and cycles without changing 
   assert.deepEqual(board.graph(), after);
   assert.throws(() => plan.apply(), /changed/);
 });
-test('prototype from flow deduplicates parallel links, supports explicit links and starts in a cycle', () => {
+test('prototype from flow retains distinct parallel choices, supports explicit links and starts in a cycle', () => {
   const board = setup();
   board.update('revise', { to: 'draft' });
   board.edit([{ ...wire(find(board, 'decision'), find(board, 'print')), text: 'Ready', z: 60 }]);
@@ -113,7 +113,7 @@ test('prototype from flow deduplicates parallel links, supports explicit links a
       .query({ parent: ids[2] })
       .filter((s) => s.kind === 'button')
       .map((s) => s.text),
-    ['Ready', 'Edit'],
+    ['Yes', 'Edit', 'Ready'],
   );
   assert.equal(reviewPrototype(board, ids[0]).count, 0);
   board.undo();
@@ -218,4 +218,188 @@ test('prototype from flow supports every diagram kind, manual selection and temp
     assert.equal(reviewPrototype(board, ids[1]).count, 0);
     assert.deepEqual(new Board(fromGraph(board.graph())).graph(), board.graph());
   }
+});
+
+test('parallel captions keep separate actions while blank, hidden, direct and duplicate links collapse', () => {
+  const b = setup();
+  b.update('decision', { to: 'print' });
+  const extra = ['  ', 'Yes', '送   印', '送 印', 'Private'].map((text, i) => ({
+    ...wire(find(b, 'decision'), find(b, 'print')),
+    text,
+    id: 'extra' + i,
+    z: 60 + i,
+    ...(i === 4 && { hidden: true }),
+  }));
+  b.edit(extra);
+  const plan = planFlowPrototype(b, 'decision');
+  assert.equal(plan.sources.length, 4);
+  const [first, print, revise] = plan.apply();
+  const buttons = b.query({ parent: first }).filter((s) => s.kind === 'button');
+  assert.deepEqual(
+    buttons.map((s) => [s.text, s.to]),
+    [
+      ['Yes', print],
+      ['Edit', revise],
+      ['送 印', print],
+    ],
+  );
+  assert.equal(find(b, first).height, 492);
+  assert.deepEqual(
+    buttons.map((s) => s.y),
+    [298, 358, 418],
+  );
+  assert.equal(prototypeFlow(b.query(), first)?.screens.length, 4);
+  const playback = presentationDocument(b.get(), undefined, first, 'flow').data;
+  assert.ok(playback.shapes.some((s) => s.kind === 'button' && s.text === '送 印'));
+  assert.doesNotMatch(JSON.stringify(playback), /Private|storySlot|sourceNote/);
+  const restored = new Board(b.graph());
+  assert.deepEqual(reviewPrototype(restored, first).changes, []);
+  b.update('print', { locked: true });
+  assert.equal(planFlowPrototype(b, 'decision').excluded, 1);
+});
+
+test('reviewing parallel routes preserves surviving IDs on insert, rename and removal, even with an older one-button layout', () => {
+  const b = setup();
+  const from = find(b, 'draft'),
+    to = find(b, 'decision');
+  const [first, second] = planFlowPrototype(b, from.id).apply();
+  const buttons = () =>
+    b
+      .query({ parent: first })
+      .filter((s) => s.kind === 'button')
+      .sort((a, b) => a.y - b.y);
+  const original = buttons()[0];
+  const edge = { ...wire(from, to), id: 'early', text: 'Proof', z: 8 };
+  b.edit([edge]);
+  const before = b.graph();
+  const plan = reviewPrototype(b, second);
+  assert.deepEqual(plan.changes, [{ screen: 'Screen 01', field: 'Button', after: 'Proof' }]);
+  plan.apply();
+  const [proof, review] = buttons();
+  assert.equal(review.id, original.id);
+  assert.deepEqual(
+    buttons().map((s) => [s.text, s.to]),
+    [
+      ['Proof', second],
+      ['Review', second],
+    ],
+  );
+  b.undo();
+  assert.deepEqual(b.graph(), before);
+  b.redo();
+  b.update('early', { text: 'Preview' });
+  const change = reviewPrototype(b, first);
+  assert.equal(change.count, 1);
+  change.apply();
+  assert.equal(find(b, proof.id).text, 'Preview');
+  assert.equal(find(b, original.id).text, 'Review');
+  b.edit([], ['early']);
+  const remove = reviewPrototype(b, first);
+  assert.equal(remove.count, 1);
+  remove.apply();
+  assert.deepEqual(buttons(), [original]);
+  assert.deepEqual(reviewPrototype(b, first).changes, []);
+});
+
+test('parallel review protects custom buttons and detects changed counts per destination', () => {
+  const b = setup();
+  b.edit([{ ...wire(find(b, 'decision'), find(b, 'print')), id: 'other', text: 'Later', z: 70 }]);
+  const [first, print, revise] = planFlowPrototype(b, 'decision').apply();
+  const actions = () =>
+    b
+      .query({ parent: first })
+      .filter((s) => s.kind === 'button')
+      .sort((a, b) => a.y - b.y);
+  const [yes, edit, later] = actions();
+  b.update('other', { to: 'revise' });
+  reviewPrototype(b, first).apply();
+  assert.deepEqual(
+    actions().map((s) => s.to),
+    [print, revise, revise],
+  );
+  assert.equal(actions()[0].id, yes.id);
+  assert.equal(actions()[1].id, edit.id);
+  assert.ok(!b.query().some((s) => s.id === later.id));
+  const tail = actions()[2];
+  b.update(edit.id, { text: 'My changes' });
+  b.update('edge2', { text: 'Update' });
+  b.update('other', { text: 'Schedule' });
+  const change = reviewPrototype(b, first);
+  assert.equal(change.count, 1);
+  assert.ok(change.changes.some((c) => c.kept && c.before === 'My changes'));
+  change.apply();
+  assert.equal(find(b, edit.id).text, 'My changes');
+  assert.equal(find(b, tail.id).text, 'Schedule');
+  b.edit([], ['edge2']);
+  const protect = reviewPrototype(b, first);
+  assert.ok(protect.changes.some((c) => c.field === 'Navigation' && c.kept));
+  protect.apply();
+  assert.equal(find(b, edit.id).text, 'My changes');
+  assert.equal(actions().length, 3);
+});
+
+test('abbreviated choices cannot shadow a literal caption to the same step', () => {
+  const b = setup();
+  const from = find(b, 'draft'),
+    to = find(b, 'decision');
+  const summary = '12345678…abcdefgh';
+  const labels = ['12345678 the full description abcdefgh', '1 · ' + summary, '2 · ' + summary];
+  b.edit(labels.map((text, i) => ({ ...wire(from, to), id: 'label' + i, text, z: i + 80 })));
+  const [first] = planFlowPrototype(b, from.id).apply();
+  const names = b
+    .query({ parent: first })
+    .filter((s) => s.kind === 'button')
+    .map((s) => s.text);
+  assert.deepEqual(names, ['Review', '3 · ' + summary, labels[1], labels[2]]);
+  assert.deepEqual(reviewPrototype(b, first).changes, []);
+});
+
+test('long parallel labels remain distinguishable on a cycle, including copy, undo and stale peer changes', () => {
+  const b = setup();
+  const from = find(b, 'draft'),
+    to = find(b, 'decision');
+  const prefix = '🟢'.repeat(26);
+  b.edit(
+    ['Today', 'Tomorrow'].map((text, i) => ({
+      ...wire(from, to),
+      text: prefix + text,
+      id: 'choice' + i,
+      z: 50 + i,
+    })),
+  );
+  const peer = new Board(b.snapshot());
+  const before = b.graph();
+  const [first] = planFlowPrototype(b, from.id).apply();
+  const names = b
+    .query({ parent: first })
+    .filter((s) => s.kind === 'button')
+    .map((s) => s.text);
+  assert.equal(new Set(names).size, 3);
+  assert.ok(names[1].endsWith('Today') && names[2].endsWith('Tomorrow'));
+  assert.ok(names.every((s) => s.length <= 50 && !s.includes('�')));
+  peer.merge(b.snapshot());
+  assert.deepEqual(peer.graph(), b.graph());
+  b.undo();
+  assert.deepEqual(b.graph(), before);
+  b.redo();
+  const copy = copyShapes(b.query(), 20, 40);
+  const copied = copy.find((s) => s.flowName)!;
+  assert.deepEqual(
+    reviewPrototype(new Board({ version: 1, title: 'Copy', shapes: copy }), copied.id).changes,
+    [],
+  );
+  b.update('choice0', { text: 'Now' });
+  const stale = reviewPrototype(b, first);
+  peer.update('choice1', { text: 'Later' });
+  b.merge(peer.snapshot());
+  assert.throws(() => stale.apply(), /changed/);
+  reviewPrototype(b, first).apply();
+  assert.deepEqual(
+    b
+      .query({ parent: first })
+      .filter((s) => s.kind === 'button')
+      .map((s) => s.text),
+    ['Review', 'Now', 'Later'],
+  );
+  assert.deepEqual(reviewPrototype(b, first).changes, []);
 });

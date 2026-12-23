@@ -94,6 +94,9 @@ function ScreenPreview({
     follow.current = false;
     const button = links.current?.querySelector('button');
     button?.focus({ preventScroll: true });
+    // On a short screen the footer can hide the second row of choices.
+    // Keep focus visible even when the entire group does not fit.
+    links.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [index]);
   if (!current) return null;

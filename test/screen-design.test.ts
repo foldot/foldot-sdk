@@ -825,3 +825,36 @@ test('design layer review never infers deletion from local artwork, protected ro
   assert.ok(pasted.every((s) => !s.designChange));
   board.destroy();
 });
+test('a frame design lays out both actions to one screen and keeps their paint after renaming one', () => {
+  const { board, notes, design, button } = sample();
+  board.edit(
+    ['Card', 'Cash'].map((text, i) => ({ ...wire(notes[0], notes[1]), text, id: 'pay' + i, z: 10 + i })),
+  );
+  const draft = prototypeFromNotes(notes, board.query(), design);
+  board.edit(draft);
+  const [first, second] = top(draft);
+  const actions = () =>
+    board
+      .query({ parent: first.id })
+      .filter((s) => s.kind === 'button')
+      .sort((a, b) => a.y - b.y);
+  assert.deepEqual(
+    actions().map((s) => [s.text, s.to, s.fill]),
+    [
+      ['Card', second.id, button.fill],
+      ['Cash', second.id, button.fill],
+    ],
+  );
+  const [a, b] = actions();
+  assert.ok(a.y + a.height <= b.y);
+  board.update('pay1', { text: 'Pay later' });
+  reviewPrototype(board, first.id).apply();
+  assert.deepEqual(
+    actions().map((s) => [s.id, s.text, s.y]),
+    [
+      [a.id, 'Card', a.y],
+      [b.id, 'Pay later', b.y],
+    ],
+  );
+  assert.deepEqual(reviewPrototype(board, first.id).changes, []);
+});

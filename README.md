@@ -1201,9 +1201,17 @@ export function previewEditorialFlow(board: Board) {
 
 Build first. Run `node examples/flow-prototype.mjs` to print the sample graph or add `--screens` for the generated screens. Add `--zh` for Chinese. Import the graph with `new Board(graph)`.
 
-The planner follows outgoing direct links and visible connectors from the chosen start, visiting each eligible step once. Branches follow connection order. A cycle does not duplicate its starting step. Multiple links to one target become one button. The last nonempty connector caption wins. Only unlocked, visible notes and diagram shapes outside groups on this page are eligible. Their containing frames must also be visible, unlocked and ungrouped. The planner requires at least two reachable sources and checks space for the generated objects. The `excluded` count reports distinct links from reachable sources to ineligible destinations. Hidden connectors are ignored.
+The planner follows outgoing direct links and visible connectors from the chosen start, visiting each eligible step once. Branches follow connection order. A cycle does not duplicate its starting step. Multiple captions can lead to one destination. See [parallel choices](#parallel-choices). Only unlocked, visible notes and diagram shapes outside groups on this page are eligible. Their containing frames must also be visible, unlocked and ungrouped. The planner requires at least two reachable sources and checks space for the generated objects. The `excluded` count reports distinct links from reachable sources to ineligible destinations. Hidden connectors are ignored.
 
 The returned preview is separate from the pending edit. Call `apply()` only after review. It rejects a stale board and otherwise writes all screens in one undo step and returns the screen IDs. Pass a `ScreenDesign` as the third argument to use an existing frame. For explicit selections use `prototypeFromNotes`, which also accepts diagram shapes. The existing `sourceNote` relation now points to either kind of source. Use matching SDK, Canvas and Server builds. [Editor example](https://github.com/foldot/foldot/blob/main/docs/guide.md#prototype-from-flow)
+
+### Parallel choices
+
+Run `node examples/flow-prototype.mjs --parallel > press-options.foldot` after building the SDK. With `--screens` the example includes the generated prototype. The second screen has two print buttons pointing to screen 03 and a revision button pointing to screen 04. Each button can be edited independently.
+
+`planFlowPrototype` and `prototypeFromNotes` keep one action per distinct nonempty caption on each source and destination pair. Repeated whitespace collapses. Unlabelled connectors and a direct link between the same steps share a fallback when no captions exist. Captions longer than 25 characters on parallel routes use a numbered abbreviation. Full labels remain on the wires.
+
+`reviewPrototype` matches the destination and last generated caption first. It pairs remaining choices to that destination in layout order. A simultaneous rename and reorder can be ambiguous. Review the proposed labels before applying. Customized geometry, references or insufficient space can prevent automatic reflow. Existing boards change only on explicit approval. The document format is unchanged.
 
 ### Long prototypes
 

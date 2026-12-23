@@ -1,5 +1,6 @@
 // Build the SDK, then run node examples/flow-prototype.mjs > editorial-flow.foldot
 import { Board, shape, wire, planFlowPrototype } from '../dist/index.js';
+const parallel = process.argv.includes('--parallel');
 const zh = process.argv.includes('--zh');
 const label = (en, cn) => (zh ? cn : en);
 const ink = '#152924',
@@ -44,10 +45,15 @@ add('rect', 'rule', 54, 96, 992, 1, '#CED5C8');
 text('title', label('From a sketch to a printed issue', '从一张草稿到春季刊'), 54, 116, 993, 75, 46, true);
 text(
   'intro',
-  label(
-    'Select the sticky note and choose Prototype from flow. Try both routes before you create the screens.',
-    '选中黄色便签，点击 Prototype from flow。试走两条分支，再生成可点击的原型。',
-  ),
+  parallel
+    ? label(
+        'Select the sticky note. Preview the flow and try both options for printing the issue.',
+        '选中黄色便签，预览流程。试试普通印刷和加急印刷，两种选择都到达同一个交付页面。',
+      )
+    : label(
+        'Select the sticky note and choose Prototype from flow. Try both routes before you create the screens.',
+        '选中黄色便签，点击 Prototype from flow。试走两条分支，再生成可点击的原型。',
+      ),
   56,
   200,
   977,
@@ -56,25 +62,26 @@ text(
   false,
   muted,
 );
-const draft = add('note', 'draft', 62, 375, 208, 166, '#FFE6A5', {
+const offset = parallel ? 174 : 0;
+const draft = add('note', 'draft', 62, 375 + offset, 208, 166, '#FFE6A5', {
   text: label('Submit the draft', '提交初稿'),
   size: 26,
   bold: true,
 });
-const review = add('diamond', 'review', 424, 352, 238, 212, green, {
+const review = add('diamond', 'review', 424, 352 + offset, 238, 212, green, {
   text: label('Approved?', '评审通过？'),
   size: 27,
   bold: true,
   fitText: true,
   ink: white,
 });
-const print = add('ellipse', 'print', 825, 284, 210, 130, lime, {
+const print = add('ellipse', 'print', 825, 284 + offset, 210, 130, lime, {
   text: label('Send to print', '交付印刷'),
   size: 25,
   bold: true,
   fitText: true,
 });
-const revise = add('rect', 'revise', 825, 505, 210, 130, '#F9CDAD', {
+const revise = add('rect', 'revise', 825, 505 + offset, 210, 130, '#F9CDAD', {
   text: label('Revise the cover', '修改封面'),
   size: 24,
   radius: 14,
@@ -83,7 +90,15 @@ const revise = add('rect', 'revise', 825, 505, 210, 130, '#F9CDAD', {
 });
 for (const [id, from, to, caption, fromPort, toPort] of [
   ['submit', draft, review, label('Review', '送审'), 'right', 'left'],
-  ['approve', review, print, label('Approve', '通过'), 'right', 'left'],
+  [
+    'approve',
+    review,
+    print,
+    parallel ? label('Standard print', '普通印刷') : label('Approve', '通过'),
+    'right',
+    'left',
+  ],
+  ...(parallel ? [['rush', review, print, label('Rush print', '加急印刷'), 'top', 'top']] : []),
   ['return', review, revise, label('Request changes', '退回修改'), 'right', 'left'],
   ['send', revise, draft, label('Resubmit', '重新提交'), 'bottom', 'bottom'],
 ])
@@ -97,13 +112,14 @@ for (const [id, from, to, caption, fromPort, toPort] of [
     text: caption,
     weight: 3,
     stroke: green,
+    ...(id === 'rush' ? { autoRoute: false, bend: -32 } : {}),
     ...(id === 'send' ? { autoRoute: false, bend: 12 } : {}),
   });
 text(
   'keys',
   label('Alt / Option + Shift + P     Preview flow', '⌥ / Alt + Shift + P　　预览流程'),
   54,
-  846,
+  846 + offset,
   510,
   42,
   18,
@@ -114,7 +130,7 @@ text(
   'footer',
   label('SPRING ISSUE    /    08', '春季刊　·　印前审核'),
   628,
-  846,
+  846 + offset,
   416,
   42,
   17,
