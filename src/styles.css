@@ -2047,9 +2047,6 @@
   height: 36px;
   font-size: 14px;
 }
-.pr-root .pr-context[data-next-shape] {
-  width: min(226px, calc(100% - 16px));
-}
 .pr-step-title {
   color: var(--fd-ui-muted);
   font-size: 14px;
@@ -5516,5 +5513,89 @@
 @container (max-width:327px) {
   .pr-root .pr-top input {
     width: clamp(44px, calc(100cqw - 236px), 84px);
+  }
+}
+.pr-stage .pr-item.pr-quick-preview {
+  pointer-events: none;
+  opacity: 0.45 !important;
+  outline: dashed var(--fd-ui-selection);
+}
+.pr-root .pr-quick-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--fd-space-1);
+}
+.pr-root .pr-context .pr-quick-choices button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  height: 60px;
+  font: var(--fd-type-label);
+  white-space: normal;
+}
+.pr-root .pr-quick-choices button:is(:hover, :focus-visible) {
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+}
+.pr-root .pr-quick-choices button svg {
+  width: 20px;
+  height: 20px;
+}
+.pr-root .pr-pop.pr-context[data-next-shape] {
+  border-radius: var(--fd-radius-bar);
+  padding: var(--fd-space-2);
+  width: min(268px, calc(100% - 24px));
+  z-index: 12;
+}
+.pr-quick-directions,
+.pr-library-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.pr-root .pr-quick-directions button,
+.pr-root .pr-shape-shelf button {
+  justify-content: center;
+  height: var(--fd-tool-size);
+  width: 100%;
+  padding: 4px;
+}
+.pr-root .pr-quick-directions button svg,
+.pr-root .pr-shape-shelf button svg {
+  width: var(--fd-tool-icon);
+  height: var(--fd-tool-icon);
+}
+.pr-root .pr-quick-directions {
+  padding-top: 8px;
+  margin-top: 4px;
+  border-top: 1px solid var(--fd-ui-divider);
+}
+.pr-root .pr-shape-shelf {
+  left: calc(var(--fd-edge-left) + var(--fd-bar-size) + 8px);
+  top: calc(var(--fd-edge-top) + var(--fd-bar-size) + 8px);
+  width: calc(4 * var(--fd-tool-size) + 36px);
+  padding: 12px;
+  gap: 8px;
+  border-radius: var(--fd-radius-bar);
+}
+.pr-root .pr-shape-shelf header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pr-root .pr-shape-shelf header button {
+  width: var(--fd-tool-size);
+}
+.pr-root .pr-shape-shelf small {
+  font: var(--fd-type-label);
+  color: var(--fd-ui-muted);
+}
+@container (max-width:680px) {
+  .pr-root .pr-shape-shelf {
+    top: auto;
+    left: 12px;
+    bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100% - 208px);
   }
 }

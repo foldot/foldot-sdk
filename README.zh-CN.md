@@ -181,6 +181,12 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 四向快速创建
+
+在 main 版选中一个未锁定的图形或便签，悬停连接点查看预览。点击可新增独立便签或打开相连图形选择器。**Alt/Option + Shift + 方向键** 指定方向，触屏可点选区工具栏里的 **Quick create**。在 **Shapes and lines → More shapes** 打开常驻形状栏。
+
+预览和最近使用的四个形状仅保留在当前编辑器实例。创建相连图形时，宿主的 `connectionRule` 会先收到目标对象和起点信息。规则通过后，新图形和连线一次写入、一次撤销。新对象继承尺寸和外观，名称留空，重复在同侧创建时会寻找相邻空位。独立便签不产生连线。文档契约与 CSS 入口不变。
+
 ## 连续输入
 
 在 main 的 React 编辑器中用 **⌘ Enter** 或 **Ctrl Enter** 连续输入。普通便签独立创建。矩形、椭圆和内置多边形会把新图形与连线一起提交给宿主的 `connectionRule`。规则拒绝时，原图形上刚提交的文字仍然保留。[键盘操作](https://github.com/foldot/foldot/blob/main/docs/guide.md#keep-typing)

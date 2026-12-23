@@ -30,6 +30,7 @@ export function ConnectionHandles({
   zoom,
   source = false,
   touch = false,
+  quick,
   underlay,
   highlight,
 }: {
@@ -37,6 +38,7 @@ export function ConnectionHandles({
   zoom: number;
   source?: boolean;
   touch?: boolean;
+  quick?: ConnectionSide;
   underlay?: 'light' | 'dark' | 'image';
   highlight?: ConnectionPort;
 }) {
@@ -62,14 +64,24 @@ export function ConnectionHandles({
               strokeWidth={2}
               fill={source || active ? selectedLinkColor : 'white'}
             />
+            {quick === side && (
+              <g className="pr-quick-plus" pointerEvents="none">
+                <circle r="11" />
+                <path d="M-5 0H5 M0 -5V5" stroke="var(--fd-ui-halo)" fill="none" strokeWidth="2" />
+              </g>
+            )}
             {source && (
               <circle
                 data-port={side}
                 r={touch ? 22 : 12}
                 fill="transparent"
-                style={{ pointerEvents: 'all', cursor: 'crosshair' }}
+                style={{ pointerEvents: 'all', cursor: quick === side ? 'pointer' : 'crosshair' }}
               >
-                <title>Drag to connect from {side}</title>
+                <title>
+                  {quick === side
+                    ? 'Quick create · ' + side + ' · Drag to connect'
+                    : 'Drag to connect from ' + side}
+                </title>
               </circle>
             )}
           </g>

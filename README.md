@@ -209,6 +209,12 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Quick create on four sides
+
+On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for a library that stays open while drawing.
+
+Previews and the four most recently used shapes live in the editor instance. Creating a connected shape calls the host's `connectionRule` with the proposed target and source port, then writes the shape and wire in one undo step. The next card inherits dimensions and appearance. It gets a new identity and an empty label. Repeating on a side searches nearby open positions. Independent sticky notes require no connection rule. The document contract and CSS import stay the same.
+
 ### Keep typing
 
 On main the React editor handles **⌘ Enter** on Mac and **Ctrl Enter** on Windows and Linux. It repeats a selected or edited sticky note without a wire. For an ordinary rectangle, ellipse or polygon, the editor submits the fresh target and its connector to the host's `connectionRule` in one proposal. A rejected connection keeps the text already committed to the source. [Keyboard guide](https://github.com/foldot/foldot/blob/main/docs/guide.md#keep-typing)

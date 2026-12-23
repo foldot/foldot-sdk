@@ -1,3 +1,4 @@
+import { quickCard, quickPosition } from './quick-create';
 import type { CSSProperties } from 'react';
 import { useInterfaceTheme, selectionSurface, underlay, type InterfaceTheme } from './theme';
 import { DesignReview } from './design-review';
@@ -327,12 +328,18 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['image', 'Image', ImagePlus, 'I'],
 ];
 const nextShapes = tools.filter((t): t is [Kind, string, typeof MousePointer2, string] =>
-  ['note', 'rect', 'diamond', 'ellipse'].includes(t[0]),
+  ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'polygon', 'star', 'chevron', 'callout'].includes(t[0]),
 );
+const directionKeys: Record<string, ConnectionSide | undefined> = {
+  arrowup: 'top',
+  arrowright: 'right',
+  arrowdown: 'bottom',
+  arrowleft: 'left',
+};
 const diagramShape = (kind: Kind) => isPolygon(kind) || kind === 'rect' || kind === 'ellipse';
 const diagramPaint = { outline: true, ink: '#1e1e1e', size: 20 };
 const stickyPaint = (fill: string) => ({ fill, ink: fill === '#171717' ? '#ffffff' : '#171717' });
-type NewStep = { source: Snap; point: Point; routing: Shape['routing'] };
+type NewStep = { source: Snap; point: Point; routing: Shape['routing']; side?: ConnectionSide };
 const chord = (event: KeyboardEvent) =>
   (event.shiftKey ? 'Shift ' : '') +
   (event.code === 'Digit0'
@@ -416,6 +423,15 @@ export function Foldot({
     [all, current.id],
   );
   const [wireDrag, dragWire] = useState<WireDrag>();
+  const [quickHover, hoverPort] = useState<ConnectionSide>();
+  const [lastBranch, branchFrom] = useState<{ origin: string; side: ConnectionSide; child: string }>();
+  const [quickKind, previewKind] = useState<Kind>();
+  const [recentShapes, recentTo] = useState<Kind[]>([]);
+  const [shapeShelf, shelfTo] = useState(false);
+  function rememberKind(kind: Kind) {
+    if (diagramShape(kind) || kind === 'line' || kind === 'arrow')
+      recentTo((old) => [kind, ...old.filter((k) => k !== kind)].slice(0, 4));
+  }
   const [armed, armPort] = useState<Snap>();
   const [nearEdge, showEdge] = useState<Snap>();
   const precise = useRef(false);
@@ -1111,8 +1127,11 @@ export function Foldot({
   }
   const mode = (t: Tool, routing: Shape['routing'] = 'curve') => {
     armPort(undefined);
+    hoverPort(undefined);
+    branchFrom(undefined);
     showEdge(undefined);
     dragWire(undefined);
+    if (t === 'line' || t === 'arrow' || nextShapes.some(([k]) => k === t)) rememberKind(t as Kind);
     if (t === 'connect') setNextRouting(routing);
     movePin(undefined);
     setNodes([]);
@@ -1318,7 +1337,9 @@ export function Foldot({
     };
   }, [menu?.step]);
   // The pending choice lives only in this editor. No object is created on drop.
-  function offerStep(source: Snap, point: Point) {
+  function offerStep(source: Snap, point: Point, side?: ConnectionSide) {
+    hoverPort(undefined);
+    previewKind(undefined);
     const x = (point.x + cam.scrollX) * z,
       y = (point.y + cam.scrollY) * z;
     armPort(undefined);
@@ -1328,7 +1349,7 @@ export function Foldot({
       x,
       y,
       layers: [],
-      step: { source, point, routing: tool === 'connect' ? nextRouting : 'curve' },
+      step: { source, point, side, routing: tool === 'connect' ? nextRouting : 'curve' },
     });
   }
   function offerAtDrop(source: Snap, point: Point) {
@@ -1360,6 +1381,11 @@ export function Foldot({
     }
     return { x, y };
   }
+  function quickSide(origin: Shape, side: ConnectionSide) {
+    const point = quickPosition(origin, side, scene, shown);
+    if (origin.kind === 'note') startWriting(quickCard(origin), point);
+    else offerStep({ id: origin.id, port: side }, point, side);
+  }
   function nextStep() {
     if (stepSource) offerStep({ id: stepSource.id }, nextPosition(stepSource));
   }
@@ -1386,6 +1412,9 @@ export function Foldot({
       size.height - (size.width < 680 ? 118 : 74),
     );
     if (dx || dy) camera((v) => ({ ...v, scrollX: v.scrollX + dx / z, scrollY: v.scrollY + dy / z }));
+    if (connection?.side)
+      branchFrom({ origin: connection.source.id, side: connection.side, child: target.id });
+    rememberKind(card.kind);
     setEd(target.id);
   }
   const canRepeat = (s: Shape) =>
@@ -1398,8 +1427,8 @@ export function Foldot({
     !lockedBy(s);
   function repeatStep(origin: Shape) {
     if (!canRepeat(origin)) return;
-    const { kind, width, height, sides, innerRadius, page } = origin;
-    const next = applyAppearance(origin, shape(kind, 0, 0, { width, height, sides, innerRadius, page }));
+    const { kind, width, height } = origin;
+    const next = quickCard(origin);
     const point = nextPosition(origin, width, height, kind === 'note' ? 24 : 80);
     startWriting(
       next,
@@ -1419,6 +1448,21 @@ export function Foldot({
       tell('This starting object is no longer available.');
       return;
     }
+    const side = menu.step.side;
+    if (side && !canRepeat(origin)) {
+      tell('This starting object is no longer available.');
+      return;
+    }
+    if (side) {
+      const destination = quickPosition(origin, side, scene, shown);
+      const card = quickCard(origin, kind);
+      startWriting(card, destination, origin.kind === 'note' && kind === 'note' ? undefined : menu.step);
+      return;
+    }
+    if (source.port && origin.kind === kind && canRepeat(origin)) {
+      startWriting(quickCard(origin, kind), point, menu.step);
+      return;
+    }
     const fresh = shape(kind, 0, 0, {
       page: current.id === firstSheet.id ? undefined : current.id,
       ...(kind === 'note' ? stickyPaint(colorNote) : diagramPaint),
@@ -1429,6 +1473,79 @@ export function Foldot({
         : fresh;
     startWriting(card, point, menu.step);
   }
+  const previousOrigin =
+    lastBranch && (ed === lastBranch.child || only?.id === lastBranch.child)
+      ? ids.get(lastBranch.origin)
+      : undefined;
+  const branch =
+    lastBranch &&
+    previousOrigin &&
+    canRepeat(previousOrigin) &&
+    !held &&
+    !panel &&
+    !play &&
+    !menu &&
+    !wireDrag &&
+    !armed &&
+    !drag.current &&
+    !marquee &&
+    !temp.length &&
+    tool === 'select'
+      ? {
+          origin: previousOrigin,
+          side: lastBranch.side,
+          port: connectionPort(previousOrigin, lastBranch.side),
+        }
+      : undefined;
+  // The hover and drag previews are local. They never enter the board cache.
+  const dragPoint =
+    wireDrag?.side === 'new' && !wireDrag.hit && !armed && !menu && tool !== 'connect'
+      ? wireDrag.point
+      : undefined;
+  const quickSource = menu?.step?.side ? ids.get(menu.step.source.id) : handleSource;
+  const quickOrigin =
+    quickSource && canRepeat(quickSource) && !armed && !held && !panel && tool !== 'connect'
+      ? quickSource
+      : undefined;
+  const sidePreview = menu?.step?.side ?? (!menu ? quickHover : undefined);
+  const quickPreview = useMemo(() => {
+    if (!quickOrigin || (!sidePreview && !dragPoint)) return;
+    const point = dragPoint ?? quickPosition(quickOrigin, sidePreview!, scene, shown);
+    const card = quickCard(quickOrigin, menu?.step ? quickKind : undefined);
+    card.x = point.x - card.width / 2;
+    card.y = point.y - card.height / 2;
+    const connected = !!dragPoint || quickOrigin.kind !== 'note' || card.kind !== 'note';
+    const path = connected
+      ? wirePath(
+          {
+            ...card,
+            kind: 'wire',
+            from: quickOrigin.id,
+            to: card.id,
+            fromPort: sidePreview ?? wireDrag?.source?.port,
+            routing: 'curve',
+            autoRoute: true,
+          },
+          quickOrigin,
+          card,
+          ids,
+          undefined,
+          draftBlocks ?? obstacleIndex(scene, shown),
+        )
+      : undefined;
+    return { card, path };
+  }, [
+    quickOrigin,
+    sidePreview,
+    quickKind,
+    menu?.step,
+    scene,
+    ids,
+    folded,
+    dragPoint,
+    draftBlocks,
+    wireDrag?.source?.port,
+  ]);
   const [reviewFrame, setReviewFrame] = useState<string>();
   const designRoot = useMemo(() => {
     if (!only) return;
@@ -2034,6 +2151,7 @@ export function Foldot({
     }
     const anchor = target.dataset.anchor;
     const startPort = target.dataset.port as ConnectionSide | undefined;
+    hoverPort(undefined);
     if (armed && !startPort && e.button === 0 && !space.current) {
       const hit = dropAt(at, armed.id);
       if (hit) finishConnection(armed, hit, tool === 'connect' ? nextRouting : 'curve');
@@ -2065,6 +2183,18 @@ export function Foldot({
         },
         () => {
           if (!draft) {
+            if (
+              startPort &&
+              handleSource &&
+              canRepeat(handleSource) &&
+              tool !== 'connect' &&
+              e.pointerType !== 'touch' &&
+              !e.shiftKey
+            ) {
+              // The source may have moved or been locked while the pointer was down.
+              if (board.get() === all) quickSide(handleSource, startPort);
+              return;
+            }
             armPort(source);
             return;
           }
@@ -2651,6 +2781,10 @@ export function Foldot({
   }
   function movePointer(e: Pointer) {
     precise.current = e.altKey;
+    if (!drag.current && !e.buttons && e.pointerType !== 'touch' && !e.shiftKey) {
+      const side = (e.target as Element).getAttribute('data-port') as ConnectionSide | null;
+      if ((side ?? undefined) !== quickHover) hoverPort(side ?? undefined);
+    } else if (quickHover) hoverPort(undefined);
     if (tool === 'connect' && !drag.current && !armed && !e.buttons && e.pointerType !== 'touch') {
       const hit = dropAt(pt(e), port ?? '');
       showEdge(hit?.port ? hit : undefined);
@@ -2817,8 +2951,32 @@ export function Foldot({
         if (!e.repeat) openPanel(key === 'f1' ? 'help' : 'guide');
         return;
       }
-      if (menu?.step && !mod && !e.altKey && !e.shiftKey) {
-        const option = nextShapes.find((t) => t[3] === chord(e));
+      const side = directionKeys[key];
+      if (
+        !mod &&
+        e.altKey &&
+        e.shiftKey &&
+        side &&
+        stepSource &&
+        canRepeat(stepSource) &&
+        !drag.current &&
+        !menu &&
+        !play
+      ) {
+        e.preventDefault();
+        if (!e.repeat) quickSide(stepSource, side);
+        return;
+      }
+      if (menu?.step && !mod && !e.altKey && e.shiftKey && side) {
+        const origin = ids.get(menu.step.source.id);
+        if (origin && side && canRepeat(origin)) {
+          e.preventDefault();
+          offerStep({ id: origin.id, port: side }, quickPosition(origin, side, scene, shown), side);
+        }
+        return;
+      }
+      if (menu?.step && !mod && !e.altKey) {
+        const option = nextShapes.find((t) => t[3] === (e.shiftKey ? 'Shift ' : '') + chord(e));
         if (option) {
           e.preventDefault();
           if (!e.repeat) addStep(option[0]);
@@ -2843,7 +3001,11 @@ export function Foldot({
         );
         return;
       }
-      if ((menu || panel === 'order') && ['arrowup', 'arrowdown', 'home', 'end'].includes(key)) {
+      if (
+        (menu || panel === 'order') &&
+        (['arrowup', 'arrowdown', 'home', 'end'].includes(key) ||
+          (menu?.step && ['arrowleft', 'arrowright'].includes(key)))
+      ) {
         const entries = Array.from(
           root.current!.querySelectorAll<HTMLButtonElement>('.pr-context button:not(:disabled)'),
         );
@@ -2855,7 +3017,7 @@ export function Foldot({
             ? 0
             : key === 'end'
               ? entries.length - 1
-              : key === 'arrowdown'
+              : key === 'arrowdown' || key === 'arrowright'
                 ? (index + 1) % entries.length
                 : index < 0
                   ? entries.length - 1
@@ -2865,6 +3027,21 @@ export function Foldot({
       }
       if ((menu || panel === 'order') && key === 'enter' && (e.target as HTMLElement).closest('button'))
         return;
+      if (
+        key === 'escape' &&
+        shapeShelf &&
+        !menu &&
+        !panel &&
+        !drag.current &&
+        !ed &&
+        tool === 'select' &&
+        !selected.length
+      ) {
+        e.preventDefault();
+        shelfTo(false);
+        root.current?.focus({ preventScroll: true });
+        return;
+      }
       if (key === 'escape') {
         // The next printable key must see the cleared selection, even in a rapid key sequence.
         flushSync(() => {
@@ -3684,6 +3861,7 @@ export function Foldot({
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
         onPointerLeave={() => {
+          hoverPort(undefined);
           showEdge(undefined);
           hoverId.current = undefined;
           measure(undefined);
@@ -4025,6 +4203,15 @@ export function Foldot({
                 </div>
               ),
             )}
+          {quickPreview && (
+            <div
+              aria-hidden="true"
+              className={'pr-item pr-quick-preview pr-' + quickPreview.card.kind}
+              style={{ ...box(quickPreview.card), outlineOffset: 3 / z, outlineWidth: 1.5 / z }}
+            >
+              <Visual s={quickPreview.card} />
+            </div>
+          )}
           {pointer &&
             !drag.current &&
             ['note', 'frame', 'stack'].includes(tool) &&
@@ -4298,10 +4485,37 @@ export function Foldot({
                   style={{ pointerEvents: 'all', cursor: 'crosshair' }}
                 />
               ))}
+            {branch && (
+              <g
+                transform={`translate(${branch.port.x + (branch.port.normal.x * 28) / z} ${branch.port.y + (branch.port.normal.y * 28) / z}) scale(${1 / z})`}
+                className="pr-add-branch"
+                data-underlay={selectionSurface(branch.origin, scene, stageTone, z, shown)}
+              >
+                <circle r="10" stroke="var(--fd-ui-halo)" fill="var(--fd-ui-selection)" strokeWidth="2" />
+                <path d="M-4 0H4M0 -4V4" stroke="var(--fd-ui-halo)" strokeWidth="2" />
+                <circle
+                  data-add-branch={branch.side}
+                  r={touchTargets ? 22 : 12}
+                  fill="transparent"
+                  style={{ pointerEvents: 'all', cursor: 'pointer' }}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    e.preventDefault();
+                    root.current?.focus({ preventScroll: true });
+                    select([branch.origin.id]);
+                    quickSide(branch.origin, branch.side);
+                  }}
+                >
+                  <title>Add another branch</title>
+                </circle>
+              </g>
+            )}
             {handleSource && (
               <ConnectionHandles
                 shape={handleSource}
                 touch={touchTargets}
+                quick={quickOrigin && !menu ? quickHover : undefined}
                 underlay={selectionTone}
                 zoom={z}
                 source={!(touchTargets && armed)}
@@ -4316,7 +4530,19 @@ export function Foldot({
                 highlight={starting.port}
               />
             )}
-            {pendingWire?.side === 'new' && (
+            {quickPreview?.path && (
+              <path
+                data-quick-path=""
+                d={quickPreview.path.d}
+                strokeDasharray={dragPoint ? `${5 / z} ${4 / z}` : undefined}
+                fill="none"
+                stroke="var(--fd-ui-selection)"
+                opacity={0.75}
+                strokeWidth={2 / z}
+                pointerEvents="none"
+              />
+            )}
+            {!quickPreview && pendingWire?.side === 'new' && (
               <path
                 data-connection-preview=""
                 d={dragPreview(pendingWire)?.d}
@@ -5214,6 +5440,60 @@ export function Foldot({
           )}
         </Btn>
       </div>
+      {shapeShelf && !play && interfaceVisible && !menu && !panel && (
+        <aside className="pr-pop pr-shape-shelf" aria-label="Shape library">
+          <header>
+            <strong>Shapes</strong>
+            <Btn
+              label="Close shape library"
+              run={() => {
+                shelfTo(false);
+                root.current?.focus({ preventScroll: true });
+              }}
+            >
+              <X />
+            </Btn>
+          </header>
+          {recentShapes.length > 0 && (
+            <>
+              <small>Recent</small>
+              <div className="pr-library-grid">
+                {recentShapes.map((kind) => {
+                  const [, label, Icon] = tools.find(([id]) => id === kind)!;
+                  return (
+                    <Btn key={kind} label={'Recent ' + label} active={tool === kind} run={choice(kind)}>
+                      <Icon />
+                    </Btn>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          <small>Shapes and lines</small>
+          <div className="pr-library-grid">
+            {tools
+              .filter(([t]) => t === 'line' || t === 'arrow' || diagramShape(t as Kind))
+              .map(([t, name, Icon, key]) => (
+                <Btn key={t} label={name + ' (' + key + ')'} active={tool === t} run={choice(t)}>
+                  <Icon />
+                </Btn>
+              ))}
+          </div>
+          <small>Connectors</small>
+          <div className="pr-library-grid">
+            {routeTypes.map((route) => (
+              <Btn
+                key={route}
+                label={'Draw ' + route + ' connector'}
+                active={tool === 'connect' && nextRouting === route}
+                run={() => mode('connect', route)}
+              >
+                <RouteIcon route={route} />
+              </Btn>
+            ))}
+          </div>
+        </aside>
+      )}
       {['formats', 'frame', 'note', 'shapes', 'path', 'more'].includes(panel) && (
         <div className={'pr-pop pr-fly pr-fly-' + panel}>
           {panel === 'note' && <Swatches value={colorNote} choose={useSticky} stack={() => mode('stack')} />}
@@ -5291,6 +5571,18 @@ export function Foldot({
                 </Action>
               );
             })}
+          {panel === 'shapes' && (
+            <Action
+              run={() => {
+                shelfTo(!shapeShelf);
+                panelTo('');
+                root.current?.focus({ preventScroll: true });
+              }}
+            >
+              <LayoutPanelTop />
+              {shapeShelf ? 'Close shape library' : 'More shapes'}
+            </Action>
+          )}
           {panel === 'path' && (
             <>
               <Btn
@@ -5650,6 +5942,20 @@ export function Foldot({
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
               <Settings2 />
             </Btn>
+            {stepSource && canRepeat(stepSource) && (
+              <Btn
+                label="Quick create"
+                run={() =>
+                  offerStep(
+                    { id: stepSource.id, port: 'right' },
+                    quickPosition(stepSource, 'right', scene, shown),
+                    'right',
+                  )
+                }
+              >
+                <Plus />
+              </Btn>
+            )}
             {!locked && (
               <>
                 {only?.kind === 'topic' && !ed && (
@@ -6025,6 +6331,35 @@ export function Foldot({
           ref={(el) => {
             if (!el) return;
             const y = menu?.y ?? (limits.y + cam.scrollY) * z;
+            if (menu?.step?.side && quickPreview) {
+              // Keep the menu still while hovering different shape tiles.
+              const origin = quickOrigin!;
+              const center = menu.step.point;
+              const x = (center.x - origin.width / 2 + cam.scrollX) * z,
+                top = (center.y - origin.height / 2 + cam.scrollY) * z;
+              const w = origin.width * z,
+                h = origin.height * z;
+              const gap = 12,
+                mx = size.width - el.offsetWidth - gap,
+                my = size.height - el.offsetHeight - gap;
+              const centerX = Math.max(gap, Math.min(mx, x + (w - el.offsetWidth) / 2));
+              const centerY = Math.max(gap, Math.min(my, top + (h - el.offsetHeight) / 2));
+              const candidates = [
+                [x + w + gap, centerY],
+                [x - el.offsetWidth - gap, centerY],
+                [centerX, top + h + gap],
+                [centerX, top - el.offsetHeight - gap],
+              ];
+              const first = connectionPort(quickOrigin!, menu.step.side).normal;
+              const preferred =
+                Math.abs(first.x) > Math.abs(first.y) ? (first.x > 0 ? 0 : 1) : first.y > 0 ? 2 : 3;
+              const [left, y] = [candidates[preferred], ...candidates].find(
+                ([a, b]) => a >= gap && a <= mx && b >= gap && b <= my,
+              ) ?? [centerX, centerY];
+              el.style.left = left + 'px';
+              el.style.top = y + 'px';
+              return;
+            }
             if (menu?.step) {
               el.style.left =
                 Math.max(
@@ -6052,14 +6387,54 @@ export function Foldot({
             {menu?.step && (
               <>
                 <div className="pr-step-title" aria-hidden="true">
-                  Connect to new shape
+                  {menu.step.side ? 'Quick create' : 'Connect to new shape'}
                 </div>
-                {nextShapes.map(([kind, name, Icon, key]) => (
-                  <Action key={kind} run={() => addStep(kind)} hint={key}>
-                    <Icon />
-                    {name}
-                  </Action>
-                ))}
+                <div className="pr-quick-choices">
+                  {nextShapes.map(([kind, name, Icon, key]) => (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      key={kind}
+                      aria-label={name}
+                      title={name + ' · ' + key}
+                      data-kind-choice={kind}
+                      onPointerEnter={(e) => {
+                        if (e.pointerType !== 'touch') previewKind(kind);
+                      }}
+                      onFocus={() => previewKind(kind)}
+                      onClick={() => addStep(kind)}
+                    >
+                      <Icon />
+                      <span>{name}</span>
+                    </button>
+                  ))}
+                </div>
+                {menu.step.side && (
+                  <div className="pr-quick-directions" role="group" aria-label="Direction">
+                    {connectionSides.map((side, i) => (
+                      <button
+                        type="button"
+                        key={side}
+                        role="menuitemradio"
+                        aria-label={'Create to ' + side}
+                        title={'Create to ' + side}
+                        aria-checked={menu.step?.side === side}
+                        onClick={() => {
+                          if (!menu.step) return;
+                          const origin = ids.get(menu.step.source.id);
+                          if (origin && canRepeat(origin))
+                            offerStep(
+                              { id: origin.id, port: side },
+                              quickPosition(origin, side, scene, shown),
+                              side,
+                            );
+                        }}
+                      >
+                        <ArrowRight style={{ transform: 'rotate(' + (i - 1) * 90 + 'deg)' }} />
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <hr />
                 <Action
                   run={() => {
