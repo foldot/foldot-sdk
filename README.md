@@ -998,6 +998,29 @@ The optional `layoutLink` property stores local values for `x`, `y`, `width`, `h
 
 [Try the example](https://github.com/foldot/foldot/blob/main/examples/ridge-layout.foldot) · [Server projection](https://github.com/foldot/foldot-server#follow-screen-layout)
 
+### Review design layers
+
+On main, pass one or more screen IDs linked to the same original. Show changes and compare previews before calling `apply`. A stale review rejects the write. Rebuild it and ask the editor to review the latest board. All accepted changes apply in one undo step.
+
+~~~tsx
+import { Board, reviewDesignLayers } from '@foldot/react'
+
+export function inspectScreens(board: Board, ids: string[]) {
+  const plan = reviewDesignLayers(board, ids)
+  const { before, after } = plan.preview(ids[0], plan.selected)
+  return {
+    before, after, changes: plan.changes, selected: plan.selected,
+    confirm: (selected: string[], keepLocal: string[]) => plan.apply(selected, keepLocal),
+  }
+}
+~~~
+
+The returned `changes` use review-local IDs. Each row has a screen, kind, label and detail. A `requires` ID identifies a new parent frame. `selected` includes eligible additions and moves that have no warning. Removal always requires an explicit selection. Pass removal IDs as the second argument to keep those layers locally and dismiss their notices. Unselected decisions stay pending. Blocked rows cannot be applied, even if passed by ID. Preview results are independent copies. The return value of `apply` counts changed layers.
+
+The planner compares linked IDs, never layer names. It copies visible original artwork without behavior. It does not import wires, buttons, embeds or existing instances. Layer moves with local placement overrides stay put. Geometry warnings use bounding boxes and can include intentional overlaps. Check the preview before applying.
+
+[Download the review sample](https://github.com/foldot/foldot/blob/main/examples/ridge-review.foldot) · [Editor walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#review-design-layers) · [Storage](https://github.com/foldot/foldot-server#review-design-layers)
+
 ### Update from notes
 
 Use `reviewPrototype(board, frameId, additionalNoteIds)` on a screen generated on main. The review is read-only until you call `apply()`. The returned `changes` list names each field and its proposed change or the reason for keeping it. `count` excludes preserved fields. `frames` contains the resulting screen IDs in order, starting with the original entry point.

@@ -100,3 +100,5 @@ export {
   editScreenAppearance,
   type ScreenDesign,
 } from './screen-design';
+
+export { reviewDesignLayers, type DesignChange } from './design-changes';

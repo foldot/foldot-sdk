@@ -93,6 +93,7 @@ const groups: Record<string, readonly Entry[]> = {
   ],
   Playback: [
     ['Use frame design', 'Shift H'],
+    ['Review design layers', 'Alt Shift L'],
     ['Update from notes', 'Shift F'],
     ['Present', 'Shift Enter'],
     ['Previous or next frame', '← →'],

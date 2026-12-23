@@ -589,11 +589,10 @@ export class Board {
     // displayed coordinates so the layer stays in place after detaching.
     changes = changes.map((s) => {
       const prior = before.get(s?.id);
-      return s?.layoutLink &&
-        prior?.layoutLink &&
-        (prior.parent !== s.parent || prior.instanceOf !== s.instanceOf)
-        ? { ...s, layoutLink: undefined }
-        : s;
+      if (!prior || (prior.parent === s.parent && prior.instanceOf === s.instanceOf)) return s;
+      if (prior.designChange === 'moved' && !s.designChange && prior.instanceOf === s.instanceOf) return s;
+      if (!prior.layoutLink && !prior.designChange) return s;
+      return { ...s, layoutLink: undefined, designChange: undefined };
     });
     // Marks carried through a text replacement use the previous coordinate system.
     // Let the CRDT shift those anchors before reading the normalized ranges.
@@ -791,13 +790,37 @@ export class Board {
         const family = before.get(s.instanceOf)?.variantSet;
         if (family && rebase.has(family)) edits.set(s.id, s);
         const master = next.get(s.instanceOf);
-        if (!master && gone.has(s.instanceOf))
-          s = { ...s, instanceOf: undefined, overrides: undefined, layoutLink: undefined };
-        else if (master) {
+        const source = before.get(s.instanceOf);
+        const parent = s.parent && next.get(s.parent);
+        if (!master && gone.has(s.instanceOf)) {
+          // A disconnected screen remains editable. Only mark a missing layer
+          // when its linked screen is still present, never an arbitrary instance.
+          const root = parent && (ancestors(parent, next).at(-1) ?? parent);
+          const origin = source && (ancestors(source, before).at(-1) ?? source);
+          const removed =
+            root && root.instanceOf && !gone.has(root.instanceOf) && root.instanceOf === origin?.id;
+          s = {
+            ...s,
+            instanceOf: undefined,
+            overrides: undefined,
+            layoutLink: undefined,
+            designChange: removed ? 'removed' : undefined,
+          };
+        } else if (master) {
           const old = before.get(s.id);
+          // Keep the last displayed position until a reparent is reviewed.
+          if (
+            parent &&
+            parent.instanceOf &&
+            old?.instanceOf === master.id &&
+            source?.parent !== master.parent &&
+            (parent.instanceOf === source?.parent || old.designChange === 'moved')
+          ) {
+            s = { ...s, designChange: parent.instanceOf === master.parent ? undefined : 'moved' };
+          }
           // Only edited dimensions become local. A source change never writes
           // to the copy and cannot win a concurrent edit to a different field.
-          if (old?.layoutLink && s.layoutLink && edits.has(s.id)) {
+          if (old?.layoutLink && s.layoutLink && edits.has(s.id) && old.parent === s.parent) {
             const link = { ...s.layoutLink };
             for (const field of linkedLayoutFields(s)) {
               if (s[field] !== old[field] && s.layoutLink[field] === old.layoutLink[field])
@@ -912,7 +935,7 @@ export class Board {
           }
         } else next.instanceOf = raw.instanceOf;
         if (s.instanceOf) {
-          if (s.layoutLink && prev.layoutLink) {
+          if (s.layoutLink && prev.layoutLink && s.designChange !== 'moved') {
             for (const field of linkedLayoutFields(s)) next[field] = raw[field];
           }
           for (const field of inherited) {

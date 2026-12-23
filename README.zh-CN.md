@@ -67,6 +67,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 可选字段 `layoutLink` 沿用 `foldot.board/1`。共享前请同步升级三端。用 `node examples/ridge-club.mjs --layout` 生成示例，或读[完整接入代码](README.md#follow-screen-layout)。
 
+## 复核设计图层
+
+在 main 版调用 `reviewDesignLayers(board, screenIds)`，传入关联同一份原始设计的一个或多个画框 ID。用 `plan.changes` 展示候选项，`plan.selected` 是没有警告的默认选择。用 `plan.preview(screenId, selected)` 获取修改前后的独立副本。确认后调用 `plan.apply(selected, keepLocal)`，一次写入并返回受影响的图层数。协作者改变画板后需要重新生成预览。
+
+选择项使用本次预览的 ID。`requires` 指向必须同时接受的新父画框。删除默认不勾选，若要保留为本地图层，将对应的删除候选 ID 传入第二个参数。被锁定、隐藏或有依赖的内容会受到保护。碰撞提示依据外接矩形，需要人工确认。用 `node examples/ridge-club.mjs --review` 生成示例。
+
+[接入代码](README.md#review-design-layers)
+
 ## 从便签更新原型
 
 在 main 版，`prototypeFromNotes` 的源便签需要存在于同一画板中。用 `prototypeSources(items, frameId)` 查找同组画框，通过各自的 `sourceNote` 获取便签 ID。调用 `reviewPrototype(board, frameId, additionalNoteIds)` 预览差异，最后一个参数可选。检查 changes 后调用 apply()，整次更新只需一次撤销。预览后画板内容发生变化时，需要重新生成预览再提交。[可编译示例](README.md#update-from-notes) · [Island pass](examples/island-pass.mjs)

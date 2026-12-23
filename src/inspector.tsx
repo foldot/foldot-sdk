@@ -86,6 +86,7 @@ export function Inspector({
   showCluster,
   createPrototype,
   openDesign,
+  reviewLayers,
   reviewStory,
   selectSources,
   linkCopy,
@@ -100,6 +101,7 @@ export function Inspector({
   showCluster: () => void;
   createPrototype?: () => void;
   openDesign?: () => void;
+  reviewLayers?: () => void;
   reviewStory?: () => void;
   selectSources: () => void;
   linkCopy: (id: string) => void;
@@ -359,6 +361,13 @@ export function Inspector({
               </option>
             ))}
           </select>
+        </div>
+      )}
+      {reviewLayers && (
+        <div className="pr-story-actions">
+          <button title="Review design layers · Alt Shift L" onClick={reviewLayers}>
+            Review design layers
+          </button>
         </div>
       )}
       {reviewStory && (

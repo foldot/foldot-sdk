@@ -107,7 +107,9 @@ const board = new Board({
   shapes: items,
   grid: 'dots',
 });
-const followLayout = process.argv.includes('--layout');
+const review = process.argv.includes('--review');
+const followLayout = review || process.argv.includes('--layout');
+if (review) board.update('sun', { name: 'Afternoon sun' });
 if (followLayout || process.argv.includes('--linked')) {
   const draft = prototypeFromNotes(notes, board.get().shapes, {
     frame: frame.id,
@@ -138,6 +140,39 @@ if (followLayout || process.argv.includes('--linked')) {
     text: followLayout
       ? 'TRY IT    /    Select the second headline. Reset X in Properties to match the design and keep Y.'
       : 'TRY IT    /    Screen 02 has its own title size. Use Reset appearance on that frame to match the others.',
+  });
+}
+if (review) {
+  const parent = { parent: frame.id, page };
+  const tagFrame = shape('frame', 24, 239, {
+    ...parent,
+    id: 'tag-frame',
+    name: 'Trail tag',
+    text: '',
+    width: 312,
+    height: 30,
+    radius: 8,
+    fill: '#e5f1ea',
+    z: 62,
+  });
+  const time = shape('text', 24, 376, {
+    ...parent,
+    id: 'meet',
+    name: 'Meeting time',
+    text: '08:30   ·   East trailhead',
+    width: 288,
+    height: 36,
+    size: 17,
+    ink: teal,
+    align: 'left',
+    bold: true,
+    z: 63,
+  });
+  const brand = board.get().shapes.find((s) => s.id === 'brand');
+  board.edit([tagFrame, time, { ...brand, parent: tagFrame.id, x: 10, y: 2 }], ['sun']);
+  board.update('guide', { text: 'Select a screen title, then choose Properties → Review design layers.' });
+  board.update('hint', {
+    text: 'TRY IT    /    Compare Screen 02 with the others before adding the meeting time.',
   });
 }
 process.stdout.write(JSON.stringify(board.graph(), null, 2) + '\n');

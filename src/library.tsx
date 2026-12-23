@@ -14,6 +14,7 @@ export function instantiate(master: Shape, x: number, y: number, page = firstShe
   return {
     ...master,
     storySlot: undefined,
+    designChange: undefined,
     id: uid(),
     x: x - master.width / 2,
     y: y - master.height / 2,

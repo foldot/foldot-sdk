@@ -88,7 +88,9 @@ export function designLayers(items: readonly Shape[], frame: Shape) {
   if (frame.kind !== 'frame' || !frame.instanceOf) return [];
   const sources = descendants(items, [frame.instanceOf]);
   const copies = descendants(items, [frame.id]);
-  return items.filter((s) => copies.has(s.id) && s.instanceOf && sources.has(s.instanceOf));
+  return items.filter(
+    (s) => copies.has(s.id) && s.instanceOf && (sources.has(s.instanceOf) || s.designChange === 'moved'),
+  );
 }
 
 /** Local position, size or rotation fields on this layer. */
@@ -160,14 +162,25 @@ export function editScreenAppearance(board: Board, screenId: string, action: 're
       throw Error('Show and unlock the linked layers first.');
     const keep = screenOverrides(s);
     if (action === 'detach')
-      changes.push({ ...s, instanceOf: undefined, overrides: undefined, layoutLink: undefined });
+      changes.push({
+        ...s,
+        instanceOf: undefined,
+        overrides: undefined,
+        layoutLink: undefined,
+        designChange: undefined,
+      });
     else if (s.overrides?.some((k) => !keep.includes(k))) changes.push({ ...s, overrides: keep });
   }
   if (changes.length) board.edit(changes);
   return changes.length;
 }
 
-function linkedLayer(item: Shape, source: Shape, design: ScreenDesign, above = 0): Shape {
+export function linkedLayer(
+  item: Shape,
+  source: Shape,
+  design: Pick<ScreenDesign, 'linked' | 'followLayout'>,
+  above = 0,
+): Shape {
   if (!design.linked || source.instanceOf || item.kind === 'wire') return item;
   return {
     ...item,
@@ -175,6 +188,48 @@ function linkedLayer(item: Shape, source: Shape, design: ScreenDesign, above = 0
     overrides: screenOverrides(item),
     ...(design.followLayout && { layoutLink: above ? { above } : {} }),
   };
+}
+
+export function copyDesignLayer(s: Shape, byId: ReadonlyMap<string, Shape>) {
+  const parent = s.parent && byId.get(s.parent);
+  const item: Shape = { ...s, x: s.x - (parent ? parent.x : 0), y: s.y - (parent ? parent.y : 0) };
+  for (const key of [
+    'to',
+    'from',
+    'condition',
+    'interaction',
+    'assignment',
+    'displayVariable',
+    'flowName',
+    'sourceNote',
+    'storyRoot',
+    'storySlot',
+    'variantSet',
+    'variantValues',
+    'instanceOf',
+    'layoutLink',
+    'designChange',
+    'overrides',
+    'library',
+    'component',
+    'props',
+    'style',
+    'colorMode',
+    'textStyle',
+    'branchOf',
+    'collapsed',
+    'group',
+    'locked',
+    'layout',
+    'sizingX',
+    'sizingY',
+    'insets',
+    'rowGap',
+    'crossAlign',
+    'distribute',
+  ] as const)
+    delete item[key];
+  return item;
 }
 
 /** Resolve the displayed layout once, excluding source behavior and component bindings. */
@@ -210,46 +265,7 @@ export function prepareScreen(items: readonly Shape[], design: ScreenDesign) {
     (s) => s.kind !== 'wire' && s.kind !== 'embed' && (s.kind !== 'button' || s.id === action.id),
   );
   const links = visible.filter((s) => s.kind === 'wire');
-  const local = (s: Shape) => {
-    const parent = s.parent && byId.get(s.parent);
-    const item: Shape = { ...s, x: s.x - (parent ? parent.x : 0), y: s.y - (parent ? parent.y : 0) };
-    for (const key of [
-      'to',
-      'from',
-      'condition',
-      'interaction',
-      'assignment',
-      'displayVariable',
-      'flowName',
-      'sourceNote',
-      'storyRoot',
-      'storySlot',
-      'variantSet',
-      'variantValues',
-      'instanceOf',
-      'layoutLink',
-      'overrides',
-      'library',
-      'component',
-      'props',
-      'style',
-      'colorMode',
-      'textStyle',
-      'branchOf',
-      'collapsed',
-      'group',
-      'locked',
-      'layout',
-      'sizingX',
-      'sizingY',
-      'insets',
-      'rowGap',
-      'crossAlign',
-      'distribute',
-    ] as const)
-      delete item[key];
-    return item;
-  };
+  const local = (s: Shape) => copyDesignLayer(s, byId);
   const snapshot = layers.map(local);
   const shell = snapshot.find((s) => s.id === root.id)!;
   const button = snapshot.find((s) => s.id === action.id)!;

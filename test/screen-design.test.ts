@@ -1,3 +1,4 @@
+import { reviewDesignLayers } from '../src/design-changes';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board, shape, wire, fromGraph, toGraph, type Shape } from '../src/model';
@@ -651,5 +652,176 @@ test('linked layout survives a design detach racing with a peer adjusting one fi
   assert.deepEqual(restored.graph(), board.graph());
   restored.destroy();
   second.destroy();
+  board.destroy();
+});
+
+test('design layer review previews additions across pages, strips behavior and applies once', () => {
+  const { board, frame, frames, find } = linkedSample(true);
+  const tag = shape('text', 40, 355, {
+    name: 'Footer',
+    text: 'Local group',
+    width: 170,
+    height: 28,
+    parent: frame.id,
+    page: 'source',
+    to: frame.id,
+  });
+  const secret = shape('rect', 60, 345, { name: 'Offstage', parent: frame.id, page: 'source', hidden: true });
+  board.edit([tag, secret]);
+  const before = board.graph();
+  const choose = frames.slice(0, 2).map((s) => s.id);
+  const plan = reviewDesignLayers(board, choose);
+  assert.equal(plan.selected.length, 2);
+  assert.deepEqual(board.graph(), before);
+  const preview = plan.preview(choose[0]);
+  assert.equal(preview.after.length, preview.before.length + 1);
+  const copy = preview.after.find((s) => s.instanceOf === tag.id)!;
+  assert.equal(copy.text, tag.text);
+  assert.equal(copy.to, undefined);
+  assert.ok(copy.layoutLink);
+  assert.doesNotMatch(JSON.stringify(preview), /Offstage/);
+  copy.text = 'Changed externally';
+  assert.equal(plan.apply(), 2);
+  assert.equal(find(copy.id).text, tag.text);
+  assert.equal(reviewDesignLayers(board, choose).changes.length, 0);
+  assert.equal(reviewDesignLayers(board, [frames[2].id]).selected.length, 1);
+  board.update(tag.id, { x: 22, size: 17 });
+  assert.equal(find(copy.id).x, 22);
+  assert.equal(find(copy.id).size, 17);
+  board.undo();
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.equal(find(copy.id).text, tag.text);
+  board.destroy();
+});
+test('design layer review preserves the displayed placement until a move into a nested frame is accepted', () => {
+  const { board, frame, frames, small, sun, find } = linkedSample(true);
+  const existing = board.get().shapes.filter((s) => s.instanceOf === sun.id);
+  const before = existing.map((s) => s.id);
+  board.update(sun.id, { x: 12, y: 15 });
+  board.update(sun.id, { parent: frame.id, x: 140, y: 338 });
+  assert.deepEqual(
+    existing.map((s) => [find(s.id).x, find(s.id).y, find(s.id).parent]),
+    existing.map((s) => [12, 15, s.parent]),
+  );
+  const snapshot = board.graph();
+  const copy = new Board(snapshot);
+  assert.deepEqual(copy.graph(), snapshot);
+  const plan = reviewDesignLayers(copy, [frames[0].id, frames[1].id]);
+  assert.equal(plan.changes.length, 2);
+  assert.ok(plan.changes.every((c) => c.kind === 'move'));
+  const shown = plan
+    .preview(
+      frames[0].id,
+      plan.changes.map((c) => c.id),
+    )
+    .after.find((s) => s.id === before[0])!;
+  assert.equal(shown.x, 140);
+  assert.equal(shown.parent, frames[0].id);
+  plan.apply(plan.changes.map((c) => c.id));
+  const saved = copy.get().shapes.find((s) => s.id === before[0])!;
+  assert.equal(saved.parent, frames[0].id);
+  assert.deepEqual(saved.layoutLink, {});
+  copy.update(sun.id, { x: 156 });
+  assert.equal(copy.get().shapes.find((s) => s.id === before[0])?.x, 156);
+  copy.undo();
+  copy.undo();
+  assert.deepEqual(copy.graph(), snapshot);
+  copy.destroy();
+  board.destroy();
+});
+test('design layer review requires explicit removal, allows keeping a local copy and protects referenced children', () => {
+  const { board, frames, small, sun, find } = linkedSample(true);
+  const copies = board.get().shapes.filter((s) => s.instanceOf === sun.id);
+  const guarded = copies[2];
+  const line = wire(guarded, frames[2]);
+  board.edit([line]);
+  board.edit([], [sun.id]);
+  assert.ok(copies.every((c) => find(c.id).designChange === 'removed'));
+  const before = board.graph();
+  const ids = frames.map((s) => s.id);
+  const plan = reviewDesignLayers(board, ids);
+  assert.equal(plan.changes.length, 3);
+  assert.equal(plan.selected.length, 0);
+  assert.ok(plan.changes[2].blocked);
+  assert.equal(plan.apply(), 0);
+  assert.equal(plan.apply([plan.changes[0].id, plan.changes[2].id], [plan.changes[1].id]), 2);
+  assert.equal(find(copies[0].id), undefined);
+  assert.equal(find(copies[1].id).designChange, undefined);
+  assert.equal(find(guarded.id).designChange, 'removed');
+  assert.ok(find(line.id));
+  assert.equal(reviewDesignLayers(board, ids).changes.length, 1);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.undo();
+  assert.ok(find(sun.id));
+  assert.equal(find(copies[0].id).instanceOf, sun.id);
+  board.destroy();
+});
+test('design layer review marks potential overlap and overflow and blocks orphan children and stale commits', () => {
+  const { board, frames, frame, title } = linkedSample(true);
+  const section = shape('frame', 40, 202, {
+    name: 'Details',
+    page: 'source',
+    parent: frame.id,
+    width: 180,
+    height: 88,
+  });
+  const label = shape('text', 5, 4, {
+    name: 'Inside',
+    text: 'Within',
+    page: 'source',
+    parent: section.id,
+    width: 100,
+    height: 32,
+  });
+  const outside = shape('ellipse', 360, 55, {
+    name: 'Outside',
+    page: 'source',
+    parent: frame.id,
+    width: 78,
+    height: 40,
+  });
+  board.edit([section, label, outside]);
+  const first = frames[0].id;
+  const plan = reviewDesignLayers(board, [first]);
+  const changes = plan.changes;
+  const parent = changes.find((c) => c.label === 'Details')!;
+  assert.match(parent.warning!, /Overlaps/);
+  assert.equal(plan.selected.length, 0);
+  const child = changes.find((c) => c.label === 'Inside')!;
+  assert.equal(child.requires, parent.id);
+  assert.match(changes.find((c) => c.label === 'Outside')!.warning!, /outside/);
+  const original = board.graph();
+  assert.throws(() => plan.apply([child.id]), /parent frame/);
+  assert.deepEqual(board.graph(), original);
+  const other = new Board(board.snapshot());
+  other.update(title.id, { size: 35 });
+  board.merge(other.snapshot());
+  assert.throws(() => plan.apply([parent.id, child.id]), /board changed/);
+  const refreshed = reviewDesignLayers(board, [first]);
+  assert.equal(refreshed.apply(refreshed.changes.filter((s) => s.label !== 'Outside').map((s) => s.id)), 2);
+  const copied = board.get().shapes.find((s) => s.instanceOf === label.id)!;
+  assert.equal(board.get().shapes.find((s) => s.id === copied.parent)?.instanceOf, section.id);
+  other.destroy();
+  board.destroy();
+});
+test('design layer review never infers deletion from local artwork, protected roles or hidden layers', () => {
+  const { board, frames, frame, title, button, find } = linkedSample(true);
+  const local = shape('text', 40, 366, { text: 'My label', parent: frames[0].id });
+  board.edit([local]);
+  const ids = frames.map((s) => s.id);
+  assert.equal(reviewDesignLayers(board, ids).changes.length, 0);
+  board.edit([], [title.id, button.id]);
+  const plan = reviewDesignLayers(board, ids);
+  assert.equal(plan.changes.length, 6);
+  assert.ok(plan.changes.every((s) => s.blocked));
+  assert.equal(plan.apply(plan.changes.map((s) => s.id)), 0);
+  assert.ok(find(local.id));
+  const playback = presentationDocument(board.get(), 'first', frames[0].id, 'flow');
+  assert.doesNotMatch(JSON.stringify(toGraph(playback.data)), /designChange|instanceOf|layoutLink/);
+  const pasted = pasteFragment(copyFragment(board.get().shapes, [frames[0].id]));
+  assert.ok(pasted.every((s) => !s.designChange));
   board.destroy();
 });

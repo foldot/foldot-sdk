@@ -1,3 +1,4 @@
+import { DesignReview } from './design-review';
 import { editScreenAppearance, editScreenLayout } from './screen-design';
 import { DesignDialog } from './design-picker';
 import { canStartWire, ConnectionHandles, nearestPort, type Snap, type WireDrag } from './connection-handles';
@@ -1394,6 +1395,20 @@ export function Foldot({
         : fresh;
     startWriting(card, point, menu.step);
   }
+  const [reviewFrame, setReviewFrame] = useState<string>();
+  const designRoot = useMemo(() => {
+    if (!only) return;
+    const frame = ancestors(only, ids).at(-1) ?? only;
+    if (frame.kind !== 'frame' || frame.hidden || frame.parent) return;
+    if (frame.instanceOf || all.shapes.some((s) => s.instanceOf === frame.id && !s.parent && !s.hidden))
+      return frame.id;
+  }, [only, ids, all]);
+  function reviewLayers() {
+    if (!designRoot) return;
+    panelTo('');
+    context(undefined);
+    setReviewFrame(designRoot);
+  }
   const [story, reviewStory] = useState<string>();
   const [designNotes, setDesignNotes] = useState<string[]>();
   const canDesign = only ? prototypeNote(only) : canPrototype(picked);
@@ -2748,6 +2763,11 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (!play && !drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyL' && designRoot) {
+        e.preventDefault();
+        if (!e.repeat) reviewLayers();
+        return;
+      }
       if (!play && !drag.current && !mod && !e.altKey && e.shiftKey && key === 'h' && canDesign) {
         e.preventDefault();
         openDesign();
@@ -4755,6 +4775,7 @@ export function Foldot({
                     : []),
                 ]
               : []),
+            { label: 'Review design layers', hint: 'Alt Shift L', disabled: !designRoot, run: reviewLayers },
             { label: 'Update from notes', hint: 'Shift F', disabled: !storyFrame, run: reviewFromNotes },
             { label: 'Select source notes', disabled: !storyFrame, run: selectSourceNotes },
             {
@@ -4859,6 +4880,17 @@ export function Foldot({
           }}
         />
       )}
+      {reviewFrame && (
+        <DesignReview
+          board={board}
+          frameId={reviewFrame}
+          done={(n) => {
+            setReviewFrame(undefined);
+            root.current?.focus({ preventScroll: true });
+            if (n) tell(n === 1 ? '1 layer change applied.' : n + ' layer changes applied.');
+          }}
+        />
+      )}
       {story && (
         <StoryReview
           board={board}
@@ -4884,6 +4916,7 @@ export function Foldot({
           displayed={pickedScene[0]}
           createPrototype={canPrototype(picked) ? createPrototype : undefined}
           openDesign={canDesign ? openDesign : undefined}
+          reviewLayers={designRoot ? reviewLayers : undefined}
           reviewStory={storyFrame ? reviewFromNotes : undefined}
           selectSources={selectSourceNotes}
           linkCopy={(id) => {
@@ -6010,6 +6043,11 @@ export function Foldot({
                     {canDesign && (
                       <Action run={openDesign} hint="Shift H">
                         Use frame design
+                      </Action>
+                    )}
+                    {designRoot && (
+                      <Action run={reviewLayers} hint="Alt Shift L">
+                        Review design layers
                       </Action>
                     )}
                     {storyFrame && (

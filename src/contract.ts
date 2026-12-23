@@ -319,6 +319,8 @@ export type Shape = {
   overrides?: string[];
   /** Local layout overrides. Missing fields follow the original layer. */
   layoutLink?: LayoutLink;
+  /** A source was removed or moved to another parent. Review before changing the copy. */
+  designChange?: 'removed' | 'moved';
 };
 export type VariantSet = { id: string; name: string; axes: string[]; kind: Kind };
 const variantLabel = (v: unknown) =>
@@ -440,7 +442,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink'.split(
+  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
     ' ',
   ),
 );
@@ -731,6 +733,10 @@ export function validate(data: DocumentData) {
         (s.kind === 'wire' || s.kind === 'comment' || !validInteraction(s.interaction))) ||
       (s.hidden !== undefined && typeof s.hidden !== 'boolean') ||
       (s.instanceOf !== undefined && !key(s.instanceOf)) ||
+      (s.designChange !== undefined &&
+        (s.kind === 'wire' ||
+          s.kind === 'comment' ||
+          (s.designChange !== 'removed' && s.designChange !== 'moved'))) ||
       (s.layoutLink !== undefined &&
         (!s.instanceOf ||
           !s.layoutLink ||
@@ -1257,7 +1263,7 @@ function projectMaps(
   if (data.shapes.some((s) => s.layoutLink)) {
     const sources = layoutSources(data.shapes);
     for (const s of data.shapes) {
-      if (!s.layoutLink || !s.instanceOf) continue;
+      if (!s.layoutLink || !s.instanceOf || s.designChange === 'moved') continue;
       const original = sources.get(s.instanceOf);
       if (!original) continue;
       const link = s.layoutLink;
@@ -1788,6 +1794,7 @@ export function reviewDocument(data: DocumentData): DocumentData {
       instanceOf: undefined,
       overrides: undefined,
       layoutLink: undefined,
+      designChange: undefined,
       style: undefined,
       colorMode: undefined,
       textStyle: undefined,
