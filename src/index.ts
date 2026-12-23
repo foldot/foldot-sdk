@@ -1,3 +1,4 @@
+export { shapeLabelLayout, type ShapeLabelLayout } from './label-layout';
 export { changeShapes } from './change-shape';
 export * from './model';
 export * from './sync';

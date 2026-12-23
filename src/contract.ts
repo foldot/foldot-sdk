@@ -305,6 +305,8 @@ export type Shape = {
   style?: string;
   colorMode?: string;
   textStyle?: string;
+  /** Fit the displayed label to a diagram outline. Never changes the authored size. */
+  fitText?: boolean;
   page?: string;
   group?: string;
   locked?: boolean;
@@ -455,7 +457,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
+  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle fitText page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
     ' ',
   ),
 );
@@ -867,6 +869,7 @@ export function validate(data: DocumentData) {
       (s.branchOf !== undefined && (s.kind !== 'topic' || !key(s.branchOf))) ||
       (s.collapsed !== undefined && (s.kind !== 'topic' || typeof s.collapsed !== 'boolean')) ||
       (s.kind === 'topic' && !!s.parent) ||
+      (s.fitText !== undefined && (typeof s.fitText !== 'boolean' || !isDiagramKind(s.kind))) ||
       (s.textStyle !== undefined && (!key(s.textStyle) || !supportsTextStyle(s))) ||
       (s.anchor !== undefined && (s.kind !== 'comment' || !!s.replyTo || !key(s.anchor))) ||
       (s.pin !== undefined &&
@@ -1345,6 +1348,7 @@ export const inherited: string[] = [
   'size',
   'lineHeight',
   'letterSpacing',
+  'fitText',
   'bold',
   'font',
   'align',

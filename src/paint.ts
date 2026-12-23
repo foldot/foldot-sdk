@@ -1,4 +1,4 @@
-import type { Shape } from './contract';
+import { isDiagramKind, type Shape } from './contract';
 import { isPolygon } from './geometry';
 
 export function canPaint(kind: Shape['kind']) {
@@ -41,6 +41,12 @@ export function applyAppearance(source: Shape, target: Shape): Shape {
     weight: source.weight,
     dash: source.dash,
   };
+  if (
+    isDiagramKind(source.kind) &&
+    isDiagramKind(target.kind) &&
+    (source.fitText !== undefined || target.fitText !== undefined)
+  )
+    result.fitText = source.fitText;
   // Pasting another object's appearance is a local edit, never a library redefinition.
   if (target.textStyle && target.textStyle !== source.textStyle) result.textStyle = undefined;
   if (canPaint(target.kind) && canPaint(source.kind)) {

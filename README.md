@@ -247,6 +247,24 @@ Inspect `plan.layout` for `mode`, `frameId`, `slot`, `slots`, `before`, `after` 
 
 Run `node examples/studio-lane.mjs` after building the SDK to print a complete [sample board](https://github.com/foldot/foldot/blob/main/examples/studio-lane.foldot). Add `--zh` for the Chinese version.
 
+### Fit text to shape
+
+```ts
+import { shapeLabelLayout, projectScene, type Board } from '@foldot/react'
+
+export function fitDecision(board: Board) {
+  board.update('decision', { fitText: true })
+  const item = projectScene(board.get().shapes).find(s => s.id === 'decision')
+  return item && shapeLabelLayout(item)
+}
+```
+
+Build and run `node examples/shape-labels.mjs` to print the sample. Add `--zh` for Chinese. Set `fitText` on any of the eight diagram kinds. Remove it to use the original layout. On a linked instance, set it to false to override an enabled source. The UI shortcut is **Alt/Option + Shift + F**.
+
+Use the projected dimensions after auto layout. The read-only helper returns a local box, displayed size, line height, lines with their original UTF-16 offsets, and a truncation flag. It returns undefined for empty or unfitted labels. The stored text, marks, text style and maximum font size stay intact. The browser uses its font metrics. Headless rendering uses estimated widths.
+
+Layout examines at most 4,096 graphemes per label. It stops shrinking at 6 board units or the authored size if smaller. A shortened label can end in an ellipsis. When no line fits the box, the helper returns an empty line list and sets `truncated`. Each device recomputes layout. Update the canvas, SDK and sync service together, since older validators do not accept this optional field.
+
 ### Change diagram shapes
 
 ```ts

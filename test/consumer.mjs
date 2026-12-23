@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {importSVG,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {importSVG,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -143,6 +143,8 @@ try {
   if(!converted.ok||converted.changed.length!==2||tracks.query({kind:'wire'}).length!==2)throw Error('Incomplete replacement')
   tracks.undo()
   if(tracks.query({kind:'rect'}).length!==3)throw Error('Partial replacement undo')
+  const fitted=shapeLabelLayout(shape('diamond',0,0,{fitText:true,width:224,height:128,text:'Release approved?',size:42}))
+  if(!fitted||fitted.truncated||fitted.size>=42||!fitted.lines.length)throw Error('Missing shape label layout')
   function Tracks(){
     const api=useRef<EditorHandle|null>(null)
     const [links,set]=useState<string[]>([])

@@ -1,3 +1,4 @@
+import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind } from './change-shape';
 import { isDiagramKind as diagramShape } from './contract';
 import { StepDialog } from './step-dialog';
@@ -180,6 +181,7 @@ import {
   Pointer as Laser,
   SquareStack,
   Shapes,
+  LetterText,
   Check,
   ArrowUpRight,
   Clipboard,
@@ -771,6 +773,34 @@ export function Foldot({
     !marquee &&
     independent &&
     pickedScene.every(shown);
+  const canFitText =
+    !locked &&
+    !ed &&
+    !play &&
+    !drawing &&
+    !port &&
+    !temp.length &&
+    !marquee &&
+    picked.length > 0 &&
+    picked.every((s) => diagramShape(s.kind)) &&
+    pickedScene.every(shown);
+  const fitting = canFitText && picked.every((s) => s.fitText);
+  const displayedLabel = useMemo(
+    () => (canFitText && only?.fitText && pickedScene[0] ? shapeLabelLayout(pickedScene[0]) : undefined),
+    [canFitText, only, pickedScene],
+  );
+  function toggleFitText() {
+    if (!canFitText) return;
+    const value = !fitting;
+    board.edit(
+      picked
+        .filter((s) => !!s.fitText !== value)
+        .map((s) => ({ ...s, fitText: value ? true : s.instanceOf ? false : undefined })),
+    );
+    context(undefined);
+    panelTo('');
+    root.current?.focus({ preventScroll: true });
+  }
   const limits = canvasOverviewBounds(pickedScene);
   const hoverId = useRef<string | undefined>(undefined);
   const [measureId, measure] = useState<string>();
@@ -3023,6 +3053,11 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (!drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyF' && canFitText && !menu) {
+        e.preventDefault();
+        if (!e.repeat) toggleFitText();
+        return;
+      }
       if (!drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyS' && canChange && !menu) {
         e.preventDefault();
         if (!e.repeat) openChange();
@@ -4098,6 +4133,7 @@ export function Foldot({
                   {ed === s.id ? (
                     <textarea
                       ref={inputText}
+                      className={s.fitText || isPolygon(s.kind) ? 'pr-label-input' : undefined}
                       onSelect={(e) =>
                         setRange([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])
                       }
@@ -5193,6 +5229,7 @@ export function Foldot({
                   },
                 ]
               : []),
+            { label: 'Fit text to shape', hint: 'Alt Shift F', disabled: !canFitText, run: toggleFitText },
             { label: 'Change shape', hint: 'Alt Shift S', disabled: !canChange, run: openChange },
             { label: 'Connect to new shape', hint: 'Alt Shift N', disabled: !stepSource, run: nextStep },
             { label: 'Help Center', hint: '?', run: toggle('guide') },
@@ -6080,6 +6117,11 @@ export function Foldot({
                 <Shapes />
               </Btn>
             )}
+            {canFitText && (
+              <Btn label="Fit text to shape" run={toggleFitText} active={fitting}>
+                <LetterText />
+              </Btn>
+            )}
             {stepSource && canRepeat(stepSource) && (
               <Btn
                 label="Quick create"
@@ -6215,6 +6257,13 @@ export function Foldot({
                     <input
                       key={only.size}
                       aria-label="Font size"
+                      title={
+                        displayedLabel
+                          ? 'Maximum font size. Displayed at ' +
+                            Number(displayedLabel.size.toFixed(1)) +
+                            ' px.'
+                          : undefined
+                      }
                       inputMode="numeric"
                       defaultValue={only.size}
                       onKeyDown={(e) => {
@@ -6704,6 +6753,11 @@ export function Foldot({
                     >
                       Copy
                     </Action>
+                    {canFitText && (
+                      <Action run={toggleFitText} hint="Alt Shift F" checked={fitting}>
+                        Fit text to shape
+                      </Action>
+                    )}
                     {canChange && (
                       <Action run={openChange} hint="Alt Shift S">
                         <Shapes />
