@@ -1,4 +1,5 @@
-import { firstSheet, uid, type Shape } from './contract';
+import type { Board } from './model';
+import { ancestors, descendants, firstSheet, uid, type Shape } from './contract';
 import { projectScene } from './projection';
 import { frameScene } from './scene';
 
@@ -9,6 +10,8 @@ export type ScreenDesign = {
   action: string;
   index?: string;
   accent?: string;
+  /** Follow style edits on original layers. Content and positioning stay local. */
+  linked?: boolean;
 };
 
 /** Suggest bindings for a visible top-level frame, preferring previously assigned roles. */
@@ -32,7 +35,69 @@ export function screenDesign(items: readonly Shape[], frameId: string): ScreenDe
   };
 }
 
-/** Freeze the displayed design. Never copy the source frame's behavior or bindings. */
+/** Recover the original bindings for extending a linked screen. */
+export function linkedScreenDesign(items: readonly Shape[], screenId: string): ScreenDesign | undefined {
+  const screen = items.find((s) => s.id === screenId);
+  if (!screen?.instanceOf || screen.kind !== 'frame' || !screen.sourceNote) return;
+  const frame = items.find((s) => s.id === screen.instanceOf);
+  if (!frame || frame.parent || frame.hidden || frame.instanceOf) return;
+  const originals = new Set(
+    items.filter((s) => s.parent === frame.id && !s.hidden && !s.instanceOf).map((s) => s.id),
+  );
+  const fields: Partial<ScreenDesign> = {};
+  for (const s of items) {
+    if (s.parent !== screenId || !s.storySlot) continue;
+    const role = s.storySlot.role;
+    if (!s.instanceOf || !originals.has(s.instanceOf) || (fields[role] && fields[role] !== s.instanceOf))
+      return;
+    fields[role] = s.instanceOf;
+  }
+  if (!fields.title || !fields.action) return;
+  return { ...fields, frame: frame.id, title: fields.title, action: fields.action, linked: true };
+}
+
+// These overrides belong to the screen, even after resetting its appearance.
+export function screenOverrides(s: Shape) {
+  const keep = ['text'];
+  if (s.marks?.length || s.overrides?.includes('marks')) keep.push('marks');
+  if (s.kind === 'image') keep.push('source', 'crop');
+  if (s.storySlot?.role === 'index') keep.push('ink');
+  if (s.storySlot?.role === 'accent') keep.push('fill', 'gradient', 'outline');
+  return keep;
+}
+
+export function designLayers(items: readonly Shape[], frame: Shape) {
+  if (frame.kind !== 'frame' || !frame.instanceOf) return [];
+  const sources = descendants(items, [frame.instanceOf]);
+  const copies = descendants(items, [frame.id]);
+  return items.filter((s) => copies.has(s.id) && s.instanceOf && sources.has(s.instanceOf));
+}
+
+/** Reset styles or freeze them on one screen. Never change note roles or unrelated instances. */
+export function editScreenAppearance(board: Board, screenId: string, action: 'reset' | 'detach') {
+  const items = board.get().shapes;
+  const byId = new Map(items.map((s) => [s.id, s]));
+  const frame = byId.get(screenId);
+  if (!frame?.instanceOf || frame.kind !== 'frame') throw Error('Choose a linked screen.');
+  const layers = designLayers(items, frame);
+  const changes: Shape[] = [];
+  for (const s of layers) {
+    if ([s, ...ancestors(s, byId)].some((item) => item.hidden || item.locked))
+      throw Error('Show and unlock the linked layers first.');
+    const keep = screenOverrides(s);
+    if (action === 'detach') changes.push({ ...s, instanceOf: undefined, overrides: undefined });
+    else if (s.overrides?.some((k) => !keep.includes(k))) changes.push({ ...s, overrides: keep });
+  }
+  if (changes.length) board.edit(changes);
+  return changes.length;
+}
+
+function linkedLayer(item: Shape, source: Shape, design: ScreenDesign): Shape {
+  if (!design.linked || source.instanceOf || item.kind === 'wire') return item;
+  return { ...item, instanceOf: source.id, overrides: screenOverrides(item) };
+}
+
+/** Resolve the displayed layout once, excluding source behavior and component bindings. */
 export function prepareScreen(items: readonly Shape[], design: ScreenDesign) {
   const frame = items.find((s) => s.id === design.frame);
   if (!frame || frame.kind !== 'frame' || frame.hidden || frame.parent)
@@ -53,6 +118,13 @@ export function prepareScreen(items: readonly Shape[], design: ScreenDesign) {
   if (design.index !== undefined) binding(design.index, 'text');
   if (design.accent !== undefined) binding(design.accent, 'rect');
   if (design.index === design.title) throw Error('Choose different layers for the title and step number.');
+  if (
+    design.linked &&
+    [root.id, design.title, design.action, design.index, design.accent].some(
+      (id) => id && byId.get(id)?.instanceOf,
+    )
+  )
+    throw Error('Choose original layers for a linked design, or turn off Link appearance.');
   const layers = visible.filter(
     (s) => s.kind !== 'wire' && s.kind !== 'embed' && (s.kind !== 'button' || s.id === action.id),
   );
@@ -149,15 +221,21 @@ export function prepareScreen(items: readonly Shape[], design: ScreenDesign) {
               throw Error(
                 'This design needs more space above the button for branching. Move the button down or choose another frame.',
               );
-            children.push({
-              ...copy,
-              id: i === 0 ? copy.id : uid(),
-              text: slot.text,
-              marks: undefined,
-              to: slot.to,
-              storySlot: slot.storySlot,
-              y,
-            });
+            children.push(
+              linkedLayer(
+                {
+                  ...copy,
+                  id: i === 0 ? copy.id : uid(),
+                  text: slot.text,
+                  marks: undefined,
+                  to: slot.to,
+                  storySlot: slot.storySlot,
+                  y,
+                },
+                action,
+                design,
+              ),
+            );
           }
           continue;
         }
@@ -182,14 +260,14 @@ export function prepareScreen(items: readonly Shape[], design: ScreenDesign) {
             if (role === 'index') copy.ink = slot.ink;
           }
         }
-        children.push(copy);
+        children.push(linkedLayer(copy, byId.get(layer.id)!, design));
       }
       for (const line of links) {
         const from = ids.get(line.from!),
           to = ids.get(line.to!);
         if (from && to) children.push({ ...local(line), id: uid(), from, to, page });
       }
-      return { screen, children: structuredClone(children) };
+      return { screen: linkedLayer(screen, frame, design), children: structuredClone(children) };
     },
   };
 }

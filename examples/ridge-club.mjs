@@ -1,5 +1,6 @@
 // npm run build && node examples/ridge-club.mjs > ridge-club.foldot
-import { Board, shape, wire } from '../dist/index.js';
+// Add --linked to start with four screens and one local type override.
+import { Board, shape, wire, prototypeFromNotes } from '../dist/index.js';
 const ink = '#152e35',
   paper = '#fffdf5',
   teal = '#13594e',
@@ -106,5 +107,34 @@ const board = new Board({
   shapes: items,
   grid: 'dots',
 });
+if (process.argv.includes('--linked')) {
+  const draft = prototypeFromNotes(notes, board.get().shapes, {
+    frame: frame.id,
+    title: 'title',
+    action: 'action',
+    index: 'badge',
+    accent: 'banner',
+    linked: true,
+  });
+  // Make the downloadable example reproducible. Live work should keep the generated IDs.
+  const ids = new Map(draft.map((s, i) => [s.id, 'copy-' + i]));
+  const screens = draft.map((s, i) => ({
+    ...s,
+    id: ids.get(s.id),
+    parent: ids.get(s.parent),
+    to: ids.get(s.to),
+    storyRoot: ids.get(s.storyRoot),
+    z: 100 + i,
+  }));
+  board.edit(screens);
+  const local = screens.find((s) => s.parent === screens[1].id && s.storySlot?.role === 'title');
+  board.update(local.id, { size: 26 });
+  board.update('guide', {
+    text: 'Select a screen title and open Properties → Go to design. Change the original to update the set.',
+  });
+  board.update('hint', {
+    text: 'TRY IT    /    Screen 02 has its own title size. Use Reset appearance on that frame to match the others.',
+  });
+}
 process.stdout.write(JSON.stringify(board.graph(), null, 2) + '\n');
 board.destroy();

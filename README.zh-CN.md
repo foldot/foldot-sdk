@@ -51,6 +51,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [可运行的代码](README.md#use-a-frame-design) · [Ridge Club 示例](examples/ridge-club.mjs)
 
+## 关联屏幕样式
+
+将 `linked: true` 传给 `ScreenDesign`，生成的屏幕即通过已有的 `instanceOf` 关系与属性覆盖跟随样板。默认仍创建独立副本。用 `linkedScreenDesign(items, screenId)` 恢复追加屏幕需要的图层映射。若返回 `undefined`，请让用户重新选择设计。
+
+`editScreenAppearance(board, screenId, 'reset')` 清除该屏局部样式，`'detach'` 则保留当前外观并断开关联。两种操作均返回修改图层数，每次修改可一次撤销。隐藏或锁定的关联图层会阻止整批操作。文字内容、图片、便签配色、布局位置和跳转保留。新增、删除或移动样板图层不会同步改变屏幕结构。用 `node examples/ridge-club.mjs --linked` 可生成四屏示例。
+
+[代码示例](README.md#link-screen-appearance) · [下载画板](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot)
+
 ## 从便签更新原型
 
 在 main 版，`prototypeFromNotes` 的源便签需要存在于同一画板中。用 `prototypeSources(items, frameId)` 查找同组画框，通过各自的 `sourceNote` 获取便签 ID。调用 `reviewPrototype(board, frameId, additionalNoteIds)` 预览差异，最后一个参数可选。检查 changes 后调用 apply()，整次更新只需一次撤销。预览后画板内容发生变化时，需要重新生成预览再提交。[可编译示例](README.md#update-from-notes) · [Island pass](examples/island-pass.mjs)

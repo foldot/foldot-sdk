@@ -1,5 +1,5 @@
 import { NoteChooser, DesignPicker, designFrames } from './design-picker';
-import type { ScreenDesign } from './screen-design';
+import { linkedScreenDesign, type ScreenDesign } from './screen-design';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, X } from 'lucide-react';
 import { firstSheet, type Board } from './model';
@@ -28,7 +28,7 @@ export function StoryReview({
   const [revision, read] = useState(() => board.get());
   const [extra, include] = useState<string[]>([]);
   const options = useMemo(() => designFrames(revision), [revision]);
-  const [design, choose] = useState<ScreenDesign>();
+  const [design, choose] = useState(() => linkedScreenDesign(revision.shapes, frameId));
   const [error, warn] = useState('');
   const stale = revision !== board.get();
   const screens = prototypeSources(revision.shapes, frameId) ?? [];
@@ -53,7 +53,7 @@ export function StoryReview({
   const refresh = () => {
     read(board.get());
     include([]);
-    choose(undefined);
+    choose(linkedScreenDesign(board.get().shapes, frameId));
     warn('');
   };
   function apply() {

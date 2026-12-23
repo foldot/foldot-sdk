@@ -805,6 +805,12 @@
 .pr-play .pr-bar {
   bottom: 16px;
 }
+.pr-stage:is(.pr-tool-select, .pr-tool-pan) .pr-item.pr-frame > span {
+  pointer-events: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .pr-root .pr-item.pr-frame > span {
   white-space: pre;
 }
@@ -3160,7 +3166,7 @@
   background: #194640;
   color: white;
 }
-.pr-root[data-palette-dock] .pr-inspector {
+.pr-root:is([data-palette-dock], [data-design-dock]) .pr-inspector {
   top: auto;
   bottom: 8px;
   max-height: calc(48% - 8px);
@@ -3170,8 +3176,8 @@
   gap: 4px;
 }
 .pr-root[data-palette-dock] .pr-inspector > :not(.pr-selection-colors, header),
-.pr-root[data-palette-dock] .pr-tools,
-.pr-root[data-palette-dock] .pr-zoom {
+.pr-root:is([data-palette-dock], [data-design-dock]) .pr-tools,
+.pr-root:is([data-palette-dock], [data-design-dock]) .pr-zoom {
   display: none;
 }
 .pr-root[data-palette-dock] .pr-palette-rows {
@@ -3194,7 +3200,7 @@
   background: #f3f6f7;
   padding-top: 5px;
 }
-.pr-root[data-palette-dock] .pr-inspector header {
+.pr-root:is([data-palette-dock], [data-design-dock]) .pr-inspector header {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -4433,4 +4439,55 @@
 }
 .pr-guide-matches kbd {
   white-space: nowrap;
+}
+
+.pr-root .pr-story-review label.pr-link-appearance {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  margin-bottom: 4px;
+  color: #152e35;
+  font-weight: 600;
+}
+.pr-link-appearance input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.pr-linked-design {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  background: #f1f8f6;
+  padding: 10px;
+  border-radius: 12px;
+}
+.pr-linked-design strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #075f54;
+}
+.pr-root .pr-inspector .pr-linked-design small {
+  color: #465964;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.pr-root .pr-inspector .pr-linked-design button,
+.pr-root .pr-inspector .pr-linked-design select {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  background: white;
+  width: 100%;
+  border: 1px solid #d5e4e0;
+  color: #17453d;
+  height: 34px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.pr-root .pr-inspector .pr-linked-design button:hover {
+  background: #e2f6f1;
 }

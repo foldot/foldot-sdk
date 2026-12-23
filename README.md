@@ -925,9 +925,45 @@ export const graph = board.graph()
 board.destroy()
 ~~~
 
-The fourth argument of `reviewPrototype` affects only new screens. `additions` is an independent preview of the new frames and layers. Rebuild a stale plan before applying. Each screen gets a snapshot of the visible artwork with independent IDs. Layout positions are resolved, links follow the notes and secondary buttons, widgets, source interactions and component bindings are omitted. Branching needs room above the button. Invalid bindings or a blocked stack throw before editing.
+The fourth argument of `reviewPrototype` affects only new screens. `additions` is an independent preview of the new frames and layers. Rebuild a stale plan before applying. By default, each screen gets a snapshot of the visible artwork with independent IDs. Layout positions are resolved, links follow the notes and secondary buttons, widgets, source interactions and component bindings are omitted. Branching needs room above the button. Invalid bindings or a blocked stack throw before editing.
 
 [Generate Ridge Club](examples/ridge-club.mjs) · [Try it in Canvas](https://github.com/foldot/foldot/blob/main/docs/guide.md#use-a-frame-design)
+
+### Link screen appearance
+
+Pass `linked: true` in a `ScreenDesign` to follow the original layers’ appearance across pages. Leave it out to make independent copies. The links use existing `instanceOf` relations and field overrides in `foldot.board/1`. No additional service or migration is needed.
+
+~~~tsx
+import { Board, shape, prototypeFromNotes, linkedScreenDesign, editScreenAppearance, reviewPrototype } from '@foldot/react'
+
+const a = shape('note', 0, 0, { text: 'Start' })
+const b = shape('note', 240, 0, { text: 'Choose a route' })
+const c = shape('note', 480, 0, { text: 'Reserve' })
+const frame = shape('frame', 900, 0, { width: 360, height: 480 })
+const title = shape('text', 24, 80, { parent: frame.id, width: 312, size: 32 })
+const action = shape('button', 24, 390, { parent: frame.id, width: 312, height: 48 })
+const board = new Board({ version: 1, title: 'Linked screens', shapes: [a, b, c, frame, title, action] })
+const design = { frame: frame.id, title: title.id, action: action.id, linked: true }
+const draft = prototypeFromNotes([a, b], board.get().shapes, design)
+board.edit(draft)
+const first = draft[0].id
+const second = draft[1].id
+const local = draft.find(s => s.parent === second && s.instanceOf === title.id)!
+board.update(local.id, { size: 26 })
+board.update(title.id, { size: 28 })
+const original = linkedScreenDesign(board.get().shapes, first)
+if (original) reviewPrototype(board, first, [c.id], original).apply()
+export const resetCount = editScreenAppearance(board, second, 'reset')
+export const detachedCount = editScreenAppearance(board, second, 'detach')
+export const result = board.graph()
+board.destroy()
+~~~
+
+Changing the original font size updates the first screen. The second keeps 26 until reset. `linkedScreenDesign(items, screenId)` returns the current source IDs for extending a linked prototype. It returns `undefined` when the screen, source or required bindings are unavailable. A missing binding should prompt a new choice.
+
+`editScreenAppearance` returns the number of changed layers. Each call that changes a screen is one undo step. Reset removes local style overrides. Detach freezes the displayed styles. Both preserve text, note colors, placement and navigation. Locked or hidden linked layers prevent the batch. Text and image content, geometry, new or deleted layers and internal connectors stay independent. Use original layers for the title, button and optional bindings. Other existing instances are copied without new links.
+
+[Linked board](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot) · [Generator](examples/ridge-club.mjs) · [Workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#link-screen-appearance)
 
 ### Update from notes
 

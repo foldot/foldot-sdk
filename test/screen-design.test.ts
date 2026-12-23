@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board, shape, wire, fromGraph, toGraph, type Shape } from '../src/model';
 import { prototypeFromNotes, reviewPrototype } from '../src/storyboard';
-import { screenDesign } from '../src/screen-design';
+import { screenDesign, linkedScreenDesign, editScreenAppearance } from '../src/screen-design';
 import { projectScene } from '../src/projection';
 import { prototypeFlow, presentationDocument } from '../src/presentation';
 import { copyFragment, pasteFragment } from '../src/fragment';
-import { duplicatePage } from '../src/pages';
+import { duplicatePage, deletePage } from '../src/pages';
 function sample() {
   const notes = ['Find a trail', 'Choose a date', 'Pay now', 'View receipt'].map((text, i) =>
     shape('note', i * 240, 0, {
@@ -271,4 +271,195 @@ test('screen design respects the custom headline size, existing navigation and a
   assert.equal(saved.find((s) => s.id === action.id)?.text, 'Return to trip planner');
   assert.equal(saved.find((s) => s.id === action.id)?.to, frames[0].id);
   board.destroy();
+});
+
+function linkedSample() {
+  const data = sample();
+  const linked = { ...data.design, linked: true };
+  const screens = prototypeFromNotes(data.notes.slice(0, 3), data.items, linked);
+  data.board.edit(screens);
+  const frames = top(screens);
+  const layer = (i: number, original: Shape) =>
+    data.board.get().shapes.find((s) => s.parent === frames[i].id && s.instanceOf === original.id)!;
+  const find = (id: string) => data.board.get().shapes.find((s) => s.id === id)!;
+  return { ...data, linked, frames, layer, find };
+}
+
+test('linked screen appearance follows original artwork while preserving each note, label, position and destination', () => {
+  const { board, notes, frame, frames, title, button, band, count, layer, find, linked } = linkedSample();
+  assert.deepEqual(linkedScreenDesign(board.get().shapes, frames[1].id), linked);
+  const changedHeading = layer(0, title);
+  board.update(changedHeading.id, { size: 41, x: 44, text: 'A custom trip' });
+  const before = board.graph();
+  board.edit([
+    { ...find(frame.id), fill: '#edfafa', radius: 24, text: 'New design' },
+    {
+      ...find(title.id),
+      text: 'Example only',
+      marks: undefined,
+      size: 30,
+      font: 'Helvetica',
+      ink: '#23559d',
+      x: 200,
+    },
+    { ...find(button.id), text: 'Example button', fill: '#923dde', radius: 8 },
+    { ...find(band.id), fill: '#ffaacc', radius: 18 },
+    { ...find(count.id), ink: '#aa1345', size: 24 },
+  ]);
+  assert.equal(layer(0, title).size, 41);
+  assert.equal(layer(0, title).x, 44);
+  assert.equal(layer(0, title).text, 'A custom trip');
+  assert.equal(layer(0, title).font, 'Helvetica');
+  for (const [i, f] of frames.entries()) {
+    assert.equal(find(f.id).radius, 24);
+    assert.equal(find(f.id).text, f.text);
+    assert.equal(layer(i, button).fill, '#923dde');
+    assert.equal(layer(i, button).radius, 8);
+    assert.equal(layer(i, button).to, frames[(i + 1) % 3].id);
+    assert.equal(layer(i, count).ink, notes[i].ink);
+    assert.equal(layer(i, count).size, 24);
+    assert.equal(layer(i, band).fill, notes[i].fill);
+    assert.equal(layer(i, band).radius, 18);
+    assert.equal(layer(i, title).ink, '#23559d');
+    if (i) {
+      assert.equal(layer(i, title).size, 30);
+      assert.equal(layer(i, title).x, title.x);
+      assert.equal(layer(i, title).text, notes[i].text);
+    }
+  }
+  const after = board.graph();
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.deepEqual(board.graph(), after);
+  const saved = new Board(fromGraph(after));
+  assert.deepEqual(saved.graph(), after);
+  saved.update(button.id, { fill: '#09675a' });
+  assert.equal(saved.get().shapes.find((s) => s.id === layer(0, button).id)?.fill, '#09675a');
+  const playback = presentationDocument(saved.get(), 'first', frames[0].id, 'flow');
+  assert.doesNotMatch(
+    JSON.stringify(toGraph(playback.data)),
+    /instanceOf|storySlot|Example only|New design|Example button|overrides/,
+  );
+  saved.destroy();
+  board.destroy();
+});
+
+test('linked screen resets or detaches in one undo step without touching custom text or other screens', () => {
+  const { board, notes, frames, frame, title, button, layer, band, find } = linkedSample();
+  const f = frames[0].id;
+  board.update(layer(0, title).id, { size: 48, text: 'My trip' });
+  board.update(layer(0, button).id, { radius: 3, text: 'Custom CTA' });
+  board.update(f, { fill: '#bb44ee' });
+  const before = board.graph();
+  assert.equal(editScreenAppearance(board, f, 'reset'), 3);
+  assert.equal(layer(0, title).text, 'My trip');
+  assert.equal(layer(0, title).size, title.size);
+  assert.equal(layer(0, button).text, 'Custom CTA');
+  assert.equal(layer(0, button).radius, button.radius);
+  assert.equal(layer(0, band).fill, notes[0].fill);
+  assert.equal(find(f).text, 'Screen 01');
+  assert.equal(find(f).fill, frame.fill);
+  const cleared = board.graph();
+  assert.equal(editScreenAppearance(board, f, 'reset'), 0);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.deepEqual(board.graph(), cleared);
+  const saved = layer(0, button);
+  assert.ok(editScreenAppearance(board, f, 'detach') >= 6);
+  assert.equal(find(saved.id).instanceOf, undefined);
+  assert.equal(find(saved.id).fill, button.fill);
+  assert.equal(find(f).instanceOf, undefined);
+  assert.equal(find(f).sourceNote, notes[0].id);
+  assert.equal(linkedScreenDesign(board.get().shapes, f), undefined);
+  board.undo();
+  assert.deepEqual(board.graph(), cleared);
+  board.redo();
+  board.update(button.id, { radius: 17 });
+  assert.equal(find(saved.id).radius, button.radius);
+  assert.equal(layer(1, button).radius, 17);
+  board.destroy();
+});
+
+test('linked screen updates local note fields and extends a flow while retaining links through a snapshot', () => {
+  const { board, frames, button, title, band, count, notes, find, layer, linked } = linkedSample();
+  board.update(notes[1].id, { text: 'Select a month', fill: '#66dd33', ink: '#123456' });
+  const old = layer(2, button);
+  const plan = reviewPrototype(board, frames[0].id, [notes[3].id], linked);
+  assert.ok(plan.count >= 4);
+  plan.apply();
+  assert.equal(layer(1, title).text, 'Select a month');
+  assert.equal(layer(1, band).fill, '#66dd33');
+  assert.equal(layer(1, count).ink, '#123456');
+  assert.equal(find(band.id).fill, band.fill);
+  assert.equal(find(old.id).to, plan.frames[3]);
+  assert.equal(find(old.id).text, notes[3].text);
+  assert.equal(find(old.id).instanceOf, button.id);
+  assert.deepEqual(linkedScreenDesign(board.get().shapes, plan.frames[3]), linked);
+  const copy = new Board(board.snapshot());
+  assert.equal(reviewPrototype(copy, plan.frames[3]).count, 0);
+  assert.equal(prototypeFlow(copy.get().shapes, frames[0].id)?.screens.length, 4);
+  copy.update(button.id, { radius: 4 });
+  assert.equal(copy.get().shapes.filter((s) => s.instanceOf === button.id && s.radius === 4).length, 4);
+  assert.throws(
+    () =>
+      prototypeFromNotes(notes, board.get().shapes, {
+        ...screenDesign(board.get().shapes, frames[0].id)!,
+        linked: true,
+      }),
+    /original/,
+  );
+  copy.destroy();
+  board.destroy();
+});
+
+test('linked screen handles source removal, page duplication, protected layers and portable clipboard snapshots', () => {
+  const { board, frames, title, button, frame, find, layer } = linkedSample();
+  const first = frames[0].id;
+  board.update(layer(0, title).id, { locked: true });
+  const locked = board.graph();
+  assert.throws(() => editScreenAppearance(board, first, 'detach'), /unlock/);
+  assert.deepEqual(board.graph(), locked);
+  board.undo();
+  const page = duplicatePage(board, 'first');
+  assert.equal(board.query({ page: page.id }).filter((s) => s.instanceOf === frame.id).length, 3);
+  const detached = pasteFragment(copyFragment(board.get().shapes, [first]));
+  assert.ok(detached.every((s) => !s.instanceOf && !s.storySlot));
+  board.update(button.id, { radius: 7 });
+  const frozen = layer(0, button);
+  const before = board.graph();
+  deletePage(board, 'source');
+  assert.equal(find(frozen.id).radius, 7);
+  assert.equal(find(frozen.id).instanceOf, undefined);
+  assert.equal(find(first).instanceOf, undefined);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.destroy();
+});
+
+test('linked appearance merges a concurrent override with a source change and does not transmit a source label', () => {
+  const { board, frames, title, button, layer, find } = linkedSample();
+  const peer = new Board(board.snapshot());
+  const local = layer(0, title).id;
+  board.update(local, { size: 35 });
+  peer.update(title.id, { size: 22, ink: '#123456', text: 'Private draft', marks: undefined });
+  peer.update(button.id, { text: 'Draft action' });
+  board.merge(peer.snapshot());
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  assert.equal(find(local).size, 35);
+  assert.equal(find(local).ink, '#123456');
+  assert.equal(layer(1, title).size, 22);
+  const payload = presentationDocument(board.get(), 'first', frames[0].id, 'flow');
+  assert.doesNotMatch(
+    JSON.stringify(toGraph(payload.data)),
+    /Private draft|Draft action|instanceOf|storySlot|overrides/,
+  );
+  board.undo();
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  assert.equal(find(local).size, 22);
+  board.destroy();
+  peer.destroy();
 });

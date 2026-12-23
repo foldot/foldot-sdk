@@ -221,12 +221,23 @@ export function reviewPrototype(
   const edits: Shape[] = [];
   const removed: string[] = [];
   const references = new Set<string>();
+  const parents = new Map<string, string>();
   for (const s of base.shapes) {
+    if (s.parent) parents.set(s.id, s.parent);
     for (const id of [s.anchor, s.to, s.condition?.otherwise, s.from, s.instanceOf])
       if (id) references.add(id);
   }
-  const canEdit = (s: Shape) =>
-    !s.locked && !s.hidden && !s.library && !s.instanceOf && !s.component && !s.displayVariable;
+  const canEdit = (s: Shape) => {
+    if (s.locked || s.hidden || s.library || s.component || s.displayVariable) return false;
+    if (!s.instanceOf) return true;
+    // The local note fields are writable even when the appearance is inherited.
+    const source = s.parent && byId.get(s.parent)?.instanceOf;
+    return (
+      !!source &&
+      parents.get(s.instanceOf) === source &&
+      !!s.overrides?.includes(s.storySlot?.role === 'accent' ? 'fill' : 'text')
+    );
+  };
   let nextZ = items.reduce((z, s) => Math.max(z, s.z), Date.now()) + 1;
   // Fill a free space to the right of an existing row before adding
   // a new row. A return link below the row should not cut through a frame.
@@ -318,6 +329,7 @@ export function reviewPrototype(
         storySlot: next,
         ...(paint ? { fill: next.value } : { text: next.value }),
         ...(next.role === 'title' &&
+          !old.instanceOf &&
           old.x === 24 &&
           old.y === 154 &&
           old.width === 272 &&

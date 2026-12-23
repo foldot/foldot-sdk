@@ -148,13 +148,25 @@ export function DesignPicker({
                 </label>
               );
             })}
+          {design && (
+            <label className="pr-link-appearance">
+              <input
+                type="checkbox"
+                checked={!!design.linked}
+                onChange={(e) => choose({ ...design, linked: e.target.checked })}
+              />
+              Link appearance
+            </label>
+          )}
         </div>
         {design && !!preview?.length && <ScreenPreview items={preview} />}
       </div>
       {design && (
         <p className="pr-design-hint">
-          Visible artwork and text become editable copies. Check each preview for content to remove. Only the
-          chosen button is reused. Links come from the notes.
+          {design.linked
+            ? 'Colors, typography and corners follow the original layers. Text, positions, images and note colors stay local. Existing instances are copied.'
+            : 'Make independent copies of visible artwork and text. Check the preview for content to remove.'}{' '}
+          Only the chosen button is reused. Links come from the notes.
         </p>
       )}
     </>

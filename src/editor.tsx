@@ -1,3 +1,4 @@
+import { editScreenAppearance } from './screen-design';
 import { DesignDialog } from './design-picker';
 import { canStartWire, ConnectionHandles, nearestPort, type Snap, type WireDrag } from './connection-handles';
 import { connectionSides, samePort, wireTips, type ConnectionSide, type ConnectionPort } from './contract';
@@ -836,8 +837,14 @@ export function Foldot({
   );
   // Paint drafts only in the canvas. Selection, exports and collaboration keep the committed scene.
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const docked =
-    paletteOpen && panel === 'properties' && size.width < 680 && size.height >= 560 && !following;
+  const phoneInspector = panel === 'properties' && size.width < 680 && size.height >= 560 && !following;
+  const designFocus = useMemo(() => {
+    if (!phoneInspector || !only || paletteOpen) return;
+    const frame = ancestors(only, ids).at(-1) ?? only;
+    if (frame.kind === 'frame' && (frame.instanceOf || all.shapes.some((s) => s.instanceOf === frame.id)))
+      return frame;
+  }, [phoneInspector, only, ids, all, paletteOpen]);
+  const docked = phoneInspector && (paletteOpen || !!designFocus);
   const [colorPreview, previewColors] = useState<ReadonlyMap<string, Shape>>();
   const painted = useMemo(() => {
     if (!colorPreview) return batchSelection;
@@ -939,7 +946,7 @@ export function Foldot({
   // Fit the artwork above a phone sheet or beside the desktop palette.
   // Keep visible neighboring frames for comparison when they fit at a similar zoom.
   useLayoutEffect(() => {
-    if (!paletteOpen || panel !== 'properties' || following || !pickedScene.length) return;
+    if ((!paletteOpen && !designFocus) || panel !== 'properties' || following || !pickedScene.length) return;
     const width = docked ? size.width : size.width - 288;
     const height = docked ? size.height * 0.52 : size.height - 76;
     if (width < 220 || height < 180) return;
@@ -955,7 +962,7 @@ export function Foldot({
       visibleArt.includes(pickedScene[0]) &&
       neighbors.width * z * 0.75 < available &&
       neighbors.height * z * 0.75 < room;
-    const bounds = useContext ? neighbors : limits;
+    const bounds = designFocus ? canvasOverviewBounds([designFocus]) : useContext ? neighbors : limits;
     const scale = Math.max(0.01, Math.min(docked ? 1.25 : z, available / bounds.width, room / bounds.height));
     const fit = {
       scrollX: (left + available / 2) / scale - bounds.x - bounds.width / 2,
@@ -964,7 +971,7 @@ export function Foldot({
     };
     camera(fit);
     return () => camera((current) => (current === fit ? cam : current));
-  }, [paletteOpen, docked, size.width, size.height, following]);
+  }, [paletteOpen, docked, designFocus?.id, size.width, size.height, following]);
   const layoutTarget =
     panel === 'properties' &&
     only?.kind === 'frame' &&
@@ -3461,7 +3468,8 @@ export function Foldot({
     <div
       className="pr-root"
       data-density={density}
-      data-palette-dock={docked || undefined}
+      data-palette-dock={(docked && paletteOpen) || undefined}
+      data-design-dock={designFocus ? true : undefined}
       data-focus-mode={!interfaceVisible || undefined}
       tabIndex={0}
       ref={root}
@@ -4706,6 +4714,28 @@ export function Foldot({
             { label: 'Pen settings', run: toggle('path') },
             { label: 'Create prototype', disabled: !canPrototype(picked), run: createPrototype },
             { label: 'Use frame design', hint: 'Shift H', disabled: !canDesign, run: openDesign },
+            ...(only?.instanceOf
+              ? [
+                  {
+                    label: 'Go to design',
+                    run: () => {
+                      if (!reveal(only.instanceOf!)) tell('Show the design layer first.');
+                    },
+                  },
+                  ...(only.kind === 'frame'
+                    ? (['reset', 'detach'] as const).map((action) => ({
+                        label: action === 'reset' ? 'Reset appearance' : 'Detach design',
+                        run: () => {
+                          try {
+                            editScreenAppearance(board, only.id, action);
+                          } catch {
+                            tell('Show and unlock the linked layers first.');
+                          }
+                        },
+                      }))
+                    : []),
+                ]
+              : []),
             { label: 'Update from notes', hint: 'Shift F', disabled: !storyFrame, run: reviewFromNotes },
             { label: 'Select source notes', disabled: !storyFrame, run: selectSourceNotes },
             {
@@ -5380,6 +5410,7 @@ export function Foldot({
       )}
       {picked.length > 0 &&
         !paletteOpen &&
+        !designFocus &&
         !port &&
         ['select', 'pan'].includes(tool) &&
         !menu &&

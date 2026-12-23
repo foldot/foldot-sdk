@@ -28,7 +28,8 @@ import { projectScene } from './projection';
 import { frameLayout, frameInsets } from './frame-layout';
 import { type Board, type Shape } from './model';
 import { useState, type ReactNode } from 'react';
-import { X, Copy, Unlink, RotateCcw } from 'lucide-react';
+import { X, Copy, Unlink, RotateCcw, Link2, ArrowUpRight } from 'lucide-react';
+import { designLayers, screenOverrides, editScreenAppearance } from './screen-design';
 export type Extension = {
   picture?: (item: Shape) => Shape[];
   label: string;
@@ -201,6 +202,32 @@ export function Inspector({
     !['line', 'arrow', 'path', 'wire', 'comment'].includes(s.kind);
   const canHug = s.kind === 'frame' && !!s.layout && s.layout !== 'free';
   const free = (!parent?.layout || parent.layout === 'free') && selection.every((v) => v.parent === s.parent);
+  const frame = ancestors(s, index).at(-1) ?? s;
+  const design = frame.instanceOf && frame.kind === 'frame' ? index.get(frame.instanceOf) : undefined;
+  const layers = design && selection.length === 1 ? designLayers(board.get().shapes, frame) : [];
+  const linked = layers.some((layer) => layer.id === s.id);
+  const localChanges = layers.filter((layer) =>
+    layer.overrides?.some((k) => !screenOverrides(layer).includes(k)),
+  ).length;
+  const protectedLayer = layers.some((s) =>
+    [s, ...ancestors(s, index)].some((item) => item.hidden || item.locked),
+  );
+  const screens =
+    selection.length === 1 && !design && frame.kind === 'frame'
+      ? board
+          .get()
+          .shapes.filter(
+            (item) => item.kind === 'frame' && !item.hidden && !item.parent && item.instanceOf === frame.id,
+          )
+      : [];
+  const resetFields = (item: Shape) => {
+    const parent = ancestors(item, index).at(-1) ?? item;
+    if (parent.kind !== 'frame' || !parent.instanceOf || !item.instanceOf) return [];
+    const original = index.get(item.instanceOf);
+    return original && (ancestors(original, index).at(-1) ?? original).id === parent.instanceOf
+      ? screenOverrides(item)
+      : [];
+  };
   const source = s.instanceOf ? index.get(s.instanceOf) : undefined;
   const alternatives = s.instanceOf
     ? componentLibrary(board).filter(
@@ -225,6 +252,63 @@ export function Inspector({
           <button onClick={openDesign} title="Use frame design · Shift H">
             Use frame design
           </button>
+        </div>
+      )}
+      {linked && design && (
+        <div className="pr-linked-design">
+          <strong>
+            <Link2 size={16} /> Linked appearance
+          </strong>
+          <small>
+            {design.text || 'Untitled frame'} · {layers.length} layers
+          </small>
+          <button onClick={() => revealVariant(s.instanceOf!)} disabled={design.hidden || source?.hidden}>
+            Go to design <ArrowUpRight />
+          </button>
+          {s === frame && !locked && (
+            <>
+              <button
+                disabled={!localChanges || protectedLayer}
+                onClick={() => editScreenAppearance(board, frame.id, 'reset')}
+              >
+                <RotateCcw /> Reset appearance{localChanges ? ' (' + localChanges + ')' : ''}
+              </button>
+              <button
+                disabled={protectedLayer}
+                onClick={() => editScreenAppearance(board, frame.id, 'detach')}
+              >
+                <Unlink /> Detach design
+              </button>
+              <small>
+                {protectedLayer
+                  ? 'Show and unlock all linked layers to reset or detach.'
+                  : 'Applies to this screen. Text, note colors and links stay in place.'}
+              </small>
+            </>
+          )}
+        </div>
+      )}
+      {!!screens.length && (
+        <div className="pr-linked-design">
+          <strong>
+            <Link2 size={16} />{' '}
+            {screens.length === 1 ? '1 linked screen' : screens.length + ' linked screens'}
+          </strong>
+          <select
+            aria-label="Go to linked screen"
+            value=""
+            onChange={(e) => {
+              if (e.target.value) revealVariant(e.target.value);
+            }}
+          >
+            <option value="">Go to linked screen…</option>
+            {screens.map((item, i) => (
+              <option key={item.id} value={item.id}>
+                {(board.get().pages ?? [firstSheet]).find((p) => p.id === (item.page ?? firstSheet.id))?.name}{' '}
+                / {item.text || 'Screen'} · {i + 1}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       {reviewStory && (
@@ -287,9 +371,13 @@ export function Inspector({
                 Save as component group
               </button>
             ))}
-          {selection.every((item) => item.instanceOf) && (
+          {selection.every((item) => item.instanceOf && item.kind !== 'frame') && (
             <>
-              <button onClick={() => board.edit(selection.map((item) => ({ ...item, overrides: [] })))}>
+              <button
+                onClick={() =>
+                  board.edit(selection.map((item) => ({ ...item, overrides: resetFields(item) })))
+                }
+              >
                 Reset selected overrides
               </button>
               <button
@@ -956,8 +1044,8 @@ export function Inspector({
                       </select>
                     </label>
                   )}
-                  <button onClick={() => reveal(s.instanceOf!)}>Go to main component</button>
-                  <button onClick={() => update({ overrides: [] })}>
+                  {!linked && <button onClick={() => reveal(s.instanceOf!)}>Go to main component</button>}
+                  <button onClick={() => update({ overrides: resetFields(s) })}>
                     <RotateCcw />
                     Reset overrides
                   </button>
