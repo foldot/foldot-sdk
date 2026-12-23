@@ -1,3 +1,4 @@
+import { ScreenFinder } from './screen-finder';
 import { useInterfaceTheme, type InterfaceTheme } from './theme';
 import { autoRouting, obstacleIndex, type Obstacles } from './obstacles';
 import { ArrowMarker, DiagramLine } from './visual';
@@ -8,6 +9,7 @@ import { ScrollOffset, Screen, playbackSize, type Visit, type Positions } from '
 import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ValueField } from './value-field';
 import {
+  Search,
   SlidersHorizontal,
   ArrowLeft,
   ArrowRight,
@@ -122,6 +124,7 @@ function Playback({
   const positions = useRef<Positions>(new WeakMap());
   const [trail, set] = useState<Visit[]>([{ id: initial ?? frames[0]?.id }]);
   const [hints, toggle] = useState(false);
+  const [finding, find] = useState(false);
   const [inspecting, inspect] = useState(false);
   const controls = !!inspectVariables && !!variables?.length;
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -179,6 +182,12 @@ function Playback({
   function jump(id: string) {
     if (depth) layer([]);
     if (id !== page?.id) set((history) => [...history.slice(-199), { id }]);
+  }
+  const compactSearch = frames.length > 8 && size.width < 376;
+  function restart() {
+    layer([]);
+    write(new Map());
+    set([{ id: initial && byId.has(initial) ? initial : frames[0].id }]);
   }
   function step(delta: number) {
     jump(frames[(index + delta + frames.length) % frames.length].id);
@@ -535,6 +544,19 @@ function Playback({
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (
+          !e.nativeEvent.isComposing &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey &&
+          e.key.toLowerCase() === 'g' &&
+          !(e.target as HTMLElement).matches('input,textarea,select,[contenteditable]') &&
+          frames.length > 1
+        ) {
+          e.preventDefault();
+          find(true);
+          return;
+        }
         if (e.key === 'Escape') {
           e.preventDefault();
           if (testing) closePanel();
@@ -672,27 +694,52 @@ function Playback({
             );
           })}
         </div>
-        <div className="pr-bar" role="toolbar" aria-label="Playback">
+        {finding && (
+          <ScreenFinder
+            frames={frames}
+            scene={scene}
+            index={index}
+            choose={(i) => jump(frames[i].id)}
+            restart={compactSearch ? restart : undefined}
+            close={() => find(false)}
+          />
+        )}
+        <div
+          className="pr-bar"
+          role="toolbar"
+          aria-label="Playback"
+          data-long-flow={frames.length > 8 || undefined}
+        >
           <Btn label="Back" disabled={!depth && trail.length < 2} run={back}>
             <Undo2 />
           </Btn>
-          <Btn
-            label="Restart prototype"
-            run={() => {
-              layer([]);
-              write(new Map());
-              set([{ id: initial && byId.has(initial) ? initial : frames[0].id }]);
-            }}
-          >
-            <RotateCcw />
-          </Btn>
+          {!compactSearch && (
+            <Btn label="Restart prototype" run={restart}>
+              <RotateCcw />
+            </Btn>
+          )}
           <Btn label="Previous" run={() => step(-1)}>
             <ArrowLeft />
           </Btn>
-          <span aria-live="polite">
-            {depth ? byId.get(active[depth - 1].id)?.text || 'Overlay' : page.text} · {index + 1} /{' '}
-            {frames.length}
-          </span>
+          {frames.length > 8 ? (
+            <button
+              type="button"
+              className="pr-screen-search"
+              aria-label="Go to screen"
+              title="Go to screen · G"
+              onClick={() => find(true)}
+            >
+              <Search aria-hidden="true" />
+              <span aria-live="polite">
+                {index + 1} / {frames.length}
+              </span>
+            </button>
+          ) : (
+            <span aria-live="polite">
+              {depth ? byId.get(active[depth - 1].id)?.text || 'Overlay' : page.text} · {index + 1} /{' '}
+              {frames.length}
+            </span>
+          )}
           <Btn label="Next" run={() => step(1)}>
             <ArrowRight />
           </Btn>

@@ -135,7 +135,7 @@ test('prototype from flow ignores hidden wires, reports inaccessible destination
     assert.throws(() => planFlowPrototype(board, 'draft'), /Choose/);
   }
 });
-test('prototype from flow rejects a stale draft, refuses more than twelve reachable steps and keeps a smaller explicit selection', () => {
+test('prototype from flow rejects a stale draft, follows more than twelve reachable steps and keeps a smaller explicit selection', () => {
   const nodes = Array.from({ length: 13 }, (_, i) =>
     shape('rect', 250 * i, 0, { id: 's' + i, text: 'Part ' + i, z: i }),
   );
@@ -144,7 +144,7 @@ test('prototype from flow rejects a stale draft, refuses more than twelve reacha
     title: 'Sequence',
     shapes: [...nodes, ...nodes.slice(1).map((s, i) => wire(nodes[i], s))],
   });
-  assert.throws(() => planFlowPrototype(board, 's0'), /12/);
+  assert.equal(planFlowPrototype(board, 's0').sources.length, 13);
   assert.equal(board.canUndo(), false);
   const plan = planFlowPrototype(board, 's1');
   assert.equal(plan.sources.length, 12);

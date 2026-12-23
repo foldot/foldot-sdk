@@ -9,6 +9,7 @@ type Source = {
   };
 };
 
+export const maxBoardShapes = 50000;
 export const kinds = [
   'frame',
   'rect',
@@ -209,7 +210,12 @@ function validStorySlot(slot: StorySlot, kind: Kind) {
     case 'action':
       return kind === 'button' && slot.value.length <= 50;
     case 'index':
-      return kind === 'text' && /^[0-9]{2}$/.test(slot.value) && color(slot.ink);
+      return (
+        kind === 'text' &&
+        /^(?:[0-9]{2}|[1-9][0-9]{2,4})$/.test(slot.value) &&
+        Number(slot.value) <= maxBoardShapes &&
+        color(slot.ink)
+      );
     case 'accent':
       return kind === 'rect' && color(slot.value);
     default:
@@ -623,7 +629,7 @@ export function validate(data: DocumentData) {
     data.version !== 1 ||
     typeof data.title !== 'string' ||
     !Array.isArray(data.shapes) ||
-    data.shapes.length > 50000
+    data.shapes.length > maxBoardShapes
   )
     throw Error('Unsupported board');
   if (

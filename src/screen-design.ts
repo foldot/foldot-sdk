@@ -280,6 +280,7 @@ export function prepareScreen(items: readonly Shape[], design: ScreenDesign) {
   return {
     width: root.width,
     height: root.height,
+    layerCount: snapshot.length,
     build(target: Shape, slots: Shape[]) {
       const ids = new Map(snapshot.map((s) => [s.id, s.id === root.id ? target.id : uid()]));
       const actions = slots.filter((s) => s.storySlot?.role === 'action');

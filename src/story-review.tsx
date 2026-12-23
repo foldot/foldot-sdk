@@ -52,7 +52,7 @@ export function StoryReview({
   }, [revision, extra, board, frameId, design]);
   const plan = preview.plan;
   const connected = plan?.connected ?? [];
-  const fits = screens.length + extra.length + connected.length <= 12;
+
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showModal();
@@ -113,22 +113,19 @@ export function StoryReview({
                   {connected.length === 1
                     ? '1 connected step has no screen.'
                     : connected.length + ' connected steps have no screens.'}
-                  {!fits && ' A prototype can have up to 12 screens. Include fewer steps if there is room.'}
                 </p>
-                {fits && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      include([...extra, ...connected]);
-                      warn('');
-                    }}
-                  >
-                    Include connected steps
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    include([...extra, ...connected]);
+                    warn('');
+                  }}
+                >
+                  Include connected steps
+                </button>
               </div>
             )}
-            {!!candidates.length && screens.length < 12 && (
+            {!!candidates.length && (
               <NoteChooser
                 candidates={candidates}
                 selected={extra}

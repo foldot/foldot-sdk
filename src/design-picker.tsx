@@ -1,5 +1,6 @@
+import { ScreenFinder, screenTitles } from './screen-finder';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Plus, PanelsTopLeft, X, Route, ArrowRight, RotateCcw } from 'lucide-react';
+import { Search, Plus, PanelsTopLeft, X, Route, ArrowRight, RotateCcw } from 'lucide-react';
 import { firstSheet, type Board, type Shape, type DocumentData } from './model';
 import { screenDesign, type ScreenDesign } from './screen-design';
 import {
@@ -46,21 +47,46 @@ function ScreenPreview({
   outline?: boolean;
 }) {
   const [step, choose] = useState(0);
-  const frames = items.filter((s) => s.kind === 'frame' && !s.parent);
+  const [finding, find] = useState(false);
+  const frames = useMemo(() => items.filter((s) => s.kind === 'frame' && !s.parent), [items]);
+  const titles = useMemo(() => screenTitles(frames, items), [frames, items]);
+  const positions = useMemo(() => new Map(frames.map((s, i) => [s.id, i])), [frames]);
+  const scene = useMemo(() => projectScene(items), [items]);
   const index = Math.min(step, frames.length - 1);
   const current = frames[index];
   const url = useMemo(() => {
     if (!current) return;
-    const layers = frameScene(projectScene(items), current).map((s) =>
+    const layers = frameScene(scene, current).map((s) =>
       s.kind === 'wire' ? s : { ...s, to: undefined, interaction: undefined, condition: undefined },
     );
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(vector(layers, current).svg);
-  }, [items, current]);
+  }, [scene, current]);
 
   const actions = items.filter((s) => s.parent === current?.id && s.storySlot?.role === 'action' && s.to);
-  const heading = (frame: Shape) =>
-    items.find((s) => s.parent === frame.id && s.storySlot?.role === 'title')?.text;
-  const title = current && heading(current);
+  const title = titles[index];
+  const long = frames.length > 8;
+  const offset = long ? Math.floor(index / 8) * 8 : 0;
+  const block = frames.slice(offset, offset + 8);
+  const jump = long && (
+    <button type="button" className="pr-screen-search" aria-label="Go to screen" onClick={() => find(true)}>
+      <Search aria-hidden="true" /> Go to screen{' '}
+      <b>
+        {index + 1} / {frames.length}
+      </b>
+    </button>
+  );
+  const steps = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = steps.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (!nav || !active) return;
+    const r = active.getBoundingClientRect(),
+      box = nav.getBoundingClientRect();
+    if (r.left < box.left || r.right > box.right)
+      nav.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
+    if (r.top < box.top || r.bottom > box.bottom)
+      nav.scrollTop += r.top - box.top - (box.height - r.height) / 2;
+  }, [index]);
   const links = useRef<HTMLDivElement>(null);
   const follow = useRef(false);
   useLayoutEffect(() => {
@@ -72,86 +98,98 @@ function ScreenPreview({
   }, [index]);
   if (!current) return null;
   return (
-    <div className="pr-design-preview" data-outline={outline || undefined}>
-      {outline && (
-        <nav aria-label="Flow steps">
-          {frames.map((s, i) => (
-            <button
-              type="button"
-              key={s.id}
-              aria-label={'Preview ' + s.text + ' ' + heading(s)}
-              aria-pressed={i === index}
-              onClick={() => choose(i)}
-            >
-              <b>{String(i + 1).padStart(2, '0')}</b>
-              <span>{heading(s)}</span>
-            </button>
-          ))}
-        </nav>
+    <>
+      {finding && (
+        <ScreenFinder frames={frames} scene={items} index={index} choose={choose} close={() => find(false)} />
       )}
-      <div className="pr-preview-content">
-        {interactive && (
-          <strong role="status">
-            {current.text} · {title}
-          </strong>
+      <div className="pr-design-preview" data-outline={outline || undefined}>
+        {outline && (
+          <div className="pr-screen-steps">
+            {jump}
+            <nav ref={steps} aria-label="Flow steps">
+              {block.map((s, j) => {
+                const i = j + offset;
+                return (
+                  <button
+                    type="button"
+                    key={s.id}
+                    aria-label={'Preview ' + s.text + ' ' + titles[i]}
+                    aria-pressed={i === index}
+                    onClick={() => choose(i)}
+                  >
+                    <b>{String(i + 1).padStart(2, '0')}</b>
+                    <span>{titles[i]}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
         )}
-        <img
-          alt={'Preview of ' + current.text}
-          src={url}
-          onClick={
-            interactive
-              ? (event) => {
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  const x = ((event.clientX - rect.left) * current.width) / rect.width;
-                  const y = ((event.clientY - rect.top) * current.height) / rect.height;
-                  const hit = actions.find(
-                    (a) => x >= a.x && x <= a.x + a.width && y >= a.y && y <= a.y + a.height,
-                  );
-                  const dest = hit && frames.findIndex((f) => f.id === hit.to);
-                  if (dest !== undefined && dest >= 0) choose(dest);
-                }
-              : undefined
-          }
-        />
-        {interactive && (
-          <div ref={links} className="pr-preview-links" role="group" aria-label="Try a branch">
-            {actions.map((action) => {
-              const dest = frames.findIndex((f) => f.id === action.to);
-              if (dest < 0) return null;
-              return (
+        <div className="pr-preview-content">
+          {interactive && (
+            <strong role="status">
+              {current.text} · {title}
+            </strong>
+          )}
+          <img
+            alt={'Preview of ' + current.text}
+            src={url}
+            onClick={
+              interactive
+                ? (event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const x = ((event.clientX - rect.left) * current.width) / rect.width;
+                    const y = ((event.clientY - rect.top) * current.height) / rect.height;
+                    const hit = actions.find(
+                      (a) => x >= a.x && x <= a.x + a.width && y >= a.y && y <= a.y + a.height,
+                    );
+                    const dest = hit && positions.get(hit.to!);
+                    if (dest !== undefined && dest >= 0) choose(dest);
+                  }
+                : undefined
+            }
+          />
+          {interactive && (
+            <div ref={links} className="pr-preview-links" role="group" aria-label="Try a branch">
+              {actions.map((action) => {
+                const dest = positions.get(action.to!);
+                if (dest === undefined) return null;
+                return (
+                  <button
+                    type="button"
+                    key={action.id}
+                    title={frames[dest].text}
+                    onClick={() => {
+                      follow.current = true;
+                      choose(dest);
+                    }}
+                  >
+                    <span>{action.text}</span>
+                    {dest === 0 ? <RotateCcw /> : <ArrowRight />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {!outline && jump}
+          {!outline && frames.length > 1 && !long && (
+            <div role="group" aria-label="Preview screens">
+              {frames.map((s, i) => (
                 <button
                   type="button"
-                  key={action.id}
-                  title={frames[dest].text}
-                  onClick={() => {
-                    follow.current = true;
-                    choose(dest);
-                  }}
+                  aria-pressed={i === index}
+                  key={s.id}
+                  onClick={() => choose(i)}
+                  aria-label={'Preview ' + s.text}
                 >
-                  <span>{action.text}</span>
-                  {dest === 0 ? <RotateCcw /> : <ArrowRight />}
+                  {s.text.replace(/^Screen /, '')}
                 </button>
-              );
-            })}
-          </div>
-        )}
-        {!outline && frames.length > 1 && (
-          <div role="group" aria-label="Preview screens">
-            {frames.map((s, i) => (
-              <button
-                type="button"
-                aria-pressed={i === index}
-                key={s.id}
-                onClick={() => choose(i)}
-                aria-label={'Preview ' + s.text}
-              >
-                {s.text.replace(/^Screen /, '')}
-              </button>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -301,13 +339,24 @@ export function NoteChooser({
 }) {
   const [open, toggle] = useState(!existing && selected.length < 2);
   const [filter, show] = useState('');
+  const [query, search] = useState('');
+  const [page, go] = useState(0);
+  const pageSize = 12;
+  const checked = useMemo(() => new Set(selected), [selected]);
   const paths = useMemo(() => {
     const names = new Map<string, string>();
     for (const s of candidates)
       if (s.parent && !names.has(s.parent)) names.set(s.parent, sourcePath(s, sources));
     return names;
   }, [candidates, sources]);
-  const visible = filter && paths.has(filter) ? candidates.filter((s) => s.parent === filter) : candidates;
+  const term = query.trim().toLowerCase();
+  const matches = candidates.filter(
+    (s) =>
+      (!filter || !paths.has(filter) || s.parent === filter) &&
+      (!term || s.text.toLowerCase().includes(term) || s.name?.toLowerCase().includes(term)),
+  );
+  const current = Math.max(0, Math.min(page, Math.ceil(matches.length / pageSize) - 1));
+  const visible = matches.slice(current * pageSize, current * pageSize + pageSize);
   return (
     <details open={open} onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>
@@ -327,7 +376,10 @@ export function NoteChooser({
           <select
             aria-label="Filter by frame"
             value={paths.has(filter) ? filter : ''}
-            onChange={(event) => show(event.target.value)}
+            onChange={(event) => {
+              show(event.target.value);
+              go(0);
+            }}
           >
             <option value="">All steps</option>
             {[...paths].map(([id, path]) => (
@@ -338,13 +390,51 @@ export function NoteChooser({
           </select>
         </label>
       )}
+      {open && candidates.length > pageSize && (
+        <>
+          <label className="pr-source-filter">
+            Find steps
+            <input
+              type="search"
+              aria-label="Find steps"
+              value={query}
+              placeholder="Title or layer name"
+              onChange={(event) => {
+                search(event.target.value);
+                go(0);
+              }}
+            />
+          </label>
+          <div className="pr-step-page">
+            <small role="status">
+              {matches.length
+                ? current * pageSize +
+                  1 +
+                  '–' +
+                  (current * pageSize + visible.length) +
+                  ' of ' +
+                  matches.length
+                : 'No matching steps'}
+            </small>
+            <button type="button" disabled={!current} onClick={() => go(current - 1)}>
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={(current + 1) * pageSize >= matches.length}
+              onClick={() => go(current + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </>
+      )}
       {open &&
         visible.map((s) => (
           <label key={s.id}>
             <input
               type="checkbox"
-              checked={selected.includes(s.id)}
-              disabled={!selected.includes(s.id) && selected.length + existing >= 12}
+              checked={checked.has(s.id)}
               onChange={(e) =>
                 select(e.target.checked ? [...selected, s.id] : selected.filter((id) => id !== s.id))
               }
@@ -412,7 +502,7 @@ export function DesignDialog({
   }, [revision, noteIds, design, candidates, connected, board, initialNotes]);
   const count = connected ? (preview.plan?.sources.length ?? 0) : noteIds.length;
   const diagram =
-    connected || candidates.some((s) => (s.parent || s.kind !== 'note') && noteIds.includes(s.id));
+    connected || noteIds.some((id) => sources.get(id)?.kind !== 'note' || sources.get(id)?.parent);
   const title = connected ? 'Prototype from flow' : 'Use frame design';
   const unit = diagram ? 'steps' : 'notes';
   useLayoutEffect(() => {
@@ -437,6 +527,7 @@ export function DesignDialog({
       ref={ref}
       className="pr-story-review pr-design-dialog"
       data-connected={connected || defaultDesign || undefined}
+      data-long-flow={count > 8 || undefined}
       aria-label={title}
       onPaste={(e) => e.stopPropagation()}
       onCut={(e) => e.stopPropagation()}
@@ -459,7 +550,7 @@ export function DesignDialog({
                   ? count + ' connected steps · ' + count + ' new screens'
                   : 'Check the starting step'
               : count < 2
-                ? 'Choose 2–12 ' + unit + ' on this page'
+                ? 'Choose at least 2 ' + unit + ' on this page'
                 : count + ' ' + unit + ' · ' + count + ' new screens'}
           </p>
         </div>

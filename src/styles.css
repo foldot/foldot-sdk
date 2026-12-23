@@ -6215,3 +6215,241 @@
   color: var(--fd-ui-on-active);
   background: var(--fd-ui-active);
 }
+
+.pr-root .pr-screen-steps {
+  min-width: 0;
+  display: grid;
+  gap: var(--fd-space-2);
+}
+.pr-root .pr-design-preview .pr-screen-steps nav {
+  max-height: min(390px, 52dvh);
+  overflow: auto;
+  padding: 4px;
+  scroll-padding: 4px;
+}
+.pr-root .pr-design-preview .pr-screen-steps nav button {
+  flex-shrink: 0;
+}
+.pr-root .pr-design-preview button.pr-screen-search,
+.pr-root .pr-play > .pr-bar button.pr-screen-search {
+  display: flex;
+  align-items: center;
+  gap: var(--fd-space-2);
+  width: auto;
+  padding-inline: 12px;
+  border-radius: var(--fd-radius-control);
+  background: var(--fd-ui-surface);
+  color: var(--fd-ui-ink);
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+}
+.pr-root .pr-design-preview button.pr-screen-search {
+  border: 1px solid var(--fd-ui-control-edge);
+  min-height: var(--fd-field-size);
+  width: 100%;
+}
+.pr-root .pr-design-preview button.pr-screen-search b {
+  margin-left: auto;
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-design-preview .pr-screen-search svg {
+  color: var(--fd-ui-active);
+  width: 16px;
+  height: 16px;
+}
+.pr-root .pr-design-preview button.pr-screen-search:hover,
+.pr-root .pr-play > .pr-bar button.pr-screen-search:hover {
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+}
+.pr-root .pr-story-review .pr-step-page {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+}
+.pr-root .pr-step-page small {
+  margin-right: auto;
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+}
+.pr-root .pr-step-page button {
+  min-height: var(--fd-field-size);
+  background: var(--fd-ui-hover);
+  font: var(--fd-type-label);
+}
+.pr-root .pr-source-filter input[type='search'] {
+  width: 100%;
+  border-radius: var(--fd-radius-control);
+  border: 1px solid var(--fd-ui-control-edge);
+  background: var(--fd-ui-surface);
+  min-height: var(--fd-field-size);
+  padding-inline: var(--fd-field-inset);
+  color: var(--fd-ui-ink);
+  font: var(--fd-type-control);
+}
+.pr-root dialog.pr-screen-finder {
+  width: min(440px, calc(100vw - 24px), calc(100cqw - 24px));
+  border: none;
+  padding: 0;
+  max-height: calc(100dvh - 32px);
+  border-radius: var(--fd-radius-dialog);
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+  box-shadow: var(--fd-ui-overlay);
+  overflow: hidden;
+}
+.pr-root .pr-screen-finder[open] {
+  display: flex;
+  flex-direction: column;
+}
+.pr-screen-finder::backdrop {
+  background: rgb(16 35 57 / 32%);
+}
+.pr-root .pr-screen-finder :is(header, footer) {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 8px 16px;
+  gap: 4px;
+  border: 0;
+}
+.pr-root .pr-screen-finder footer {
+  border-top: 1px solid var(--fd-ui-divider);
+}
+.pr-root .pr-screen-finder h2 {
+  font: var(--fd-type-panel);
+  margin: 0 auto 0 0;
+  letter-spacing: normal;
+}
+.pr-root .pr-screen-finder button {
+  width: var(--fd-tool-size);
+  min-width: var(--fd-tool-size);
+  height: var(--fd-tool-size);
+  flex: none;
+  padding: 0;
+  border-radius: var(--fd-radius-control);
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+}
+.pr-root .pr-screen-finder button:hover:not(:disabled) {
+  background: var(--fd-ui-hover);
+}
+.pr-root .pr-screen-finder svg {
+  width: var(--fd-tool-icon);
+  height: var(--fd-tool-icon);
+}
+.pr-root .pr-screen-finder label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 0 12px;
+  min-height: var(--fd-field-size);
+  border-radius: var(--fd-radius-control);
+  border: 1px solid var(--fd-ui-control-edge);
+  color: var(--fd-ui-muted);
+  cursor: text;
+}
+.pr-root .pr-screen-finder label:focus-within {
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: var(--fd-focus-gap);
+}
+.pr-root .pr-screen-finder input[type='search'] {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  font: var(--fd-type-control);
+  color: var(--fd-ui-ink);
+  padding: 0;
+  border: none;
+  outline: none;
+}
+.pr-root .pr-screen-finder nav {
+  display: grid;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 12px 12px;
+  scroll-padding: 4px;
+  gap: 4px;
+}
+.pr-root .pr-screen-finder nav button {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 12px;
+  font: var(--fd-type-control);
+}
+.pr-root .pr-screen-finder nav b,
+.pr-root .pr-screen-finder footer span {
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+  min-width: 24px;
+}
+.pr-root .pr-screen-finder nav span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-align: left;
+}
+.pr-root .pr-screen-finder footer span,
+.pr-root .pr-screen-finder nav span {
+  margin-right: auto;
+}
+.pr-root .pr-screen-finder nav button[aria-current='step'] {
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+  font-weight: 600;
+}
+.pr-root .pr-screen-finder p {
+  margin: 12px 4px;
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-control);
+}
+@container (max-width: 580px) {
+  .pr-root .pr-play > .pr-bar[data-long-flow] {
+    overflow: auto;
+    scrollbar-width: none;
+    scroll-padding-inline: 4px;
+  }
+  .pr-root .pr-play > .pr-bar button.pr-screen-search {
+    flex-shrink: 0;
+    padding-inline: 8px;
+  }
+  .pr-root .pr-play > .pr-bar button.pr-screen-search svg {
+    display: none;
+  }
+  .pr-root .pr-design-preview .pr-screen-steps nav {
+    max-height: none;
+  }
+}
+
+@container (max-width: 375px) {
+  .pr-root .pr-play > .pr-bar[data-long-flow] button.pr-screen-search {
+    width: var(--fd-tool-size);
+    padding: 0;
+  }
+  .pr-root .pr-play > .pr-bar[data-long-flow] button.pr-screen-search svg {
+    display: block;
+  }
+  .pr-root .pr-play > .pr-bar[data-long-flow] button.pr-screen-search span {
+    display: none;
+  }
+}
+@media (max-height: 640px) {
+  .pr-root .pr-story-review[data-connected][data-long-flow] .pr-flow-hint {
+    margin-bottom: 4px;
+    font: var(--fd-type-label);
+  }
+  .pr-root .pr-story-review[data-connected][data-long-flow] .pr-design-preview img {
+    max-height: 104px;
+  }
+  .pr-root .pr-story-review[data-connected][data-long-flow] .pr-story-body {
+    padding: 8px 16px;
+  }
+}

@@ -1,6 +1,14 @@
 import { prepareScreen, type ScreenDesign } from './screen-design';
 import type { Board } from './model';
-import { ancestors, firstSheet, shape, isDiagramKind, projectFrames, type Shape } from './contract';
+import {
+  ancestors,
+  firstSheet,
+  maxBoardShapes,
+  shape,
+  isDiagramKind,
+  projectFrames,
+  type Shape,
+} from './contract';
 import { bendBounds, diagramPaths } from './connector';
 import { rotatedBounds } from './viewport';
 import { readingOrder } from './layout';
@@ -35,7 +43,6 @@ export function prototypeSource(s: Shape, ids?: Sources) {
 export function canPrototype(notes: readonly Shape[], ids?: Sources) {
   return (
     notes.length >= 2 &&
-    notes.length <= 12 &&
     new Set(notes.map((s) => s.id)).size === notes.length &&
     notes.every((s) => prototypeSource(s, ids) && pageOf(s) === pageOf(notes[0]))
   );
@@ -52,7 +59,7 @@ export function sourcePath(s: Shape, ids: Sources) {
 function sourceGeometry(notes: readonly Shape[], items: readonly Shape[]) {
   const ids = new Map(items.map((s) => [s.id, s]));
   if (!canPrototype(notes, ids))
-    throw Error('Choose 2–12 visible, unlocked steps on one page. Check their frames and groups.');
+    throw Error('Choose at least two visible, unlocked steps on one page. Check their frames and groups.');
   const pageItems = items.filter((s) => pageOf(s) === pageOf(notes[0]));
   const scene = projectFrames(pageItems);
   const world = new Map(scene.map((s) => [s.id, s]));
@@ -67,6 +74,18 @@ export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shap
   return buildScreens(notes, items, design);
 }
 
+function byParent(items: readonly Shape[]) {
+  const groups = new Map<string, Shape[]>();
+  for (const item of items) {
+    if (!item.parent) continue;
+    const children = groups.get(item.parent) ?? [];
+    children.push(item);
+    groups.set(item.parent, children);
+  }
+  return groups;
+}
+const capacityError = () => Error('Not enough room on this board. Choose fewer steps or a simpler design.');
+
 function buildScreens(
   notes: readonly Shape[],
   items: readonly Shape[],
@@ -74,18 +93,22 @@ function buildScreens(
   start?: string,
 ) {
   const template = design && prepareScreen(items, design);
+  const available = maxBoardShapes - items.length;
+  if (notes.length * (template?.layerCount ?? 5) > available) throw capacityError();
   const geometry = sourceGeometry(notes, items);
   const draft = generate(geometry.steps, geometry.scene, start, template?.width, template?.height);
-  if (!template) return draft;
+  if (!template) {
+    if (draft.length > available) throw capacityError();
+    return draft;
+  }
+  const slots = byParent(draft);
   const screens: Shape[] = [],
     layers: Shape[] = [];
   for (const frame of draft.filter((s) => s.kind === 'frame')) {
-    const { screen, children } = template.build(
-      frame,
-      draft.filter((s) => s.parent === frame.id),
-    );
+    const { screen, children } = template.build(frame, slots.get(frame.id)!);
+    if (screens.length + 1 + layers.length + children.length > available) throw capacityError();
     screens.push(screen);
-    layers.push(...children);
+    for (const child of children) layers.push(child);
   }
   return [...screens, ...layers].map((s, i) => ({ ...s, z: draft[0].z + i }));
 }
@@ -132,8 +155,6 @@ export function planFlowPrototype(board: Board, startId: string, design?: Screen
   const page = first.page ?? firstSheet.id;
   const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
   const { nodes, excluded } = traceSources(items, [startId], all);
-  if (nodes.length > 12)
-    throw Error('This flow has more than 12 steps. Select a smaller set and choose Create prototype.');
   if (nodes.length < 2)
     throw Error('Connect this step to another visible, unlocked note or diagram shape on the canvas.');
   const generated = buildScreens(nodes, base.shapes, design, startId);
@@ -356,13 +377,16 @@ export function reviewPrototype(
   // Keep the established numbering of note-only prototypes made before
   // flow tracing, even when a branch points to a different visual row.
   const sourceOrder = members.map((f) => f.sourceNote);
+  const existingSources = new Set(sourceOrder);
   const legacyOrder =
     notes.every((s) => s.kind === 'note') &&
     readingOrder(notes)
-      .filter((s) => s.id !== root.sourceNote && sourceOrder.includes(s.id))
+      .filter((s) => s.id !== root.sourceNote && existingSources.has(s.id))
       .every((s, i) => s.id === sourceOrder[i + 1]);
   const draft = generate(notes, scene, root.sourceNote, undefined, undefined, legacyOrder);
   const additions: Shape[] = [];
+  const desiredByFrame = byParent(draft),
+    existingByFrame = byParent(items);
   const frames = draft.filter((s) => s.kind === 'frame');
   const originals = new Map(members.map((s) => [s.sourceNote!, s]));
   const map = new Map(frames.map((f) => [f.id, originals.get(f.sourceNote!) ?? f]));
@@ -396,6 +420,9 @@ export function reviewPrototype(
   let left = last.x + last.width + 88;
   const bottom = Math.max(...members.map((f) => f.y + f.height));
   let nextRowX = root.x;
+  let nextRowY = Math.max(bottom + 100, frames[0].y);
+  let rowHeight = 0;
+  let rowCount = 0;
   function place(target: Shape) {
     const fits = (x: number, y: number) =>
       !occupied.some(
@@ -408,10 +435,18 @@ export function reviewPrototype(
     let x = left,
       y = last.y;
     if (x > root.x + 3 * (root.width + 88) + 1 || !fits(x, y)) {
+      if (rowCount === 4) {
+        nextRowX = root.x;
+        nextRowY += rowHeight + 100;
+        rowCount = 0;
+        rowHeight = 0;
+      }
       x = nextRowX;
-      y = Math.max(bottom + 100, frames[0].y);
+      y = nextRowY;
       while (!fits(x, y)) x += target.width + 88;
       nextRowX = x + target.width + 88;
+      rowHeight = Math.max(rowHeight, target.height);
+      rowCount++;
     } else left += target.width + 88;
     const frame = { ...target, storyRoot: root.id, x, y, z: nextZ++ };
     occupied.push(frame);
@@ -420,8 +455,8 @@ export function reviewPrototype(
   for (const target of frames) {
     const frame = map.get(target.id)!;
     const screen = frame.text;
-    const desired = draft
-      .filter((s) => s.parent === target.id)
+    const desired = desiredByFrame
+      .get(target.id)!
       .map((s) => ({ ...s, parent: frame.id, to: s.to ? map.get(s.to)!.id : undefined }));
     if (frame === target) {
       const { screen: layout, children } = template?.build(target, desired) ?? {
@@ -429,6 +464,7 @@ export function reviewPrototype(
         children: desired,
       };
       const created = [place(layout), ...children.map((s) => ({ ...s, z: nextZ++ }))];
+      if (base.shapes.length + additions.length + created.length > maxBoardShapes) throw capacityError();
       additions.push(...created);
       edits.push(...created);
       changes.push({
@@ -438,7 +474,7 @@ export function reviewPrototype(
       });
       continue;
     }
-    const children = items.filter((s) => s.parent === frame.id);
+    const children = existingByFrame.get(frame.id) ?? [];
     for (const slot of desired) {
       const next = slot.storySlot!;
       if (next.role === 'action') continue;
@@ -496,9 +532,8 @@ export function reviewPrototype(
     const actions = desired.filter((s) => s.kind === 'button');
     const existing = children.filter((s) => s.storySlot?.role === 'action').sort((a, b) => a.y - b.y);
     const needed = new Set(actions.map((s) => s.to));
-    const sameSet =
-      actions.length === existing.length && actions.every((s) => existing.some((o) => o.to === s.to));
     const byTarget = new Map(existing.map((s) => [s.to, s]));
+    const sameSet = actions.length === existing.length && actions.every((s) => byTarget.has(s.to));
     // Reflow only an unmodified generated button stack. Untagged layers and
     // custom interactions are never deleted to make space.
     const untouched = existing.every((button, i) => {
@@ -631,6 +666,8 @@ export function reviewPrototype(
           changes.push({ screen, field: 'Button', before: button.text });
         }
   }
+  if (base.shapes.length - removed.length + edits.filter((s) => !byId.has(s.id)).length > maxBoardShapes)
+    throw capacityError();
   return {
     changes,
     /** Unrepresented reachable steps. Replan with the chosen IDs to add them. */

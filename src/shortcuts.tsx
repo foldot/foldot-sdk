@@ -105,6 +105,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Update from notes', 'Shift F'],
     ['Update from flow', 'Shift F'],
     ['Present', 'Shift Enter'],
+    ['Go to screen during playback', 'G'],
     ['Previous or next frame', '← →'],
     ['First frame', 'Home'],
     ['Last frame', 'End'],

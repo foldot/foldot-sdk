@@ -1,7 +1,7 @@
 import { resolveSwitch } from './variants';
 import { projectScene } from './projection';
 import { constrainedEdits } from './constraints';
-import { ancestors } from './contract';
+import { ancestors, maxBoardShapes } from './contract';
 import { LoroDoc, LoroMap } from 'loro-crdt/base64';
 import { createHistory } from './history';
 import {
@@ -884,7 +884,7 @@ export class Board {
       colorModes ?? this.current.colorModes,
       variables ?? this.current.variables,
     );
-    if (next.size > 50000) throw Error('Board is full');
+    if (next.size > maxBoardShapes) throw Error('Board is full');
     if (!this.isReady()) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
     if (variables) writeVariables(this.doc, variables, this.current.variables);
