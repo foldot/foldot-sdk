@@ -56,7 +56,10 @@ try {
     const items = importSVG('<svg'+ns+'>'+rect+'</svg>', center)
     if(items.length!==1 || items[0].kind!=='rect' || items[0].fill!=='#007668')throw Error('SVG geometry changed')
   }
+  const prefixed = '<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:rect width="50" height="50"/></s:svg>'
+  if(importSVG(prefixed,center).length!==1)throw Error('Prefixed SVG geometry changed')
   for(const xml of [
+    '<svg>'+'<g>'.repeat(32)+rect+'</g>'.repeat(32)+'</svg>',
     '<svg xmlns="urn:other">'+rect+'</svg>',
     '<svg>'+rect+'<g xmlns="urn:other">'+rect+'</g></svg>',
     '<svg>'+rect+'<g></svg>',

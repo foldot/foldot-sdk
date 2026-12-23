@@ -1,3 +1,4 @@
+import { parseXml, XmlElement } from '@rgrove/parse-xml';
 import { bisect } from './curves';
 import svgpath from 'svgpath';
 import { shape, validate, type Shape } from './contract';
@@ -52,57 +53,62 @@ function paint(value: string) {
   if (!/^#[a-f\d]{6}$/i.test(c.fillStyle)) throw Error('Unsupported paint');
   return c.fillStyle;
 }
-const num = (el: Element, k: string, fallback = 0) => {
-  const value = el.getAttribute(k);
-  const n = value === null ? fallback : Number(value.replace(/px$/, ''));
+const num = (el: XmlElement, k: string, fallback = 0) => {
+  const value = el.attributes[k];
+  const n = value === undefined ? fallback : Number(value.replace(/px$/, ''));
   if (!Number.isFinite(n) || Math.abs(n) > 1e6) throw Error('Invalid SVG dimension');
   return n;
 };
-// Build native objects from a small allowlist. Never mount the imported DOM.
+// Resolve only SVG element names. XML attributes stay data, including prefixed metadata.
+function svgName(el: XmlElement) {
+  const colon = el.name.indexOf(':');
+  const key = colon < 0 ? 'xmlns' : 'xmlns:' + el.name.slice(0, colon);
+  let ancestor: XmlElement | null = el;
+  while (ancestor && ancestor.attributes[key] === undefined)
+    ancestor = ancestor.parent instanceof XmlElement ? ancestor.parent : null;
+  const namespace = ancestor?.attributes[key] ?? '';
+  if ((colon >= 0 || namespace) && namespace !== 'http://www.w3.org/2000/svg')
+    throw Error('Unexpected SVG namespace');
+  return el.name.slice(colon + 1);
+}
+
+// Read geometry without constructing browser DOM nodes or loading external resources.
 export function importSVG(source: string, center: { x: number; y: number }) {
   if (source.length > 1_000_000 || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(source))
     throw Error('Unsupported SVG document');
-  // Parse as data only. Keep the XML detached and convert supported geometry to native shapes.
-  const xml = new DOMParser().parseFromString(source, 'application/xml');
-  const root = xml.documentElement;
-  if (
-    root.localName !== 'svg' ||
-    (root.namespaceURI !== null && root.namespaceURI !== 'http://www.w3.org/2000/svg') ||
-    xml.doctype ||
-    xml.getElementsByTagNameNS('*', 'parsererror').length
-  )
-    throw Error('Expected SVG');
+  // The XML parser counts the root as depth 1. Limit nesting during parsing.
+  const root = parseXml(source, { maxElementDepth: 33 }).root;
+  if (!root || svgName(root) !== 'svg') throw Error('Expected SVG');
   const items: Shape[] = [];
   function visit(
-    el: Element,
+    el: XmlElement,
     fill: string,
     stroke: string,
     weight: number,
     alpha: number,
     transform: string,
-    depth: number,
   ) {
-    if (depth > 32 || items.length >= 2000) throw Error('SVG too complex');
-    if (el.namespaceURI !== root.namespaceURI) throw Error('Unexpected SVG namespace');
-    const tag = el.localName;
+    if (items.length >= 2000) throw Error('SVG too complex');
+    const tag = svgName(el);
     if (['title', 'desc', 'metadata'].includes(tag)) return;
-    const attrs = Array.from(el.attributes);
+    const attrs = el.attributes;
     if (
-      attrs.some(
-        (a) => /^on|href$|style|class|clip-path|mask|filter/i.test(a.name) || /url\s*\(/i.test(a.value),
+      Object.entries(attrs).some(
+        ([key, value]) => /^on|href$|style|class|clip-path|mask|filter/i.test(key) || /url\s*\(/i.test(value),
       )
     )
       throw Error('Unsupported SVG effects');
-    fill = el.getAttribute('fill') ?? fill;
-    stroke = el.getAttribute('stroke') ?? stroke;
+    fill = attrs.fill ?? fill;
+    stroke = attrs.stroke ?? stroke;
     weight = num(el, 'stroke-width', weight);
     alpha *= num(el, 'opacity', 1);
-    transform += ' ' + (el.getAttribute('transform') ?? '');
+    transform += ' ' + (attrs.transform ?? '');
     if (tag === 'g' || el === root) {
-      for (const child of el.children) visit(child, fill, stroke, weight, alpha, transform, depth + 1);
+      for (const child of el.children)
+        if (child instanceof XmlElement) visit(child, fill, stroke, weight, alpha, transform);
       return;
     }
-    if (el.children.length) throw Error('Unsupported nested SVG');
+    if (el.children.some((child) => child instanceof XmlElement)) throw Error('Unsupported nested SVG');
     const ink = paint(stroke),
       color = paint(fill);
     if (!ink && !color) return;
@@ -128,9 +134,9 @@ export function importSVG(source: string, center: { x: number; y: number }) {
       });
     } else {
       let d = '';
-      if (tag === 'path') d = el.getAttribute('d') ?? '';
+      if (tag === 'path') d = attrs.d ?? '';
       else if (tag === 'polyline' || tag === 'polygon')
-        d = 'M' + (el.getAttribute('points') ?? '') + (tag === 'polygon' ? 'Z' : '');
+        d = 'M' + (attrs.points ?? '') + (tag === 'polygon' ? 'Z' : '');
       else if (tag === 'line') d = `M${num(el, 'x1')} ${num(el, 'y1')} L${num(el, 'x2')} ${num(el, 'y2')}`;
       else if (tag === 'rect') d = `M${x} ${y}h${width}v${height}h${-width}Z`;
       else if (tag === 'circle' || tag === 'ellipse')
@@ -166,10 +172,10 @@ export function importSVG(source: string, center: { x: number; y: number }) {
       ...item,
       opacity: alpha,
       z: items.length,
-      name: el.getAttribute('id')?.slice(0, 160) || undefined,
+      name: attrs.id?.slice(0, 160) || undefined,
     });
   }
-  visit(root, 'black', 'none', 1, 1, '', 0);
+  visit(root, 'black', 'none', 1, 1, '');
   if (!items.length) throw Error('No supported SVG shapes');
   validate({ version: 1, title: 'SVG', shapes: items });
   const b = canvasOverviewBounds(items),

@@ -26,6 +26,7 @@
     "react-dom": ">=18.3.1 <20"
   },
   "dependencies": {
+    "@rgrove/parse-xml": "5.2.0",
     "loro-crdt": "1.21.2",
     "lucide-react": "1.94.0",
     "polygon-clipping": "0.15.7",
