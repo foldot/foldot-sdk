@@ -25,6 +25,17 @@ export type ConnectionContext = {
 export type ConnectionRule = (context: ConnectionContext) => string | undefined;
 export type ConnectionResult = { ok: true; edge: Shape } | { ok: false; reason: string };
 
+export function connectionProblem(rule: ConnectionRule, proposal: ConnectionContext) {
+  try {
+    // A callback must never mutate a live board through the proposal.
+    const problem = rule(structuredClone(proposal));
+    if (problem !== undefined)
+      return typeof problem === 'string' && problem.trim() ? problem : 'Connection rejected.';
+  } catch {
+    return 'Could not check the connection rule.';
+  }
+}
+
 /** Create, reverse or retarget a diagram wire in a single undo step.
  * Pass a fresh shape in place of a target ID to insert it together with a new wire. */
 export function connectShapes(
@@ -106,14 +117,8 @@ export function connectShapes(
           : undefined;
   if (options.rule) {
     const wires = data.shapes.filter((s) => s.kind === 'wire' && s !== previous && page(s) === page(source));
-    try {
-      // The callback cannot mutate a live board through the proposed connection.
-      const problem = options.rule(structuredClone({ source, target, previous, wires, fromPort, toPort }));
-      if (problem !== undefined)
-        return reject(typeof problem === 'string' && problem.trim() ? problem : 'Connection rejected.');
-    } catch {
-      return reject('Could not check the connection rule.');
-    }
+    const problem = connectionProblem(options.rule, { source, target, previous, wires, fromPort, toPort });
+    if (problem) return reject(problem);
     if (board.get() !== data) return reject('Board changed. Try connecting again.');
   }
   const edge = previous ? { ...previous, from, to } : wire(source, target, options.routing);

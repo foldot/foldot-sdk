@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const colors = new Board({version:1,title:'Palette',shapes:[
     shape('rect',0,0,{id:'a',fill:'#aaccee'}),
     shape('rect',200,0,{id:'b',fill:'#ab1234'})
@@ -85,12 +85,17 @@ try {
   const tracks=new Board({version:1,title:'Links',shapes:[...stops,
     {...wire(stops[0],stops[1]),id:'west',z:1,stroke:'#ee1166'},
     {...wire(stops[1],stops[2]),id:'east',z:2,stroke:'#117733'}]})
+  const pending=planConnectorStep(tracks,'west',{kind:'diamond',text:'Check'})
+  if(!pending.ok||pending.incoming.id!=='west'||pending.outgoing.from!==pending.card.id||tracks.get().shapes.length!==5)
+    throw Error('Invalid step plan')
   function Tracks(){
     const api=useRef<EditorHandle|null>(null)
     const [links,set]=useState<string[]>([])
     return <>
-      <div style={{width:830,height:530}}><Foldot board={tracks} editorRef={api} onWireSelectionChange={set}/></div>
+      <div style={{width:830,height:530}}><Foldot board={tracks} editorRef={api} onWireSelectionChange={set}
+          connectionRule={({source,target})=>source.text==='Denied' && target.id==='b'?'Policy requires review':undefined}/></div>
       <output aria-label="Selected wires">{links.join(',')}</output>
+      <button onClick={()=>api.current!.selectWires(['west'])}>Choose west</button>
       <button onClick={()=>api.current!.selectWires(['west','missing','east','a','east'])}>Select links</button>
       <button onClick={()=>{
         const editor=api.current!
@@ -347,6 +352,20 @@ try {
     // The host updates its own output after the editor's selection effect.
     await tracks.getByLabel('Selected wires').filter({ hasText: /^$/ }).waitFor({ state: 'attached' });
     assert.equal(await tracks.getByLabel('Selected wires').innerText(), '');
+    await tracks.getByText('Choose west').click();
+    await tracks.getByRole('button', { name: 'Insert step', exact: true }).click();
+    const modal = tracks.getByRole('dialog', { name: 'Insert step' });
+    const name = modal.getByLabel('Step name');
+    await name.fill('Denied');
+    await name.press('Enter');
+    await modal.getByText('Policy requires review').waitFor();
+    assert.equal(await tracks.locator('[data-wire]').count(), 2);
+    await name.fill('Approved');
+    await name.press('Enter');
+    await tracks.locator('.pr-stage').getByText('Approved').waitFor();
+    assert.equal(await tracks.locator('[data-wire]').count(), 3);
+    await tracks.getByRole('button', { name: 'Undo', exact: true }).click();
+    assert.equal(await tracks.locator('[data-wire]').count(), 2);
     await tracks.close();
     const counter = await b.newPage({ offline: true });
     counter.setDefaultTimeout(5000);

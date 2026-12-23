@@ -209,6 +209,26 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Insert a step on a connector
+
+On main, use `planConnectorStep` to preview a new step on one diagram connector. Pass the same connection rule you use in the editor.
+
+~~~ts
+import { planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
+
+export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule) {
+  const plan = planConnectorStep(board, edgeId, {
+    kind: 'diamond', text: 'Approved?', percent: 45, rule,
+  })
+  if (!plan.ok) return plan
+  return plan.apply()
+}
+~~~
+
+Planning leaves the board and undo stack untouched. `percent` runs from 5 to 95 and defaults to 50. The returned `card` uses its parent's local coordinates. `preview` contains the endpoints, candidate and two wires in page coordinates for a schematic. It omits unrelated objects. `shifted` means the planner found a nearby opening across the route. No existing object moves.
+
+Call `apply()` or `apply(name)` once. The rule sees each proposed edge with its counterpart, and the original edge as `previous` on the first leg. Rejection, a stale plan or an invalid name yields `{ ok: false, reason }` without inserting either leg. Recompute the plan after any board edit. The original connector keeps its ID, metadata and label on the first leg. Outer port bindings remain on the original endpoints. Both legs inherit stroke, dash, markers and routing. A manual bend sets the insertion point and the shorter legs get fresh curves. Waypoints covered by the new card are removed. Other manual points are rebased onto the new endpoints. A shared parent must allow free placement. The shape and both links commit as one undoable edit, using the existing board format.
+
 ### Quick create on four sides
 
 On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for a library that stays open while drawing.

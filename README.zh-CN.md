@@ -181,6 +181,26 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 沿连线插入步骤
+
+在 main 版可先调用 `planConnectorStep` 预览。把编辑器使用的连线规则一并传入。
+
+~~~ts
+import { planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
+
+export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule) {
+  const plan = planConnectorStep(board, edgeId, {
+    kind: 'diamond', text: '是否通过？', percent: 45, rule,
+  })
+  if (!plan.ok) return plan
+  return plan.apply()
+}
+~~~
+
+`percent` 的范围为 5 到 95，默认取 50。预览不写入画板或撤销历史。`card` 使用父画框内的局部坐标，`preview` 使用页面坐标展示起点、终点、候选图形和两段连线。`shifted` 表示为避免遮挡而移动了候选图形。共同父画框需要使用自由布局。
+
+确认时调用 `apply()`，也可用 `apply(name)` 提交最终名称。两段连线会分别交给规则检查，每次都能看到另一段提议的连线。前段保留原始 ID、标签和元数据。原有外侧连接点留在对应端点。两段沿用线型、粗细、颜色、标记与路由类型。弧度参与定位，插入后曲线重新计算。新图形覆盖的途经点会移除，其余手动途经点重新换算。若画板已变更，需重新生成预览。拒绝时返回 `{ ok: false, reason }`。成功时新图形和两段连线一次写入、一次撤销。
+
 ## 四向快速创建
 
 在 main 版选中一个未锁定的图形或便签，悬停连接点查看预览。点击可新增独立便签或打开相连图形选择器。**Alt/Option + Shift + 方向键** 指定方向，触屏可点选区工具栏里的 **Quick create**。在 **Shapes and lines → More shapes** 打开常驻形状栏。

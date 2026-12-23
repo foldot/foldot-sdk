@@ -1,0 +1,247 @@
+import {
+  ancestors,
+  firstSheet,
+  foldedTopics,
+  shape,
+  wire,
+  validate,
+  type Shape,
+  type Kind,
+} from './contract';
+import { type Board } from './model';
+import { connectionProblem, type ConnectionRule } from './connections';
+import { connectionEnds, inletOffsets, wirePath } from './connector';
+import { isPolygon } from './geometry';
+import { wireAppearance } from './wire-style';
+import { projectScene } from './projection';
+import { autoRouting, obstacleIndex } from './obstacles';
+import { rotatedBounds } from './viewport';
+import { traceWire, wireOffset, wireLabelPercent, type Point } from './waypoints';
+import { quickCard } from './quick-create';
+
+export type StepKind = Extract<
+  Kind,
+  'note' | 'rect' | 'ellipse' | 'diamond' | 'triangle' | 'polygon' | 'star' | 'callout' | 'chevron'
+>;
+type Rejected = { ok: false; reason: string };
+export type ConnectorStep = {
+  ok: true;
+  /** New object in its frame's local coordinates, and both diagram edges. */
+  card: Shape;
+  incoming: Shape;
+  outgoing: Shape;
+  /** Preview in page coordinates. This is not a document to save. */
+  preview: Shape[];
+  shifted: boolean;
+  apply: (name?: string) => { ok: true } | Rejected;
+};
+const reject = (reason: string): Rejected => ({ ok: false, reason });
+const isDiagram = (kind: Kind) => isPolygon(kind) || kind === 'rect' || kind === 'ellipse';
+const pageOf = (s: Shape) => s.page ?? firstSheet.id;
+
+// Keep the chosen point on the main axis. Obstacles exclude intervals on
+// the perpendicular axis. Merge them in one sweep and take the nearest gap.
+function freeCenter(point: Point, card: Shape, vertical: boolean, scene: Shape[], frame: Shape | undefined) {
+  const [x, y] = vertical ? [point.y, point.x] : [point.x, point.y];
+  const half = (vertical ? card.height : card.width) / 2,
+    cross = (vertical ? card.width : card.height) / 2;
+  let low = -Infinity,
+    high = Infinity;
+  if (frame) {
+    const start = vertical ? frame.y : frame.x,
+      size = vertical ? frame.height : frame.width;
+    if (x - half < start || x + half > start + size) return;
+    low = (vertical ? frame.x : frame.y) + cross;
+    high = (vertical ? frame.x + frame.width : frame.y + frame.height) - cross;
+    if (low > high) return;
+  }
+  const obstacles = scene
+    .filter((s) => s.kind !== 'frame' && s.opacity !== 0 && !['line', 'path', 'arrow'].includes(s.kind))
+    .map(rotatedBounds);
+  for (const gap of [24, 8]) {
+    const blocked = obstacles
+      .flatMap((b) => {
+        const start = vertical ? b.y : b.x,
+          size = vertical ? b.height : b.width;
+        if (x + half + gap <= start || x - half - gap >= start + size) return [];
+        const edge = vertical ? b.x : b.y;
+        return [{ lo: edge - cross - gap, hi: edge + (vertical ? b.width : b.height) + cross + gap }];
+      })
+      .sort((a, b) => a.lo - b.lo);
+    let candidate = Infinity,
+      cursor = low;
+    function consider(end: number) {
+      if (cursor > end) return;
+      const c = Math.max(cursor, Math.min(end, y));
+      if (Math.abs(c - y) <= Math.abs(candidate - y)) candidate = c;
+    }
+    for (const { lo, hi } of blocked) {
+      if (lo > high) break;
+      consider(lo);
+      cursor = Math.max(cursor, hi);
+      if (cursor > high) break;
+    }
+    consider(high);
+    if (Number.isFinite(candidate))
+      return vertical ? { x: candidate, y: point.y } : { x: point.x, y: candidate };
+  }
+}
+
+/** Plan a split without editing the board. Only apply() invokes the host's
+ * connection rule. Each leg is checked against the other proposed leg. */
+export function planConnectorStep(
+  board: Board,
+  edgeId: string,
+  options: {
+    kind?: StepKind;
+    text?: string;
+    percent?: number;
+    rule?: ConnectionRule;
+  } = {},
+): ConnectorStep | Rejected {
+  const base = board.get(),
+    edge = base.shapes.find((s) => s.id === edgeId);
+  if (!edge || edge.kind !== 'wire' || edge.locked || edge.hidden)
+    return reject('Select one visible, unlocked connector.');
+  const { percent = 50, text = '', rule } = options;
+  if (base.shapes.length > 49998) return reject('Not enough space for two more objects on this board.');
+  if (typeof text !== 'string' || text.length > 240) return reject('Choose a valid step name.');
+  if (!Number.isFinite(percent) || percent < 5 || percent > 95)
+    return reject('Choose a position between 5% and 95%.');
+  const page = base.shapes.filter((s) => pageOf(s) === pageOf(edge));
+  const items = page.filter((s) => s.kind !== 'wire' && s.kind !== 'comment');
+  const ids = new Map(items.map((s) => [s.id, s]));
+  const a = ids.get(edge.from!),
+    b = ids.get(edge.to!);
+  const folded = foldedTopics(items);
+  const visible = (s: Shape) => !s.hidden && !folded.has(s.id) && !ancestors(s, ids).some((f) => f.hidden);
+  if (!a || !b || [a, b].some((s) => !visible(s) || s.locked || ancestors(s, ids).some((f) => f.locked)))
+    return reject('Unlock both endpoints and their frames before inserting a step.');
+  const kind = options.kind ?? (a.kind === 'note' ? 'note' : 'rect');
+  if (kind !== 'note' && !isDiagram(kind)) return reject('Choose a diagram shape or a sticky note.');
+  const scene = projectScene(items).filter(visible),
+    world = new Map(scene.map((s) => [s.id, s]));
+  const parents = ancestors(b, ids);
+  const parent = ancestors(a, ids).find((f) => parents.includes(f));
+  if (parent?.layout && parent.layout !== 'free')
+    return reject('Inserting a step needs a free-layout frame.');
+  const frame = parent && world.get(parent.id);
+  // The other edges only contribute port rankings. Never route a whole board
+  // on each tick of the position slider.
+  const neighbors = page.filter(
+    (s) => s.kind === 'wire' && !s.hidden && [s.from, s.to].some((id) => id === a.id || id === b.id),
+  );
+  const path = wirePath(
+    edge,
+    world.get(a.id)!,
+    world.get(b.id)!,
+    world,
+    inletOffsets(neighbors, world).get(edgeId),
+    autoRouting(edge) ? obstacleIndex(scene) : undefined,
+  );
+  const measured = traceWire(
+    path,
+    edge.routing,
+    path.bend,
+    autoRouting(edge) ? undefined : edge.waypoints,
+    percent,
+    true,
+    path.detour,
+  );
+  const point = { x: measured.mx, y: measured.my };
+  const card = (kind === 'note' ? a.kind === 'note' : isDiagram(a.kind))
+    ? quickCard(a, kind)
+    : shape(kind, 0, 0, { page: a.page });
+  card.text = text;
+  const center = freeCenter(point, card, !!path.vertical, scene, frame);
+  if (!center) return reject('No room here. Try a different position or make space inside the frame.');
+  card.x = center.x - card.width / 2;
+  card.y = center.y - card.height / 2;
+  const projected = { ...card };
+  if (frame) {
+    card.parent = projected.parent = frame.id;
+    card.x -= frame.x;
+    card.y -= frame.y;
+  }
+  world.set(card.id, projected);
+  // Keep the original label and identity on the source side. Copy only visual
+  // properties to the new leg, not the label, metadata or the old source port.
+  const incoming: Shape = { ...edge, to: card.id, toPort: undefined, waypoints: undefined, bend: undefined };
+  const outgoing: Shape = {
+    ...wire(card, b, edge.routing),
+    ...wireAppearance(edge),
+    autoRoute: edge.autoRoute,
+    toPort: edge.toPort,
+  };
+  if (path.points.length) {
+    // Stored waypoints are offsets relative to the pair of endpoints. Rebase
+    // surviving points against their new endpoints in the same page space.
+    const peers = neighbors.flatMap((s) => (s === edge ? [incoming, outgoing] : [s]));
+    const offsets = inletOffsets(peers, world);
+    const start = connectionEnds(
+      world.get(a.id)!,
+      projected,
+      world,
+      offsets.get(incoming.id),
+      true,
+      incoming,
+    );
+    const end = connectionEnds(projected, world.get(b.id)!, world, offsets.get(outgoing.id), true, outgoing);
+    for (const p of path.points) {
+      if (
+        p.x >= projected.x &&
+        p.x <= projected.x + card.width &&
+        p.y >= projected.y &&
+        p.y <= projected.y + card.height
+      )
+        continue;
+      const leg = wireLabelPercent(edge, path, p) <= percent ? incoming : outgoing;
+      (leg.waypoints ??= []).push(wireOffset(leg === incoming ? start : end, p));
+    }
+  }
+  try {
+    validate({ version: 1, title: base.title, shapes: [card, incoming, outgoing] });
+  } catch {
+    return reject('The step or connector is outside the board limits.');
+  }
+  const edits = structuredClone([card, incoming, outgoing]);
+  return {
+    ok: true,
+    card,
+    incoming: structuredClone(incoming),
+    outgoing: structuredClone(outgoing),
+    shifted: center.x !== point.x || center.y !== point.y,
+    preview: structuredClone(
+      [world.get(a.id)!, world.get(b.id)!, projected, incoming, outgoing].map((s) => ({
+        ...s,
+        parent: undefined,
+      })),
+    ),
+    apply(name = text) {
+      const changed = () => board.get() !== base;
+      const stale = () => reject('The board changed. Refresh the preview before inserting.');
+      if (changed()) return stale();
+      if (typeof name !== 'string' || name.length > 240)
+        return reject('Keep the step name within 240 characters.');
+      const [, first, last] = edits;
+      const node = { ...edits[0], text: name };
+      if (rule) {
+        const others = page.filter((s) => s.kind === 'wire' && s !== edge);
+        for (const context of [
+          { source: a, target: node, previous: edge, wires: [...others, last], fromPort: first.fromPort },
+          { source: node, target: b, wires: [...others, first], toPort: last.toPort },
+        ]) {
+          const reason = connectionProblem(rule, context);
+          if (reason) return reject(reason);
+          if (changed()) return stale();
+        }
+      }
+      try {
+        board.edit([node, first, last]);
+      } catch {
+        return reject('The new step could not be saved. Check the board limits and try again.');
+      }
+      return { ok: true };
+    },
+  };
+}

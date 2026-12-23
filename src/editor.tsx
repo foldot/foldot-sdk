@@ -1,3 +1,5 @@
+import { StepDialog } from './step-dialog';
+import { BetweenHorizontalStart } from 'lucide-react';
 import { quickCard, quickPosition } from './quick-create';
 import type { CSSProperties } from 'react';
 import { useInterfaceTheme, selectionSurface, underlay, type InterfaceTheme } from './theme';
@@ -441,6 +443,18 @@ export function Foldot({
   const [following, follow] = useState<string>();
   const [wireIds, setWireIds] = useState<string[]>([]);
   const [addingWires, setAddingWires] = useState(false);
+  const [insertEdge, setInsertEdge] = useState<string>();
+  const insertButton = useRef<HTMLButtonElement>(null);
+  function openInsertStep() {
+    if (!activeWire || wireDrag || drag.current) return;
+    context(undefined);
+    panelTo('');
+    setInsertEdge(activeWire.id);
+  }
+  function closeInsertStep() {
+    flushSync(() => setInsertEdge(undefined));
+    (insertButton.current ?? root.current)?.focus({ preventScroll: true });
+  }
   const [nextRouting, setNextRouting] = useState<Shape['routing']>('curve');
   const [pointIndex, setPointIndex] = useState(0);
   function chooseWire(id?: string) {
@@ -1397,6 +1411,13 @@ export function Foldot({
       mode('select');
       select([target.id]);
     } else insert([target]);
+    revealStep(card, point);
+    if (connection?.side)
+      branchFrom({ origin: connection.source.id, side: connection.side, child: target.id });
+    rememberKind(card.kind);
+    setEd(target.id);
+  }
+  function revealStep(card: Shape, point: Point) {
     // While typing a row of cards, move only as far as the next card needs.
     const inset = (center: number, length: number, start: number, end: number) => {
       const min = start + (length * z) / 2,
@@ -1412,10 +1433,6 @@ export function Foldot({
       size.height - (size.width < 680 ? 118 : 74),
     );
     if (dx || dy) camera((v) => ({ ...v, scrollX: v.scrollX + dx / z, scrollY: v.scrollY + dy / z }));
-    if (connection?.side)
-      branchFrom({ origin: connection.source.id, side: connection.side, child: target.id });
-    rememberKind(card.kind);
-    setEd(target.id);
   }
   const canRepeat = (s: Shape) =>
     (s.kind === 'note' || diagramShape(s.kind)) &&
@@ -2931,6 +2948,11 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (!play && !drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyN' && activeWire) {
+        e.preventDefault();
+        if (!e.repeat) openInsertStep();
+        return;
+      }
       if (!play && !drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyL' && designRoot) {
         e.preventDefault();
         if (!e.repeat) reviewLayers();
@@ -2976,7 +2998,7 @@ export function Foldot({
         return;
       }
       if (menu?.step && !mod && !e.altKey) {
-        const option = nextShapes.find((t) => t[3] === (e.shiftKey ? 'Shift ' : '') + chord(e));
+        const option = nextShapes.find((t) => t[3] === chord(e));
         if (option) {
           e.preventDefault();
           if (!e.repeat) addStep(option[0]);
@@ -3571,6 +3593,7 @@ export function Foldot({
   };
   const wireCommands: QuickAction[] = wireSelection.length
     ? [
+        ...(activeWire ? [{ label: 'Insert step', hint: 'Alt Shift N', run: openInsertStep }] : []),
         ...(['straight', 'curve', 'elbow'] as const).map((routing, i) => ({
           label: 'Connector · ' + routing,
           hint: String(i + 1),
@@ -4794,6 +4817,24 @@ export function Foldot({
           </Btn>
         </div>
       )}
+      {insertEdge && (
+        <StepDialog
+          board={board}
+          id={insertEdge}
+          rule={connectionRule}
+          close={closeInsertStep}
+          inserted={({ card, preview }) => {
+            setInsertEdge(undefined);
+            mode('select');
+            select([card.id]);
+            const item = preview.find((s) => s.id === card.id)!;
+            revealStep(item, { x: item.x + item.width / 2, y: item.y + item.height / 2 });
+            rememberKind(card.kind);
+            if (!card.text) setEd(card.id);
+            else requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+          }}
+        />
+      )}
       {wireSelection.length > 0 && !play && (
         <div
           className="pr-bar pr-routing"
@@ -4863,6 +4904,17 @@ export function Foldot({
             <div className="pr-route-alert" role="status">
               No clear route. Move a shape or add a waypoint.
             </div>
+          )}
+          {activeWire && !addingWires && (
+            <button
+              type="button"
+              ref={insertButton}
+              aria-label="Insert step"
+              title="Insert step · Alt Shift N"
+              onClick={openInsertStep}
+            >
+              <BetweenHorizontalStart />
+            </button>
           )}
           <LineSettings
             key={activeWire ? 'single:' + activeWire.id : 'multi'}

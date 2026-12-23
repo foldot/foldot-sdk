@@ -5599,3 +5599,144 @@
     max-height: calc(100% - 208px);
   }
 }
+
+.pr-root dialog.pr-insert-step {
+  width: min(488px, calc(100vw - 24px), calc(100cqw - 24px));
+  padding: 0;
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+  border: none;
+  border-radius: var(--fd-radius-dialog);
+  box-shadow: var(--fd-ui-overlay);
+  overflow: hidden;
+}
+.pr-insert-step::backdrop {
+  background: rgb(16 35 57 / 32%);
+}
+.pr-root .pr-insert-step form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 40px);
+}
+.pr-insert-step :is(header, footer) {
+  padding: 12px var(--fd-dialog-padding);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pr-root .pr-insert-step h2 {
+  margin: 0;
+  font: var(--fd-type-panel);
+}
+.pr-insert-step .pr-step-body {
+  padding: 4px var(--fd-dialog-padding) 16px;
+  display: grid;
+  gap: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pr-step-picture {
+  display: grid;
+  height: clamp(112px, 20dvh, 192px);
+  background: var(--fd-ui-stage);
+  border-radius: var(--fd-radius-bar);
+  overflow: hidden;
+}
+.pr-step-picture img {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.pr-insert-step .pr-step-kinds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.pr-root .pr-insert-step button {
+  min-height: var(--fd-field-size);
+  border-radius: var(--fd-radius-control);
+  padding: 0 12px;
+}
+.pr-root .pr-insert-step header button {
+  width: var(--fd-tool-size);
+  height: var(--fd-tool-size);
+  padding: 0;
+}
+.pr-root .pr-insert-step button svg {
+  width: var(--fd-tool-icon);
+  height: var(--fd-tool-icon);
+}
+.pr-root .pr-step-kinds button {
+  height: 64px;
+  gap: 4px;
+  flex-direction: column;
+  font: var(--fd-type-label);
+  padding: 4px;
+  white-space: normal;
+}
+.pr-root .pr-step-kinds [aria-pressed='true'] {
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+  font-weight: 600;
+}
+.pr-insert-step label {
+  display: grid;
+  gap: 8px;
+  font: var(--fd-type-control);
+}
+.pr-root .pr-insert-step input[type='text'] {
+  border-radius: var(--fd-radius-control);
+  border: 1px solid var(--fd-ui-control-edge);
+  padding-inline: var(--fd-field-inset);
+  min-height: var(--fd-field-size);
+}
+.pr-root .pr-insert-step input[type='range'] {
+  accent-color: var(--fd-ui-active);
+  width: 100%;
+  height: var(--fd-hit-min);
+  margin: 0;
+}
+.pr-insert-step label span {
+  display: flex;
+  justify-content: space-between;
+}
+.pr-insert-step output {
+  font-variant-numeric: tabular-nums;
+  color: var(--fd-ui-active);
+  font-weight: 600;
+}
+.pr-root .pr-insert-step p {
+  margin: 0;
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+}
+.pr-root .pr-insert-step p[role='alert'] {
+  color: var(--fd-ui-error);
+}
+.pr-insert-step footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--fd-ui-divider);
+}
+.pr-root .pr-insert-step footer button[type='submit'] {
+  color: var(--fd-ui-on-action);
+  background: var(--fd-ui-action);
+  font-weight: 600;
+}
+.pr-root .pr-insert-step footer button[type='submit']:hover {
+  background: var(--fd-ui-action-hover);
+}
+@media (max-width: 480px) {
+  .pr-root dialog.pr-insert-step {
+    --fd-dialog-padding: 16px;
+  }
+  .pr-root .pr-insert-step .pr-step-kinds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pr-root .pr-insert-step .pr-step-kinds button {
+    flex-direction: row;
+    height: 44px;
+    gap: 8px;
+  }
+}
