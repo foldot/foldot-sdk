@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -105,7 +105,11 @@ try {
   const tracks=new Board({version:1,title:'Links',shapes:[...stops,
     {...wire(stops[0],stops[1]),id:'west',z:1,stroke:'#ee1166'},
     {...wire(stops[1],stops[2]),id:'east',z:2,stroke:'#117733'}]})
-  const pending=planConnectorStep(tracks,'west',{kind:'diamond',text:'Check'})
+  const west=tracks.query({kind:'wire'}).find(s=>s.id==='west')!
+  const route=diagramPaths([west],new Map(tracks.query().map(s=>[s.id,s]))).get(west.id)!
+  const mark=nearestWirePoint(west,route,{x:route.x+0.65*(route.tx-route.x),y:route.y})
+  if(!mark||Math.abs(mark.percent-65)>0.01)throw Error('Missing wire position')
+  const pending=planConnectorStep(tracks,'west',{kind:'diamond',text:'Check',percent:mark.percent})
   if(!pending.ok||pending.incoming.id!=='west'||pending.outgoing.from!==pending.card.id||tracks.get().shapes.length!==5)
     throw Error('Invalid step plan')
   const lane=shape('frame',0,0,{id:'lane',layout:'horizontal',width:460,height:180,gap:42,padding:12})

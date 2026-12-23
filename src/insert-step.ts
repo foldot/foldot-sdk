@@ -17,7 +17,7 @@ import { wireAppearance } from './wire-style';
 import { projectScene } from './projection';
 import { autoRouting, obstacleIndex } from './obstacles';
 import { rotatedBounds } from './viewport';
-import { traceWire, wireOffset, wireLabelPercent, type Point } from './waypoints';
+import { traceWire, wireOffset, type Point } from './waypoints';
 import { quickCard } from './quick-create';
 import { renderVector } from './scene';
 
@@ -96,6 +96,7 @@ export function planConnectorStep(
   options: {
     kind?: StepKind;
     text?: string;
+    /** Position along the rendered route, 5 to 95. Fractions are preserved. */
     percent?: number;
     /** One-based gap between visible layout items, counted from the source. */
     slot?: number;
@@ -150,6 +151,17 @@ export function planConnectorStep(
     ? quickCard(a, kind)
     : shape(kind, 0, 0, { page: a.page });
   card.text = text;
+  const measure = () =>
+    traceWire(
+      path,
+      edge.routing,
+      path.bend,
+      autoRouting(edge) ? undefined : edge.waypoints,
+      percent,
+      true,
+      path.detour,
+    );
+  let measured: ReturnType<typeof measure> | undefined;
   let layout: StepLayout | undefined,
     layoutEdits: Shape[] = [],
     neighborsPreview: Shape[] = [];
@@ -182,15 +194,7 @@ export function planConnectorStep(
     neighborsPreview = placement.neighbors;
     for (const [id, s] of placement.projected) if (id === card.id || world.has(id)) world.set(id, s);
   } else {
-    const measured = traceWire(
-      path,
-      edge.routing,
-      path.bend,
-      autoRouting(edge) ? undefined : edge.waypoints,
-      percent,
-      true,
-      path.detour,
-    );
+    measured = measure();
     const point = { x: measured.mx, y: measured.my };
     const center = freeCenter(point, card, !!path.vertical, scene, frame);
     if (!center) return reject('No room here. Try a different position or make space inside the frame.');
@@ -229,7 +233,8 @@ export function planConnectorStep(
     );
     const end = connectionEnds(projected, world.get(b.id)!, world, offsets.get(outgoing.id), true, outgoing);
     const cut = layout ? (100 * (layout.slot - 0.5)) / layout.slots : percent;
-    for (const p of path.points) {
+    const pointPercents = (measured ?? measure()).pointPercents!;
+    for (const [index, p] of path.points.entries()) {
       if (
         p.x >= projected.x &&
         p.x <= projected.x + card.width &&
@@ -237,7 +242,7 @@ export function planConnectorStep(
         p.y <= projected.y + card.height
       )
         continue;
-      const leg = wireLabelPercent(edge, path, p) <= cut ? incoming : outgoing;
+      const leg = pointPercents[index] <= cut ? incoming : outgoing;
       (leg.waypoints ??= []).push(wireOffset(leg === incoming ? start : end, p));
     }
   }

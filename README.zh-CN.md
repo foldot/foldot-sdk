@@ -235,6 +235,33 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 
 预览和最近使用的四个形状仅保留在当前编辑器实例。创建相连图形时，宿主的 `connectionRule` 会先收到目标对象和起点信息。规则通过后，新图形和连线一次写入、一次撤销。新对象继承尺寸和外观，名称留空，重复在同侧创建时会寻找相邻空位。独立便签不产生连线。文档契约与 CSS 入口不变。
 
+## 在选中的线段上插入
+
+传入当前页的 `diagramPaths` 结果和页面坐标。先判断指针是否点中了连线，再调用 `nearestWirePoint`。它沿采样路径找到最近点，返回 `x`、`y`、从起点量起的未取整百分比 `percent`，以及局部线段是否偏竖直的 `vertical`。零长度路径或无效坐标返回 `undefined`。距离相同时选最先经过的部分。
+
+~~~ts
+import { nearestWirePoint, planConnectorStep, type Board, type ConnectionRule, type diagramPaths } from '@foldot/react'
+
+export function previewAt(
+  board: Board,
+  edgeId: string,
+  paths: ReturnType<typeof diagramPaths>,
+  point: { x: number, y: number },
+  rule?: ConnectionRule,
+) {
+  const edge = board.query({ kind: 'wire' }).find(w => w.id === edgeId)
+  const path = paths.get(edgeId)
+  if (!edge || !path) return
+  const hit = nearestWirePoint(edge, path, point)
+  if (!hit || hit.percent < 5 || hit.percent > 95) return
+  return planConnectorStep(board, edge.id, {
+    kind: 'chevron', text: 'First firing', percent: hit.percent, rule,
+  })
+}
+~~~
+
+先展示计划，用户确认后在成功的计划上调用 `apply()`。路径多次经过同一坐标时，途经点仍按行进顺序分配。构建 SDK 后运行 `node examples/kiln-route.mjs --zh > kiln-route.foldot` 可生成[中文示例](examples/kiln-route.mjs)。画板格式不变。
+
 ## 在自动布局中插入步骤
 
 在 main 版对横排、竖排或换行网格调用 `planConnectorStep(board, edgeId, { slot: 1, kind: 'rect', text: '团队评审', expandFrame: true, rule })`。嵌套对象按最近共同画框中的直属分支排序。`slot` 从连线起点一侧的第一个可见间隙开始计数。省略时由 `percent` 映射到间隙。

@@ -5676,6 +5676,51 @@
   }
 }
 
+.pr-root button.pr-step-here {
+  position: absolute;
+  visibility: hidden;
+  z-index: 4;
+  width: var(--fd-tool-size);
+  height: var(--fd-tool-size);
+  min-width: 0;
+  padding: 0;
+  background: var(--fd-ui-surface);
+  border: 1px solid var(--fd-ui-active);
+  box-shadow: var(--fd-ui-float);
+  color: var(--fd-ui-active);
+}
+.pr-root .pr-step-here svg {
+  width: var(--fd-tool-icon);
+  height: var(--fd-tool-icon);
+}
+.pr-root button.pr-step-here:hover {
+  background: var(--fd-ui-tint);
+}
+.pr-step-here::after {
+  content: '';
+  position: absolute;
+  width: 1px;
+  height: var(--fd-step-leader);
+  background: currentColor;
+  pointer-events: none;
+}
+.pr-step-here[data-side='above']::after {
+  top: 100%;
+}
+.pr-step-here[data-side='below']::after {
+  bottom: 100%;
+}
+.pr-step-here:is([data-side='left'], [data-side='right'])::after {
+  height: 1px;
+  width: var(--fd-step-leader);
+}
+.pr-step-here[data-side='left']::after {
+  left: 100%;
+}
+.pr-step-here[data-side='right']::after {
+  right: 100%;
+}
+
 .pr-root dialog.pr-insert-step {
   width: min(488px, calc(100vw - 24px), calc(100cqw - 24px));
   padding: 0;
@@ -5728,10 +5773,19 @@
   min-height: 0;
   object-fit: contain;
 }
+.pr-insert-step .pr-step-shape {
+  display: grid;
+  gap: var(--fd-space-2);
+  font: var(--fd-type-control);
+}
+.pr-insert-step .pr-step-shape strong {
+  margin-left: var(--fd-space-2);
+  color: var(--fd-ui-active);
+}
 .pr-insert-step .pr-step-kinds {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: var(--fd-space-1);
 }
 .pr-root .pr-insert-step button {
   min-height: var(--fd-field-size);
@@ -5747,18 +5801,15 @@
   width: var(--fd-tool-icon);
   height: var(--fd-tool-icon);
 }
-.pr-root .pr-step-kinds button {
-  height: 64px;
-  gap: 4px;
-  flex-direction: column;
-  font: var(--fd-type-label);
-  padding: 4px;
-  white-space: normal;
+.pr-root .pr-insert-step .pr-step-kinds button {
+  min-width: 0;
+  height: var(--fd-tool-size);
+  padding: 0;
 }
 .pr-root .pr-step-kinds [aria-pressed='true'] {
   background: var(--fd-ui-tint);
   color: var(--fd-ui-active);
-  font-weight: 600;
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 .pr-insert-step label {
   display: grid;
@@ -5776,6 +5827,42 @@
   width: 100%;
   height: var(--fd-hit-min);
   margin: 0;
+}
+/* Keep the position track visible against both dialog surfaces, including
+   WebKit on a dark phone. Forced colors retain native slider rendering. */
+@media (forced-colors: none) {
+  .pr-root .pr-insert-step input[type='range'] {
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+  .pr-insert-step input[type='range']::-webkit-slider-runnable-track {
+    height: 4px;
+    background: var(--fd-ui-control-edge);
+    border-radius: var(--fd-radius-handle);
+  }
+  .pr-insert-step input[type='range']::-moz-range-track {
+    height: 4px;
+    background: var(--fd-ui-control-edge);
+    border-radius: var(--fd-radius-handle);
+  }
+  .pr-insert-step input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: var(--fd-ui-active);
+    box-shadow: 0 0 0 2px var(--fd-ui-surface);
+  }
+  .pr-insert-step input[type='range']::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--fd-ui-active);
+    box-shadow: 0 0 0 2px var(--fd-ui-surface);
+  }
 }
 .pr-insert-step label span {
   display: flex;
@@ -5808,17 +5895,12 @@
 .pr-root .pr-insert-step footer button[type='submit']:hover {
   background: var(--fd-ui-action-hover);
 }
-@media (max-width: 480px) {
+@container (max-width: 500px) {
   .pr-root dialog.pr-insert-step {
     --fd-dialog-padding: 16px;
   }
   .pr-root .pr-insert-step .pr-step-kinds {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .pr-root .pr-insert-step .pr-step-kinds button {
-    flex-direction: row;
-    height: 44px;
-    gap: 8px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
@@ -5902,6 +5984,56 @@
 }
 .pr-root .pr-insert-step .pr-step-body {
   scroll-padding: 8px;
+}
+
+@media (max-height: 640px) {
+  .pr-root .pr-insert-step[data-free] :is(header, footer) {
+    padding: var(--fd-space-2) var(--fd-panel-padding);
+  }
+  .pr-root .pr-insert-step[data-free] .pr-step-body {
+    gap: var(--fd-space-2);
+    padding-block: 0 var(--fd-space-2);
+  }
+  .pr-insert-step[data-free] .pr-step-picture {
+    height: 88px;
+  }
+  .pr-insert-step[data-free] :is(label, .pr-step-shape) {
+    gap: var(--fd-space-1);
+  }
+}
+@media (max-height: 480px) {
+  @container (min-width: 640px) {
+    .pr-root dialog.pr-insert-step[data-free] {
+      width: min(736px, calc(100cqw - 24px));
+    }
+    .pr-root .pr-insert-step[data-free] .pr-step-body {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-areas: 'picture kinds' 'position name' 'hint hint';
+      column-gap: var(--fd-panel-padding);
+      padding-inline: var(--fd-panel-padding);
+    }
+    .pr-root .pr-insert-step[data-free] .pr-step-picture {
+      grid-area: picture;
+      height: auto;
+      min-height: 96px;
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .pr-insert-step[data-free] .pr-step-shape {
+      grid-area: kinds;
+    }
+    .pr-insert-step[data-free] .pr-step-name {
+      grid-area: name;
+    }
+    .pr-insert-step[data-free] .pr-step-track {
+      grid-area: position;
+    }
+    .pr-insert-step[data-free] .pr-step-body > p {
+      grid-area: hint;
+    }
+    .pr-root .pr-insert-step[data-free] .pr-step-kinds {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
 }
 
 .pr-root .pr-frame-growth {

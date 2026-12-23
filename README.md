@@ -229,6 +229,33 @@ Planning leaves the board and undo stack untouched. `percent` runs from 5 to 95 
 
 Call `apply()` or `apply(name)` once. The rule sees each proposed edge with its counterpart, and the original edge as `previous` on the first leg. Rejection, a stale plan or an invalid name yields `{ ok: false, reason }` without inserting either leg. Recompute the plan after any board edit. The original connector keeps its ID, metadata and label on the first leg. Outer port bindings remain on the original endpoints. Both legs inherit stroke, dash, markers and routing. In free layout a manual bend sets the insertion point and the shorter legs get fresh curves. Waypoints covered by the new card are removed. Other manual points are rebased onto the new endpoints. See the auto-layout rules below for ordered frames. The shape and both links commit as one undoable edit, using the existing board format.
 
+### Pick a point on a connector
+
+Use the current page’s `diagramPaths` result and a point in page coordinates. `nearestWirePoint` projects onto the sampled route and returns `x`, `y`, the unrounded `percent` from the source and a `vertical` flag for the nearest segment. The result is undefined for a zero-length route or a nonfinite point. A tie uses the first matching segment. Restrict picking to a hit on the wire in your UI.
+
+~~~ts
+import { nearestWirePoint, planConnectorStep, type Board, type ConnectionRule, type diagramPaths } from '@foldot/react'
+
+export function previewAt(
+  board: Board,
+  edgeId: string,
+  paths: ReturnType<typeof diagramPaths>,
+  point: { x: number, y: number },
+  rule?: ConnectionRule,
+) {
+  const edge = board.query({ kind: 'wire' }).find(w => w.id === edgeId)
+  const path = paths.get(edgeId)
+  if (!edge || !path) return
+  const hit = nearestWirePoint(edge, path, point)
+  if (!hit || hit.percent < 5 || hit.percent > 95) return
+  return planConnectorStep(board, edge.id, {
+    kind: 'chevron', text: 'First firing', percent: hit.percent, rule,
+  })
+}
+~~~
+
+Present the preview before calling `apply()` on a successful plan. Manual waypoints keep their traversal order across loops. The original shape and label are left intact until approval. Generate a [sample](examples/kiln-route.mjs) with `node examples/kiln-route.mjs > kiln-route.foldot` after building the SDK. There is no new persisted field.
+
 ### Insert into auto layout
 
 On main, the same planner can insert a step into a horizontal, vertical or wrapping grid frame. A shared frame orders its visible children by layer. For nested endpoints the planner uses their branches directly inside the nearest shared frame. Use a one-based `slot` measured from the source. When there are two gaps, slot 1 is the one nearer the source even on a reversed connection. Without `slot`, the planner maps `percent` to a gap.

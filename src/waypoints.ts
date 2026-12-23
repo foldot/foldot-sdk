@@ -33,6 +33,9 @@ export function traceWire(
   const vertices = [start, ...points, end];
   const grips: Point[] = [];
   const samples = [start];
+  // Store where each authored waypoint occurs in traversal order. Nearest
+  // coordinates alone cannot distinguish two visits to the same crossing.
+  const stops: number[] | undefined = measure && via.length ? [] : undefined;
   const sample = !!ends.outgoing || measure || points.length > 0 || labelPercent !== undefined || !!detour;
   let d = 'M ' + x + ' ' + y;
   const line = (p: Point, axis?: 'H' | 'V') => {
@@ -147,6 +150,7 @@ export function traceWire(
           line(corner, firstVertical ? 'V' : 'H');
           line(b, firstVertical ? 'H' : 'V');
           grips.push(corner);
+          if (i <= points.length) stops?.push(samples.length - 1);
           continue;
         } else if (firstVertical) {
           line(point(a.x, m.y), 'V');
@@ -159,10 +163,15 @@ export function traceWire(
         }
         grips.push(m);
       }
+      if (i <= points.length) stops?.push(samples.length - 1);
     }
   }
   let length = 0;
-  for (let i = 1; i < samples.length; i++) length += distance(samples[i - 1], samples[i]);
+  let stop = 0;
+  for (let i = 1; i < samples.length; i++) {
+    length += distance(samples[i - 1], samples[i]);
+    if (stops && i === stops[stop]) stops[stop++] = length;
+  }
   function atPercent(percent: number) {
     let remaining = (length * percent) / 100;
     for (let i = 1; i < samples.length; i++) {
@@ -206,15 +215,16 @@ export function traceWire(
           ? Math.abs(tx - x) + Math.abs(ty - y)
           : distance(start, mid) + distance(mid, end),
     samples: measure ? samples : undefined,
+    ...(stops && { pointPercents: stops.map((d) => (length ? (100 * d) / length : 0)) }),
   };
 }
 
-/** Nearest position along the rendered wire, expressed as a whole percent. */
-export function wireLabelPercent(
-  w: Shape,
-  ends: Endpoints & { bend: number; detour?: Point[] | null },
-  target: Point,
-) {
+type RoutedEnds = Endpoints & { bend: number; detour?: Point[] | null };
+
+/** Project a page point onto a displayed connector. Percent is unrounded
+ * for long routes. At a crossing, the first equally close leg wins. */
+export function nearestWirePoint(w: Shape, ends: RoutedEnds, target: Point) {
+  if (!Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
   const { samples, length } = traceWire(
     ends,
     w.routing,
@@ -224,10 +234,10 @@ export function wireLabelPercent(
     true,
     ends.detour,
   );
-  if (!samples || !length) return w.labelPercent ?? 50;
+  if (!samples || !length) return;
   let closest = Infinity,
-    at = 0,
     before = 0;
+  let hit: (Point & { percent: number; vertical: boolean }) | undefined;
   for (let i = 1; i < samples.length; i++) {
     const a = samples[i - 1],
       b = samples[i],
@@ -236,14 +246,25 @@ export function wireLabelPercent(
     const span = distance(a, b);
     if (!span) continue;
     const t = Math.max(0, Math.min(1, ((target.x - a.x) * dx + (target.y - a.y) * dy) / (span * span)));
-    const dist = distance(mix(a, b, t), target);
+    const projected = mix(a, b, t);
+    const dist = distance(projected, target);
     if (dist < closest) {
       closest = dist;
-      at = before + t * span;
+      hit = {
+        ...projected,
+        percent: (100 * (before + t * span)) / length,
+        vertical: Math.abs(dy) > Math.abs(dx),
+      };
     }
     before += span;
   }
-  return Math.max(5, Math.min(95, Math.round((100 * at) / length)));
+  return hit;
+}
+
+/** Nearest position along the rendered wire, expressed as a whole percent. */
+export function wireLabelPercent(w: Shape, ends: RoutedEnds, target: Point) {
+  const hit = nearestWirePoint(w, ends, target);
+  return hit ? Math.max(5, Math.min(95, Math.round(hit.percent))) : (w.labelPercent ?? 50);
 }
 
 /** A relative waypoint moves with a translated pair and survives copy/paste. */

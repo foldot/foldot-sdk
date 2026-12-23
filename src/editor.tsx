@@ -2,6 +2,8 @@ import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind } from './change-shape';
 import { isDiagramKind as diagramShape } from './contract';
 import { StepDialog } from './step-dialog';
+import { StepButton } from './step-button';
+import type { StepKind } from './insert-step';
 import { BetweenHorizontalStart } from 'lucide-react';
 import { quickCard, quickPosition } from './quick-create';
 import type { CSSProperties } from 'react';
@@ -14,7 +16,7 @@ import { connectionSides, samePort, wireTips, type ConnectionSide, type Connecti
 import { autoRouting, obstacleIndex } from './obstacles';
 import { traceWire } from './waypoints';
 import { Route as RouteSymbol } from 'lucide-react';
-import { wireOffset, wireLabelPercent } from './waypoints';
+import { wireOffset, wireLabelPercent, nearestWirePoint } from './waypoints';
 import { routes as routeTypes, RouteIcon, WaypointTools, WaypointHandles } from './route-controls';
 import {
   LineSettings,
@@ -336,7 +338,7 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
   ['comment', 'Add comment', MessageCircle, 'C'],
   ['image', 'Image', ImagePlus, 'I'],
 ];
-const nextShapes = tools.filter((t): t is [Kind, string, typeof MousePointer2, string] =>
+const nextShapes = tools.filter((t): t is [StepKind, string, typeof MousePointer2, string] =>
   ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'polygon', 'star', 'chevron', 'callout'].includes(t[0]),
 );
 const directionKeys: Record<string, ConnectionSide | undefined> = {
@@ -450,21 +452,34 @@ export function Foldot({
   const [following, follow] = useState<string>();
   const [wireIds, setWireIds] = useState<string[]>([]);
   const [addingWires, setAddingWires] = useState(false);
-  const [insertEdge, setInsertEdge] = useState<string>();
+  const [insertEdge, setInsertEdge] = useState<{ id: string; percent?: number }>();
+  const [wireSpot, markWire] = useState<{
+    id: string;
+    base: DocumentData;
+    point: NonNullable<ReturnType<typeof nearestWirePoint>>;
+  }>();
   const insertButton = useRef<HTMLButtonElement>(null);
-  function openInsertStep() {
+  function openInsertStep(here = false) {
     if (!activeWire || wireDrag || drag.current) return;
     context(undefined);
     panelTo('');
-    setInsertEdge(activeWire.id);
+    setInsertEdge({ id: activeWire.id, percent: here ? spot?.percent : undefined });
   }
   function closeInsertStep() {
     flushSync(() => setInsertEdge(undefined));
-    (insertButton.current ?? root.current)?.focus({ preventScroll: true });
+    const trigger =
+      insertEdge?.percent === undefined
+        ? null
+        : root.current?.querySelector<HTMLButtonElement>('.pr-step-here');
+    (trigger?.getClientRects().length && getComputedStyle(trigger).visibility === 'visible'
+      ? trigger
+      : (insertButton.current ?? root.current)
+    )?.focus({ preventScroll: true });
   }
   const [nextRouting, setNextRouting] = useState<Shape['routing']>('curve');
   const [pointIndex, setPointIndex] = useState(0);
   function chooseWire(id?: string) {
+    markWire(undefined);
     setWireIds((prev) => (id ? [id] : prev.length ? [] : prev));
     setAddingWires(false);
     setPointIndex(0);
@@ -598,6 +613,11 @@ export function Foldot({
   const includeStraight = wireSelection.some((w) => w.routing === 'straight');
   const batchAuto = wireSelection.length > 0 && wireSelection.every(autoRouting);
   const activePath = activeWire && routes.get(activeWire.id);
+  const spot =
+    wireSpot && activeWire?.id === wireSpot.id && all === wireSpot.base ? wireSpot.point : undefined;
+  useEffect(() => {
+    if (wireSpot && !spot) markWire(undefined);
+  }, [wireSpot, spot]);
   const latestRoutes = useRef(routes);
   latestRoutes.current = routes;
   const automatic = !!activeWire && autoRouting(activeWire);
@@ -2423,6 +2443,7 @@ export function Foldot({
         return;
       }
       if (e.shiftKey || addingWires) {
+        markWire(undefined);
         const next = wireSet.has(wireTarget)
           ? wireIds.filter((id) => id !== wireTarget)
           : [...wireIds, wireTarget];
@@ -2435,6 +2456,10 @@ export function Foldot({
       chooseWire(wireTarget);
       const label = target.dataset.wireLabel && wire;
       const path = routes.get(wireTarget);
+      if (!label && path) {
+        const point = nearestWirePoint(wire, path, a);
+        if (point && point.percent >= 5 && point.percent <= 95) markWire({ id: wire.id, base: all, point });
+      }
       if (label && path && !label.locked) {
         let next: number | undefined;
         track(
@@ -3118,6 +3143,20 @@ export function Foldot({
         if (!e.repeat) openChange();
         return;
       }
+      if (
+        !play &&
+        !drag.current &&
+        !mod &&
+        e.altKey &&
+        e.shiftKey &&
+        key === 'enter' &&
+        activeWire &&
+        !menu
+      ) {
+        e.preventDefault();
+        if (!e.repeat) openInsertStep(true);
+        return;
+      }
       if (!play && !drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyN' && activeWire) {
         e.preventDefault();
         if (!e.repeat) openInsertStep();
@@ -3763,7 +3802,10 @@ export function Foldot({
   };
   const wireCommands: QuickAction[] = wireSelection.length
     ? [
-        ...(activeWire ? [{ label: 'Insert step', hint: 'Alt Shift N', run: openInsertStep }] : []),
+        ...(activeWire ? [{ label: 'Insert step', hint: 'Alt Shift N', run: () => openInsertStep() }] : []),
+        ...(spot
+          ? [{ label: 'Insert step here', hint: 'Alt Shift Enter', run: () => openInsertStep(true) }]
+          : []),
         ...(['straight', 'curve', 'elbow'] as const).map((routing, i) => ({
           label: 'Connector · ' + routing,
           hint: String(i + 1),
@@ -4997,10 +5039,31 @@ export function Foldot({
           </Btn>
         </div>
       )}
+      {spot &&
+        interfaceVisible &&
+        !menu &&
+        !panel &&
+        !play &&
+        !addingWires &&
+        !wireDrag &&
+        !wirePreview &&
+        bending === undefined &&
+        !held &&
+        !movingView && (
+          <StepButton
+            x={(spot.x + cam.scrollX) * z}
+            y={(spot.y + cam.scrollY) * z}
+            vertical={spot.vertical}
+            viewport={size}
+            open={() => openInsertStep(true)}
+          />
+        )}
       {insertEdge && (
         <StepDialog
           board={board}
-          id={insertEdge}
+          id={insertEdge.id}
+          choices={nextShapes}
+          initialPercent={insertEdge.percent}
           rule={connectionRule}
           close={closeInsertStep}
           inserted={({ card, preview }) => {
@@ -5091,7 +5154,7 @@ export function Foldot({
               ref={insertButton}
               aria-label="Insert step"
               title="Insert step · Alt Shift N"
-              onClick={openInsertStep}
+              onClick={() => openInsertStep()}
             >
               <BetweenHorizontalStart />
             </button>

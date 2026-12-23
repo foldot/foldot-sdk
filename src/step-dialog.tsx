@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Circle, Diamond, Square, StickyNote, X } from 'lucide-react';
+import { ArrowRight, X, type LucideIcon } from 'lucide-react';
 import type { StepClearance } from './step-clearance';
 import type { Board } from './model';
 import type { ConnectionRule } from './connections';
@@ -77,21 +77,19 @@ function FramePosition({
   );
 }
 
-const choices = [
-  ['note', 'Sticky note', StickyNote],
-  ['rect', 'Rectangle', Square],
-  ['diamond', 'Diamond', Diamond],
-  ['ellipse', 'Ellipse', Circle],
-] as const;
 export function StepDialog({
   board,
   id,
+  choices,
+  initialPercent = 50,
   rule,
   close,
   inserted,
 }: {
   board: Board;
   id: string;
+  choices: readonly [StepKind, string, LucideIcon, string][];
+  initialPercent?: number;
   rule?: ConnectionRule;
   close: () => void;
   inserted: (plan: ConnectorStep) => void;
@@ -102,7 +100,8 @@ export function StepDialog({
   const source = revision.shapes.find((s) => s.id === edge?.from);
   const [kind, pick] = useState<StepKind>(source?.kind === 'note' ? 'note' : 'rect');
   const [text, rename] = useState('');
-  const [percent, position] = useState(50);
+  const [percent, position] = useState(initialPercent);
+  const displayedPercent = Math.round(percent * 10) / 10;
   const [issue, warn] = useState('');
   const [slot, setSlot] = useState<number>();
   const [expand, setExpand] = useState(false);
@@ -159,6 +158,7 @@ export function StepDialog({
     <dialog
       ref={dialog}
       className="pr-insert-step"
+      data-free={(!gap && !stale) || undefined}
       aria-label="Insert step"
       onCancel={(e) => {
         e.preventDefault();
@@ -198,24 +198,51 @@ export function StepDialog({
               <p>{stale ? 'Preview paused' : 'Preview unavailable'}</p>
             )}
           </div>
-          <div className="pr-step-kinds" role="group" aria-label="Step shape">
-            {choices.map(([value, title, Icon]) => (
-              <button
-                type="button"
-                key={value}
-                aria-pressed={kind === value}
-                title={title}
-                onClick={() => {
-                  pick(value);
-                  resetApproval();
-                }}
-              >
-                <Icon />
-                {title}
-              </button>
-            ))}
+          <div className="pr-step-shape">
+            <span>
+              Shape <strong>{choices.find(([value]) => value === kind)?.[1]}</strong>
+            </span>
+            <div
+              className="pr-step-kinds"
+              role="group"
+              aria-label="Step shape"
+              onKeyDown={(e) => {
+                const buttons = Array.from(e.currentTarget.querySelectorAll('button'));
+                const index = buttons.indexOf(e.target as HTMLButtonElement);
+                if (index < 0) return;
+                const offset = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+                if (!offset && e.key !== 'Home' && e.key !== 'End') return;
+                e.preventDefault();
+                const i =
+                  e.key === 'Home'
+                    ? 0
+                    : e.key === 'End'
+                      ? choices.length - 1
+                      : (index + offset + choices.length) % choices.length;
+                const button = buttons[i];
+                button.focus();
+                button.click();
+              }}
+            >
+              {choices.map(([value, title, Icon]) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-label={title}
+                  aria-pressed={kind === value}
+                  title={title}
+                  onClick={(e) => {
+                    e.currentTarget.focus({ preventScroll: true });
+                    pick(value);
+                    resetApproval();
+                  }}
+                >
+                  <Icon aria-hidden="true" />
+                </button>
+              ))}
+            </div>
           </div>
-          <label>
+          <label className="pr-step-name">
             Step name
             <input
               type="text"
@@ -307,17 +334,29 @@ export function StepDialog({
               )}
             </div>
           ) : !stale ? (
-            <label>
+            <label className="pr-step-track">
               <span>
-                Position along path <output>{percent}%</output>
+                Position along path <output>{displayedPercent}%</output>
               </span>
               <input
                 aria-label="Position along path"
+                aria-valuetext={displayedPercent + '%'}
                 type="range"
                 min={5}
                 max={95}
-                step={1}
-                value={percent}
+                step={0.1}
+                value={displayedPercent}
+                onKeyDown={(e) => {
+                  const delta = ['ArrowUp', 'ArrowRight'].includes(e.key)
+                    ? 1
+                    : ['ArrowDown', 'ArrowLeft'].includes(e.key)
+                      ? -1
+                      : 0;
+                  if (!delta) return;
+                  e.preventDefault();
+                  position(Math.min(95, Math.max(5, displayedPercent + delta * (e.shiftKey ? 0.1 : 1))));
+                  warn('');
+                }}
                 onChange={(e) => {
                   position(e.target.valueAsNumber);
                   warn('');
