@@ -5561,7 +5561,10 @@
   font: var(--fd-type-label);
   white-space: normal;
 }
-.pr-root .pr-quick-choices button:is(:hover, :focus-visible) {
+.pr-root .pr-quick-choices button:hover:not(:focus) {
+  background: transparent;
+}
+.pr-root .pr-quick-choices button:focus {
   background: var(--fd-ui-tint);
   color: var(--fd-ui-active);
 }
