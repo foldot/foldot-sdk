@@ -225,9 +225,27 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 }
 ~~~
 
-Planning leaves the board and undo stack untouched. `percent` runs from 5 to 95 and defaults to 50. The returned `card` uses its parent's local coordinates. `preview` contains the endpoints, candidate and two wires in page coordinates for a schematic. It omits unrelated objects. `shifted` means the planner found a nearby opening across the route. No existing object moves.
+Planning leaves the board and undo stack untouched. `percent` runs from 5 to 95 and defaults to 50. The returned `card` uses its parent's local coordinates. `preview` contains the endpoints, candidate and two wires in page coordinates for a schematic. It omits unrelated objects. `shifted` means the planner found a nearby opening across the route. In free layout, existing objects stay in place. Auto layout can reflow siblings.
 
-Call `apply()` or `apply(name)` once. The rule sees each proposed edge with its counterpart, and the original edge as `previous` on the first leg. Rejection, a stale plan or an invalid name yields `{ ok: false, reason }` without inserting either leg. Recompute the plan after any board edit. The original connector keeps its ID, metadata and label on the first leg. Outer port bindings remain on the original endpoints. Both legs inherit stroke, dash, markers and routing. A manual bend sets the insertion point and the shorter legs get fresh curves. Waypoints covered by the new card are removed. Other manual points are rebased onto the new endpoints. A shared parent must allow free placement. The shape and both links commit as one undoable edit, using the existing board format.
+Call `apply()` or `apply(name)` once. The rule sees each proposed edge with its counterpart, and the original edge as `previous` on the first leg. Rejection, a stale plan or an invalid name yields `{ ok: false, reason }` without inserting either leg. Recompute the plan after any board edit. The original connector keeps its ID, metadata and label on the first leg. Outer port bindings remain on the original endpoints. Both legs inherit stroke, dash, markers and routing. In free layout a manual bend sets the insertion point and the shorter legs get fresh curves. Waypoints covered by the new card are removed. Other manual points are rebased onto the new endpoints. See the auto-layout rules below for ordered frames. The shape and both links commit as one undoable edit, using the existing board format.
+
+### Insert into auto layout
+
+On main, the same planner can insert a step into a horizontal, vertical or wrapping grid frame. A shared frame orders its visible children by layer. For nested endpoints the planner uses their branches directly inside the nearest shared frame. Use a one-based `slot` measured from the source. When there are two gaps, slot 1 is the one nearer the source even on a reversed connection. Without `slot`, the planner maps `percent` to a gap.
+
+~~~ts
+import { planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
+
+export function previewApproval(board: Board, edgeId: string, rule?: ConnectionRule) {
+  return planConnectorStep(board, edgeId, {
+    slot: 1, kind: 'rect', text: 'Review', expandFrame: true, rule,
+  })
+}
+~~~
+
+Inspect `plan.layout` for `mode`, `frameId`, `slot`, `slots`, `before`, `after` and `requiresExpansion`. The two sizes describe the projected frame in board units. Hug sizing remeasures derived bounds. Fill sizing redistributes available space. The default planner rejects a required fixed resize and returns the proposed layout with its reason. Pass `expandFrame: true` to preview the expanded frame, then ask for confirmation before `plan.apply()`. Only that final call writes the changes. If a parent controls the required dimension, a moved layer is locked or the frame would overflow its enclosing frame, resolve that constraint first.
+
+Run `node examples/studio-lane.mjs` after building the SDK to print a complete [sample board](https://github.com/foldot/foldot/blob/main/examples/studio-lane.foldot). Add `--zh` for the Chinese version.
 
 ### Quick create on four sides
 

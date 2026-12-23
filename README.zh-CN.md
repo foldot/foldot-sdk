@@ -197,7 +197,7 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 }
 ~~~
 
-`percent` 的范围为 5 到 95，默认取 50。预览不写入画板或撤销历史。`card` 使用父画框内的局部坐标，`preview` 使用页面坐标展示起点、终点、候选图形和两段连线。`shifted` 表示为避免遮挡而移动了候选图形。共同父画框需要使用自由布局。
+`percent` 的范围为 5 到 95，默认取 50。预览不写入画板或撤销历史。`card` 使用父画框内的局部坐标，`preview` 使用页面坐标展示起点、终点、候选图形和两段连线。`shifted` 表示为避免遮挡而移动了候选图形。自由布局保持原对象的位置。自动布局会按图层顺序重新排列。
 
 确认时调用 `apply()`，也可用 `apply(name)` 提交最终名称。两段连线会分别交给规则检查，每次都能看到另一段提议的连线。前段保留原始 ID、标签和元数据。原有外侧连接点留在对应端点。两段沿用线型、粗细、颜色、标记与路由类型。弧度参与定位，插入后曲线重新计算。新图形覆盖的途经点会移除，其余手动途经点重新换算。若画板已变更，需重新生成预览。拒绝时返回 `{ ok: false, reason }`。成功时新图形和两段连线一次写入、一次撤销。
 
@@ -206,6 +206,14 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 在 main 版选中一个未锁定的图形或便签，悬停连接点查看预览。点击可新增独立便签或打开相连图形选择器。**Alt/Option + Shift + 方向键** 指定方向，触屏可点选区工具栏里的 **Quick create**。在 **Shapes and lines → More shapes** 打开常驻形状栏。
 
 预览和最近使用的四个形状仅保留在当前编辑器实例。创建相连图形时，宿主的 `connectionRule` 会先收到目标对象和起点信息。规则通过后，新图形和连线一次写入、一次撤销。新对象继承尺寸和外观，名称留空，重复在同侧创建时会寻找相邻空位。独立便签不产生连线。文档契约与 CSS 入口不变。
+
+## 在自动布局中插入步骤
+
+在 main 版对横排、竖排或换行网格调用 `planConnectorStep(board, edgeId, { slot: 1, kind: 'rect', text: '团队评审', expandFrame: true, rule })`。嵌套对象按最近共同画框中的直属分支排序。`slot` 从连线起点一侧的第一个可见间隙开始计数。省略时由 `percent` 映射到间隙。
+
+检查 `plan.layout` 中的 `mode`、`frameId`、`slot`、`slots`、`before`、`after` 和 `requiresExpansion`。自适应画框重新测量内容，填充项目共享剩余空间。默认拒绝扩大固定尺寸的画框并返回建议的布局。显式传入 `expandFrame: true` 可预览扩大后的尺寸。宿主确认后调用 `plan.apply()` 才会写入。若影响锁定图层、上级画框空间不足或父布局控制所需尺寸，请先调整约束。
+
+构建 SDK 后运行 `node examples/studio-lane.mjs --zh` 可输出中文示例画板。
 
 ## 连续输入
 

@@ -1,3 +1,4 @@
+import { placeInLayout, type StepLayout } from './step-layout';
 import {
   ancestors,
   firstSheet,
@@ -23,7 +24,7 @@ export type StepKind = Extract<
   Kind,
   'note' | 'rect' | 'ellipse' | 'diamond' | 'triangle' | 'polygon' | 'star' | 'callout' | 'chevron'
 >;
-type Rejected = { ok: false; reason: string };
+type Rejected = { ok: false; reason: string; layout?: StepLayout; gap?: { slot: number; slots: number } };
 export type ConnectorStep = {
   ok: true;
   /** New object in its frame's local coordinates, and both diagram edges. */
@@ -33,6 +34,7 @@ export type ConnectorStep = {
   /** Preview in page coordinates. This is not a document to save. */
   preview: Shape[];
   shifted: boolean;
+  layout?: StepLayout;
   apply: (name?: string) => { ok: true } | Rejected;
 };
 const reject = (reason: string): Rejected => ({ ok: false, reason });
@@ -96,6 +98,10 @@ export function planConnectorStep(
     kind?: StepKind;
     text?: string;
     percent?: number;
+    /** One-based gap between visible layout items, counted from the source. */
+    slot?: number;
+    /** Allow an explicit expansion of the fixed shared frame if needed. */
+    expandFrame?: boolean;
     rule?: ConnectionRule;
   } = {},
 ): ConnectorStep | Rejected {
@@ -123,8 +129,6 @@ export function planConnectorStep(
     world = new Map(scene.map((s) => [s.id, s]));
   const parents = ancestors(b, ids);
   const parent = ancestors(a, ids).find((f) => parents.includes(f));
-  if (parent?.layout && parent.layout !== 'free')
-    return reject('Inserting a step needs a free-layout frame.');
   const frame = parent && world.get(parent.id);
   // The other edges only contribute port rankings. Never route a whole board
   // on each tick of the position slider.
@@ -139,31 +143,59 @@ export function planConnectorStep(
     inletOffsets(neighbors, world).get(edgeId),
     autoRouting(edge) ? obstacleIndex(scene) : undefined,
   );
-  const measured = traceWire(
-    path,
-    edge.routing,
-    path.bend,
-    autoRouting(edge) ? undefined : edge.waypoints,
-    percent,
-    true,
-    path.detour,
-  );
-  const point = { x: measured.mx, y: measured.my };
   const card = (kind === 'note' ? a.kind === 'note' : isDiagram(a.kind))
     ? quickCard(a, kind)
     : shape(kind, 0, 0, { page: a.page });
   card.text = text;
-  const center = freeCenter(point, card, !!path.vertical, scene, frame);
-  if (!center) return reject('No room here. Try a different position or make space inside the frame.');
-  card.x = center.x - card.width / 2;
-  card.y = center.y - card.height / 2;
-  const projected = { ...card };
-  if (frame) {
-    card.parent = projected.parent = frame.id;
-    card.x -= frame.x;
-    card.y -= frame.y;
+  let layout: StepLayout | undefined,
+    layoutEdits: Shape[] = [],
+    neighborsPreview: Shape[] = [];
+  let shifted = false;
+  if (parent?.layout && parent.layout !== 'free') {
+    const placement = placeInLayout({
+      parent,
+      source: a,
+      target: b,
+      items,
+      card,
+      ids,
+      world,
+      percent,
+      slot: options.slot,
+    });
+    if (typeof placement === 'string') return reject(placement);
+    if ('reason' in placement)
+      return { ok: false, reason: placement.reason, gap: { slot: placement.slot, slots: placement.slots } };
+    layout = placement.layout;
+    if (layout.requiresExpansion && options.expandFrame !== true)
+      return { ok: false, layout, reason: 'The step needs more space in this fixed frame.' };
+    layoutEdits = placement.edits;
+    neighborsPreview = placement.neighbors;
+    for (const [id, s] of placement.projected) if (id === card.id || world.has(id)) world.set(id, s);
+  } else {
+    const measured = traceWire(
+      path,
+      edge.routing,
+      path.bend,
+      autoRouting(edge) ? undefined : edge.waypoints,
+      percent,
+      true,
+      path.detour,
+    );
+    const point = { x: measured.mx, y: measured.my };
+    const center = freeCenter(point, card, !!path.vertical, scene, frame);
+    if (!center) return reject('No room here. Try a different position or make space inside the frame.');
+    card.x = center.x - card.width / 2;
+    card.y = center.y - card.height / 2;
+    shifted = center.x !== point.x || center.y !== point.y;
+    if (frame) card.parent = frame.id;
+    world.set(card.id, { ...card });
+    if (frame) {
+      card.x -= frame.x;
+      card.y -= frame.y;
+    }
   }
-  world.set(card.id, projected);
+  const projected = world.get(card.id)!;
   // Keep the original label and identity on the source side. Copy only visual
   // properties to the new leg, not the label, metadata or the old source port.
   const incoming: Shape = { ...edge, to: card.id, toPort: undefined, waypoints: undefined, bend: undefined };
@@ -187,6 +219,7 @@ export function planConnectorStep(
       incoming,
     );
     const end = connectionEnds(projected, world.get(b.id)!, world, offsets.get(outgoing.id), true, outgoing);
+    const cut = layout ? (100 * (layout.slot - 0.5)) / layout.slots : percent;
     for (const p of path.points) {
       if (
         p.x >= projected.x &&
@@ -195,24 +228,25 @@ export function planConnectorStep(
         p.y <= projected.y + card.height
       )
         continue;
-      const leg = wireLabelPercent(edge, path, p) <= percent ? incoming : outgoing;
+      const leg = wireLabelPercent(edge, path, p) <= cut ? incoming : outgoing;
       (leg.waypoints ??= []).push(wireOffset(leg === incoming ? start : end, p));
     }
   }
   try {
-    validate({ version: 1, title: base.title, shapes: [card, incoming, outgoing] });
+    validate({ version: 1, title: base.title, shapes: [card, incoming, outgoing, ...layoutEdits] });
   } catch {
     return reject('The step or connector is outside the board limits.');
   }
-  const edits = structuredClone([card, incoming, outgoing]);
+  const edits = structuredClone([card, incoming, outgoing, ...layoutEdits]);
   return {
     ok: true,
     card,
     incoming: structuredClone(incoming),
     outgoing: structuredClone(outgoing),
-    shifted: center.x !== point.x || center.y !== point.y,
+    shifted,
+    layout,
     preview: structuredClone(
-      [world.get(a.id)!, world.get(b.id)!, projected, incoming, outgoing].map((s) => ({
+      [world.get(a.id)!, world.get(b.id)!, projected, incoming, outgoing, ...neighborsPreview].map((s) => ({
         ...s,
         parent: undefined,
       })),
@@ -223,7 +257,7 @@ export function planConnectorStep(
       if (changed()) return stale();
       if (typeof name !== 'string' || name.length > 240)
         return reject('Keep the step name within 240 characters.');
-      const [, first, last] = edits;
+      const [, first, last, ...frameEdits] = edits;
       const node = { ...edits[0], text: name };
       if (rule) {
         const others = page.filter((s) => s.kind === 'wire' && s !== edge);
@@ -237,7 +271,7 @@ export function planConnectorStep(
         }
       }
       try {
-        board.edit([node, first, last]);
+        board.edit([node, first, last, ...frameEdits]);
       } catch {
         return reject('The new step could not be saved. Check the board limits and try again.');
       }

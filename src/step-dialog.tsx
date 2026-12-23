@@ -32,12 +32,18 @@ export function StepDialog({
   const [text, rename] = useState('');
   const [percent, position] = useState(50);
   const [issue, warn] = useState('');
+  const [slot, setSlot] = useState<number>();
+  const [expand, setExpand] = useState(false);
   const stale = board.get() !== revision;
   // Typing changes only the new label. Reuse the route and placement plan.
   const plan = useMemo(
-    () => (stale ? undefined : planConnectorStep(board, id, { kind, percent, rule })),
-    [board, revision, stale, id, kind, percent, rule],
+    () =>
+      stale ? undefined : planConnectorStep(board, id, { kind, percent, rule, slot, expandFrame: true }),
+    [board, revision, stale, id, kind, percent, rule, slot],
   );
+  const layout = plan?.layout;
+  const gap = layout ?? (plan && !plan.ok ? plan.gap : undefined);
+  const needsConsent = layout?.requiresExpansion && !expand;
   const picture = useMemo(() => {
     if (!plan?.ok) return;
     const { svg } = vector(plan.preview.map((s) => (s.id === plan.card.id ? { ...s, text } : s)));
@@ -68,10 +74,12 @@ export function StepDialog({
           e.preventDefault();
           if (stale) {
             refresh(board.get());
+            setSlot(undefined);
+            setExpand(false);
             warn('');
             return;
           }
-          if (!plan?.ok) return;
+          if (!plan?.ok || needsConsent) return;
           const result = plan.apply(text);
           if (!result.ok) {
             warn(result.reason);
@@ -88,7 +96,11 @@ export function StepDialog({
         </header>
         <div className="pr-step-body">
           <div className="pr-step-picture">
-            {picture && <img src={picture} alt="Preview of two connectors and the inserted step" />}
+            {picture ? (
+              <img src={picture} alt="Preview of two connectors and the inserted step" />
+            ) : (
+              <p>{stale ? 'Preview paused' : 'Preview unavailable'}</p>
+            )}
           </div>
           <div className="pr-step-kinds" role="group" aria-label="Step shape">
             {choices.map(([value, title, Icon]) => (
@@ -99,6 +111,7 @@ export function StepDialog({
                 title={title}
                 onClick={() => {
                   pick(value);
+                  setExpand(false);
                   warn('');
                 }}
               >
@@ -124,28 +137,74 @@ export function StepDialog({
               }}
             />
           </label>
-          <label>
-            <span>
-              Position along path <output>{percent}%</output>
-            </span>
-            <input
-              aria-label="Position along path"
-              type="range"
-              min={5}
-              max={95}
-              step={1}
-              value={percent}
-              onChange={(e) => {
-                position(e.target.valueAsNumber);
-                warn('');
-              }}
-            />
-          </label>
+          {gap ? (
+            <div className="pr-layout-step">
+              {layout && (
+                <div className="pr-layout-info">
+                  <strong>
+                    {{ horizontal: 'Horizontal', vertical: 'Vertical', grid: 'Grid' }[layout.mode]} layout
+                  </strong>
+                  <span>
+                    {layout.before.width !== layout.after.width ||
+                    layout.before.height !== layout.after.height
+                      ? `${Math.ceil(layout.before.width)} × ${Math.ceil(layout.before.height)} → `
+                      : ''}
+                    {Math.ceil(layout.after.width)} × {Math.ceil(layout.after.height)} px
+                  </span>
+                </div>
+              )}
+              {gap.slots > 1 && (
+                <label>
+                  <span>
+                    Position from start{' '}
+                    <output>
+                      {gap.slot} of {gap.slots}
+                    </output>
+                  </span>
+                  <input
+                    aria-label="Position from start"
+                    type="range"
+                    min={1}
+                    max={gap.slots}
+                    value={gap.slot}
+                    aria-valuetext={`Gap ${gap.slot} of ${gap.slots} from the start`}
+                    onChange={(e) => {
+                      setSlot(e.target.valueAsNumber);
+                      setExpand(false);
+                      warn('');
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          ) : !stale ? (
+            <label>
+              <span>
+                Position along path <output>{percent}%</output>
+              </span>
+              <input
+                aria-label="Position along path"
+                type="range"
+                min={5}
+                max={95}
+                step={1}
+                value={percent}
+                onChange={(e) => {
+                  position(e.target.valueAsNumber);
+                  warn('');
+                }}
+              />
+            </label>
+          ) : null}
           {message ? (
             <p role="alert">{message}</p>
           ) : (
             <p>
-              {plan?.ok && plan.shifted ? 'Moved to nearby space. ' : ''}
+              {layout
+                ? 'Items reflow in frame order. '
+                : plan?.ok && plan.shifted
+                  ? 'Moved to nearby space. '
+                  : ''}
               {edge?.text
                 ? 'The original label stays on the first connector.'
                 : 'Both connectors keep the line style.'}
@@ -153,10 +212,26 @@ export function StepDialog({
           )}
         </div>
         <footer>
+          {layout?.requiresExpansion && (
+            <label className="pr-expand-frame">
+              <input
+                type="checkbox"
+                checked={expand}
+                onChange={(e) => {
+                  setExpand(e.target.checked);
+                  warn('');
+                }}
+              />
+              <span>
+                Expand frame to {Math.ceil(layout.after.width)} × {Math.ceil(layout.after.height)} px
+              </span>
+            </label>
+          )}
+
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <button type="submit" disabled={!stale && !plan?.ok}>
+          <button type="submit" disabled={!stale && (!plan?.ok || needsConsent)}>
             {stale ? 'Refresh preview' : 'Insert step'}
             <ArrowRight />
           </button>

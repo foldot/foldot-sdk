@@ -108,6 +108,19 @@ try {
   const pending=planConnectorStep(tracks,'west',{kind:'diamond',text:'Check'})
   if(!pending.ok||pending.incoming.id!=='west'||pending.outgoing.from!==pending.card.id||tracks.get().shapes.length!==5)
     throw Error('Invalid step plan')
+  const lane=shape('frame',0,0,{id:'lane',layout:'horizontal',width:460,height:180,gap:42,padding:12})
+  const sequence=new Board({version:1,title:'Layout',shapes:[
+    lane,...stops.slice(0,2).map((s,z)=>({...s,z,parent:lane.id})),
+    {...wire(stops[0],stops[1]),id:'lane-link'}
+  ]})
+  const missingSpace=planConnectorStep(sequence,'lane-link')
+  if(missingSpace.ok||!missingSpace.layout?.requiresExpansion)throw Error('Missing frame resize request')
+  const insert=planConnectorStep(sequence,'lane-link',{slot:1,expandFrame:true,kind:'diamond'})
+  if(!insert.ok||insert.layout?.mode!=='horizontal'||!insert.apply('Decision').ok)throw Error('Insert failed')
+  if(sequence.get().shapes.length!==6)throw Error('Incomplete step')
+  sequence.undo()
+  if(sequence.get().shapes.length!==4)throw Error('Incomplete step undo')
+  sequence.destroy()
   function Tracks(){
     const api=useRef<EditorHandle|null>(null)
     const [links,set]=useState<string[]>([])
