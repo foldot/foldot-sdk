@@ -141,7 +141,7 @@
   position: absolute;
   bottom: calc(100% + 11px);
   left: 2px;
-  color: #68697f;
+  color: var(--fd-ui-muted);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -5032,8 +5032,11 @@
 .pr-root .pr-ports circle[data-port]:hover {
   fill: color-mix(in srgb, var(--fd-ui-selection) 15%, transparent);
 }
-.pr-root .pr-frame > span {
-  color: var(--fd-ui-muted);
+/* Frame names sit outside the artwork, on the paper. Keep them legible
+   when a document's paper and the interface have opposite tones. */
+.pr-root[data-underlay='light'][data-foldot-theme='dark'] .pr-frame > span,
+.pr-root[data-underlay='dark'][data-foldot-theme='light'] .pr-frame > span {
+  color: var(--fd-ui-on-action);
 }
 .pr-viewer header {
   font: var(--fd-type-control);

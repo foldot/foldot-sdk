@@ -141,8 +141,8 @@ try {
   }
   const broken=location.hash==='#invalid'
   const app=location.hash==='#themes'?<FoldotTheme.Provider value="dark">
-    <div style={{height:400}}><Foldot/></div>
-    <div style={{height:400}}><Foldot theme="light"/></div>
+    <div style={{height:400}}><Foldot initial={{version:1,title:'Day',paper:'#ffffff',shapes:[shape('frame',0,0,{text:'Paper'})]}}/></div>
+    <div style={{height:400}}><Foldot theme="light" initial={{version:1,title:'Night',paper:'#102339',shapes:[shape('frame',0,0,{text:'Paper'})]}}/></div>
   </FoldotTheme.Provider>:location.hash==='#tracks'?<Tracks/>:location.hash==='#store'?<Store/>:location.hash==='#order'?<Order/>:location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
     scene={projectScene(new Board(JSON.parse(${JSON.stringify(prototype)})).get().shapes)}
     onNavigate={frame=>document.body.dataset.frame=frame.id}
@@ -315,6 +315,12 @@ try {
         ],
       );
     }
+    const names = embeds.locator('.pr-frame > span');
+    await names.nth(1).waitFor();
+    assert.deepEqual(await names.evaluateAll((labels) => labels.map((el) => getComputedStyle(el).color)), [
+      'rgb(16, 35, 57)',
+      'rgb(255, 255, 255)',
+    ]);
     await embeds.close();
     const tools = await b.newPage({ offline: true });
     tools.setDefaultTimeout(5000);
