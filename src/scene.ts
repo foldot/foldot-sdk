@@ -181,6 +181,18 @@ export function vector(
   extensions?: Record<string, Extension>,
   background?: string,
 ) {
+  return renderVector(scene, undefined, viewport, extensions, background);
+}
+
+// Step previews show a small set of objects, but the two paths are routed
+// against the full page at planning time. Ordinary exports compute their own.
+export function renderVector(
+  scene: Shape[],
+  plannedRoutes?: ReturnType<typeof diagramPaths>,
+  viewport?: Pick<Shape, 'x' | 'y' | 'width' | 'height'>,
+  extensions?: Record<string, Extension>,
+  background?: string,
+) {
   scene = exportWidgets(scene, extensions);
   const folded = foldedTopics(scene);
   scene = scene.filter((s) => !folded.has(s.id));
@@ -192,7 +204,7 @@ export function vector(
   const connections = scene.filter((s) => s.kind === 'wire');
   scene = scene.filter((s) => s.kind !== 'wire');
   const ids = new Map(scene.map((s) => [s.id, s]));
-  const routes = diagramPaths(connections, ids);
+  const routes = plannedRoutes ?? diagramPaths(connections, ids);
   const b = viewport ?? canvasOverviewBounds([...scene, ...bendBounds(routes)]),
     w = viewport ? b.width : Math.ceil(b.width + 64),
     h = viewport ? b.height : Math.ceil(b.height + 100);

@@ -3,7 +3,6 @@ import { ArrowRight, Circle, Diamond, Square, StickyNote, X } from 'lucide-react
 import type { Board } from './model';
 import type { ConnectionRule } from './connections';
 import { planConnectorStep, type StepKind, type ConnectorStep } from './insert-step';
-import { vector } from './scene';
 
 const choices = [
   ['note', 'Sticky note', StickyNote],
@@ -38,16 +37,27 @@ export function StepDialog({
   // Typing changes only the new label. Reuse the route and placement plan.
   const plan = useMemo(
     () =>
-      stale ? undefined : planConnectorStep(board, id, { kind, percent, rule, slot, expandFrame: true }),
+      stale
+        ? undefined
+        : planConnectorStep(board, id, {
+            kind,
+            percent,
+            rule,
+            slot,
+            expandFrame: true,
+            expandAncestors: true,
+          }),
     [board, revision, stale, id, kind, percent, rule, slot],
   );
   const layout = plan?.layout;
   const gap = layout ?? (plan && !plan.ok ? plan.gap : undefined);
-  const needsConsent = layout?.requiresExpansion && !expand;
+  const changes = layout?.frameChanges ?? [];
+  const fixed = changes.filter((c) => c.resize);
+  const showFrames = changes.some((c) => c.frameId !== layout?.frameId);
+  const needsConsent = fixed.length > 0 && !expand;
   const picture = useMemo(() => {
     if (!plan?.ok) return;
-    const { svg } = vector(plan.preview.map((s) => (s.id === plan.card.id ? { ...s, text } : s)));
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(plan.previewSVG(text));
   }, [plan, text]);
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -144,14 +154,38 @@ export function StepDialog({
                   <strong>
                     {{ horizontal: 'Horizontal', vertical: 'Vertical', grid: 'Grid' }[layout.mode]} layout
                   </strong>
-                  <span>
-                    {layout.before.width !== layout.after.width ||
-                    layout.before.height !== layout.after.height
-                      ? `${Math.ceil(layout.before.width)} × ${Math.ceil(layout.before.height)} → `
-                      : ''}
-                    {Math.ceil(layout.after.width)} × {Math.ceil(layout.after.height)} px
-                  </span>
+                  {showFrames ? (
+                    <span>
+                      {changes.length} {changes.length === 1 ? 'frame' : 'frames'} · px
+                    </span>
+                  ) : (
+                    <span>
+                      {layout.before.width !== layout.after.width ||
+                      layout.before.height !== layout.after.height
+                        ? `${Math.ceil(layout.before.width)} × ${Math.ceil(layout.before.height)} → `
+                        : ''}
+                      {Math.ceil(layout.after.width)} × {Math.ceil(layout.after.height)} px
+                    </span>
+                  )}
                 </div>
+              )}
+              {showFrames && (
+                <ul className="pr-frame-growth" aria-label="Frame size changes">
+                  {changes.map((change) => {
+                    const f = revision.shapes.find((s) => s.id === change.frameId);
+                    const name = f?.name || f?.text || 'Untitled frame';
+                    return (
+                      <li key={change.frameId}>
+                        <span title={name}>{name}</span>
+                        <small>{change.resize ? 'Resize' : 'Auto'}</small>
+                        <strong>
+                          {Math.ceil(change.before.width)} × {Math.ceil(change.before.height)} →{' '}
+                          {Math.ceil(change.after.width)} × {Math.ceil(change.after.height)}
+                        </strong>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
               {gap.slots > 1 && (
                 <label>
@@ -212,7 +246,7 @@ export function StepDialog({
           )}
         </div>
         <footer>
-          {layout?.requiresExpansion && (
+          {layout && fixed.length > 0 && (
             <label className="pr-expand-frame">
               <input
                 type="checkbox"
@@ -223,7 +257,9 @@ export function StepDialog({
                 }}
               />
               <span>
-                Expand frame to {Math.ceil(layout.after.width)} × {Math.ceil(layout.after.height)} px
+                {showFrames
+                  ? `Expand ${fixed.length} fixed ${fixed.length === 1 ? 'frame' : 'frames'}`
+                  : `Expand frame to ${Math.ceil(layout.after.width)} × ${Math.ceil(layout.after.height)} px`}
               </span>
             </label>
           )}

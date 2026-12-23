@@ -19,6 +19,7 @@ import { autoRouting, obstacleIndex } from './obstacles';
 import { rotatedBounds } from './viewport';
 import { traceWire, wireOffset, wireLabelPercent, type Point } from './waypoints';
 import { quickCard } from './quick-create';
+import { renderVector } from './scene';
 
 export type StepKind = Extract<
   Kind,
@@ -33,6 +34,8 @@ export type ConnectorStep = {
   outgoing: Shape;
   /** Preview in page coordinates. This is not a document to save. */
   preview: Shape[];
+  /** A local picture with the two paths routed against the proposed page. */
+  previewSVG: (name?: string) => string;
   shifted: boolean;
   layout?: StepLayout;
   apply: (name?: string) => { ok: true } | Rejected;
@@ -102,6 +105,8 @@ export function planConnectorStep(
     slot?: number;
     /** Allow an explicit expansion of the fixed shared frame if needed. */
     expandFrame?: boolean;
+    /** Separately allow stored size changes to fixed ancestors of the shared frame. */
+    expandAncestors?: boolean;
     rule?: ConnectionRule;
   } = {},
 ): ConnectorStep | Rejected {
@@ -167,6 +172,11 @@ export function planConnectorStep(
     if ('reason' in placement)
       return { ok: false, reason: placement.reason, gap: { slot: placement.slot, slots: placement.slots } };
     layout = placement.layout;
+    if (
+      layout.frameChanges?.some((c) => c.resize && c.frameId !== parent.id) &&
+      options.expandAncestors !== true
+    )
+      return { ok: false, layout, reason: 'The step needs more space in an enclosing frame.' };
     if (layout.requiresExpansion && options.expandFrame !== true)
       return { ok: false, layout, reason: 'The step needs more space in this fixed frame.' };
     layoutEdits = placement.edits;
@@ -205,11 +215,11 @@ export function planConnectorStep(
     autoRoute: edge.autoRoute,
     toPort: edge.toPort,
   };
+  const peers = neighbors.flatMap((s) => (s === edge ? [incoming, outgoing] : [s]));
+  const offsets = inletOffsets(peers, world);
   if (path.points.length) {
     // Stored waypoints are offsets relative to the pair of endpoints. Rebase
     // surviving points against their new endpoints in the same page space.
-    const peers = neighbors.flatMap((s) => (s === edge ? [incoming, outgoing] : [s]));
-    const offsets = inletOffsets(peers, world);
     const start = connectionEnds(
       world.get(a.id)!,
       projected,
@@ -238,6 +248,19 @@ export function planConnectorStep(
     return reject('The step or connector is outside the board limits.');
   }
   const edits = structuredClone([card, incoming, outgoing, ...layoutEdits]);
+  const blocks = autoRouting(edge) ? obstacleIndex(world.values()) : undefined;
+  const routes = new Map(
+    [incoming, outgoing].map((leg) => [
+      leg.id,
+      wirePath(leg, world.get(leg.from!)!, world.get(leg.to!)!, world, offsets.get(leg.id), blocks),
+    ]),
+  );
+  const preview = structuredClone(
+    [world.get(a.id)!, world.get(b.id)!, projected, incoming, outgoing, ...neighborsPreview].map((s) => ({
+      ...s,
+      parent: undefined,
+    })),
+  );
   return {
     ok: true,
     card,
@@ -245,12 +268,13 @@ export function planConnectorStep(
     outgoing: structuredClone(outgoing),
     shifted,
     layout,
-    preview: structuredClone(
-      [world.get(a.id)!, world.get(b.id)!, projected, incoming, outgoing, ...neighborsPreview].map((s) => ({
-        ...s,
-        parent: undefined,
-      })),
-    ),
+    preview,
+    previewSVG(name = text) {
+      return renderVector(
+        preview.map((s) => (s.id === projected.id ? { ...s, text: name } : s)),
+        routes,
+      ).svg;
+    },
     apply(name = text) {
       const changed = () => board.get() !== base;
       const stale = () => reject('The board changed. Refresh the preview before inserting.');

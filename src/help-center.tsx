@@ -37,7 +37,7 @@ const guides = [
       'Press 1 for straight, 2 for a Bézier curve or 3 for an elbow. Drag the blue dot on a straight line to bend it. Use [ and ] for smaller adjustments.',
       'Open Line style for weight, color and dashes. Set each tip separately in Start and End. Shift D cycles patterns and Shift Y swaps the tips.',
     ],
-    tip: 'To insert a step, select one connector and press Alt Shift N. Choose a shape and position, name it and press Enter. Shift-click more lines to style them together. On touch screens use Select multiple connectors.',
+    tip: 'To insert a step, select one connector and press Alt Shift N. Choose a shape and position, then name it. Check the proposed sizes before expanding nested frames. Press Enter to insert. On touch screens use Select multiple connectors.',
   },
   {
     title: 'Arrange a selection',

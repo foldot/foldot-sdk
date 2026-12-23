@@ -1,6 +1,15 @@
 import { ancestors, compareShapes, type Shape } from './contract';
 import { frameInsets } from './frame-layout';
 import { projectScene } from './projection';
+import { constrainedEdits } from './constraints';
+
+export type StepFrameChange = {
+  frameId: string;
+  before: { width: number; height: number };
+  after: { width: number; height: number };
+  /** True when a stored frame dimension changes, false for a derived size. */
+  resize: boolean;
+};
 
 export type StepLayout = {
   frameId: string;
@@ -10,7 +19,10 @@ export type StepLayout = {
   slots: number;
   before: { width: number; height: number };
   after: { width: number; height: number };
+  /** The shared frame itself needs an explicit size change. */
   requiresExpansion: boolean;
+  /** Frames on the parent chain whose sizes change, innermost first. */
+  frameChanges?: StepFrameChange[];
 };
 
 type Input = {
@@ -59,6 +71,66 @@ const within = (a: number, b: number) => a <= b + 1e-6;
 const differs = (a: Shape, b: Shape) =>
   (['x', 'y', 'width', 'height'] as const).some((k) => Math.abs(a[k] - b[k]) > 1e-6);
 
+// Measure the projected children, not their authored dimensions. Fill can
+// redistribute space, grids can wrap, and free frames have no implicit inset.
+function requiredSize(
+  raw: Shape,
+  members: Shape[],
+  projected: Map<string, Shape>,
+  world: ReadonlyMap<string, Shape>,
+  newId: string,
+) {
+  const f = projected.get(raw.id)!,
+    oldFrame = world.get(raw.id)!;
+  const free = !raw.layout || raw.layout === 'free';
+  const pad = free ? { left: 0, right: 0, top: 0, bottom: 0 } : frameInsets(raw);
+  const immediate = members.some((s) => s.id === newId);
+  let width = f.width,
+    height = f.height;
+  for (const child of members) {
+    const item = projected.get(child.id)!,
+      old = world.get(child.id);
+    const right = item.x - f.x + item.width + pad.right;
+    const bottom = item.y - f.y + item.height + pad.bottom;
+    // An unrelated object may already extend past the edge. Preserve its
+    // old overflow instead of making a pinned object chase a growing frame.
+    const oldRight =
+      old && !immediate ? Math.max(0, old.x - oldFrame.x + old.width + pad.right - oldFrame.width) : 0;
+    const oldBottom =
+      old && !immediate ? Math.max(0, old.y - oldFrame.y + old.height + pad.bottom - oldFrame.height) : 0;
+    width = Math.max(width, right - oldRight);
+    height = Math.max(height, bottom - oldBottom);
+  }
+  if (free || raw.layout === 'grid') return { width, height };
+  const axis = raw.layout === 'vertical' ? 'height' : 'width',
+    sizing = raw.layout === 'vertical' ? 'sizingY' : 'sizingX';
+  const fill = members.filter((s) => s[sizing] === 'fill');
+  if (raw[sizing] !== 'hug' && fill.length) {
+    const share = fill.reduce((min, s) => {
+      if (s.id !== newId && !s.text) return min;
+      const note = s.kind === 'note';
+      const unit = axis === 'width' ? s.size : s.size * (s.lineHeight ?? (note ? 1.4 : 1.25));
+      return Math.max(min, Math.ceil(unit) + (note ? 20 : 0));
+    }, 2);
+    if (
+      fill.some(
+        (s) =>
+          projected.get(s.id)![axis] < share &&
+          (immediate || projected.get(s.id)![axis] < world.get(s.id)![axis]),
+      )
+    ) {
+      const padding = axis === 'width' ? pad.left + pad.right : pad.top + pad.bottom;
+      const total =
+        padding +
+        (raw.gap ?? 12) * (members.length - 1) +
+        members.reduce((n, s) => n + (s[sizing] === 'fill' ? share : projected.get(s.id)![axis]), 0);
+      if (axis === 'width') width = Math.max(width, total);
+      else height = Math.max(height, total);
+    }
+  }
+  return { width, height };
+}
+
 /** Use the same projected layout as the editor and renderer. Frame sizing
  * remains authored data. Only an explicit expansion can change fixed bounds. */
 export function placeInLayout(
@@ -91,66 +163,75 @@ export function placeInLayout(
     if (source.sizingY === 'fill') card.sizingY = 'fill';
   }
   const patches = new Map(order.map((s) => [s.id, s]));
-  const project = () => {
-    const revised = [...items.map((s) => patches.get(s.id) ?? s), card];
-    return new Map(projectScene(revised).map((s) => [s.id, s]));
-  };
+  const chain = [parent, ...ancestors(parent, ids)];
+  const membersByFrame = new Map(chain.map((f) => [f.id, [] as Shape[]]));
+  for (const s of items) if (s.parent && world.has(s.id)) membersByFrame.get(s.parent)?.push(s);
+  const members = membersByFrame.get(parent.id)!;
+  members.push(card);
+  function project() {
+    // Predict the exact constraint changes Board.edit will apply to other
+    // children of a resized free frame, including end pins and nested scales.
+    const pending = constrainedEdits(items, [...patches.values(), card]);
+    const changes = new Map(pending.map((s) => [s.id, s]));
+    return new Map(projectScene([...items.map((s) => changes.get(s.id) ?? s), card]).map((s) => [s.id, s]));
+  }
   const before = world.get(parent.id)!;
   let projected = project();
-  const members = [...children, card];
-  // Check actual placements rather than intrinsic widths: fill and stretch
-  // can occupy less than the stored size and grids grow by wrapping rows.
-  const pad = frameInsets(parent);
-  function required() {
-    const f = projected.get(parent.id)!;
-    let width = f.width,
-      height = f.height;
-    for (const child of members) {
-      const item = projected.get(child.id)!;
-      width = Math.max(width, item.x - f.x + item.width + pad.right);
-      height = Math.max(height, item.y - f.y + item.height + pad.bottom);
+  const resized = new Set<string>();
+  // A Fill child has no independent dimension on that axis. Pass the
+  // shortfall to the container that distributes space, keeping Fill intact.
+  const extra = { width: 0, height: 0 };
+  for (const raw of chain) {
+    const frame = projected.get(raw.id)!;
+    const group = membersByFrame.get(raw.id)!;
+    const need = requiredSize(raw, group, projected, world, card.id);
+    const outer = raw.parent && ids.get(raw.parent);
+    for (const axis of ['width', 'height'] as const) {
+      const sizeKey = axis === 'width' ? 'sizingX' : 'sizingY';
+      need[axis] = Math.max(need[axis], frame[axis] + extra[axis]);
+      extra[axis] = 0;
+      if (within(need[axis], frame[axis])) continue;
+      if (raw[sizeKey] === 'hug') return blocked('Make more room in this frame before inserting.');
+      if (!outer || !outer.layout || outer.layout === 'free') continue;
+      const main = outer.layout === 'vertical' ? 'height' : 'width';
+      const stretch = main !== axis && outer.crossAlign === 'stretch' && !raw[sizeKey];
+      if (raw[sizeKey] !== 'fill' && !stretch) continue;
+      if (outer.layout === 'grid' || outer[sizeKey] === 'hug')
+        return blocked('Make room in the enclosing frame or use fixed sizing for this layer.');
+      // Main-axis Fill splits remaining room evenly across flexible items.
+      const count =
+        main === axis ? membersByFrame.get(outer.id)!.filter((s) => s[sizeKey] === 'fill').length : 1;
+      extra[axis] = (need[axis] - frame[axis]) * count;
+      need[axis] = frame[axis];
     }
-    return { width, height };
-  }
-  const need = required();
-  // The renderer permits 1px Fill children. Leave room for at least one
-  // character (one line in a column), including the note's two text insets.
-  if (mode !== 'grid') {
-    const axis = mode === 'vertical' ? 'height' : 'width';
-    const sizing = mode === 'vertical' ? 'sizingY' : 'sizingX';
-    const fill = members.filter((s) => s[sizing] === 'fill');
-    const share = fill.reduce((min, s) => {
-      if (s.id !== card.id && !s.text) return min;
-      const note = s.kind === 'note';
-      const unit = axis === 'width' ? s.size : s.size * (s.lineHeight ?? (note ? 1.4 : 1.25));
-      return Math.max(min, Math.ceil(unit) + (note ? 20 : 0));
-    }, 2);
-    if (parent[sizing] !== 'hug' && fill.some((s) => projected.get(s.id)![axis] < share)) {
-      const padding = axis === 'width' ? pad.left + pad.right : pad.top + pad.bottom;
-      need[axis] = Math.max(
-        need[axis],
-        padding +
-          (parent.gap ?? 12) * (members.length - 1) +
-          members.reduce((n, s) => n + (s[sizing] === 'fill' ? share : projected.get(s.id)![axis]), 0),
-      );
-    }
-  }
-  const growX = !within(need.width, before.width) && parent.sizingX !== 'hug';
-  const growY = !within(need.height, before.height) && parent.sizingY !== 'hug';
-  if (growX || growY) {
-    if ((growX && parent.sizingX === 'fill') || (growY && parent.sizingY === 'fill'))
-      return blocked('This frame fills its parent. Make room in the parent first.');
-    patches.set(parent.id, {
-      ...parent,
-      ...(growX ? { width: need.width } : {}),
-      ...(growY ? { height: need.height } : {}),
+    const growX = !within(need.width, frame.width);
+    const growY = !within(need.height, frame.height);
+    if (!growX && !growY) continue;
+    const patch = patches.get(raw.id) ?? raw;
+    patches.set(raw.id, {
+      ...patch,
+      ...(growX ? { width: Math.max(patch.width, need.width) } : {}),
+      ...(growY ? { height: Math.max(patch.height, need.height) } : {}),
     });
+    resized.add(raw.id);
     projected = project();
   }
   const frame = projected.get(parent.id)!;
-  const final = required();
-  if (!within(final.width, frame.width) || !within(final.height, frame.height))
-    return blocked('Make more room in this frame before inserting.');
+  const frameChanges: StepFrameChange[] = [];
+  for (const raw of chain) {
+    const old = world.get(raw.id)!,
+      current = projected.get(raw.id)!;
+    const final = requiredSize(raw, membersByFrame.get(raw.id)!, projected, world, card.id);
+    if (!within(final.width, current.width) || !within(final.height, current.height))
+      return blocked('Make more room in the enclosing frame first.');
+    if (resized.has(raw.id) || old.width !== current.width || old.height !== current.height)
+      frameChanges.push({
+        frameId: raw.id,
+        before: size(old),
+        after: size(current),
+        resize: resized.has(raw.id),
+      });
+  }
   const node = projected.get(card.id)!;
   if (node.width < 2 || node.height < 2)
     return blocked('Make more room for the new step or change the frame size.');
@@ -199,7 +280,8 @@ export function placeInLayout(
       slots,
       before: size(before),
       after: size(frame),
-      requiresExpansion: growX || growY,
+      requiresExpansion: resized.has(parent.id),
+      frameChanges,
     },
   };
 }

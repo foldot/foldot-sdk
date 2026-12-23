@@ -211,9 +211,33 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 
 在 main 版对横排、竖排或换行网格调用 `planConnectorStep(board, edgeId, { slot: 1, kind: 'rect', text: '团队评审', expandFrame: true, rule })`。嵌套对象按最近共同画框中的直属分支排序。`slot` 从连线起点一侧的第一个可见间隙开始计数。省略时由 `percent` 映射到间隙。
 
-检查 `plan.layout` 中的 `mode`、`frameId`、`slot`、`slots`、`before`、`after` 和 `requiresExpansion`。自适应画框重新测量内容，填充项目共享剩余空间。默认拒绝扩大固定尺寸的画框并返回建议的布局。显式传入 `expandFrame: true` 可预览扩大后的尺寸。宿主确认后调用 `plan.apply()` 才会写入。若影响锁定图层、上级画框空间不足或父布局控制所需尺寸，请先调整约束。
+检查 `plan.layout` 中的 `mode`、`frameId`、`slot`、`slots`、`before`、`after` 和 `requiresExpansion`。自适应画框重新测量内容，填充项目共享剩余空间。默认拒绝扩大固定尺寸的画框并返回建议的布局。显式传入 `expandFrame: true` 可预览扩大后的尺寸。宿主确认后调用 `plan.apply()` 才会写入。若还需要扩大外层画框，使用下面的独立选项。
 
 构建 SDK 后运行 `node examples/studio-lane.mjs --zh` 可输出中文示例画板。
+
+## 预览嵌套画框的尺寸变化
+
+在 main 版中，`expandFrame` 仍然只允许扩大共同的自动布局画框。宿主可以单独传入 `expandAncestors: true`，让规划器计算需扩大的外层画框。
+
+~~~ts
+import { planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
+
+export function previewNestedStep(board: Board, edgeId: string, rule?: ConnectionRule) {
+  const plan = planConnectorStep(board, edgeId, {
+    kind: 'rect', text: '团队评审', expandFrame: true, expandAncestors: true, rule,
+  })
+  if (!plan.ok) return plan
+  return {
+    svg: plan.previewSVG(),
+    changes: plan.layout?.frameChanges ?? [],
+    confirm: () => plan.apply(),
+  }
+}
+~~~
+
+`frameChanges` 由内向外列出受影响的画框。每项有 `frameId`、`before`、`after` 和 `resize`。后者为真时需要改写尺寸，为假时尺寸由自适应或填充规则重新计算。即便共同画框的 `requiresExpansion` 是假，也请检查全部变化。先显示清单，用户确认后调用 `confirm()`。若其他编辑者已改动画板，需要重新预览和确认。调用 `plan.previewSVG(name)` 可复用整页的避障和端点分配结果，预览只绘制局部图形。
+
+构建 SDK 后运行 `node examples/release-stack.mjs --zh` 可生成中文示例。文档格式和服务端存储方式不变。
 
 ## 连续输入
 

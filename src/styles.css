@@ -5854,3 +5854,40 @@
 .pr-root .pr-insert-step .pr-step-body {
   scroll-padding: 8px;
 }
+
+.pr-root .pr-frame-growth {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-block: 1px solid var(--fd-ui-divider);
+}
+.pr-root .pr-frame-growth li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  flex-wrap: wrap;
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+}
+.pr-root .pr-frame-growth li + li {
+  border-top: 1px solid var(--fd-ui-divider);
+}
+.pr-root .pr-frame-growth span {
+  flex: 1 1 88px;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pr-root .pr-frame-growth small {
+  font: var(--fd-type-label);
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+  border-radius: var(--fd-radius-tag);
+  padding: 2px 6px;
+}
+.pr-root .pr-frame-growth strong {
+  font: var(--fd-type-label);
+  white-space: nowrap;
+}

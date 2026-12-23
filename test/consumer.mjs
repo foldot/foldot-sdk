@@ -121,6 +121,18 @@ try {
   sequence.undo()
   if(sequence.get().shapes.length!==4)throw Error('Incomplete step undo')
   sequence.destroy()
+  const wrapper=shape('frame',0,0,{id:'wrapper',width:460,height:230,text:'Outer'})
+  const nested=new Board({version:1,title:'Root',shapes:[
+    wrapper,{...lane,parent:wrapper.id},...stops.slice(0,2).map((s,z)=>({...s,z,parent:lane.id})),
+    {...wire(stops[0],stops[1]),id:'nested-link'}
+  ]})
+  const safe=planConnectorStep(nested,'nested-link',{expandFrame:true})
+  if(safe.ok||safe.layout?.frameChanges?.filter(c=>c.resize).length!==2)throw Error('Missing ancestor consent')
+  const both=planConnectorStep(nested,'nested-link',{expandFrame:true,expandAncestors:true})
+  if(!both.ok||!both.apply('Review').ok)throw Error('Missing nested step')
+  nested.undo()
+  if(nested.get().shapes.length!==5)throw Error('Incomplete nested frame undo')
+  nested.destroy()
   function Tracks(){
     const api=useRef<EditorHandle|null>(null)
     const [links,set]=useState<string[]>([])

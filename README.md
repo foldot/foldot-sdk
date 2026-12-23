@@ -243,9 +243,33 @@ export function previewApproval(board: Board, edgeId: string, rule?: ConnectionR
 }
 ~~~
 
-Inspect `plan.layout` for `mode`, `frameId`, `slot`, `slots`, `before`, `after` and `requiresExpansion`. The two sizes describe the projected frame in board units. Hug sizing remeasures derived bounds. Fill sizing redistributes available space. The default planner rejects a required fixed resize and returns the proposed layout with its reason. Pass `expandFrame: true` to preview the expanded frame, then ask for confirmation before `plan.apply()`. Only that final call writes the changes. If a parent controls the required dimension, a moved layer is locked or the frame would overflow its enclosing frame, resolve that constraint first.
+Inspect `plan.layout` for `mode`, `frameId`, `slot`, `slots`, `before`, `after` and `requiresExpansion`. The two sizes describe the projected frame in board units. Hug sizing remeasures derived bounds. Fill sizing redistributes available space. The default planner rejects a required fixed resize and returns the proposed layout with its reason. Pass `expandFrame: true` to preview the expanded frame, then ask for confirmation before `plan.apply()`. Only that final call writes the changes. If the result also needs a larger enclosing frame, use the separate ancestor option below.
 
 Run `node examples/studio-lane.mjs` after building the SDK to print a complete [sample board](https://github.com/foldot/foldot/blob/main/examples/studio-lane.foldot). Add `--zh` for the Chinese version.
+
+### Preview nested frame changes
+
+On main, the planner can expand several fixed frames in one transaction. `expandFrame` still covers only the shared auto-layout frame. Pass `expandAncestors: true` separately to propose a stored resize higher up. The board remains untouched until you call `apply`.
+
+~~~ts
+import { planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
+
+export function previewNestedStep(board: Board, edgeId: string, rule?: ConnectionRule) {
+  const plan = planConnectorStep(board, edgeId, {
+    kind: 'rect', text: 'Review', expandFrame: true, expandAncestors: true, rule,
+  })
+  if (!plan.ok) return plan
+  return {
+    svg: plan.previewSVG(),
+    changes: plan.layout?.frameChanges ?? [],
+    confirm: () => plan.apply(),
+  }
+}
+~~~
+
+Show the changes before confirming. `frameChanges` lists the affected frames from the shared container outward. Each entry has a `frameId`, `before` and `after` dimensions, and `resize`. A true value means stored dimensions change. False means a derived size changed, for example through Hug or Fill. Review all entries even if `requiresExpansion` on the shared frame is false. Use `plan.previewSVG(name)` to draw the two proposed legs with the page's obstacles and endpoint rankings while keeping unrelated objects out of the picture. A peer edit invalidates the plan. Replan and ask again.
+
+Build the SDK, then run `node examples/release-stack.mjs` to print the [nested board](https://github.com/foldot/foldot/blob/main/examples/release-stack.foldot). Add `--zh` for Chinese. This uses the current board format and needs no server migration.
 
 ### Quick create on four sides
 
