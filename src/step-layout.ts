@@ -162,7 +162,7 @@ export function placeInLayout(
   const order = between(layers, layers.indexOf(children[index]), card);
   if (!order) return blocked('Cannot reorder these layers. Check locked items in this frame.');
   card.parent = parent.id;
-  if (source.parent === parent.id) {
+  if (!ids.has(card.id) && source.parent === parent.id) {
     if (source.sizingX === 'fill') card.sizingX = 'fill';
     if (source.sizingY === 'fill') card.sizingY = 'fill';
   }

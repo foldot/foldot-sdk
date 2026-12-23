@@ -2,6 +2,7 @@ import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind } from './change-shape';
 import { isDiagramKind as diagramShape } from './contract';
 import { StepDialog } from './step-dialog';
+import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
 import { StepButton } from './step-button';
 import type { StepKind } from './insert-step';
 import { BetweenHorizontalStart } from 'lucide-react';
@@ -363,7 +364,12 @@ const chord = (event: KeyboardEvent) =>
 const colors = ['#ffe893', '#ffb19b', '#dbd5ff', '#9be6d1', '#b0d7ff', '#ffffff', '#5346df', '#152f32'];
 const center = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
 type Point = { x: number; y: number; pressure?: number };
-type Drag = { at: Point; move: (p: Point) => void; end: () => void };
+type Drag = {
+  at: Point;
+  move: (p: Point, moveOnly?: boolean) => void;
+  end: (moveOnly?: boolean) => void;
+  shift?: (held: boolean) => void;
+};
 const pt = (e: Pick<Pointer, 'clientX' | 'clientY'>) => ({ x: e.clientX, y: e.clientY });
 const shift = (a: Point, b: Point, z: number) => ({ x: (a.x - b.x) / z, y: (a.y - b.y) / z });
 const bounds = (a: Point, b: Point) => ({
@@ -452,18 +458,20 @@ export function Foldot({
   const [following, follow] = useState<string>();
   const [wireIds, setWireIds] = useState<string[]>([]);
   const [addingWires, setAddingWires] = useState(false);
-  const [insertEdge, setInsertEdge] = useState<{ id: string; percent?: number }>();
+  const [insertEdge, setInsertEdge] = useState<{ id: string; percent?: number; existingId?: string }>();
+  const [stepping, showDrop] = useState<StepDrop>();
+  const stepDrop = stepping?.base === all ? stepping : undefined;
   const [wireSpot, markWire] = useState<{
     id: string;
     base: DocumentData;
     point: NonNullable<ReturnType<typeof nearestWirePoint>>;
   }>();
   const insertButton = useRef<HTMLButtonElement>(null);
-  function openInsertStep(here = false) {
+  function openInsertStep(here = false, existingId?: string) {
     if (!activeWire || wireDrag || drag.current) return;
     context(undefined);
     panelTo('');
-    setInsertEdge({ id: activeWire.id, percent: here ? spot?.percent : undefined });
+    setInsertEdge({ id: activeWire.id, percent: here ? spot?.percent : undefined, existingId });
   }
   function closeInsertStep() {
     flushSync(() => setInsertEdge(undefined));
@@ -489,11 +497,14 @@ export function Foldot({
     waypoints?: Shape['waypoints'];
     labelPercent?: number;
   }>();
-  const wires = useMemo(
-    () =>
-      all.shapes.filter((s) => s.kind === 'wire' && !s.hidden && (s.page ?? firstSheet.id) === current.id),
-    [all, current.id],
-  );
+  const wires = useMemo(() => {
+    const visible = all.shapes.filter(
+      (s) => s.kind === 'wire' && !s.hidden && (s.page ?? firstSheet.id) === current.id,
+    );
+    if (!stepDrop || stepDrop.review) return visible;
+    const { incoming, outgoing } = stepDrop.plan;
+    return visible.flatMap((w) => (w.id === incoming.id ? [incoming, outgoing] : [w]));
+  }, [all, current.id, stepDrop]);
   const doc = useMemo(
     () => ({
       ...all,
@@ -1087,13 +1098,22 @@ export function Foldot({
       for (const path of paths) {
         if (path.below !== undefined) b.height = Math.max(b.height, path.below - b.y);
       }
+    // On small canvases the zoom and creation bars stack below the art.
+    // Keep the familiar center whenever the last row already clears them.
+    const bottomTools = area.width <= 680 && interfaceVisible;
     const v = Math.max(
       0.01,
-      Math.min(1.25, (area.width - (area.width < 680 ? 56 : 190)) / b.width, (area.height - 186) / b.height),
+      Math.min(
+        1.25,
+        (area.width - (area.width <= 680 ? 56 : 190)) / b.width,
+        (area.height - (bottomTools ? 212 : 186)) / b.height,
+      ),
     );
+    const middle = area.height / 2 + 5;
+    const centerY = bottomTools ? Math.min(middle, area.height - 136 - (b.height * v) / 2) : middle;
     const next = {
       scrollX: area.width / (2 * v) - b.x - b.width / 2,
-      scrollY: (area.height / 2 + 5) / v - b.y - b.height / 2,
+      scrollY: centerY / v - b.y - b.height / 2,
       zoom: { value: v },
     };
     autoCamera.current = auto ? next : undefined;
@@ -1226,6 +1246,7 @@ export function Foldot({
       armPort(undefined);
       previewBend(undefined);
       showWirePreview(undefined);
+      showDrop(undefined);
       drag.current = null;
       panning(false);
       guide({});
@@ -1271,6 +1292,7 @@ export function Foldot({
     armPort(undefined);
     previewBend(undefined);
     showWirePreview(undefined);
+    showDrop(undefined);
     drag.current = null;
     guide({});
     trail([]);
@@ -2188,6 +2210,7 @@ export function Foldot({
         armPort(undefined);
         previewBend(undefined);
         showWirePreview(undefined);
+        showDrop(undefined);
         drag.current = null;
         preview([]);
         mark(undefined);
@@ -2884,10 +2907,52 @@ export function Foldot({
       moving.length === 1 && item.parent && !grip && !turn && !e.altKey ? ids.get(item.parent) : undefined;
     let reordered: Shape[] | undefined;
     let changes: Shape[] = [];
+    // A standalone card can join a route in one drag. Existing connections
+    // and ordinary duplication, resize and auto-layout sorting take priority.
+    const join =
+      wires.length &&
+      moving.length === 1 &&
+      moving[0].id === item.id &&
+      !grip &&
+      !turn &&
+      !e.altKey &&
+      !e.shiftKey &&
+      (item.kind === 'note' || diagramShape(item.kind)) &&
+      !item.group &&
+      !item.to &&
+      !item.storySlot &&
+      !item.instanceOf &&
+      !item.library &&
+      (!layoutFrame?.layout || layoutFrame.layout === 'free') &&
+      !all.shapes.some((s) => s.from === item.id || s.to === item.id);
+    let last: Point | undefined,
+      drop: StepDrop | undefined,
+      staleDrop = false;
     track(
-      (p) => {
-        if (Math.hypot(p.x - at.x, p.y - at.y) < 3 && !changes.length) return;
+      (p, moveOnly) => {
+        last = p;
+        if (Math.hypot(p.x - at.x, p.y - at.y) < 3 && !changes.length && !drop && !staleDrop) return;
         const d = shift(p, at, z);
+        if (join) {
+          const target =
+            !moveOnly &&
+            stepDropTarget(wires, routes, world(p), (e.pointerType === 'touch' ? 14 : 9) / z, originals[0]);
+          if (target && board.get() !== all) {
+            staleDrop = true;
+            drop = undefined;
+            showDrop(undefined);
+            preview([]);
+            return;
+          }
+          staleDrop = false;
+          drop = target ? previewStepDrop(board, target, item.id, currentRule.current) : undefined;
+          showDrop(drop);
+          if (drop && !drop.review) {
+            guide({});
+            preview([drop.plan.card]);
+            return;
+          }
+        }
         if (layoutFrame?.layout && layoutFrame.layout !== 'free') {
           const pos = world(p),
             f = layoutFrame;
@@ -2933,7 +2998,21 @@ export function Foldot({
         }
         preview(changes);
       },
-      () => {
+      (moveOnly) => {
+        if (staleDrop || (drop && board.get() !== all)) {
+          tell('The board changed. Try moving the step again.');
+          return;
+        }
+        if (drop && moveOnly && last) drag.current?.move(last, true);
+        if (drop) {
+          if (drop.review) {
+            setInsertEdge({ id: drop.id, percent: drop.percent, existingId: drop.existingId });
+          } else {
+            const result = drop.plan.apply();
+            if (!result.ok) tell(result.reason);
+          }
+          return;
+        }
         if (reordered) {
           if (!reordered.length) return;
           const latest = new Map(board.get().shapes.map((s) => [s.id, s]));
@@ -2975,6 +3054,10 @@ export function Foldot({
         } else board.edit(updates);
       },
     );
+    if (join && drag.current)
+      (drag.current as Drag).shift = (held) => {
+        if (last) drag.current?.move(last, held);
+      };
   }
   function movePointer(e: Pointer) {
     precise.current = e.altKey;
@@ -3017,19 +3100,21 @@ export function Foldot({
         return;
       }
     }
-    if (drag.current) drag.current.move({ ...pt(e), pressure: e.pointerType === 'pen' ? e.pressure : 1 });
+    if (drag.current)
+      drag.current.move({ ...pt(e), pressure: e.pointerType === 'pen' ? e.pressure : 1 }, e.shiftKey);
     else if (port || ['note', 'frame', 'stack', 'vector'].includes(tool)) point(world(pt(e)));
   }
   function endPointer(e: Pointer) {
     if (penPointer.current !== undefined && e.pointerId !== penPointer.current) return;
     penPointer.current = undefined;
     touch.current.delete(e.pointerId);
-    if (!pinching.current && e.type === 'pointerup') drag.current?.end();
+    if (!pinching.current && e.type === 'pointerup') drag.current?.end(e.shiftKey);
     if (!touch.current.size) pinching.current = false;
     dragWire(undefined);
     if (e.type === 'pointercancel') armPort(undefined);
     previewBend(undefined);
     showWirePreview(undefined);
+    showDrop(undefined);
     drag.current = null;
     panning(false);
     preview([]);
@@ -3128,6 +3213,21 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (key === 'shift' && !e.repeat) drag.current?.shift?.(true);
+      if (
+        !play &&
+        !menu &&
+        !drag.current &&
+        !mod &&
+        e.altKey &&
+        e.shiftKey &&
+        e.code === 'KeyE' &&
+        activeWire
+      ) {
+        e.preventDefault();
+        if (!e.repeat) openInsertStep(true, '');
+        return;
+      }
       if (!drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyP' && flowStart && !menu) {
         e.preventDefault();
         if (!e.repeat) previewFlow();
@@ -3537,6 +3637,7 @@ export function Foldot({
   useLayoutEffect(() => {
     const keyboard = (e: KeyboardEvent) => handleKey.current(e);
     const up = (e: KeyboardEvent | Event) => {
+      if ((e as KeyboardEvent).key === 'Shift') drag.current?.shift?.(false);
       if (e.type === 'blur' || (e as KeyboardEvent).key === 'Alt') measure(undefined);
       if (e.type === 'blur' || (e as KeyboardEvent).code === 'Space') {
         space.current = false;
@@ -3802,6 +3903,9 @@ export function Foldot({
   };
   const wireCommands: QuickAction[] = wireSelection.length
     ? [
+        ...(activeWire
+          ? [{ label: 'Insert existing step', hint: 'Alt Shift E', run: () => openInsertStep(true, '') }]
+          : []),
         ...(activeWire ? [{ label: 'Insert step', hint: 'Alt Shift N', run: () => openInsertStep() }] : []),
         ...(spot
           ? [{ label: 'Insert step here', hint: 'Alt Shift Enter', run: () => openInsertStep(true) }]
@@ -4624,6 +4728,17 @@ export function Foldot({
               const selectable = !port && !drawing && ['pan', 'select'].includes(tool);
               return (
                 <g key={w.id}>
+                  {stepDrop && (w.id === stepDrop.id || w.id === stepDrop.plan.outgoing.id) && (
+                    <path
+                      data-step-drop={w.id}
+                      d={path}
+                      fill="none"
+                      stroke="var(--fd-ui-active)"
+                      strokeWidth={thickness + 10 / z}
+                      strokeOpacity={0.28}
+                      pointerEvents="none"
+                    />
+                  )}
                   {multiPicked && (
                     <path
                       data-wire-selected={w.id}
@@ -5064,6 +5179,7 @@ export function Foldot({
           id={insertEdge.id}
           choices={nextShapes}
           initialPercent={insertEdge.percent}
+          initialCard={insertEdge.existingId}
           rule={connectionRule}
           close={closeInsertStep}
           inserted={({ card, preview }) => {
@@ -5073,7 +5189,7 @@ export function Foldot({
             const item = preview.find((s) => s.id === card.id)!;
             revealStep(item, { x: item.x + item.width / 2, y: item.y + item.height / 2 });
             rememberKind(card.kind);
-            if (!card.text) setEd(card.id);
+            if (!card.text && !ids.has(card.id)) setEd(card.id);
             else requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
           }}
         />
@@ -7040,6 +7156,12 @@ export function Foldot({
               </>
             )}
           </ActionMenu.Provider>
+        </div>
+      )}
+      {stepDrop && (
+        <div className="pr-toast pr-step-drop" role="status">
+          {stepDrop.review ? 'Release to review placement' : 'Release to insert step'}
+          {!touchTargets && ' · Shift to move only'}
         </div>
       )}
       {(armed || port || tool === 'connect' || message) && (

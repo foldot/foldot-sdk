@@ -72,6 +72,8 @@ const groups: Record<string, readonly Entry[]> = {
     ['Connect to new shape', 'Alt Shift N'],
     ['Insert step on selected connector', 'Alt Shift N'],
     ['Insert step here on connector', 'Alt Shift Enter'],
+    ['Insert existing step', 'Alt Shift E'],
+    ['Move without joining a connector', 'Shift Drag'],
     ['Quick create to the right', 'Alt Shift →'],
     ['Quick create to the left', 'Alt Shift ←'],
     ['Quick create above', 'Alt Shift ↑'],

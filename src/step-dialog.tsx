@@ -1,9 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, X, ChevronDown, type LucideIcon } from 'lucide-react';
 import type { StepClearance } from './step-clearance';
 import type { Board } from './model';
 import type { ConnectionRule } from './connections';
-import { planConnectorStep, type StepKind, type ConnectorStep } from './insert-step';
+import { connectorStepCandidates, planConnectorStep, type StepKind, type ConnectorStep } from './insert-step';
 
 type Position = 'keep' | 'move';
 
@@ -82,6 +82,7 @@ export function StepDialog({
   id,
   choices,
   initialPercent = 50,
+  initialCard,
   rule,
   close,
   inserted,
@@ -90,6 +91,7 @@ export function StepDialog({
   id: string;
   choices: readonly [StepKind, string, LucideIcon, string][];
   initialPercent?: number;
+  initialCard?: string;
   rule?: ConnectionRule;
   close: () => void;
   inserted: (plan: ConnectorStep) => void;
@@ -100,6 +102,38 @@ export function StepDialog({
   const source = revision.shapes.find((s) => s.id === edge?.from);
   const [kind, pick] = useState<StepKind>(source?.kind === 'note' ? 'note' : 'rect');
   const [text, rename] = useState('');
+  const [existingId, chooseCard] = useState(initialCard);
+  const [query, filter] = useState('');
+  const reuse = existingId !== undefined;
+  const candidates = useMemo(() => {
+    if (!edge) return [];
+    const ids = new Map(revision.shapes.map((s) => [s.id, s]));
+    const options = connectorStepCandidates(revision.shapes, edge).map((s) => {
+      const frame = s.parent ? ids.get(s.parent) : undefined;
+      const name = (s.text.trim() || s.name || 'Untitled').replace(/\s+/gu, ' ');
+      const kind = choices.find(([k]) => k === s.kind)?.[1];
+      const location = frame?.name || frame?.text || (frame ? 'Frame' : '');
+      const label = [name, kind, location].filter(Boolean).join(' · ');
+      return { id: s.id, label, x: Math.round(s.x), y: Math.round(s.y) };
+    });
+    const seen = new Set<string>(),
+      duplicates = new Set<string>();
+    for (const option of options) {
+      if (seen.has(option.label)) duplicates.add(option.label);
+      seen.add(option.label);
+    }
+    return options.map((s, i) =>
+      duplicates.has(s.label) ? { ...s, label: i + 1 + ' · ' + s.label + ' (' + s.x + ', ' + s.y + ')' } : s,
+    );
+  }, [revision, edge, choices]);
+  const search = candidates.length > 8 ? query.trim().toLowerCase() : '';
+  const matches = useMemo(
+    () => (search ? candidates.filter((s) => s.label.toLowerCase().includes(search)) : candidates),
+    [candidates, search],
+  );
+  const valid = !!existingId && matches.some((s) => s.id === existingId);
+  const stepText = reuse ? undefined : text;
+
   const [percent, position] = useState(initialPercent);
   const displayedPercent = Math.round(percent * 10) / 10;
   const [issue, warn] = useState('');
@@ -116,10 +150,10 @@ export function StepDialog({
   const avoidOverlap = placement === 'move';
   const plan = useMemo(
     () =>
-      stale
+      stale || (reuse && !valid)
         ? undefined
         : planConnectorStep(board, id, {
-            kind,
+            ...(reuse ? { existingId } : { kind }),
             percent,
             rule,
             slot,
@@ -127,7 +161,7 @@ export function StepDialog({
             expandAncestors: true,
             avoidOverlap,
           }),
-    [board, revision, stale, id, kind, percent, rule, slot, avoidOverlap],
+    [board, revision, stale, id, kind, percent, rule, slot, avoidOverlap, reuse, valid, existingId],
   );
   const layout = plan?.layout;
   const gap = layout ?? (plan && !plan.ok ? plan.gap : undefined);
@@ -143,17 +177,22 @@ export function StepDialog({
   const needsConsent = (fixed.length > 0 && !expand) || (!!review && !placement);
   const picture = useMemo(() => {
     if (!plan?.ok) return;
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(plan.previewSVG(text));
-  }, [plan, text]);
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(plan.previewSVG(stepText));
+  }, [plan, stepText]);
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    el.querySelector('input')?.focus();
+    el.querySelector<HTMLElement>('.pr-step-name input, .pr-step-name select, .pr-step-shape input')?.focus();
     return () => el.close();
   }, []);
   const message = stale
     ? 'The board changed. Refresh to see the latest connection.'
-    : issue || (plan && !plan.ok ? plan.reason : '');
+    : issue ||
+      (reuse && existingId && !valid
+        ? 'That step is no longer available. Choose another.'
+        : plan && !plan.ok
+          ? plan.reason
+          : '');
   return (
     <dialog
       ref={dialog}
@@ -176,16 +215,30 @@ export function StepDialog({
             return;
           }
           if (!plan?.ok || needsConsent) return;
-          const result = plan.apply(text);
+          const result = plan.apply(stepText);
           if (!result.ok) {
             warn(result.reason);
             return;
           }
-          inserted({ ...plan, card: { ...plan.card, text } });
+          inserted(reuse ? plan : { ...plan, card: { ...plan.card, text } });
         }}
       >
         <header>
           <h2>Insert step</h2>
+          {(reuse || candidates.length > 0) && (
+            <button
+              type="button"
+              className="pr-reuse-toggle"
+              disabled={stale}
+              onClick={() => {
+                chooseCard(reuse ? undefined : '');
+                filter('');
+                resetApproval();
+              }}
+            >
+              {reuse ? 'New shape' : 'Use existing'}
+            </button>
+          )}
           <button aria-label="Close insert step" type="button" title="Close · Esc" onClick={close}>
             <X />
           </button>
@@ -195,70 +248,134 @@ export function StepDialog({
             {picture ? (
               <img src={picture} alt="Preview of two connectors and the inserted step" />
             ) : (
-              <p>{stale ? 'Preview paused' : 'Preview unavailable'}</p>
+              <p>
+                {stale
+                  ? 'Preview paused'
+                  : reuse && !valid
+                    ? candidates.length
+                      ? 'Choose a step to preview'
+                      : 'No available steps'
+                    : 'Preview unavailable'}
+              </p>
             )}
           </div>
-          <div className="pr-step-shape">
-            <span>
-              Shape <strong>{choices.find(([value]) => value === kind)?.[1]}</strong>
-            </span>
-            <div
-              className="pr-step-kinds"
-              role="group"
-              aria-label="Step shape"
-              onKeyDown={(e) => {
-                const buttons = Array.from(e.currentTarget.querySelectorAll('button'));
-                const index = buttons.indexOf(e.target as HTMLButtonElement);
-                if (index < 0) return;
-                const offset = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-                if (!offset && e.key !== 'Home' && e.key !== 'End') return;
-                e.preventDefault();
-                const i =
-                  e.key === 'Home'
-                    ? 0
-                    : e.key === 'End'
-                      ? choices.length - 1
-                      : (index + offset + choices.length) % choices.length;
-                const button = buttons[i];
-                button.focus();
-                button.click();
-              }}
-            >
-              {choices.map(([value, title, Icon]) => (
-                <button
-                  type="button"
-                  key={value}
-                  aria-label={title}
-                  aria-pressed={kind === value}
-                  title={title}
-                  onClick={(e) => {
-                    e.currentTarget.focus({ preventScroll: true });
-                    pick(value);
-                    resetApproval();
+          {reuse ? (
+            <>
+              <div className="pr-step-shape">
+                {candidates.length > 8 && (
+                  <label>
+                    Find a step
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(e) => {
+                        filter(e.target.value);
+                        chooseCard('');
+                        resetApproval();
+                      }}
+                      autoComplete="off"
+                      disabled={stale}
+                    />
+                  </label>
+                )}
+                {!candidates.length ? (
+                  <p role="status">Use an unlocked, unconnected note or shape on this page.</p>
+                ) : !matches.length ? (
+                  <p role="status">No matching steps.</p>
+                ) : (
+                  <p>Move the original with its text, style and comments.</p>
+                )}
+              </div>
+              <label className="pr-step-name">
+                Existing step
+                <span className="pr-existing-choice">
+                  <select
+                    aria-label="Existing step"
+                    disabled={stale || !matches.length}
+                    value={valid ? existingId : ''}
+                    onChange={(e) => {
+                      chooseCard(e.target.value);
+                      resetApproval();
+                    }}
+                  >
+                    <option value="" disabled>
+                      Choose a note or shape
+                    </option>
+                    {matches.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown aria-hidden="true" />
+                </span>
+              </label>
+            </>
+          ) : (
+            <>
+              <div className="pr-step-shape">
+                <span>
+                  Shape <strong>{choices.find(([value]) => value === kind)?.[1]}</strong>
+                </span>
+                <div
+                  className="pr-step-kinds"
+                  role="group"
+                  aria-label="Step shape"
+                  onKeyDown={(e) => {
+                    const buttons = Array.from(e.currentTarget.querySelectorAll('button'));
+                    const index = buttons.indexOf(e.target as HTMLButtonElement);
+                    if (index < 0) return;
+                    const offset = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+                    if (!offset && e.key !== 'Home' && e.key !== 'End') return;
+                    e.preventDefault();
+                    const i =
+                      e.key === 'Home'
+                        ? 0
+                        : e.key === 'End'
+                          ? choices.length - 1
+                          : (index + offset + choices.length) % choices.length;
+                    const button = buttons[i];
+                    button.focus();
+                    button.click();
                   }}
                 >
-                  <Icon aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="pr-step-name">
-            Step name
-            <input
-              type="text"
-              autoComplete="off"
-              maxLength={240}
-              placeholder="Type a name or add it on the canvas"
-              value={text}
-              onChange={(e) => {
-                rename(e.target.value);
-                warn('');
-              }}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing && e.key === 'Enter') e.preventDefault();
-              }}
-            />
-          </label>
+                  {choices.map(([value, title, Icon]) => (
+                    <button
+                      type="button"
+                      key={value}
+                      aria-label={title}
+                      aria-pressed={kind === value}
+                      title={title}
+                      onClick={(e) => {
+                        e.currentTarget.focus({ preventScroll: true });
+                        pick(value);
+                        resetApproval();
+                      }}
+                    >
+                      <Icon aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="pr-step-name">
+                Step name
+                <input
+                  type="text"
+                  autoComplete="off"
+                  maxLength={240}
+                  placeholder="Type a name or add it on the canvas"
+                  value={text}
+                  onChange={(e) => {
+                    rename(e.target.value);
+                    warn('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing && e.key === 'Enter') e.preventDefault();
+                  }}
+                />
+              </label>
+            </>
+          )}
           {gap ? (
             <div className="pr-layout-step">
               {layout && (

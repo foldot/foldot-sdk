@@ -153,6 +153,20 @@ function sweep(
   }
 }
 
+/** A card that already blocks this route should remain an obstacle when
+ * dragged over the detour. Inserting it is still possible via the dialog. */
+export function blocksRoute(shape: Shape, samples: Point[], weight?: number) {
+  const box = rotatedBounds(shape);
+  const pad = 20 + (weight ?? 2) / 2;
+  const rect = {
+    left: box.x - pad,
+    top: box.y - pad,
+    right: box.x + box.width + pad,
+    bottom: box.y + box.height + pad,
+  };
+  return samples.some((p, i) => i > 0 && crosses(samples[i - 1], p, rect));
+}
+
 // A clear connector is left byte-for-byte unchanged. Reversing uses the same
 // canonical sweep. Confined frames cannot silently route outside the slide.
 export function detourFor(

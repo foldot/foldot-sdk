@@ -209,6 +209,34 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Reuse an existing step
+
+After building the SDK run `node examples/print-check.mjs --joined > proof.foldot` for a connected example. Omit `--joined` to try the drag in an editor. The original note carries a pinned comment. [Example source](examples/print-check.mjs)
+
+`connectorStepCandidates` returns the available notes and diagram shapes for a wire. Pass a candidate's ID to `planConnectorStep` with `existingId`. The planner moves that object, keeps the incoming wire ID and creates one outgoing wire. The original text, rich marks, style and comment pins stay intact. Omit `kind` and `text`. A successful plan accepts `apply()` after the user checks the preview. The rule checks both proposed legs. One undo restores the card and the wire.
+
+~~~ts
+import {
+  connectorStepCandidates, planConnectorStep,
+  type Board, type ConnectionRule,
+} from '@foldot/react'
+
+export function previewExisting(
+  board: Board,
+  edgeId: string,
+  existingId: string,
+  rule?: ConnectionRule,
+) {
+  const edge = board.query({ kind: 'wire' }).find(s => s.id === edgeId)
+  if (!edge) return
+  const cards = connectorStepCandidates(board.query(), edge)
+  if (!cards.some(s => s.id === existingId)) return
+  return planConnectorStep(board, edge.id, { existingId, percent: 50, rule })
+}
+~~~
+
+Candidates are visible, unlocked, ungrouped cards on the same page with no attached wires or direct navigation. Hidden wires count. The planner excludes component sources, instances, generated layers and cards in unrelated auto layouts. A shared auto-layout frame may reorder a candidate already inside it. Check the same placement and expansion fields as for a new card. A stale board, rejected connection or missing object leaves the original graph untouched. The schema and storage format do not change.
+
 ### Insert a step on a connector
 
 On main, use `planConnectorStep` to preview a new step on one diagram connector. Pass the same connection rule you use in the editor.

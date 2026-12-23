@@ -209,6 +209,34 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 把已有便签接入流程
+
+构建 SDK 后运行 `node examples/print-check.mjs --zh --joined > proof.foldot`。去掉 `--joined` 即可在画板里练习拖入。[示例源码](examples/print-check.mjs)
+
+用 `connectorStepCandidates` 读取可选的便签和图形。把选中的 ID 作为 `existingId` 传给 `planConnectorStep`，省略 `kind` 和 `text`。复核预览后调用 `apply()`。原有对象和前段连线保持 ID，只有后段连线是新对象。文字、富文本标记、样式和评论锚点都会保留。两段连线都经过宿主规则检查，一次撤销就能恢复原图。
+
+~~~ts
+import {
+  connectorStepCandidates, planConnectorStep,
+  type Board, type ConnectionRule,
+} from '@foldot/react'
+
+export function previewExisting(
+  board: Board,
+  edgeId: string,
+  existingId: string,
+  rule?: ConnectionRule,
+) {
+  const edge = board.query({ kind: 'wire' }).find(s => s.id === edgeId)
+  if (!edge) return
+  const cards = connectorStepCandidates(board.query(), edge)
+  if (!cards.some(s => s.id === existingId)) return
+  return planConnectorStep(board, edge.id, { existingId, percent: 50, rule })
+}
+~~~
+
+候选对象限同一页可见、未锁定、未编组的独立便签或流程图形。已连线、有直接导航、属于组件或原型生成图层的对象除外，隐藏连线也计入。共享自动布局里的同级对象可以在对话框里重排，其他自动布局内的卡片需先移出。复核扩容和避让提案后再提交。画板过期或规则拒绝时，原图保持不变。数据格式不变。
+
 ## 沿连线插入步骤
 
 在 main 版可先调用 `planConnectorStep` 预览。把编辑器使用的连线规则一并传入。

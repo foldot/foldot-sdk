@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -109,6 +109,13 @@ try {
   const route=diagramPaths([west],new Map(tracks.query().map(s=>[s.id,s]))).get(west.id)!
   const mark=nearestWirePoint(west,route,{x:route.x+0.65*(route.tx-route.x),y:route.y})
   if(!mark||Math.abs(mark.percent-65)>0.01)throw Error('Missing wire position')
+  const reuse=new Board({version:1,title:'Reuse',shapes:[...stops,west]})
+  if(connectorStepCandidates(reuse.query(),west).map(s=>s.id).join(',')!=='c')throw Error('Missing standalone card')
+  const existing=planConnectorStep(reuse,'west',{existingId:'c',percent:mark.percent})
+  if(!existing.ok||existing.card.id!=='c'||!existing.apply().ok||reuse.query().length!==5)throw Error('Could not reuse a step')
+  reuse.undo()
+  if(reuse.query().length!==4||reuse.query({kind:'wire'}).length!==1)throw Error('Could not undo reuse')
+  reuse.destroy()
   const pending=planConnectorStep(tracks,'west',{kind:'diamond',text:'Check',percent:mark.percent})
   if(!pending.ok||pending.incoming.id!=='west'||pending.outgoing.from!==pending.card.id||tracks.get().shapes.length!==5)
     throw Error('Invalid step plan')

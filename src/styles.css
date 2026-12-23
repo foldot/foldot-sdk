@@ -5676,6 +5676,14 @@
   }
 }
 
+.pr-root .pr-toast.pr-step-drop {
+  width: max-content;
+  max-width: calc(100% - 32px);
+  text-align: center;
+  font: var(--fd-type-control);
+  padding: var(--fd-space-2) var(--fd-space-3);
+  z-index: 5;
+}
 .pr-root button.pr-step-here {
   position: absolute;
   visibility: hidden;
@@ -5816,6 +5824,47 @@
   gap: 8px;
   font: var(--fd-type-control);
 }
+.pr-insert-step .pr-step-name,
+.pr-insert-step .pr-step-shape {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pr-root .pr-insert-step header button.pr-reuse-toggle {
+  width: auto;
+  padding-inline: var(--fd-space-2);
+  margin-left: auto;
+  font: var(--fd-type-control);
+  color: var(--fd-ui-active);
+}
+.pr-root .pr-insert-step header button.pr-reuse-toggle:hover {
+  background: var(--fd-ui-tint);
+}
+.pr-insert-step .pr-existing-choice {
+  position: relative;
+  min-width: 0;
+}
+.pr-insert-step .pr-existing-choice svg {
+  position: absolute;
+  right: var(--fd-space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fd-ui-muted);
+  width: var(--fd-tool-icon);
+  height: var(--fd-tool-icon);
+  pointer-events: none;
+}
+.pr-root .pr-insert-step select {
+  appearance: none;
+  height: var(--fd-field-size);
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+  font: var(--fd-type-control);
+}
+.pr-root .pr-insert-step .pr-step-shape input[type='search'],
+.pr-root .pr-insert-step .pr-step-name select,
 .pr-root .pr-insert-step input[type='text'] {
   border-radius: var(--fd-radius-control);
   border: 1px solid var(--fd-ui-control-edge);
@@ -5827,6 +5876,17 @@
   width: 100%;
   height: var(--fd-hit-min);
   margin: 0;
+}
+.pr-root .pr-insert-step .pr-existing-choice select {
+  padding-right: calc(var(--fd-tool-icon) + var(--fd-space-6));
+}
+@media (forced-colors: active) {
+  .pr-root .pr-insert-step select {
+    appearance: auto;
+  }
+  .pr-insert-step .pr-existing-choice svg {
+    display: none;
+  }
 }
 /* Keep the position track visible against both dialog surfaces, including
    WebKit on a dark phone. Forced colors retain native slider rendering. */
