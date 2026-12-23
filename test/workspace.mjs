@@ -13,10 +13,9 @@ try {
   const click = (name) => p.getByRole('button', { name, exact: true }).click();
   await p.getByText('1 of 5 tasks complete').waitFor();
   assert.equal(await p.title(), 'Foldot SDK · Release plan');
-  assert.equal(
-    await p.locator('.host-bar strong svg').evaluate((svg) => svg.getBoundingClientRect().width > 0),
-    true,
-  );
+  const logo = p.locator('.host-bar strong img');
+  assert.equal(await logo.getAttribute('src'), await p.locator('link[rel="icon"]').getAttribute('href'));
+  assert.ok(await logo.evaluate((img) => img.naturalWidth > 0 && img.getBoundingClientRect().width === 24));
   assert.equal(await p.locator('.task-card').count(), 5);
   if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'workspace.png') });
   await p

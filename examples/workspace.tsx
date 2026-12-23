@@ -202,12 +202,12 @@ function Workspace() {
     <div className="workspace">
       <header className="host-bar">
         <strong>
-          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 32 32" fill="none">
-            <path d="M3 11 11 3h19l-8 8H3Z" fill="#12AD95" />
-            <path d="M3 11h9v12l-9 7Z" fill="#00665F" />
-            <path d="M3 21 11 13h12l-8 8Z" fill="#45CFAC" />
-            <circle cx="23.5" cy="24.5" r="4.5" fill="#FC693D" />
-          </svg>{' '}
+          <img
+            src={document.querySelector<HTMLLinkElement>('link[rel="icon"]')!.href}
+            width="24"
+            height="24"
+            alt=""
+          />{' '}
           Foldot <span>React SDK</span>
         </strong>
         <button onClick={() => editor.current?.fit()}>
