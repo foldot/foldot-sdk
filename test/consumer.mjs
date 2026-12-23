@@ -49,7 +49,24 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {importSVG,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  const center = {x: 25, y: 25}
+  const rect = '<rect width="50" height="50" fill="#007668"/>'
+  for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
+    const items = importSVG('<svg'+ns+'>'+rect+'</svg>', center)
+    if(items.length!==1 || items[0].kind!=='rect' || items[0].fill!=='#007668')throw Error('SVG geometry changed')
+  }
+  for(const xml of [
+    '<svg xmlns="urn:other">'+rect+'</svg>',
+    '<svg>'+rect+'<g xmlns="urn:other">'+rect+'</g></svg>',
+    '<svg>'+rect+'<g></svg>',
+    '<!DOCTYPE svg><svg>'+rect+'</svg>',
+    '<svg>'+rect+'<foreignObject/></svg>',
+  ]){
+    let rejected = false
+    try { importSVG(xml,center) } catch { rejected = true }
+    if (!rejected) throw Error('Expected unsupported XML to be rejected')
+  }
   const colors = new Board({version:1,title:'Palette',shapes:[
     shape('rect',0,0,{id:'a',fill:'#aaccee'}),
     shape('rect',200,0,{id:'b',fill:'#ab1234'})

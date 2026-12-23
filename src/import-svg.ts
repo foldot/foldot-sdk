@@ -62,8 +62,16 @@ const num = (el: Element, k: string, fallback = 0) => {
 export function importSVG(source: string, center: { x: number; y: number }) {
   if (source.length > 1_000_000 || /<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(source))
     throw Error('Unsupported SVG document');
-  const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
-  if (root.localName !== 'svg') throw Error('Expected SVG');
+  // Parse as data only. Keep the XML detached and convert supported geometry to native shapes.
+  const xml = new DOMParser().parseFromString(source, 'application/xml');
+  const root = xml.documentElement;
+  if (
+    root.localName !== 'svg' ||
+    (root.namespaceURI !== null && root.namespaceURI !== 'http://www.w3.org/2000/svg') ||
+    xml.doctype ||
+    xml.getElementsByTagNameNS('*', 'parsererror').length
+  )
+    throw Error('Expected SVG');
   const items: Shape[] = [];
   function visit(
     el: Element,
@@ -75,6 +83,7 @@ export function importSVG(source: string, center: { x: number; y: number }) {
     depth: number,
   ) {
     if (depth > 32 || items.length >= 2000) throw Error('SVG too complex');
+    if (el.namespaceURI !== root.namespaceURI) throw Error('Unexpected SVG namespace');
     const tag = el.localName;
     if (['title', 'desc', 'metadata'].includes(tag)) return;
     const attrs = Array.from(el.attributes);
