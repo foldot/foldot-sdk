@@ -161,6 +161,8 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 ## 线型和键盘操作
 
+在 main 版滚动 **Line style** 面板时，顶部保留当前样式的预览。预览沿用连线的颜色、线型和端点几何。为容纳两端标记，样本线宽最多显示 4 像素。输入框和导出使用实际线宽。多选样式不一致时不显示单一预览。宿主沿用原有的 CSS 入口和文档格式即可。
+
 用 `board.update(edge.id, { dash: 'dash-dot', weight: 3, stroke: '#008575', arrowheads: 'both' })` 设置双向点划线。直线、贝塞尔曲线和折线共享这些样式。箭头独立绘制，保持实线。详见[可用选项](README.md#wire-styling-and-keyboard-access)。
 
 宿主命令可设 `paletteOnly: true`，仅加入快捷命令面板。在 main 版，问号打开离线帮助中心，F1 直达快捷键。搜索在编辑器内完成，查询词和画板内容都不会发送给搜索服务。F2 为编辑器内可见的控件显示快捷字母，包括宿主注册的按钮。

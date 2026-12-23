@@ -1,7 +1,8 @@
+import { underlay } from './theme';
 import type { connectorStyle, WireStyle, ConnectorMatch } from './wire-style';
 import { useEffect, useRef, useState } from 'react';
 import { hex } from './selection-colors';
-import { ChevronDown, Check, ArrowLeftRight, Copy, ClipboardPaste } from 'lucide-react';
+import { ChevronDown, X, Check, ArrowLeftRight, Copy, ClipboardPaste } from 'lucide-react';
 import {
   connectionSides,
   wireTips,
@@ -69,27 +70,42 @@ function Sample({
   color,
   startTip = 'none',
   endTip = 'none',
-  short = false,
+  width = 56,
+  weight = 2,
 }: {
   dash?: Shape['dash'];
   color: string;
   startTip?: WireTip;
   endTip?: WireTip;
-  short?: boolean;
+  width?: number;
+  weight?: number;
 }) {
-  const width = short ? 24 : 56;
+  // Scale a heavy stroke down to fit the preview without clipping its markers.
+  const stroke = Math.min(weight, 4),
+    scale = stroke / 2,
+    height = 7 * stroke;
   return (
-    <svg viewBox={`0 0 ${width} 14`} aria-hidden="true">
+    <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       <path
-        d={`M2 7 H${width - 2}`}
+        d={`M${stroke} ${height / 2} H${width - stroke}`}
         stroke={color}
         fill="none"
-        strokeWidth="2"
+        strokeWidth={stroke}
         strokeLinecap="round"
-        {...wireDashes(dash, 2, width - 4, startTip, endTip)}
+        {...wireDashes(dash, stroke, width - 2 * stroke, startTip, endTip)}
       />
-      {startTip !== 'none' && <path transform="translate(12 1) scale(-1 1)" {...tipPaint(startTip, color)} />}
-      {endTip !== 'none' && <path transform={`translate(${width - 12} 1)`} {...tipPaint(endTip, color)} />}
+      {startTip !== 'none' && (
+        <path
+          transform={`translate(${12 * scale} ${scale}) scale(${-scale} ${scale})`}
+          {...tipPaint(startTip, color)}
+        />
+      )}
+      {endTip !== 'none' && (
+        <path
+          transform={`translate(${width - 12 * scale} ${scale}) scale(${scale})`}
+          {...tipPaint(endTip, color)}
+        />
+      )}
     </svg>
   );
 }
@@ -113,6 +129,11 @@ export function LineSettings({
   change: (patch: WireStyle | 'swapTips') => void;
 }) {
   const [open, toggle] = useState(false);
+  function close() {
+    toggle(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const { stroke: color, dash, weight, startTip, endTip } = shared;
@@ -124,12 +145,11 @@ export function LineSettings({
       if (!ref.current?.contains(e.target as Node)) toggle(false);
     }
     function escape(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing) {
         if (e.target instanceof HTMLInputElement && ref.current?.contains(e.target)) return;
         e.preventDefault();
         e.stopPropagation();
-        toggle(false);
-        trigger.current?.focus();
+        close();
       }
     }
     document.addEventListener('pointerdown', outside, true);
@@ -151,12 +171,13 @@ export function LineSettings({
         aria-expanded={open}
         onClick={() => toggle(!open)}
       >
+        {color && <i className="pr-line-chip" style={{ backgroundColor: color }} aria-hidden="true" />}
         {mixed ? (
           <svg
             viewBox="0 0 46 16"
             aria-hidden="true"
             fill="none"
-            stroke={color ?? 'currentColor'}
+            stroke="currentColor"
             strokeWidth="2"
             strokeLinecap="round"
           >
@@ -164,7 +185,7 @@ export function LineSettings({
             <path d="M3 12H43" strokeDasharray="5 6" />
           </svg>
         ) : (
-          <Sample dash={dash} color={color} startTip={startTip} endTip={endTip} />
+          <Sample dash={dash} color="currentColor" startTip={startTip} endTip={endTip} />
         )}
         <ChevronDown />
       </button>
@@ -183,6 +204,34 @@ export function LineSettings({
             }
           }}
         >
+          <header>
+            <strong>Line style</strong>
+            {!mixed && (
+              <span
+                className="pr-line-preview"
+                role="img"
+                aria-label={`Line preview · ${color}, ${weight} px, ${dash}, ${tipLabels[startTip]} to ${tipLabels[endTip]}`}
+                data-underlay={underlay(color) === 'dark' ? 'light' : 'dark'}
+              >
+                <Sample
+                  width={112}
+                  weight={weight}
+                  color={color}
+                  dash={dash}
+                  startTip={startTip}
+                  endTip={endTip}
+                />
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label="Close line style"
+              title="Close line style · Esc"
+              onClick={close}
+            >
+              <X />
+            </button>
+          </header>
           {wire && (
             <div className="pr-endpoint-choices">
               {(['fromPort', 'toPort'] as const).map((key) => (
@@ -195,11 +244,11 @@ export function LineSettings({
               ))}
             </div>
           )}
-          <b>Line style{!dash && <small>Mixed</small>}</b>
+          <b>Pattern{!dash && <small>Mixed</small>}</b>
           <div className="pr-line-grid">
             {dashChoices.map(([value, name]) => (
               <button key={value} aria-pressed={dash === value} onClick={() => change({ dash: value })}>
-                <Sample dash={value} color={color ?? 'currentColor'} />
+                <Sample dash={value} color="currentColor" />
                 {name}
               </button>
             ))}
@@ -297,7 +346,7 @@ export function LineSettings({
                     onClick={() => change({ [key]: tip })}
                   >
                     <Sample
-                      short
+                      width={24}
                       color="currentColor"
                       startTip={key === 'startTip' ? tip : 'none'}
                       endTip={key === 'endTip' ? tip : 'none'}
@@ -309,7 +358,7 @@ export function LineSettings({
           ))}
           <div className="pr-wire-ink">
             <b>Color{!color && <small>Mixed</small>}</b>
-            <i style={{ background: color }} />
+            <i className="pr-line-chip" style={{ background: color }} />
             <input
               key={color ?? 'mixed'}
               aria-label="Line hex color"
@@ -340,7 +389,8 @@ export function LineSettings({
                 key={c}
                 aria-label={'Line color ' + c}
                 aria-pressed={color === c}
-                style={{ background: c }}
+                data-underlay={underlay(c) === 'dark' ? 'light' : 'dark'}
+                style={{ background: c, color: 'var(--fd-ui-halo)' }}
                 onClick={() => change({ stroke: c })}
               >
                 {color === c && <Check />}

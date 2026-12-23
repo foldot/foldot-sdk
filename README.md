@@ -136,6 +136,8 @@ A wire with no waypoints can store a `bend` offset in board units, from −10000
 
 ### Wire styling and keyboard access
 
+On main, the **Line style** panel keeps a live sample visible as you scroll. It uses the wire's color, dash pattern and tip geometry. The sample caps its stroke at 4 px so both tips fit. The weight field and the exported line retain the actual value. A selection with mixed values has no single sample. Hosts need no additional CSS or data fields.
+
 On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dotted`, `short-dash`, `dashed`, `long-dash` or `dash-dot` for `dash`. The `arrowheads` property accepts `none`, `end` (default) or `both`. Use a six-digit hex `stroke` and numeric `weight`. For example, `board.update(edge.id, { dash: 'dash-dot', weight: 3, stroke: '#008575', arrowheads: 'both' })` is one undo step. The stroke pattern applies only to the shaft. Serialized data retains the bend when switching routes.
 
 Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. On main, the question mark opens the offline Help Center and F1 goes directly to shortcuts. Help search runs inside the editor. It sends no search terms or board content to a service. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)

@@ -3330,9 +3330,13 @@
 
 .pr-root .pr-routing[aria-label='Connector'] {
   overflow: visible;
-  /* Keep the board's Export and Pages menus above selection tools. */
+  /* Keep the left rail and the upper toolbars accessible in short embeds. */
   z-index: 3;
-  max-width: calc(100% - 24px);
+  --fd-route-top: calc(var(--fd-edge-top) + var(--fd-bar-size) + var(--fd-space-2));
+  top: var(--fd-route-top);
+  max-width: calc(100% - 2 * (var(--fd-edge-left) + var(--fd-bar-size) + var(--fd-space-2)));
+  padding: var(--fd-bar-padding);
+  gap: var(--fd-bar-gap);
 }
 .pr-root .pr-routing[aria-label='Connector'] > button,
 .pr-root .pr-line-options > button {
@@ -3354,28 +3358,143 @@
   left: 50%;
   transform: translateX(-50%);
   top: calc(100% + 8px);
-  width: min(316px, 92cqw);
-  padding: 14px;
-  box-shadow:
-    inset 0 0 0 var(--fd-edge-width) var(--fd-ui-divider),
-    var(--fd-ui-float);
+  width: min(352px, calc(100cqw - 24px));
+  padding: 0 var(--fd-panel-padding) var(--fd-panel-padding);
+  box-shadow: var(--fd-ui-overlay);
+  outline: var(--fd-edge-width) solid var(--fd-ui-divider);
+  outline-offset: calc(-1 * var(--fd-edge-width));
   border-radius: var(--fd-radius-bar);
   background: var(--fd-ui-surface);
   text-align: left;
   overflow: auto;
-  max-height: min(608px, calc(100cqh - 108px - 100%));
+  max-height: calc(
+    var(--fd-host-height) - var(--fd-route-top) - 100% - var(--fd-edge-bottom) - var(--fd-space-2)
+  );
+  scroll-padding: calc(var(--fd-tool-size) + 12px) 8px 8px;
+
   overscroll-behavior: contain;
+}
+@container (min-width: 1000px) {
+  .pr-root .pr-line-sheet {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+}
+.pr-root .pr-line-sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: var(--fd-ui-surface);
+  font: var(--fd-type-panel);
+  z-index: 1;
+  padding: 4px 0;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--pr-line);
+}
+.pr-root .pr-routing .pr-line-preview {
+  display: grid;
+  width: min(120px, 38cqw);
+  height: 32px;
+  place-items: center;
+  background: var(--fd-ui-halo);
+  border: 1px solid var(--fd-ui-control-edge);
+  border-radius: var(--fd-radius-control);
+}
+.pr-root .pr-routing .pr-line-preview svg {
+  width: calc(100% - 8px);
+  height: 28px;
+}
+.pr-root .pr-line-options .pr-line-sheet header button {
+  width: var(--fd-tool-size);
+  height: var(--fd-tool-size);
+  justify-content: center;
+  padding: 0;
+  border: 0;
+}
+.pr-root .pr-line-options .pr-line-sheet header button svg:first-child {
+  width: var(--fd-tool-icon);
+  height: var(--fd-tool-icon);
+}
+.pr-root .pr-routing[aria-label='Connector'] :is(input, select):not([type='hidden']) {
+  min-height: var(--fd-field-size);
+  border: 1px solid var(--fd-ui-control-edge);
+  border-radius: var(--fd-radius-control);
+  padding-inline: 8px;
+  color: var(--pr-ink);
+  background: var(--fd-ui-surface);
+}
+/* Leave the native picker and keyboard handling intact. WebKit's default
+   select appearance otherwise clamps even a touch field to about 22px. */
+@media (forced-colors: none) {
+  .pr-root .pr-routing[aria-label='Connector'] select:not([multiple]) {
+    appearance: none;
+    height: var(--fd-field-size);
+    padding-right: 24px;
+    background-image:
+      linear-gradient(45deg, transparent 47%, currentColor 50% 70%, transparent 73%),
+      linear-gradient(-45deg, transparent 47%, currentColor 50% 70%, transparent 73%);
+    background-position:
+      right 13px center,
+      right 8px center;
+    background-size: 5px 7px;
+    background-repeat: no-repeat;
+  }
+}
+.pr-root .pr-routing[aria-label='Connector'] :is(.pr-wire-routes, .pr-point-tools) {
+  gap: var(--fd-bar-gap);
+}
+.pr-root .pr-routing[aria-label='Connector'] :is(.pr-point-tools, .pr-wire-routes) button,
+.pr-root .pr-routing[aria-label='Connector'] > button,
+.pr-root .pr-routing .pr-line-options > button {
+  min-width: var(--fd-tool-size);
+  height: var(--fd-tool-size);
+  padding: 0 8px;
+}
+.pr-root .pr-routing[aria-label='Connector'] button[aria-pressed='true'] {
+  font-weight: 600;
+}
+.pr-root .pr-routing[aria-label='Connector'] button[aria-pressed='true'] > svg {
+  stroke-width: 2.25;
+}
+.pr-root .pr-routing .pr-line-options > button[aria-expanded='true'] {
+  color: var(--pr-main);
+  background: var(--fd-ui-tint);
+}
+.pr-root .pr-routing :is(.pr-line-chip, .pr-wire-ink i) {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--fd-radius-tag);
+  box-shadow: 0 0 0 1px var(--fd-ui-control-edge);
+}
+.pr-root .pr-routing .pr-line-options > button {
+  gap: 8px;
+}
+.pr-root .pr-routing .pr-line-options > button svg:last-child {
+  width: 16px;
+}
+.pr-root .pr-routing .pr-line-options > button svg:first-of-type {
+  width: 48px;
+  height: 16px;
+}
+.pr-root .pr-routing :is(.pr-wire-routes, .pr-point-tools) button svg,
+.pr-root .pr-routing > button svg {
+  width: var(--fd-tool-icon);
+  height: var(--fd-tool-icon);
 }
 .pr-tip-presets,
 .pr-tip-row {
   display: grid;
   align-items: center;
-  gap: 3px;
-  margin-top: 5px;
+  gap: 4px;
+  margin-top: 4px;
 }
 .pr-tip-presets {
   grid-template-columns: 1fr repeat(3, minmax(0, 44px)) 30px;
-  margin-top: 13px;
+  margin-top: 12px;
 }
 .pr-tip-row {
   grid-template-columns: 36px repeat(7, minmax(0, 1fr));
@@ -3403,7 +3522,7 @@
   display: block;
   color: var(--fd-ui-muted);
   font-size: 12px;
-  margin: 14px 0 7px;
+  margin: 16px 0 8px;
   font-weight: 600;
 }
 .pr-line-sheet b:first-child {
@@ -3454,10 +3573,13 @@
   border-radius: 50%;
   color: white;
 }
+.pr-root .pr-line-swatches button {
+  box-shadow: 0 0 0 1px var(--fd-ui-control-edge);
+}
 .pr-root .pr-line-swatches button[aria-pressed='true'] {
   box-shadow:
-    0 0 0 2px white,
-    0 0 0 4px #324357;
+    0 0 0 2px var(--fd-ui-surface),
+    0 0 0 4px var(--pr-main);
 }
 @container (max-width:360px) {
   .pr-root .pr-routing[aria-label='Connector'] > label {
@@ -3716,26 +3838,47 @@
   background: var(--fd-ui-hover);
   color: var(--fd-ui-active);
 }
-@container (max-width:680px) {
+@container (max-width:1040px) {
+  .pr-root .pr-routing .pr-auto-route span,
   .pr-point-tools span {
     display: none;
   }
-}
-@container (max-width:480px) {
-  .pr-root .pr-routing[aria-label='Connector'] {
-    column-gap: 2px;
-    row-gap: 5px;
+  .pr-root .pr-routing[aria-label='Connector'] > em {
+    display: none;
   }
-  .pr-root .pr-routing[aria-label='Connector'] > button {
-    min-width: 30px;
-    padding: 0 6px;
+  .pr-root .pr-routing[aria-label='Connector'] > label {
+    padding: 0;
+    gap: 4px;
+  }
+  .pr-root .pr-routing[aria-label='Connector'] > label input[type='number'] {
+    width: 60px;
+  }
+  .pr-root .pr-routing[aria-label='Connector'] .pr-line-options > button {
+    padding: 0 4px;
+    gap: 4px;
+  }
+  .pr-root .pr-routing[aria-label='Connector'] .pr-line-options > button svg:last-child {
+    display: none;
+  }
+  .pr-root .pr-routing[aria-label='Connector'] .pr-line-options > button svg:first-of-type {
+    width: 36px;
   }
   .pr-root .pr-routing[aria-label='Connector'] input[aria-label='Connector label'] {
-    width: 84px;
+    width: 76px;
   }
-  .pr-root .pr-routing[aria-label='Connector'] .pr-point-tools button {
-    min-width: 28px;
-    padding: 0 4px;
+}
+@container (max-width:680px) {
+  .pr-root .pr-routing[aria-label='Connector'] {
+    --fd-route-top: calc(72px + env(safe-area-inset-top, 0px));
+    max-width: calc(100% - 24px);
+  }
+  .pr-root .pr-routing .pr-line-sheet {
+    padding-inline: 12px;
+  }
+}
+@container (max-width:480px) {
+  .pr-root .pr-routing[aria-label='Connector'] input[aria-label='Connector label'] {
+    width: 84px;
   }
   .pr-root .pr-point-tools select {
     padding-inline: 3px;
@@ -3921,6 +4064,17 @@
   font-size: 12px;
 }
 @container (max-width:480px) {
+  /* A compact pointer toolbar keeps multi-selection to two rows. Touch
+     devices retain the full target size regardless of density. */
+  @media (pointer: fine) and (not (any-pointer: coarse)) {
+    .pr-root .pr-routing[data-batch] {
+      --fd-tool-size: 32px;
+      --fd-tool-icon: 16px;
+    }
+  }
+  .pr-root .pr-routing[data-batch] .pr-line-options > button .pr-line-chip {
+    display: none;
+  }
   .pr-root .pr-routing[data-batch] .pr-wire-routes .pr-mixed {
     width: 40px;
     white-space: normal;
@@ -4979,7 +5133,6 @@
 }
 .pr-root .pr-pop:is(.pr-frames, .pr-find, .pr-pages) input:not([type='color'], [type='checkbox']),
 .pr-root :is(.pr-pop, dialog) select,
-.pr-root .pr-routing input,
 .pr-root .pr-inspect-grid label,
 .pr-root .pr-shortcuts label,
 .pr-root .pr-quick-actions label {
@@ -5303,7 +5456,7 @@
 @media (any-pointer: coarse), (pointer: coarse) {
   .pr-root .pr-routing .pr-line-sheet {
     width: min(402px, calc(100cqw - 24px));
-    padding: 12px;
+    padding: 0 12px 12px;
   }
   .pr-root .pr-routing .pr-tip-row {
     grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));

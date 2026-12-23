@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { useInterfaceTheme, selectionSurface, underlay, type InterfaceTheme } from './theme';
 import { DesignReview } from './design-review';
 import { editScreenAppearance, editScreenLayout } from './screen-design';
@@ -4571,6 +4572,7 @@ export function Foldot({
         <div
           className="pr-bar pr-routing"
           data-batch={!activeWire || undefined}
+          style={{ '--fd-host-height': size.height + 'px' } as CSSProperties}
           role="toolbar"
           aria-label="Connector"
         >
@@ -4589,6 +4591,11 @@ export function Foldot({
               <Btn label="Select all connectors" run={selectAllWires}>
                 <SquareDashedMousePointer />
               </Btn>
+              {!activeWire && (
+                <Btn label="Delete selected connectors" run={removeWires}>
+                  <Trash2 />
+                </Btn>
+              )}
             </>
           )}
           <em />
@@ -4598,7 +4605,12 @@ export function Foldot({
               <button
                 key={route}
                 aria-label={route}
-                title={route[0].toUpperCase() + route.slice(1)}
+                title={
+                  route[0].toUpperCase() +
+                  route.slice(1) +
+                  ' · ' +
+                  ({ straight: 1, curve: 2, elbow: 3 } as const)[route]
+                }
                 aria-pressed={shared.routing === route}
                 onClick={() => styleWire({ routing: route })}
               >
@@ -4712,9 +4724,11 @@ export function Foldot({
               </Btn>
             </>
           )}
-          <Btn label={activeWire ? 'Delete connector' : 'Delete selected connectors'} run={removeWires}>
-            <Trash2 />
-          </Btn>
+          {activeWire && (
+            <Btn label="Delete connector" run={removeWires}>
+              <Trash2 />
+            </Btn>
+          )}
         </div>
       )}
       {conflict !== undefined && (
