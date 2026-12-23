@@ -3,17 +3,17 @@ type ElementGeometry = { x: number; y: number; width: number; height: number; an
 type View = { scrollX: number; scrollY: number; zoom: { value: number }; width: number; height: number };
 
 // The rotation handle stays the same size at every zoom level.
-const handleClearance = 40;
 const inset = 8;
-// Keep a target on either side of the midpoint of the reserved handle area.
-const handleRadius = handleClearance / 2;
 
 export function canvasToolbarPosition(
   item: ElementGeometry,
   view: View,
   toolbar: Pick<Box, 'width' | 'height'>,
   obstacles: readonly Box[] = [],
+  touch = false,
 ) {
+  const handleClearance = touch ? 72 : 40;
+  const handleRadius = touch ? 22 : 12;
   const scale = view.zoom.value;
   const cx = (item.x + item.width / 2 + view.scrollX) * scale;
   const cy = (item.y + item.height / 2 + view.scrollY) * scale;
@@ -78,7 +78,7 @@ export function canvasToolbarPosition(
 
   // A zoomed item can fill the viewport. Dock inside it, clear of the
   // rotation handle and the other canvas controls.
-  const radius = (item.height * scale) / 2 + handleRadius;
+  const radius = (item.height * scale) / 2 + (touch ? 48 : 28);
   const handleX = cx + sin * radius;
   const handleY = cy - cos * radius;
   for (const y of [inset, limitY, ...obstacles.map((box) => box.top + box.height + inset), top]) {

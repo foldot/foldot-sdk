@@ -431,7 +431,7 @@ export function KeyTips({ root }: { root: RefObject<HTMLDivElement | null> }) {
   }, [list, prefix, root]);
   if (!list.length) return null;
   return createPortal(
-    <div className="pr-key-tips" aria-hidden="true">
+    <div className="pr-key-tips" data-foldot-theme={root.current?.dataset.foldotTheme} aria-hidden="true">
       {list
         .filter((t) => t.key.startsWith(prefix))
         .map((t) => (

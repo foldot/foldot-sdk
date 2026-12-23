@@ -104,3 +104,5 @@ export {
 export { reviewDesignLayers, type DesignChange } from './design-changes';
 
 export { layerOverlap, type DesignOverlap } from './design-overlap';
+
+export { FoldotTheme, useInterfaceTheme, type InterfaceTheme } from './theme';

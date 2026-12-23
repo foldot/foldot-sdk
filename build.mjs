@@ -16,14 +16,21 @@ execFileSync(
   ['--declaration', '--emitDeclarationOnly', '--noEmit', 'false', '--outDir', 'dist'],
   { stdio: 'inherit' },
 );
-for (const file of ['LICENSE', 'NOTICE', 'README.md', 'src/styles.css'])
+for (const file of [
+  'LICENSE',
+  'NOTICE',
+  'README.md',
+  'src/styles.css',
+  'src/foldot-tokens.css',
+  'src/ui-font.css',
+])
   copyFileSync(file, 'dist/' + file.split('/').pop());
 writeFileSync(
   'dist/package.json',
   JSON.stringify(
     {
       ...pkg,
-      files: ['index.js', '*.d.ts', 'styles.css', 'NOTICE'],
+      files: ['index.js', '*.d.ts', 'styles.css', 'foldot-tokens.css', 'ui-font.css', 'NOTICE'],
       types: './index.d.ts',
       exports: { '.': { types: './index.d.ts', default: './index.js' }, './styles.css': './styles.css' },
     },

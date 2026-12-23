@@ -1,0 +1,154 @@
+/* Foldot Design Language v1.1 · interface tokens
+   Add data-foldot-theme="light" or "dark" to the UI host.
+   Document paint, exports, author fonts and the stored paper color are independent.
+   This file defines values only. It does not style any existing element. */
+[data-foldot-theme] {
+  --fd-brand-ink: #102339;
+  --fd-brand-fold-shadow: #03464f;
+  --fd-brand-fold: #00b59b;
+  --fd-brand-fold-light: #00ceac;
+  --fd-brand-dot: #ff592b;
+
+  --fd-ui-surface: #ffffff;
+  --fd-ui-stage: #f5f7f6;
+  --fd-ui-paper: #fcfbf7;
+  --fd-ui-ink: #102339;
+  --fd-ui-muted: #526477;
+  --fd-ui-divider: #dce3e6;
+  --fd-ui-control-edge: #788796;
+  --fd-ui-grid: #ccd6d7;
+  --fd-ui-action: #102339;
+  --fd-ui-action-hover: #223e59;
+  --fd-ui-on-action: #ffffff;
+  --fd-ui-active: #007668;
+  --fd-ui-active-hover: #006356;
+  --fd-ui-on-active: #ffffff;
+  --fd-ui-tint: #dcf3ee;
+  --fd-ui-hover: #eef2f4;
+  --fd-ui-keyboard: #007668;
+  --fd-ui-selection: #007668;
+  --fd-ui-halo: #ffffff;
+  --fd-ui-caution: #905206;
+  --fd-ui-error: #b3362d;
+  --fd-ui-float: 0 1px 3px rgb(16 35 57 / 5%), 0 6px 18px rgb(16 35 57 / 7%);
+  --fd-ui-overlay: 0 14px 40px rgb(16 35 57 / 14%);
+  --fd-font-ui: 'DM Sans Variable', 'DM Sans', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --fd-font-display: 'Instrument Serif', 'Songti SC', 'Noto Serif CJK SC', Georgia, serif;
+  --fd-font-code: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --fd-type-label: 500 12px/16px var(--fd-font-ui);
+  --fd-type-control: 500 14px/20px var(--fd-font-ui);
+  --fd-type-body: 400 16px/26px var(--fd-font-ui);
+  --fd-type-panel: 600 18px/26px var(--fd-font-ui);
+
+  --fd-fold-small: 24px;
+  --fd-fold-large: 40px;
+  --fd-fold-angle: 45deg;
+  --fd-radius-handle: 2px;
+  --fd-radius-tag: 4px;
+  --fd-radius-control: 8px;
+  --fd-radius-bar: 12px;
+  --fd-radius-dialog: 16px;
+  --fd-radius-showcase: 20px;
+  --fd-radius-pill: 999px;
+  --fd-space-1: 4px;
+  --fd-space-2: 8px;
+  --fd-space-3: 12px;
+  --fd-space-4: 16px;
+  --fd-space-6: 24px;
+  --fd-space-8: 32px;
+  --fd-space-12: 48px;
+  --fd-space-16: 64px;
+  --fd-edge-width: 1px;
+  --fd-bar-padding: var(--fd-space-1);
+  --fd-bar-gap: var(--fd-space-1);
+  --fd-icon-gap: var(--fd-space-2);
+  --fd-field-gap: var(--fd-space-2);
+  --fd-field-inset: var(--fd-space-3);
+  --fd-panel-padding: var(--fd-space-4);
+  --fd-group-gap: var(--fd-space-4);
+  --fd-dialog-padding: var(--fd-space-6);
+  --fd-section-gap: var(--fd-space-8);
+  --fd-tool-size: 40px;
+  --fd-tool-icon: 20px;
+  --fd-tool-stroke: 1.75;
+  --fd-field-size: 36px;
+  --fd-hit-min: 24px;
+  --fd-handle-size: 8px;
+  --fd-port-size: 10px;
+  --fd-selection-width: 1.5px;
+  --fd-selection-offset: 4px;
+  --fd-focus-width: 2px;
+  --fd-focus-gap: 2px;
+  --fd-page-edge: var(--fd-space-4);
+  --fd-grid-step: 20px;
+  --fd-motion-press: 100ms;
+  --fd-motion-state: 120ms;
+  --fd-motion-panel: 180ms;
+  --fd-motion-dialog: 240ms;
+  --fd-motion-story: 720ms;
+  --fd-motion-direct: 0ms;
+  --fd-ease-enter: cubic-bezier(.22, 1, .36, 1);
+}
+[data-foldot-theme="dark"] {
+  --fd-ui-surface: #172b40;
+  --fd-ui-stage: #0e1b29;
+  --fd-ui-paper: #101f30;
+  --fd-ui-ink: #edf4f8;
+  --fd-ui-muted: #b2c1cf;
+  --fd-ui-divider: #32485c;
+  --fd-ui-control-edge: #8296a8;
+  --fd-ui-grid: #334859;
+  --fd-ui-action: #edf4f8;
+  --fd-ui-action-hover: #d6e3ed;
+  --fd-ui-on-action: #102339;
+  --fd-ui-active: #76e0cc;
+  --fd-ui-active-hover: #a1ecde;
+  --fd-ui-on-active: #102339;
+  --fd-ui-tint: #153d43;
+  --fd-ui-hover: #263d52;
+  --fd-ui-keyboard: #76e0cc;
+  --fd-ui-selection: #76e0cc;
+  --fd-ui-halo: #102339;
+  --fd-ui-caution: #ffcc80;
+  --fd-ui-error: #ff9a8f;
+  --fd-ui-float: 0 2px 5px rgb(0 0 0 / 18%), 0 8px 20px rgb(0 0 0 / 16%);
+  --fd-ui-overlay: 0 16px 42px rgb(0 0 0 / 30%);
+}
+[data-foldot-theme][data-density="compact"] {
+  --fd-tool-size: 32px;
+  --fd-tool-icon: 16px;
+  --fd-field-size: 32px;
+}
+/* A touch-capable laptop may report a mouse as its primary pointer. */
+@media (any-pointer: coarse), (pointer: coarse) {
+  [data-foldot-theme], [data-foldot-theme][data-density="compact"] {
+    --fd-tool-size: 44px;
+    --fd-tool-icon: 20px;
+    --fd-field-size: 44px;
+    --fd-hit-min: 44px;
+    --fd-handle-size: 10px;
+    --fd-page-edge: var(--fd-space-3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-foldot-theme] {
+    --fd-motion-press: 0ms;
+    --fd-motion-state: 0ms;
+    --fd-motion-panel: 0ms;
+    --fd-motion-dialog: 0ms;
+    --fd-motion-story: 0ms;
+  }
+}
+
+/* Apply data-underlay to selection overlays when their backing differs from the shell.
+   On imagery use a second contrasting stroke; do not alter the document paint. */
+[data-foldot-theme][data-underlay="light"],
+[data-foldot-theme] [data-underlay="light"] {
+  --fd-ui-selection: #007668;
+  --fd-ui-halo: #ffffff;
+}
+[data-foldot-theme][data-underlay="dark"],
+[data-foldot-theme] [data-underlay="dark"] {
+  --fd-ui-selection: #76e0cc;
+  --fd-ui-halo: #102339;
+}

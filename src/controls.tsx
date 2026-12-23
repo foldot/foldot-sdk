@@ -146,6 +146,7 @@ export function SelectionBar({
         { ...cam, ...size },
         { width: bar.offsetWidth, height: bar.offsetHeight },
         canvasToolbarObstacles(root),
+        root.ownerDocument.defaultView?.matchMedia('(any-pointer:coarse), (pointer:coarse)').matches,
       );
       const { left, top } = pos ?? { left: Math.max(8, (size.width - bar.offsetWidth) / 2), top: 64 };
       bar.style.left = left + 'px';

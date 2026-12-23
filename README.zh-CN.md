@@ -41,6 +41,26 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 界面主题
+
+从 main 构建后，继续导入 `@foldot/react/styles.css`。默认跟随系统。可给 `Foldot`、`BoardViewer` 和 `Player` 传 `theme="light"`、`"dark"` 或 `"system"`。下面两个实例在同一页面独立显示。
+
+~~~tsx
+import { Foldot, FoldotTheme } from '@foldot/react'
+import '@foldot/react/styles.css'
+
+export function Editors() {
+  return (
+    <FoldotTheme.Provider value="dark">
+      <div style={{ height: 480 }}><Foldot /></div>
+      <div style={{ height: 480 }}><Foldot theme="light" /></div>
+    </FoldotTheme.Provider>
+  )
+}
+~~~
+
+组件属性优先于上层设置。在 Provider 内用 `useInterfaceTheme()` 获取解析后的主题。实例内的扩展控件可以使用 `--fd-ui-*` 变量，保留原有 `--pr-main`、`--pr-ink` 和 `--pr-line` 接口。SDK 不存储偏好。画纸、对象颜色、历史和导出数据保持独立。紧凑模式的桌面工具为 32 像素，触摸工具仍为 44 像素。样式表内置 DM Sans 拉丁字形，来源和 SIL OFL 1.1 全文见 [ui-font.css](src/ui-font.css)。
+
 ## 用自己的画框生成原型
 
 在 main 版，把 `board.get().shapes` 和画框 ID 传给 `screenDesign`。它优先沿用已绑定的图层，否则建议字号最大的文本和第一个按钮。可以替换 `title` 和 `action`，也可以用 `index` 指定另一层文本显示序号，用 `accent` 指定一个矩形跟随便签颜色。图层必须是该画框的可见直接子层。

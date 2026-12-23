@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const colors = new Board({version:1,title:'Palette',shapes:[
     shape('rect',0,0,{id:'a',fill:'#aaccee'}),
     shape('rect',200,0,{id:'b',fill:'#ab1234'})
@@ -140,7 +140,10 @@ try {
     </main>
   }
   const broken=location.hash==='#invalid'
-  const app=location.hash==='#tracks'?<Tracks/>:location.hash==='#store'?<Store/>:location.hash==='#order'?<Order/>:location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
+  const app=location.hash==='#themes'?<FoldotTheme.Provider value="dark">
+    <div style={{height:400}}><Foldot/></div>
+    <div style={{height:400}}><Foldot theme="light"/></div>
+  </FoldotTheme.Provider>:location.hash==='#tracks'?<Tracks/>:location.hash==='#store'?<Store/>:location.hash==='#order'?<Order/>:location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
     scene={projectScene(new Board(JSON.parse(${JSON.stringify(prototype)})).get().shapes)}
     onNavigate={frame=>document.body.dataset.frame=frame.id}
     onOverlayChange={stack=>document.body.dataset.overlays=stack.map(s=>s.id).join('/')}
@@ -282,16 +285,37 @@ try {
     assert.equal(await invalid.locator('.pr-ellipse').count(), 0);
     const rail = invalid.locator('.pr-tools button');
     const sizes = await rail.evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().height));
-    assert.deepEqual(sizes, [...Array(11).fill(29), 32]);
+    assert.deepEqual(sizes, Array(13).fill(32));
     const nav = await invalid
       .locator('.pr-zoom button,.pr-zoom .pr-color')
       .evaluateAll((nodes) => nodes.map((n) => [n.offsetWidth, n.offsetHeight]));
     assert.equal(nav.length, 9);
-    assert.ok(nav.every(([w, h], i) => h === 29 && (i === 5 ? w >= 40 : w === 29)));
+    assert.ok(nav.every(([w, h], i) => h === 32 && (i === 5 ? w >= 40 : w === 32)));
     await invalid.setViewportSize({ width: 375, height: 760 });
     await invalid.waitForFunction(
       () => document.querySelector('.pr-tools button')?.getBoundingClientRect().height === 44,
     );
+    const embeds = await b.newPage({ offline: true, colorScheme: 'light' });
+    embeds.setDefaultTimeout(5000);
+    await embeds.goto(pathToFileURL(join(cwd, 'index.html')).href + '#themes');
+    const editors = embeds.locator('.pr-root');
+    await editors.nth(1).waitFor();
+    for (const colorScheme of ['light', 'dark']) {
+      await embeds.emulateMedia({ colorScheme });
+      assert.deepEqual(
+        await editors.evaluateAll((nodes) =>
+          nodes.map((el) => [
+            el.dataset.foldotTheme,
+            getComputedStyle(el.querySelector('.pr-tools')).backgroundColor,
+          ]),
+        ),
+        [
+          ['dark', 'rgb(23, 43, 64)'],
+          ['light', 'rgb(255, 255, 255)'],
+        ],
+      );
+    }
+    await embeds.close();
     const tools = await b.newPage({ offline: true });
     tools.setDefaultTimeout(5000);
     await tools.goto(pathToFileURL(join(cwd, 'index.html')).href + '#tools');

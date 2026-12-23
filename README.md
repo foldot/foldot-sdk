@@ -66,6 +66,28 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Interface themes on main
+
+Build from main to use this API. Import the usual `@foldot/react/styles.css` once. The editor follows the system by default. Give one instance a fixed preference or share one across a subtree.
+
+~~~tsx
+import { Foldot, FoldotTheme } from '@foldot/react'
+import '@foldot/react/styles.css'
+
+export function Editors() {
+  return (
+    <FoldotTheme.Provider value="dark">
+      <div style={{ height: 480 }}><Foldot /></div>
+      <div style={{ height: 480 }}><Foldot theme="light" /></div>
+    </FoldotTheme.Provider>
+  )
+}
+~~~
+
+`Foldot`, `BoardViewer` and `Player` accept `theme="light"`, `"dark"` or `"system"`. A prop overrides the provider. Use `useInterfaceTheme()` inside the provider to read the resolved mode for your own controls. An explicit editor prop also sets the instance's `data-foldot-theme` attribute. Custom UI inside that element can use the scoped `--fd-ui-*` variables. Keep document colors and image data independent of these variables.
+
+The SDK does not save the choice. The host can remember it locally. Explicit paper colors, board history and the exported graph stay unchanged. Existing `--pr-main`, `--pr-ink` and `--pr-line` hooks remain available. The stylesheet includes DM Sans Latin from `@fontsource-variable/dm-sans` 5.3.1 under the SIL Open Font License 1.1. The source and full notice are in [ui-font.css](https://github.com/foldot/foldot-sdk/blob/main/src/ui-font.css). No font request is required.
+
 ## Canvas controls
 
 Use Shift+F10 to open the canvas action menu. Navigate with Up, Down, Home and End. Enter activates the focused action, and Escape returns to the editor. Shortcut hints reflect platform modifiers.
@@ -347,7 +369,7 @@ The handle exposes the command context, viewport, setViewport, clientToBoard, bo
 
 Use `measureGaps(a, b)` with two axis-aligned board bounds (x, y, width and height). It returns horizontal and vertical segments with x, y, dx and dy in board units. For nested or rotated objects, pass projected shapes through canvasOverviewBounds first. The editor shows these distances while Alt or Option is held over a second object.
 
-For embedded workspaces set `density="compact"` on Foldot to use a smaller desktop tool rail. The standard desktop rail is 48px wide with 40px creation buttons. Compact mode uses 29px creation and navigation controls on desktop and keeps narrow-screen creation targets at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
+For embedded workspaces set `density="compact"` on Foldot to use a smaller desktop tool rail. The standard desktop rail is 48px wide with 40px creation buttons. On main, compact mode uses 32px desktop creation and navigation buttons. Touch and narrow-screen creation targets stay at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
 
 ### Export extensions
 

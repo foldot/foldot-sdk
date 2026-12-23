@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { selectionSurface } from '../src/theme';
 import { box } from '../src/visual';
 import { Board, shape, validate, firstSheet } from '../src/model';
 import { copyShapes, vector, projectScene } from '../src/scene';
@@ -372,4 +373,19 @@ test('cluster notes by color or first Unicode tag without changing identities or
   }
   for (const patch of [{ locked: true }, { parent: 'another' }, { group: 'set' }, { page: 'elsewhere' }])
     assert.deepEqual(clusterNotes([{ ...a, ...patch }, b], 'tag'), []);
+});
+
+test('selection samples the visible perimeter, accounting for mixed, hidden and rotated layers', () => {
+  const base = shape('rect', 0, 0, { width: 200, height: 200, fill: '#071020' });
+  const selected = shape('rect', 50, 50, { width: 100, height: 100, fill: '#ffffff', angle: Math.PI / 4 });
+  const tone = (...layers: (typeof base)[]) =>
+    selectionSurface(selected, [...layers, selected], 'light', 1, (s) => !s.hidden);
+  assert.equal(tone(), 'light');
+  assert.equal(tone(base), 'dark');
+  // A small light patch under the center never reaches the outline.
+  assert.equal(tone(base, shape('rect', 75, 75, { width: 50, height: 50, fill: '#ffffff' })), 'dark');
+  assert.equal(tone({ ...base, hidden: true }), 'light');
+  assert.equal(tone({ ...base, width: 100 }), 'image');
+  assert.equal(tone({ ...base, opacity: 0.6 }), 'image');
+  assert.equal(tone({ ...base, kind: 'image' }), 'image');
 });

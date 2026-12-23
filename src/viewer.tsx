@@ -1,3 +1,4 @@
+import { useInterfaceTheme, type InterfaceTheme } from './theme';
 import { Player } from './player';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { firstSheet, fromGraph, type DocumentData } from './contract';
@@ -44,14 +45,17 @@ export function watchBoard(
 }
 
 export function BoardViewer({
+  theme: preference,
   data,
   status,
   initialFlow,
 }: {
   data: DocumentData;
+  theme?: InterfaceTheme;
   status?: SyncStatus;
   initialFlow?: string;
 }) {
+  const theme = useInterfaceTheme(preference);
   const pages = data.pages ?? [firstSheet];
   const [entry] = useState(
     () =>
@@ -82,7 +86,7 @@ export function BoardViewer({
   const url = useMemo(() => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), [svg]);
   const factor = Math.min(size.width / w, size.height / h) * scale;
   return (
-    <section className="pr-viewer">
+    <section className="pr-viewer" data-foldot-theme={theme}>
       <header>
         <strong>{data.title}</strong>
         <span>View only</span>
@@ -131,6 +135,7 @@ export function BoardViewer({
       </div>
       {playing !== undefined && (
         <Player
+          theme={theme}
           variables={data.variables}
           scene={scene}
           initial={playing || undefined}

@@ -1,3 +1,4 @@
+import { useInterfaceTheme, type InterfaceTheme } from './theme';
 import { autoRouting, obstacleIndex, type Obstacles } from './obstacles';
 import { ArrowMarker, DiagramLine } from './visual';
 import { inletOffsets, type Ports, wirePath } from './connector';
@@ -31,6 +32,7 @@ import {
   type LayerCapture,
 } from './smart-animate';
 export interface PlayerProps {
+  theme?: InterfaceTheme;
   scene: Shape[];
   variables?: readonly PrototypeVariable[];
   /** Show author tools for local test values. Omit in review and standalone playback. */
@@ -94,6 +96,7 @@ export function Player(props: PlayerProps) {
 }
 
 function Playback({
+  theme: preference,
   scene,
   initial,
   components,
@@ -114,6 +117,7 @@ function Playback({
   picker: React.ReactNode;
   scoped: boolean;
 }) {
+  const theme = useInterfaceTheme(preference);
   const [layers, layer] = useState<(Overlay & { id: string; trigger: string })[]>([]);
   const positions = useRef<Positions>(new WeakMap());
   const [trail, set] = useState<Visit[]>([{ id: initial ?? frames[0]?.id }]);
@@ -516,6 +520,7 @@ function Playback({
   return (
     <div
       className="pr-root pr-player"
+      data-foldot-theme={theme}
       ref={screen}
       tabIndex={-1}
       role="dialog"

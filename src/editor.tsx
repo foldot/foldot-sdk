@@ -1,3 +1,4 @@
+import { useInterfaceTheme, selectionSurface, underlay, type InterfaceTheme } from './theme';
 import { DesignReview } from './design-review';
 import { editScreenAppearance, editScreenLayout } from './screen-design';
 import { DesignDialog } from './design-picker';
@@ -249,7 +250,28 @@ export interface EditorHandle extends EditorContext {
   startDrawing: (extension: string) => boolean;
   cancel: () => void;
 }
+function SelectionRing({ zoom }: { zoom: number }) {
+  const gap = 4 / zoom;
+  return (
+    <svg
+      className="pr-selection-ring"
+      aria-hidden="true"
+      style={{
+        left: -gap,
+        top: -gap,
+        width: 'calc(100% + ' + 2 * gap + 'px)',
+        height: 'calc(100% + ' + 2 * gap + 'px)',
+        strokeWidth: 1.5 / zoom,
+      }}
+    >
+      <rect width="100%" height="100%" className="pr-ring-halo" strokeWidth={3.5 / zoom} />
+      <rect width="100%" height="100%" />
+    </svg>
+  );
+}
+
 export interface FoldotProps {
+  theme?: InterfaceTheme;
   density?: 'standard' | 'compact';
   maxImportSnapshotBytes?: number;
   editorRef?: Ref<EditorHandle | null>;
@@ -335,6 +357,7 @@ const editable = (s: Shape) => !['path', 'image', 'embed', 'line', 'arrow'].incl
 export function Foldot({
   board: provided,
   density = 'standard',
+  theme: preference,
   maxImportSnapshotBytes,
   editorRef,
   onViewportChange,
@@ -455,9 +478,13 @@ export function Foldot({
   const [appearance, rememberStyle] = useState<Shape>();
   const [confirmPage, askDelete] = useState<string>();
   const [sheetName, rename] = useState<string>();
+  const touchTargets =
+    typeof matchMedia !== 'undefined' && matchMedia('(any-pointer:coarse), (pointer:coarse)').matches;
   const [held, hold] = useState(false);
   const [movingView, panning] = useState(false);
 
+  const theme = useInterfaceTheme(preference);
+  const stageTone = all.paper ? underlay(all.paper) : theme;
   const paper = all.paper ?? '#f2f2f2';
   const setPaper = (color: string) => board.setPaper({ paper: color });
   const root = useRef<HTMLDivElement>(null),
@@ -699,6 +726,12 @@ export function Foldot({
     (!container?.layout || container.layout === 'free');
   const selectedFrame = only?.kind === 'frame' ? (ancestors(only, ids).at(-1)?.id ?? only.id) : undefined;
   const z = cam.zoom.value;
+  // A group can span different surfaces. Share one two-tone overlay rather than
+  // scanning the whole scene for each selected item.
+  const selectionTone = useMemo(
+    () => (pickedScene.length === 1 ? selectionSurface(pickedScene[0], scene, stageTone, z, shown) : 'image'),
+    [pickedScene, scene, stageTone, z, folded],
+  );
   // Reuse passive item elements during pans. Interactive handles and text editors
   // are rendered separately and never cached.
   const compact = scene.length >= 750 && z < 0.12;
@@ -1005,7 +1038,7 @@ export function Foldot({
   }, [layoutTarget?.id, layoutTarget?.width, layoutTarget?.height]);
   useLayoutEffect(() => {
     const host = root.current;
-    if (!host || !interfaceVisible || density !== 'standard' || size.width <= 680) return;
+    if (!host || !interfaceVisible || size.width <= 680) return;
     const flyout = host.querySelector<HTMLElement>('.pr-fly');
     const tools = host.querySelector<HTMLElement>('.pr-tools');
     const trigger = tools?.querySelector<HTMLElement>('[data-flyout="' + panel + '"]');
@@ -3213,8 +3246,10 @@ export function Foldot({
   );
   if (!board.isReady())
     return (
-      <div className="pr-root">
-        <div className="pr-bar pr-top">Opening board… {end}</div>
+      <div className="pr-root" data-foldot-theme={theme} data-density={density}>
+        <div className="pr-bar pr-top" role="status">
+          Opening board… {end}
+        </div>
       </div>
     );
   const pluginActions: QuickAction[] =
@@ -3324,7 +3359,29 @@ export function Foldot({
         'line',
       ].includes(t[0]),
   );
-  const Glyph = pickShape?.[2] ?? Square;
+  const Glyph = pickShape?.[2] ?? (tool === 'connect' ? MoveUpRight : Square);
+  // Exactly one creation button owns the current mode, including tools inside More.
+  function activeTool() {
+    if (held) return 'pan';
+    if (['frame', 'note', 'formats', 'shapes', 'more', 'path'].includes(panel)) return panel;
+    if (['table', 'button', 'topic'].includes(tool)) return 'formats';
+    if (pickShape || tool === 'connect') return 'shapes';
+    if (tool === 'vector') return 'path';
+    if (tool === 'stack') return 'note';
+    return tool;
+  }
+  const currentTool = activeTool();
+  const secondary =
+    size.width <= 680 && ['pan', 'formats', 'frame', 'erase', 'laser', 'comment'].includes(currentTool);
+  const narrow = size.width <= 576;
+  const followButton = presence && (
+    <Btn label="Follow a view" active={panel === 'follow' || !!following || sharing} run={toggle('follow')}>
+      <Users />
+    </Btn>
+  );
+  const showUndo = size.width >= 328;
+  const showRedo = size.width >= 376;
+  const SecondaryIcon = held ? Hand : (tools.find(([id]) => id === tool)?.[2] ?? Plus);
   const sizeText = (delta: number) => {
     if (only) patch({ size: Math.min(300, Math.max(6, only.size + delta)) });
   };
@@ -3488,6 +3545,8 @@ export function Foldot({
     <div
       className="pr-root"
       data-density={density}
+      data-foldot-theme={theme}
+      data-underlay={stageTone}
       data-palette-dock={(docked && paletteOpen) || undefined}
       data-design-dock={designFocus ? true : undefined}
       data-focus-mode={!interfaceVisible || undefined}
@@ -3586,8 +3645,15 @@ export function Foldot({
           'pr-stage pr-tool-' + (held ? 'pan' : drawing ? 'draw' : tool) + (movingView ? ' pr-panning' : '')
         }
         style={{
-          backgroundColor: paper,
-          ...gridStyle(grid, z, cam.scrollX, cam.scrollY, snap === 'grid' ? 20 * z : paperGridSize(20, z)),
+          backgroundColor: all.paper ?? 'var(--fd-ui-stage)',
+          ...gridStyle(
+            grid,
+            z,
+            cam.scrollX,
+            cam.scrollY,
+            snap === 'grid' ? 20 * z : paperGridSize(20, z),
+            !all.paper,
+          ),
         }}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('Files')) e.preventDefault();
@@ -3725,8 +3791,12 @@ export function Foldot({
                   data-kind={s.kind}
                   data-locked={s.locked || undefined}
                   className={'pr-item pr-' + s.kind + (selection.has(s.id) ? ' pr-picked' : '')}
-                  style={{ ...box(s), outlineOffset: 4 / z + 'px', outlineWidth: 1 / z + 'px' }}
+                  data-underlay={selection.has(s.id) ? selectionTone : undefined}
+                  style={{
+                    ...box(s),
+                  }}
                 >
+                  {selection.has(s.id) && <SelectionRing zoom={z} />}
                   {cell?.id === s.id &&
                     s.table &&
                     cell.row < s.table.rowCount &&
@@ -3926,7 +3996,7 @@ export function Foldot({
                         pathId !== s.id &&
                         (['n', 'e', 's', 'w'] as const).map((dir) => {
                           const horizontal = dir === 'e' || dir === 'w';
-                          if ((horizontal ? s.height : s.width) * z < 50) return null;
+                          if ((horizontal ? s.height : s.width) * z < (touchTargets ? 88 : 50)) return null;
                           return (
                             <i
                               key={dir}
@@ -3941,7 +4011,9 @@ export function Foldot({
                             />
                           );
                         })}
-                      {s.kind !== 'frame' && <i data-turn="" style={{ scale: 1 / z, top: -20 / z }} />}
+                      {s.kind !== 'frame' && (
+                        <i data-turn="" style={{ scale: 1 / z, top: (touchTargets ? -48 : -28) / z }} />
+                      )}
                     </>
                   )}
                   {only?.id === s.id && locked && (
@@ -4177,7 +4249,8 @@ export function Foldot({
                       y={my}
                       dominantBaseline="middle"
                       textAnchor="middle"
-                      fill="#302858"
+                      color="#302858"
+                      fill="currentColor"
                       fontSize="14"
                       stroke="white"
                       strokeWidth="6"
@@ -4227,13 +4300,20 @@ export function Foldot({
             {handleSource && (
               <ConnectionHandles
                 shape={handleSource}
+                touch={touchTargets}
+                underlay={selectionTone}
                 zoom={z}
-                source
+                source={!(touchTargets && armed)}
                 highlight={armed?.port ?? wireDrag?.source?.port}
               />
             )}
             {tool === 'connect' && starting?.port && startShape && !handleSource && (
-              <ConnectionHandles shape={startShape} zoom={z} highlight={starting.port} />
+              <ConnectionHandles
+                shape={startShape}
+                underlay={selectionSurface(startShape, scene, stageTone, z, shown)}
+                zoom={z}
+                highlight={starting.port}
+              />
             )}
             {pendingWire?.side === 'new' && (
               <path
@@ -4246,7 +4326,14 @@ export function Foldot({
                 markerEnd={'url(#' + arrow + '-selected)'}
               />
             )}
-            {highlight && <ConnectionHandles shape={highlight} zoom={z} highlight={hint?.port} />}
+            {highlight && (
+              <ConnectionHandles
+                shape={highlight}
+                underlay={selectionSurface(highlight, scene, stageTone, z, shown)}
+                zoom={z}
+                highlight={hint?.port}
+              />
+            )}
             {only?.to &&
               !locked &&
               ['select', 'pan'].includes(tool) &&
@@ -4282,8 +4369,15 @@ export function Foldot({
           {picked.length > 1 && (
             <div
               className="pr-outline"
-              style={{ left: limits.x, top: limits.y, width: limits.width, height: limits.height }}
+              style={{
+                left: limits.x,
+                top: limits.y,
+                width: limits.width,
+                height: limits.height,
+              }}
+              data-underlay={selectionTone}
             >
+              <SelectionRing zoom={z} />
               {canTransform && !marquee && (
                 <>
                   {directions.map((dir) => (
@@ -4305,7 +4399,7 @@ export function Foldot({
                     data-multi="turn"
                     data-turn=""
                     title="Rotate selection"
-                    style={{ scale: 1 / z, top: -24 / z }}
+                    style={{ scale: 1 / z, top: (touchTargets ? -48 : -28) / z }}
                   />
                 </>
               )}
@@ -4395,6 +4489,7 @@ export function Foldot({
             if (title !== doc.title) board.edit([], [], title);
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === 'Enter') e.currentTarget.blur();
             if (e.key === 'Escape') {
               e.currentTarget.value = doc.title;
@@ -4403,16 +4498,22 @@ export function Foldot({
           }}
         />
         <em />
-        <Btn label="Undo" disabled={!board.canUndo()} run={() => historyStep(false)}>
-          <Undo2 />
-        </Btn>
-        <Btn label="Redo" disabled={!board.canRedo()} run={() => historyStep(true)}>
-          <Redo2 />
-        </Btn>
+        {showUndo && (
+          <Btn label="Undo" disabled={!board.canUndo()} run={() => historyStep(false)}>
+            <Undo2 />
+          </Btn>
+        )}
+        {showRedo && (
+          <Btn label="Redo" disabled={!board.canRedo()} run={() => historyStep(true)}>
+            <Redo2 />
+          </Btn>
+        )}
         <em />
-        <Btn label="Export" run={toggle('export')}>
-          <Download />
-        </Btn>
+        {!narrow && (
+          <Btn label="Export" run={toggle('export')}>
+            <Download />
+          </Btn>
+        )}
         <Btn label="Pages" description={current.name} run={toggle('pages')}>
           <span className="pr-page-name">{current.name}</span>
           <ChevronDown />
@@ -4986,15 +5087,7 @@ export function Foldot({
         />
       )}
       <div className="pr-bar pr-actions" role="toolbar" aria-label="Collaboration">
-        {presence && (
-          <Btn
-            label="Follow a view"
-            active={panel === 'follow' || !!following || sharing}
-            run={toggle('follow')}
-          >
-            <Users />
-          </Btn>
-        )}
+        {!narrow && followButton}
         <Btn label="Full screen" run={full}>
           <Expand />
         </Btn>
@@ -5021,46 +5114,40 @@ export function Foldot({
         </Btn>
         {end}
       </div>
-      <div className="pr-bar pr-tools" role="toolbar" aria-label="Creation">
-        <Btn
-          label={tool === 'pan' ? 'Select (V)' : 'Pan (H)'}
-          active={tool === 'select'}
-          run={choice(tool === 'select' ? 'pan' : 'select')}
-        >
-          {held ? <Hand /> : <MousePointer2 />}
+      <div
+        className="pr-bar pr-tools"
+        data-bottom={size.width <= 680 || undefined}
+        role="toolbar"
+        aria-label="Creation"
+        data-tool={held ? 'pan' : tool}
+      >
+        <Btn label="Select (V)" active={currentTool === 'select'} run={choice('select')}>
+          <MousePointer2 />
         </Btn>
-        <Btn
-          flyout="formats"
-          label="Formats"
-          active={panel === 'formats' || ['table', 'button', 'topic'].includes(tool)}
-          run={toggle('formats')}
-        >
-          <LayoutPanelTop />
-        </Btn>
-        <Btn
-          flyout="frame"
-          label="Frame (F)"
-          run={activate('frame')}
-          active={panel === 'frame' || tool === 'frame'}
-        >
-          <Frame />
-        </Btn>
-        <Btn
-          flyout="note"
-          label="Sticky note (N)"
-          run={activate('note')}
-          active={panel === 'note' || tool === 'note' || tool === 'stack'}
-        >
+        {size.width > 680 && (
+          <>
+            <Btn label="Pan (H)" active={currentTool === 'pan'} run={choice('pan')}>
+              <Hand />
+            </Btn>
+            <Btn flyout="formats" label="Formats" active={currentTool === 'formats'} run={toggle('formats')}>
+              <LayoutPanelTop />
+            </Btn>
+            <Btn flyout="frame" label="Frame (F)" run={activate('frame')} active={currentTool === 'frame'}>
+              <Frame />
+            </Btn>
+          </>
+        )}
+        <Btn flyout="note" label="Sticky note (N)" run={activate('note')} active={currentTool === 'note'}>
           <StickyNote />
         </Btn>
-        <Btn label="Text (T)" run={choice('text')} active={tool === 'text'}>
+        <Btn label="Text (T)" run={choice('text')} active={currentTool === 'text'}>
           <Type />
         </Btn>
         <Btn
           flyout="shapes"
           label="Shapes and lines"
           run={toggle('shapes')}
-          active={!!pickShape || panel === 'shapes' || tool === 'connect'}
+          active={currentTool === 'shapes'}
         >
           <Glyph />
           <i />
@@ -5076,25 +5163,41 @@ export function Foldot({
               panelTo('path');
             }
           }}
-          active={tool === 'path' || tool === 'vector'}
+          active={currentTool === 'path'}
         >
           <Pencil />
         </Btn>
-        <Btn label="Eraser (E)" run={choice('erase')} active={tool === 'erase'}>
-          <Eraser />
-        </Btn>
-        <Btn label="Image" run={() => file.current?.click()}>
-          <ImagePlus />
-        </Btn>
-        <Btn label="Laser pointer" run={choice('laser')} active={tool === 'laser'}>
-          <Laser />
-        </Btn>
-        <Btn label="Comment (C)" run={choice('comment')} active={tool === 'comment'}>
-          <MessageCircle />
-        </Btn>
-        <em />
-        <Btn flyout="more" label="More tools" run={toggle('more')} active={panel === 'more'}>
-          <Plus />
+        {size.width > 680 && (
+          <>
+            <Btn label="Eraser (E)" run={choice('erase')} active={currentTool === 'erase'}>
+              <Eraser />
+            </Btn>
+            <Btn label="Image" run={() => file.current?.click()}>
+              <ImagePlus />
+            </Btn>
+            <Btn label="Laser pointer" run={choice('laser')} active={currentTool === 'laser'}>
+              <Laser />
+            </Btn>
+            <Btn label="Comment (C)" run={choice('comment')} active={currentTool === 'comment'}>
+              <MessageCircle />
+            </Btn>
+            <em />
+          </>
+        )}
+        <Btn
+          flyout="more"
+          label="More tools"
+          run={toggle('more')}
+          active={currentTool === 'more' || secondary}
+        >
+          {secondary ? (
+            <>
+              <SecondaryIcon />
+              <i />
+            </>
+          ) : (
+            <Plus />
+          )}
         </Btn>
       </div>
       {['formats', 'frame', 'note', 'shapes', 'path', 'more'].includes(panel) && (
@@ -5234,6 +5337,56 @@ export function Foldot({
           )}
           {panel === 'more' && (
             <>
+              {size.width <= 680 && (
+                <>
+                  {presence && size.width < 376 && (
+                    <Action run={toggle('follow')}>
+                      <Users />
+                      Follow a view
+                    </Action>
+                  )}
+                  <Action run={toggle('formats')}>
+                    <LayoutPanelTop />
+                    Formats
+                  </Action>
+                  <Action run={activate('frame')} hint="F">
+                    <Frame />
+                    Frame
+                  </Action>
+                  <Action run={choice('erase')} hint="E">
+                    <Eraser />
+                    Eraser
+                  </Action>
+                  <Action run={choice('laser')} hint="K">
+                    <Laser />
+                    Laser pointer
+                  </Action>
+                  <Action run={choice('comment')} hint="C">
+                    <MessageCircle />
+                    Add comment
+                  </Action>
+                  <Action run={toggle('frames')}>
+                    <Frame />
+                    Frames
+                  </Action>
+                  <Action run={toggle('layers')}>
+                    <Layers />
+                    Layers
+                  </Action>
+                </>
+              )}
+              {!showUndo && (
+                <Action run={() => historyStep(false)} disabled={!board.canUndo()} hint="Ctrl Z">
+                  <Undo2 />
+                  Undo
+                </Action>
+              )}
+              {!showRedo && (
+                <Action run={() => historyStep(true)} disabled={!board.canRedo()} hint="Ctrl Shift Z">
+                  <Redo2 />
+                  Redo
+                </Action>
+              )}
               <Action hint="Ctrl K" run={() => openPanel('palette')}>
                 <Search />
                 Quick actions
@@ -5382,6 +5535,11 @@ export function Foldot({
         }}
       />
       <div className="pr-bar pr-zoom" role="toolbar" aria-label="View controls">
+        {narrow && (
+          <Btn label="Export" run={toggle('export')}>
+            <Download />
+          </Btn>
+        )}
         <Btn label="Find and replace" run={toggle('find')} active={panel === 'find'}>
           <Search />
         </Btn>
@@ -5397,9 +5555,13 @@ export function Foldot({
           />
           <span className="pr-dot" style={{ background: paper }} />
         </label>
-        <Btn label="Layers" run={toggle('layers')} active={panel === 'layers'}>
-          <Layers />
-        </Btn>
+        {narrow && size.width >= 376 && presence ? (
+          followButton
+        ) : (
+          <Btn label="Layers" run={toggle('layers')} active={panel === 'layers'}>
+            <Layers />
+          </Btn>
+        )}
         <em />
         <Btn label="Zoom out" disabled={z <= 0.01} run={() => zoomStep(-1)}>
           <Minus />
@@ -6286,6 +6448,7 @@ export function Foldot({
       )}
       {play && (
         <Player
+          theme={theme}
           scene={play.preview ? projectScene(play.preview.data.shapes) : [...scene, ...wires]}
           variables={play.preview ? play.preview.data.variables : all.variables}
           inspectVariables={!play.preview}

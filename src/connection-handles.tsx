@@ -29,30 +29,35 @@ export function ConnectionHandles({
   shape,
   zoom,
   source = false,
+  touch = false,
+  underlay,
   highlight,
 }: {
   shape: Shape;
   zoom: number;
   source?: boolean;
+  touch?: boolean;
+  underlay?: 'light' | 'dark' | 'image';
   highlight?: ConnectionPort;
 }) {
   const custom = typeof highlight === 'object' ? connectionPort(shape, highlight) : undefined;
   const c = Math.cos(shape.angle),
     t = Math.sin(shape.angle);
   return (
-    <g className="pr-ports" aria-hidden="true">
+    <g className="pr-ports" aria-hidden="true" data-underlay={underlay}>
       {connectionSides.map((side) => {
         const { x, y, normal: n } = connectionPort(shape, side);
         // Start just past the resize handles. Leave the rotation knob at top center.
-        const shift = source && side === 'top' ? -24 : 0;
-        const dx = source ? n.x * 24 + c * shift : 0,
-          dy = source ? n.y * 24 + t * shift : 0;
+        const space = touch ? 48 : 28;
+        const shift = source && side === 'top' ? -space : 0;
+        const dx = source ? n.x * space + c * shift : 0,
+          dy = source ? n.y * space + t * shift : 0;
         const active = highlight === side;
         return (
           <g key={side} transform={`translate(${x + dx / zoom} ${y + dy / zoom}) scale(${1 / zoom})`}>
             {active && <circle r="13" fill={selectedLinkColor} fillOpacity=".14" />}
             <circle
-              r={active ? 6 : 5}
+              r={4}
               stroke={source || active ? 'white' : selectedLinkColor}
               strokeWidth={2}
               fill={source || active ? selectedLinkColor : 'white'}
@@ -60,7 +65,7 @@ export function ConnectionHandles({
             {source && (
               <circle
                 data-port={side}
-                r="11"
+                r={touch ? 22 : 12}
                 fill="transparent"
                 style={{ pointerEvents: 'all', cursor: 'crosshair' }}
               >

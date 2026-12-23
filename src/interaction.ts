@@ -125,14 +125,16 @@ export function makeGroup(items: Shape[], ungroup = false) {
   const group = ungroup ? undefined : uid();
   return items.map((s) => ({ ...s, group }));
 }
-export function gridStyle(grid: string, zoom: number, x: number, y: number, cell: number) {
+export function gridStyle(grid: string, zoom: number, x: number, y: number, cell: number, workspace = false) {
   const tile = (n: number) => n + 'px ' + n + 'px';
   const base = { backgroundPosition: x * zoom + 'px ' + y * zoom + 'px' };
   if (grid === 'plain') return base;
   if (grid === 'dots')
     return {
       ...base,
-      backgroundImage: 'radial-gradient(circle at 1px 1px,#9399a6 1px, transparent 1.2px)',
+      backgroundImage: workspace
+        ? 'radial-gradient(circle at 1px 1px,var(--fd-ui-grid) 1px, transparent 1.2px)'
+        : 'radial-gradient(circle at 1px 1px,#9399a6 1px, transparent 1.2px)',
       backgroundSize: tile(cell),
     };
   return {
@@ -140,8 +142,14 @@ export function gridStyle(grid: string, zoom: number, x: number, y: number, cell
     backgroundSize: [cell, cell, cell * 4, cell * 4].map(tile).join(','),
     backgroundImage: [0.022, 0.036]
       .flatMap((a) =>
-        ['right', 'bottom'].map(
-          (dir) => 'linear-gradient(to ' + dir + ',rgb(0 0 0 / ' + a + ') 1px, transparent 1px)',
+        ['right', 'bottom'].map((dir) =>
+          workspace
+            ? 'linear-gradient(to ' +
+              dir +
+              ',color-mix(in srgb,var(--fd-ui-grid) ' +
+              (a < 0.03 ? 34 : 52) +
+              '%,transparent) 1px,transparent 1px)'
+            : 'linear-gradient(to ' + dir + ',rgb(0 0 0 / ' + a + ') 1px, transparent 1px)',
         ),
       )
       .join(','),
