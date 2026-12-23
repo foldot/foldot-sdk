@@ -82,7 +82,7 @@ import { bindPastedVariables } from './transfer';
 import { copyFragment, pasteFragment } from './fragment';
 import { importSVG } from './import-svg';
 import { StoryReview } from './story-review';
-import { prototypeNote, canPrototype, prototypeFromNotes, prototypeSources } from './storyboard';
+import { prototypeSource, canPrototype, prototypeFromNotes, prototypeSources } from './storyboard';
 import { type Presentation } from './presentation';
 import { PresentationExport } from './presentation-export';
 import { Player } from './player';
@@ -162,6 +162,7 @@ import {
   Download,
   Grid2X2,
   GitFork,
+  Route,
   Unlink,
   LayoutPanelTop,
   Diamond,
@@ -1683,23 +1684,51 @@ export function Foldot({
     setReviewFrame(designRoot);
   }
   const [story, reviewStory] = useState<string>();
-  const [designNotes, setDesignNotes] = useState<string[]>();
-  const canDesign = only ? prototypeNote(only) : canPrototype(picked);
+  const [designNotes, setDesignNotes] = useState<{ ids: string[]; connected?: boolean }>();
+  const flowStart =
+    only &&
+    prototypeSource(only) &&
+    !ed &&
+    !play &&
+    !drawing &&
+    !port &&
+    !temp.length &&
+    !marquee &&
+    (only.to || wires.some((w) => w.from === only.id))
+      ? only
+      : undefined;
+  function previewFlow() {
+    if (!flowStart) return;
+    panelTo('');
+    context(undefined);
+    setDesignNotes({ ids: [flowStart.id], connected: true });
+  }
+  const canDesign = only ? prototypeSource(only) : canPrototype(picked);
   function openDesign() {
     if (!canDesign) return;
     panelTo('');
     context(undefined);
-    setDesignNotes(picked.map((s) => s.id));
+    setDesignNotes({ ids: picked.map((s) => s.id) });
   }
   const storyFrame = useMemo(() => {
     if (!picked.length) return;
     const frame = only?.kind === 'frame' ? only : only?.parent ? ids.get(only.parent) : undefined;
     if (frame?.sourceNote) return frame;
-    if (!picked.every((s) => s.kind === 'note')) return;
+    if (!picked.every((s) => s.kind === 'note' || diagramShape(s.kind))) return;
     const matching = doc.shapes.filter((s) => s.sourceNote && selection.has(s.sourceNote) && !s.hidden);
     const roots = new Set(matching.map((s) => s.storyRoot ?? s.id));
     return roots.size === 1 ? matching[0] : undefined;
   }, [picked, ids, doc, selection]);
+  const fromDiagram = useMemo(() => {
+    if (!storyFrame) return false;
+    return (
+      prototypeSources(doc.shapes, storyFrame.id)?.some(
+        (f) => f.sourceNote && ids.get(f.sourceNote)?.kind !== 'note',
+      ) ?? false
+    );
+  }, [storyFrame, doc, ids]);
+  const reviewLabel = fromDiagram ? 'Update from flow' : 'Update from notes';
+  const sourceLabel = fromDiagram ? 'Select source steps' : 'Select source notes';
   function reviewFromNotes() {
     if (!storyFrame) return;
     panelTo('');
@@ -1714,7 +1743,7 @@ export function Foldot({
       return note && shown(note) ? [note] : [];
     });
     if (!notes.length) {
-      tell('No source notes available.');
+      tell('No source steps available.');
       return;
     }
     mode('select');
@@ -3053,6 +3082,11 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (!drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyP' && flowStart && !menu) {
+        e.preventDefault();
+        if (!e.repeat) previewFlow();
+        return;
+      }
       if (!drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyF' && canFitText && !menu) {
         e.preventDefault();
         if (!e.repeat) toggleFitText();
@@ -5243,6 +5277,7 @@ export function Foldot({
             { label: 'Comments', run: toggle('comments') },
             { label: 'Formats', run: toggle('formats') },
             { label: 'Pen settings', run: toggle('path') },
+            { label: 'Prototype from flow', hint: 'Alt Shift P', disabled: !flowStart, run: previewFlow },
             { label: 'Create prototype', disabled: !canPrototype(picked), run: createPrototype },
             { label: 'Use frame design', hint: 'Shift H', disabled: !canDesign, run: openDesign },
             ...(only?.instanceOf
@@ -5287,8 +5322,8 @@ export function Foldot({
                 ]
               : []),
             { label: 'Review design layers', hint: 'Alt Shift L', disabled: !designRoot, run: reviewLayers },
-            { label: 'Update from notes', hint: 'Shift F', disabled: !storyFrame, run: reviewFromNotes },
-            { label: 'Select source notes', disabled: !storyFrame, run: selectSourceNotes },
+            { label: reviewLabel, hint: 'Shift F', disabled: !storyFrame, run: reviewFromNotes },
+            { label: sourceLabel, disabled: !storyFrame, run: selectSourceNotes },
             {
               label: 'Select all',
               hint: 'Ctrl A',
@@ -5376,7 +5411,8 @@ export function Foldot({
       {designNotes && (
         <DesignDialog
           board={board}
-          noteIds={designNotes}
+          noteIds={designNotes.ids}
+          connected={designNotes.connected}
           close={() => {
             setDesignNotes(undefined);
             root.current?.focus({ preventScroll: true });
@@ -5427,6 +5463,9 @@ export function Foldot({
           displayed={pickedScene[0]}
           createPrototype={canPrototype(picked) ? createPrototype : undefined}
           openDesign={canDesign ? openDesign : undefined}
+          previewFlow={flowStart ? previewFlow : undefined}
+          reviewLabel={reviewLabel}
+          sourceLabel={sourceLabel}
           reviewLayers={designRoot ? reviewLayers : undefined}
           reviewStory={storyFrame ? reviewFromNotes : undefined}
           selectSources={selectSourceNotes}
@@ -6115,6 +6154,11 @@ export function Foldot({
             {canChange && (
               <Btn label="Change shape" run={openChange}>
                 <Shapes />
+              </Btn>
+            )}
+            {flowStart && (
+              <Btn label="Prototype from flow" run={previewFlow}>
+                <Route />
               </Btn>
             )}
             {canFitText && (
@@ -6830,6 +6874,12 @@ export function Foldot({
                         {picked[0].group ? 'Ungroup' : 'Group selection'}
                       </Action>
                     )}
+                    {flowStart && (
+                      <Action run={previewFlow} hint="Alt Shift P">
+                        <Route />
+                        Prototype from flow
+                      </Action>
+                    )}
                     {canPrototype(picked) && <Action run={createPrototype}>Create prototype</Action>}
                     {canDesign && (
                       <Action run={openDesign} hint="Shift H">
@@ -6843,7 +6893,7 @@ export function Foldot({
                     )}
                     {storyFrame && (
                       <Action run={reviewFromNotes} hint="Shift F">
-                        Update from notes
+                        {reviewLabel}
                       </Action>
                     )}
                     {canWrap && <Action run={() => wrapFrame(false)}>Create frame</Action>}

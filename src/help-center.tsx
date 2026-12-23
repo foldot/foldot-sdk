@@ -56,10 +56,11 @@ const guides = [
     title: 'Design screens from notes',
     icon: PanelsTopLeft,
     summary: 'Use your own frame as a starting point.',
-    keywords: 'prototype template design frame ridge club source title action button',
+    keywords:
+      'prototype template design frame ridge club source title action button diagram shape decision prototype from flow',
     steps: [
       'Make a top-level frame with a text layer and a button directly inside it. The frame can be on another page.',
-      'Select one note and open Properties → Use frame design. Choose 2–12 unlocked, ungrouped notes outside frames on the same page. Or select them together and press Shift H.',
+      'Select a note or diagram shape and press Shift H to use a frame design. Choose 2–12 visible, unlocked steps outside frames and groups.',
       'Choose a frame, title and button. Optionally map the step number and note color. Check each preview, then choose Create screens.',
     ],
     tip: 'Choose Link appearance for styles. Add Follow layout for size and position. Click a screen title to reset its layout in Properties or select a layer and reset just one field. Use Review design layers to preview new artwork. Find space suggests a local position for overlaps. Remove old copies only after checking them.',
@@ -70,7 +71,7 @@ const guides = [
     summary: 'Review changes and follow a flow.',
     keywords: 'prototype playback notes apply present restart changes',
     steps: [
-      'Change a source note or the label on a connector. Select a linked note or a generated screen and press Shift F.',
+      'Select a connected note or shape. Press Alt Shift P to follow the arrows. Try the branches before creating screens. Select a source or a generated screen and press Shift F to review changes.',
       'Review the proposed changes. Choose Include more notes to add a screen. Check the design and navigation, then choose Apply changes.',
       'Press Shift Enter to present. Click the buttons to check the flow. Press Esc to close an overlay or leave playback.',
     ],

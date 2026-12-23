@@ -227,7 +227,7 @@ export type Shape = {
   assignment?: Assignment;
   condition?: Condition;
   displayVariable?: string;
-  /** Author-only links from generated screens to notes and their first screen. */
+  /** Author-only links to a source note or diagram shape and the first screen. */
   sourceNote?: string;
   storyRoot?: string;
   /** Last generated field, used to preserve subsequent edits. */
@@ -1536,7 +1536,7 @@ export function checkRelations(
         (field === 'replyTo' && (dest.kind !== 'comment' || !!dest.replyTo)) ||
         (field !== 'replyTo' && dest.kind === 'comment') ||
         (field === 'parent' && dest.kind !== 'frame') ||
-        (field === 'sourceNote' && dest.kind !== 'note') ||
+        (field === 'sourceNote' && dest.kind !== 'note' && !isDiagramKind(dest.kind)) ||
         (field === 'storyRoot' && dest.kind !== 'frame') ||
         (field === 'instanceOf' && (dest.instanceOf || dest.kind !== s.kind)) ||
         (field !== 'instanceOf' && (dest.page ?? 'first') !== page)

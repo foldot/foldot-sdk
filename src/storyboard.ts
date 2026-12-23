@@ -1,10 +1,11 @@
 import { prepareScreen, type ScreenDesign } from './screen-design';
 import type { Board } from './model';
-import { firstSheet, shape, type Shape } from './contract';
+import { firstSheet, shape, isDiagramKind, type Shape } from './contract';
+import { bendBounds, diagramPaths } from './connector';
 import { readingOrder } from './layout';
 
-export function prototypeNote(s: Shape) {
-  return s.kind === 'note' && !s.locked && !s.hidden && !s.parent && !s.group;
+export function prototypeSource(s: Shape) {
+  return (s.kind === 'note' || isDiagramKind(s.kind)) && !s.locked && !s.hidden && !s.parent && !s.group;
 }
 
 export function canPrototype(notes: readonly Shape[]) {
@@ -12,14 +13,23 @@ export function canPrototype(notes: readonly Shape[]) {
     notes.length >= 2 &&
     notes.length <= 12 &&
     new Set(notes.map((s) => s.id)).size === notes.length &&
-    notes.every((s) => prototypeNote(s) && (s.page ?? firstSheet.id) === (notes[0].page ?? firstSheet.id))
+    notes.every((s) => prototypeSource(s) && (s.page ?? firstSheet.id) === (notes[0].page ?? firstSheet.id))
   );
 }
 
 /** Editable screens. Notes are only read again on an explicit update. */
 export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shape[], design?: ScreenDesign) {
+  return buildScreens(notes, items, design);
+}
+
+function buildScreens(
+  notes: readonly Shape[],
+  items: readonly Shape[],
+  design?: ScreenDesign,
+  start?: string,
+) {
   const template = design && prepareScreen(items, design);
-  const draft = generate(notes, items, undefined, template?.width, template?.height);
+  const draft = generate(notes, items, start, template?.width, template?.height);
   if (!template) return draft;
   const screens: Shape[] = [],
     layers: Shape[] = [];
@@ -34,26 +44,81 @@ export function prototypeFromNotes(notes: readonly Shape[], items: readonly Shap
   return [...screens, ...layers].map((s, i) => ({ ...s, z: draft[0].z + i }));
 }
 
+function connections(nodes: readonly Shape[], items: readonly Shape[]) {
+  const steps = new Map(nodes.map((s) => [s.id, new Map<string, string>()]));
+  for (const s of items) {
+    if (s.hidden || !s.to) continue;
+    const source = s.kind === 'wire' ? s.from! : s.id;
+    const links = steps.get(source);
+    if (!links || source === s.to) continue;
+    links.set(s.to, (s.kind === 'wire' && s.text.trim()) || links.get(s.to) || '');
+  }
+  return steps;
+}
+
+/** Trace visible connections from a single start. Repeated destinations,
+ * joins and cycles generate one screen per source. Only apply() writes. */
+export function planFlowPrototype(board: Board, startId: string, design?: ScreenDesign) {
+  const base = board.get();
+  const first = base.shapes.find((s) => s.id === startId);
+  if (!first || !prototypeSource(first))
+    throw Error('Choose a visible, unlocked note or diagram shape outside frames and groups.');
+  const page = first.page ?? firstSheet.id;
+  const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
+  const index = new Map(items.filter(prototypeSource).map((s) => [s.id, s]));
+  const outgoing = connections([...index.values()], items);
+  const reachable = new Set([startId]);
+  let excluded = 0;
+  for (const id of reachable) {
+    for (const to of outgoing.get(id)!.keys()) {
+      if (!index.has(to)) {
+        excluded++;
+        continue;
+      }
+      reachable.add(to);
+      if (reachable.size > 12)
+        throw Error('This flow has more than 12 steps. Select a smaller set and choose Create prototype.');
+    }
+  }
+  if (reachable.size < 2)
+    throw Error('Connect this step to another visible, unlocked note or diagram shape on the canvas.');
+  const nodes = [...reachable].map((id) => index.get(id)!);
+  const generated = buildScreens(nodes, base.shapes, design, startId);
+  const frames = generated.filter((s) => s.kind === 'frame' && !s.parent);
+  const ordered = frames.map((s) => s.sourceNote!);
+  const ids = frames.map((s) => s.id);
+  return {
+    sources: ordered,
+    excluded,
+    preview: structuredClone(generated),
+    apply() {
+      if (board.get() !== base)
+        throw Error('The board changed. Refresh the preview before creating screens.');
+      board.edit(generated);
+      return ids;
+    },
+  };
+}
+
 function generate(
   notes: readonly Shape[],
   items: readonly Shape[],
   startNote?: string,
   width = 320,
   screenHeight?: number,
+  keepReadingOrder = false,
 ) {
-  if (!canPrototype(notes)) throw Error('Select 2–12 unlocked, ungrouped notes on the canvas.');
-  const order = readingOrder([...notes]);
+  if (!canPrototype(notes))
+    throw Error('Select 2–12 unlocked, ungrouped notes or diagram shapes on the canvas.');
+  let order = readingOrder([...notes]);
   const page = order[0].page;
-  const steps = new Map(order.map((s) => [s.id, new Map<string, string>()]));
+  const steps = connections(order, items);
   const targets = new Set<string>();
-  for (const s of items) {
-    if (s.hidden || !s.to || !steps.has(s.to)) continue;
-    const source = s.kind === 'wire' ? s.from! : s.id;
-    const links = steps.get(source);
-    if (!links || source === s.to) continue;
-    links.set(s.to, (s.kind === 'wire' && s.text.trim()) || links.get(s.to) || '');
-    targets.add(s.to);
-  }
+  for (const links of steps.values())
+    for (const id of links.keys()) {
+      if (steps.has(id)) targets.add(id);
+      else links.delete(id);
+    }
   if (startNote) {
     const start = order.findIndex((s) => s.id === startNote);
     if (start > 0) order.unshift(...order.splice(start, 1));
@@ -63,6 +128,14 @@ function generate(
   } else if (!startNote) {
     const start = order.findIndex((s) => !targets.has(s.id) && steps.get(s.id)!.size);
     if (start > 0) order.unshift(...order.splice(start, 1));
+  }
+  // A fork can point to a higher row or back to the start. Follow arrows
+  // before numbering screens so a destination cannot precede its source.
+  if (targets.size && !keepReadingOrder) {
+    const queue = new Set([order[0].id]);
+    for (const id of queue) for (const to of steps.get(id)!.keys()) queue.add(to);
+    const rank = new Map([...queue].map((id, i) => [id, i]));
+    order = order.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
   }
   const left = Math.min(...order.map((s) => s.x));
   const cols = Math.min(4, order.length);
@@ -83,6 +156,15 @@ function generate(
       s.x <= left + cols * (width + 88)
     )
       top = Math.max(top, s.y + s.height + 100);
+  }
+  // Source loops can extend well below the lowest node. Leave the same
+  // margin beneath the visible curve as beneath the original artwork.
+  const sourceIds = new Map(order.map((s) => [s.id, s]));
+  const links = items.filter(
+    (s) => s.kind === 'wire' && !s.hidden && sourceIds.has(s.from!) && sourceIds.has(s.to!),
+  );
+  for (const bounds of bendBounds(diagramPaths(links, sourceIds))) {
+    top = Math.max(top, bounds.y + bounds.height + 100);
   }
   const number = (i: number) => String(i + 1).padStart(2, '0');
   const names = new Set(items.map((item) => item.flowName));
@@ -197,7 +279,7 @@ export function reviewPrototype(
 ) {
   const base = board.get();
   const members = prototypeSources(base.shapes, frameId);
-  if (!members) throw Error('Choose a screen created from notes.');
+  if (!members) throw Error('Choose a screen created from a note or diagram shape.');
   const root = members[0],
     page = root.page ?? firstSheet.id;
   const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
@@ -208,11 +290,21 @@ export function reviewPrototype(
     throw Error('Show, unlock and unnest the linked screens to update this prototype.');
   }
   if (notes.length !== noteIds.length)
-    throw Error('A source note is missing. Restore the note to update this prototype.');
+    throw Error('A source is missing. Restore it to update this prototype.');
   if (!canPrototype(notes))
-    throw Error('Use 2–12 visible, unlocked, ungrouped notes outside frames on the same page.');
+    throw Error(
+      'Use 2–12 visible, unlocked, ungrouped notes or diagram shapes outside frames on the same page.',
+    );
   const template = design && additionalNotes.length ? prepareScreen(base.shapes, design) : undefined;
-  const draft = generate(notes, items, root.sourceNote);
+  // Keep the established numbering of note-only prototypes made before
+  // flow tracing, even when a branch points to a different visual row.
+  const sourceOrder = members.map((f) => f.sourceNote);
+  const legacyOrder =
+    notes.every((s) => s.kind === 'note') &&
+    readingOrder(notes)
+      .filter((s) => s.id !== root.sourceNote && sourceOrder.includes(s.id))
+      .every((s, i) => s.id === sourceOrder[i + 1]);
+  const draft = generate(notes, items, root.sourceNote, undefined, undefined, legacyOrder);
   const additions: Shape[] = [];
   const frames = draft.filter((s) => s.kind === 'frame');
   const originals = new Map(members.map((s) => [s.sourceNote!, s]));
@@ -488,7 +580,7 @@ export function reviewPrototype(
     frames: frames.map((f) => map.get(f.id)!.id),
     additions: structuredClone(additions),
     apply() {
-      if (board.get() !== base) throw Error('The board changed. Review the latest notes before applying.');
+      if (board.get() !== base) throw Error('The board changed. Review the latest sources before applying.');
       if (edits.length || removed.length) board.edit(edits, removed);
     },
   };

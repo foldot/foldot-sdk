@@ -87,6 +87,9 @@ export function Inspector({
   showCluster,
   createPrototype,
   openDesign,
+  previewFlow,
+  reviewLabel,
+  sourceLabel,
   reviewLayers,
   reviewStory,
   selectSources,
@@ -102,6 +105,9 @@ export function Inspector({
   showCluster: () => void;
   createPrototype?: () => void;
   openDesign?: () => void;
+  previewFlow?: () => void;
+  reviewLabel: string;
+  sourceLabel: string;
   reviewLayers?: () => void;
   reviewStory?: () => void;
   selectSources: () => void;
@@ -260,6 +266,13 @@ export function Inspector({
           <X />
         </button>
       </header>
+      {previewFlow && (
+        <div className="pr-story-actions">
+          <button title="Prototype from flow · Alt Shift P" onClick={previewFlow}>
+            Prototype from flow
+          </button>
+        </div>
+      )}
       {selection.length === 1 && openDesign && (
         <div className="pr-story-actions">
           <button onClick={openDesign} title="Use frame design · Shift H">
@@ -374,10 +387,10 @@ export function Inspector({
       )}
       {reviewStory && (
         <div className="pr-story-actions">
-          <button onClick={reviewStory} title="Update from notes · Shift F">
-            Update from notes
+          <button onClick={reviewStory} title={reviewLabel + ' · Shift F'}>
+            {reviewLabel}
           </button>
-          <button onClick={selectSources}>Select source notes</button>
+          <button onClick={selectSources}>{sourceLabel}</button>
         </div>
       )}
       {!locked && selection.every((v) => v.kind === 'frame') && (
@@ -452,20 +465,20 @@ export function Inspector({
               </button>
             </>
           )}
+          {createPrototype && (
+            <>
+              <b>Prototype</b>
+              <small>
+                Make a screen per step. Follow connectors or use reading order. Keep the originals.
+              </small>
+              <button onClick={createPrototype}>Create prototype</button>
+              <button onClick={openDesign} title="Use frame design · Shift H">
+                Use frame design
+              </button>
+            </>
+          )}
           {free && !locked && selection.every((v) => v.kind === 'note' && !v.group) && (
             <>
-              {createPrototype && (
-                <>
-                  <b>Prototype</b>
-                  <small>
-                    Make a screen per note. Follow connectors or use reading order. Keep the notes.
-                  </small>
-                  <button onClick={createPrototype}>Create prototype</button>
-                  <button onClick={openDesign} title="Use frame design · Shift H">
-                    Use frame design
-                  </button>
-                </>
-              )}
               <b>Cluster notes</b>
               <div className="pr-inspect-grid">
                 {(['color', 'tag'] as const).map((by) => {

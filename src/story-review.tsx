@@ -3,7 +3,7 @@ import { linkedScreenDesign, type ScreenDesign } from './screen-design';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, X } from 'lucide-react';
 import { firstSheet, type Board } from './model';
-import { prototypeNote, prototypeSources, reviewPrototype } from './storyboard';
+import { prototypeSource, prototypeSources, reviewPrototype } from './storyboard';
 
 function Value({ value }: { value: string }) {
   return (
@@ -34,8 +34,10 @@ export function StoryReview({
   const screens = prototypeSources(revision.shapes, frameId) ?? [];
   const page = screens[0]?.page ?? firstSheet.id;
   const ids = new Set(screens.map((f) => f.sourceNote));
+  const diagram = revision.shapes.some((s) => ids.has(s.id) && s.kind !== 'note');
+  const label = diagram ? 'Update from flow' : 'Update from notes';
   const candidates = revision.shapes.filter(
-    (s) => prototypeNote(s) && !ids.has(s.id) && (s.page ?? firstSheet.id) === page,
+    (s) => prototypeSource(s) && !ids.has(s.id) && (s.page ?? firstSheet.id) === page,
   );
   const preview = useMemo(() => {
     try {
@@ -72,7 +74,7 @@ export function StoryReview({
       onPaste={(e) => e.stopPropagation()}
       onCut={(e) => e.stopPropagation()}
       onCopy={(e) => e.stopPropagation()}
-      aria-label="Update from notes"
+      aria-label={label}
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={close}
       onClick={(e) => {
@@ -84,7 +86,7 @@ export function StoryReview({
           <RefreshCw size={19} />
         </span>
         <div>
-          <h2>Update from notes</h2>
+          <h2>{label}</h2>
           <p>
             {screens[0]?.flowName || 'Prototype'} · {screens.length} linked screens
           </p>
@@ -95,16 +97,17 @@ export function StoryReview({
       </header>
       <div className="pr-story-body" role="region" aria-label="Prototype changes" tabIndex={0}>
         {stale ? (
-          <p role="status">The board changed. Refresh to review the latest notes.</p>
+          <p role="status">The board changed. Refresh to review the latest sources.</p>
         ) : (
           <>
-            <p>Review the changes before updating. Your notes stay as they are.</p>
+            <p>Review the changes before updating. Your source objects stay as they are.</p>
             {!!candidates.length && screens.length < 12 && (
               <NoteChooser
                 candidates={candidates}
                 selected={extra}
                 select={include}
                 existing={screens.length}
+                diagram={diagram}
               />
             )}
             {!!extra.length && !!options.length && (
@@ -115,6 +118,7 @@ export function StoryReview({
                 choose={choose}
                 preview={plan?.additions}
                 optional
+                diagram={diagram}
               />
             )}
             {preview.message ? (

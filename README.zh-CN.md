@@ -103,6 +103,12 @@ export function Editors() {
 
 [可运行的接入示例](README.md#find-space-for-a-layer)
 
+## 从流程图生成原型
+
+运行 `node examples/flow-prototype.mjs --zh` 生成示例，附加 `--screens` 可输出带原型的画板。加载示例后，调用 `planFlowPrototype(board, 'draft')`。通过 `sources` 读取按步骤排列的来源 ID，通过 `excluded` 查看跳过的关联数，通过 `preview` 渲染预览。确认后调用 `apply()` 一次写入并返回屏幕 ID。过期预览会报错，需要重新计算。
+
+从指定起点沿有向连线和直接链接前进，分支按连接顺序访问。循环和汇合只生成一份屏幕。同一对起点和终点只生成一个按钮，使用最后一个非空连线标题。支持 2 至 12 个同页、可见、未锁定、未编组的顶层便签和图形。可传入第三个参数 `ScreenDesign` 复用设计。保留现有 `sourceNote` 关系名，允许它指向流程图形。请同步升级三个仓库。
+
 ## 从便签更新原型
 
 在 main 版，`prototypeFromNotes` 的源便签需要存在于同一画板中。用 `prototypeSources(items, frameId)` 查找同组画框，通过各自的 `sourceNote` 获取便签 ID。调用 `reviewPrototype(board, frameId, additionalNoteIds)` 预览差异，最后一个参数可选。检查 changes 后调用 apply()，整次更新只需一次撤销。预览后画板内容发生变化时，需要重新生成预览再提交。[可编译示例](README.md#update-from-notes) · [Island pass](examples/island-pass.mjs)

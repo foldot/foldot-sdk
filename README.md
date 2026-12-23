@@ -1183,6 +1183,28 @@ For each conflict, `highlights` supplies the candidate outline, the intersection
 
 [Orbits generator](examples/orbits.mjs) · [Try the walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#find-space-for-a-layer)
 
+### Prototype from flow
+
+~~~ts
+import { planFlowPrototype, type Board } from '@foldot/react'
+
+export function previewEditorialFlow(board: Board) {
+  const plan = planFlowPrototype(board, 'draft')
+  return {
+    sourceIds: plan.sources,
+    skippedLinks: plan.excluded,
+    screens: plan.preview,
+    create: () => plan.apply(),
+  }
+}
+~~~
+
+Build first. Run `node examples/flow-prototype.mjs` to print the sample graph or add `--screens` for the generated screens. Add `--zh` for Chinese. Import the graph with `new Board(graph)`.
+
+The planner follows outgoing direct links and visible connectors from the chosen start, visiting each eligible step once. Branches follow connection order. A cycle does not duplicate its starting step. Multiple links to one target become one button. The last nonempty connector caption wins. Only unlocked, visible notes and diagram shapes outside groups and frames on this page are eligible. The planner throws for fewer than two or more than twelve reachable sources. The `excluded` count reports distinct links from reachable sources to ineligible destinations. Hidden connectors are ignored.
+
+The returned preview is separate from the pending edit. Call `apply()` only after review. It rejects a stale board and otherwise writes all screens in one undo step and returns the screen IDs. Pass a `ScreenDesign` as the third argument to use an existing frame. For explicit selections use `prototypeFromNotes`, which also accepts diagram shapes. The existing `sourceNote` relation now points to either kind of source. Use matching SDK, Canvas and Server builds. [Editor example](https://github.com/foldot/foldot/blob/main/docs/guide.md#prototype-from-flow)
+
 ### Update from notes
 
 Use `reviewPrototype(board, frameId, additionalNoteIds)` on a screen generated on main. The review is read-only until you call `apply()`. The returned `changes` list names each field and its proposed change or the reason for keeping it. `count` excludes preserved fields. `frames` contains the resulting screen IDs in order, starting with the original entry point.
@@ -1204,7 +1226,7 @@ export const graph = board.graph()
 board.destroy()
 ~~~
 
-Pass the source notes already present in the board to `prototypeFromNotes`. Use `prototypeSources(items, frameId)` to find the screens in the set and read their `sourceNote` IDs. The first screen owns the group. Existing screens keep their IDs and geometry, except when an untouched stack needs more room for buttons. A stale plan throws if the board changed. Build a fresh plan and let the user review it. Each successful update is one undo step.
+Pass source notes or diagram shapes already present in the board to `prototypeFromNotes`. Use `prototypeSources(items, frameId)` to find the screens in the set and read their `sourceNote` IDs. The first screen owns the group. Existing screens keep their IDs and geometry, except when an untouched stack needs more room for buttons. A stale plan throws if the board changed. Build a fresh plan and let the user review it. Each successful update is one undo step.
 
 [Island pass generator](examples/island-pass.mjs) · [Editor workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#update-from-notes) · [Server fields](https://github.com/foldot/foldot-server#update-from-notes)
 

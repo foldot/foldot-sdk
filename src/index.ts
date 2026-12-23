@@ -70,6 +70,8 @@ export {
 export { presentationDocument, prototypeFlow, type Presentation } from './presentation';
 export {
   canPrototype,
+  prototypeSource,
+  planFlowPrototype,
   prototypeFromNotes,
   prototypeSources,
   reviewPrototype,

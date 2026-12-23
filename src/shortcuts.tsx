@@ -99,9 +99,11 @@ const groups: Record<string, readonly Entry[]> = {
     ['Reset connector path', 'Shift 0'],
   ],
   Playback: [
+    ['Prototype from flow', 'Alt Shift P'],
     ['Use frame design', 'Shift H'],
     ['Review design layers', 'Alt Shift L'],
     ['Update from notes', 'Shift F'],
+    ['Update from flow', 'Shift F'],
     ['Present', 'Shift Enter'],
     ['Previous or next frame', '← →'],
     ['First frame', 'Home'],

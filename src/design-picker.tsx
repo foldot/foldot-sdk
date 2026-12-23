@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Plus, PanelsTopLeft, X } from 'lucide-react';
+import { Plus, PanelsTopLeft, X, Route, ArrowRight, RotateCcw } from 'lucide-react';
 import { firstSheet, type Board, type Shape, type DocumentData } from './model';
 import { screenDesign, type ScreenDesign } from './screen-design';
-import { prototypeNote, canPrototype, prototypeFromNotes } from './storyboard';
+import { prototypeSource, canPrototype, prototypeFromNotes, planFlowPrototype } from './storyboard';
 import { frameScene, projectScene, vector } from './scene';
 
 function fieldsAvailable(shapes: Shape[], design: ScreenDesign) {
@@ -30,7 +30,15 @@ export function designFrames(data: DocumentData) {
   );
 }
 
-function ScreenPreview({ items }: { items: Shape[] }) {
+function ScreenPreview({
+  items,
+  interactive,
+  outline,
+}: {
+  items: Shape[];
+  interactive?: boolean;
+  outline?: boolean;
+}) {
   const [step, choose] = useState(0);
   const frames = items.filter((s) => s.kind === 'frame' && !s.parent);
   const index = Math.min(step, frames.length - 1);
@@ -42,25 +50,101 @@ function ScreenPreview({ items }: { items: Shape[] }) {
     );
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(vector(layers, current).svg);
   }, [items, current]);
+
+  const actions = items.filter((s) => s.parent === current?.id && s.storySlot?.role === 'action' && s.to);
+  const heading = (frame: Shape) =>
+    items.find((s) => s.parent === frame.id && s.storySlot?.role === 'title')?.text;
+  const title = current && heading(current);
+  const links = useRef<HTMLDivElement>(null);
+  const follow = useRef(false);
+  useLayoutEffect(() => {
+    if (!follow.current) return;
+    follow.current = false;
+    const button = links.current?.querySelector('button');
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [index]);
   if (!current) return null;
   return (
-    <div className="pr-design-preview">
-      <img alt={'Preview of ' + current.text} src={url} />
-      {frames.length > 1 && (
-        <div role="group" aria-label="Preview screens">
+    <div className="pr-design-preview" data-outline={outline || undefined}>
+      {outline && (
+        <nav aria-label="Flow steps">
           {frames.map((s, i) => (
             <button
               type="button"
-              aria-pressed={i === index}
               key={s.id}
+              aria-label={'Preview ' + s.text + ' ' + heading(s)}
+              aria-pressed={i === index}
               onClick={() => choose(i)}
-              aria-label={'Preview ' + s.text}
             >
-              {s.text.replace(/^Screen /, '')}
+              <b>{String(i + 1).padStart(2, '0')}</b>
+              <span>{heading(s)}</span>
             </button>
           ))}
-        </div>
+        </nav>
       )}
+      <div className="pr-preview-content">
+        {interactive && (
+          <strong role="status">
+            {current.text} · {title}
+          </strong>
+        )}
+        <img
+          alt={'Preview of ' + current.text}
+          src={url}
+          onClick={
+            interactive
+              ? (event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const x = ((event.clientX - rect.left) * current.width) / rect.width;
+                  const y = ((event.clientY - rect.top) * current.height) / rect.height;
+                  const hit = actions.find(
+                    (a) => x >= a.x && x <= a.x + a.width && y >= a.y && y <= a.y + a.height,
+                  );
+                  const dest = hit && frames.findIndex((f) => f.id === hit.to);
+                  if (dest !== undefined && dest >= 0) choose(dest);
+                }
+              : undefined
+          }
+        />
+        {interactive && (
+          <div ref={links} className="pr-preview-links" role="group" aria-label="Try a branch">
+            {actions.map((action) => {
+              const dest = frames.findIndex((f) => f.id === action.to);
+              if (dest < 0) return null;
+              return (
+                <button
+                  type="button"
+                  key={action.id}
+                  title={frames[dest].text}
+                  onClick={() => {
+                    follow.current = true;
+                    choose(dest);
+                  }}
+                >
+                  <span>{action.text}</span>
+                  {dest === 0 ? <RotateCcw /> : <ArrowRight />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {!outline && frames.length > 1 && (
+          <div role="group" aria-label="Preview screens">
+            {frames.map((s, i) => (
+              <button
+                type="button"
+                aria-pressed={i === index}
+                key={s.id}
+                onClick={() => choose(i)}
+                aria-label={'Preview ' + s.text}
+              >
+                {s.text.replace(/^Screen /, '')}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -72,6 +156,8 @@ export function DesignPicker({
   choose,
   preview,
   optional = false,
+  diagram = false,
+  interactive = false,
 }: {
   data: DocumentData;
   options: Shape[];
@@ -79,7 +165,11 @@ export function DesignPicker({
   choose: (value: ScreenDesign | undefined) => void;
   preview?: Shape[];
   optional?: boolean;
+  diagram?: boolean;
+  interactive?: boolean;
 }) {
+  if (!options.length && interactive)
+    return preview?.length ? <ScreenPreview items={preview} interactive outline /> : null;
   if (!options.length)
     return (
       <p>Make a visible top-level frame with a text layer and a button directly inside it, then try again.</p>
@@ -96,16 +186,17 @@ export function DesignPicker({
     ['title', 'Title layer', 'text'],
     ['action', 'Button layer', 'button'],
     ['index', 'Step number', 'text'],
-    ['accent', 'Note color', 'rect'],
+    ['accent', diagram ? 'Step color' : 'Note color', 'rect'],
   ] as const;
+  const sourceLabel = interactive ? 'Screen design' : optional ? 'Design for new screens' : 'Source frame';
   return (
     <>
       <div className="pr-design-grid">
         <div>
           <label>
-            {optional ? 'Design for new screens' : 'Source frame'}
+            {sourceLabel}
             <select
-              aria-label={optional ? 'Design for new screens' : 'Source frame'}
+              aria-label={sourceLabel}
               value={design?.frame ?? ''}
               onChange={(e) => choose(screenDesign(data.shapes, e.target.value))}
             >
@@ -169,16 +260,18 @@ export function DesignPicker({
             </label>
           )}
         </div>
-        {design && !!preview?.length && <ScreenPreview items={preview} />}
+        {(interactive || design) && !!preview?.length && (
+          <ScreenPreview items={preview} interactive={interactive} />
+        )}
       </div>
       {design && (
         <p className="pr-design-hint">
           {design.followLayout
-            ? 'Screen size and layer placement follow the design. Move or resize a layer to override just those fields. Screen positions, content and note colors stay local.'
+            ? 'Screen size and layer placement follow the design. Move or resize a layer to override just those fields. Screen positions, content and step colors stay local.'
             : design.linked
-              ? 'Colors, typography and corners follow the original layers. Text, positions, images and note colors stay local. Existing instances are copied.'
+              ? 'Colors, typography and corners follow the original layers. Text, positions, images and step colors stay local. Existing instances are copied.'
               : 'Make independent copies of visible artwork and text. Check the preview for content to remove.'}{' '}
-          Only the chosen button is reused. Links come from the notes.
+          Only the chosen button is reused. Links come from the selected steps.
         </p>
       )}
     </>
@@ -190,18 +283,26 @@ export function NoteChooser({
   selected,
   select,
   existing = 0,
+  diagram = false,
 }: {
   candidates: Shape[];
   selected: string[];
   select: (next: string[]) => void;
   existing?: number;
+  diagram?: boolean;
 }) {
   const [open, toggle] = useState(!existing && selected.length < 2);
   return (
     <details open={open} onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>
         <Plus size={16} />
-        {existing ? 'Include more notes' : 'Choose notes'}
+        {diagram
+          ? existing
+            ? 'Include more steps'
+            : 'Choose steps'
+          : existing
+            ? 'Include more notes'
+            : 'Choose notes'}
         {selected.length ? ' (' + selected.length + ')' : ''}
       </summary>
       {open &&
@@ -216,7 +317,7 @@ export function NoteChooser({
               }
             />
             <i style={{ background: s.fill }} />
-            <span>{s.text.trim() || 'Untitled note'}</span>
+            <span>{s.text.trim() || s.name || (s.kind === 'note' ? 'Untitled note' : s.kind)}</span>
           </label>
         ))}
     </details>
@@ -226,11 +327,13 @@ export function NoteChooser({
 export function DesignDialog({
   board,
   noteIds: initialNotes,
+  connected = false,
   close,
   applied,
 }: {
   board: Board;
   noteIds: string[];
+  connected?: boolean;
   close: () => void;
   applied: (screens: string[]) => void;
 }) {
@@ -239,15 +342,24 @@ export function DesignDialog({
   const [noteIds, select] = useState(initialNotes);
   const [page] = useState(() => revision.shapes.find((s) => s.id === initialNotes[0])?.page ?? firstSheet.id);
   const availableNotes = (data: DocumentData) =>
-    data.shapes.filter((s) => prototypeNote(s) && (s.page ?? firstSheet.id) === page);
+    data.shapes.filter((s) => prototypeSource(s) && (s.page ?? firstSheet.id) === page);
   const candidates = useMemo(() => availableNotes(revision), [revision, page]);
   const options = useMemo(() => designFrames(revision), [revision]);
   const [design, choose] = useState(() =>
-    options.length ? screenDesign(revision.shapes, options[0].id) : undefined,
+    !connected && options.length ? screenDesign(revision.shapes, options[0].id) : undefined,
   );
   const [error, warn] = useState('');
   const stale = revision !== board.get();
   const preview = useMemo(() => {
+    if (connected) {
+      if (revision !== board.get()) return {};
+      try {
+        const plan = planFlowPrototype(board, initialNotes[0], design);
+        return { items: plan.preview, plan };
+      } catch (e) {
+        return { message: e instanceof Error ? e.message : 'Could not trace this flow.' };
+      }
+    }
     if (!design) return {};
     const ids = new Set(noteIds);
     const notes = candidates.filter((s) => ids.has(s.id));
@@ -257,7 +369,11 @@ export function DesignDialog({
     } catch (e) {
       return { message: e instanceof Error ? e.message : 'Could not prepare this design.' };
     }
-  }, [revision, noteIds, design, candidates]);
+  }, [revision, noteIds, design, candidates, connected, board, initialNotes]);
+  const count = connected ? (preview.plan?.sources.length ?? 0) : noteIds.length;
+  const diagram = connected || candidates.some((s) => s.kind !== 'note' && noteIds.includes(s.id));
+  const title = connected ? 'Prototype from flow' : 'Use frame design';
+  const unit = diagram ? 'steps' : 'notes';
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showModal();
@@ -266,8 +382,11 @@ export function DesignDialog({
   const create = () => {
     if (!preview.items || board.get() !== revision) return;
     try {
-      board.edit(preview.items);
-      applied(preview.items.filter((s) => s.kind === 'frame' && !s.parent).map((s) => s.id));
+      if (preview.plan) applied(preview.plan.apply());
+      else {
+        board.edit(preview.items);
+        applied(preview.items.filter((s) => s.kind === 'frame' && !s.parent).map((s) => s.id));
+      }
     } catch {
       warn('Could not create these screens. Check board limits and available space.');
     }
@@ -276,7 +395,8 @@ export function DesignDialog({
     <dialog
       ref={ref}
       className="pr-story-review pr-design-dialog"
-      aria-label="Use frame design"
+      data-connected={connected || undefined}
+      aria-label={title}
       onPaste={(e) => e.stopPropagation()}
       onCut={(e) => e.stopPropagation()}
       onCopy={(e) => e.stopPropagation()}
@@ -287,15 +407,19 @@ export function DesignDialog({
       }}
     >
       <header>
-        <span className="pr-story-icon">
-          <PanelsTopLeft size={19} />
-        </span>
+        <span className="pr-story-icon">{connected ? <Route size={20} /> : <PanelsTopLeft size={20} />}</span>
         <div>
-          <h2>Use frame design</h2>
+          <h2>{title}</h2>
           <p>
-            {noteIds.length < 2
-              ? 'Choose 2–12 notes on this page'
-              : noteIds.length + ' notes · ' + noteIds.length + ' new screens'}
+            {connected
+              ? stale
+                ? 'Preview paused'
+                : count
+                  ? count + ' connected steps · ' + count + ' new screens'
+                  : 'Check the starting step'
+              : count < 2
+                ? 'Choose 2–12 ' + unit + ' on this page'
+                : count + ' ' + unit + ' · ' + count + ' new screens'}
           </p>
         </div>
         <button aria-label="Close design" onClick={close}>
@@ -307,15 +431,35 @@ export function DesignDialog({
           <p role="status">The board changed. Refresh to see the latest design.</p>
         ) : (
           <>
-            <NoteChooser
-              candidates={candidates}
-              selected={noteIds}
-              select={(next) => {
-                select(next);
-                warn('');
-              }}
-            />
+            {connected ? (
+              preview.plan && (
+                <p className="pr-flow-hint">
+                  Try a branch before creating screens.
+                  {preview.plan.excluded > 0 && (
+                    <span>
+                      {' '}
+                      {preview.plan.excluded} {preview.plan.excluded === 1 ? 'link skipped' : 'links skipped'}
+                      . Only visible, unlocked notes and diagram shapes outside groups and frames can become
+                      screens.
+                    </span>
+                  )}
+                </p>
+              )
+            ) : (
+              <NoteChooser
+                diagram={diagram}
+                candidates={candidates}
+                selected={noteIds}
+                select={(next) => {
+                  select(next);
+                  warn('');
+                }}
+              />
+            )}
             <DesignPicker
+              interactive={connected}
+              optional={connected}
+              diagram={diagram}
               data={revision}
               options={options}
               design={design}
@@ -340,7 +484,8 @@ export function DesignDialog({
               const remaining = new Set(availableNotes(next).map((s) => s.id));
               select(noteIds.filter((id) => remaining.has(id)));
               const available = designFrames(next);
-              const selected = available.find((s) => s.id === design?.frame) ?? available[0];
+              const selected =
+                available.find((s) => s.id === design?.frame) ?? (connected ? undefined : available[0]);
               const suggested = selected && screenDesign(next.shapes, selected.id);
               const valid = design && selected?.id === design.frame && fieldsAvailable(next.shapes, design);
               choose(valid ? design : suggested);
