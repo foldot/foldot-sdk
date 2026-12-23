@@ -11,7 +11,7 @@ export function canvasToolbarPosition(
   toolbar: Pick<Box, 'width' | 'height'>,
   obstacles: readonly Box[] = [],
   touch = false,
-) {
+): { left: number; top: number; maxWidth?: number } | undefined {
   const handleClearance = touch ? 72 : 40;
   const handleRadius = touch ? 22 : 12;
   const scale = view.zoom.value;
@@ -75,6 +75,27 @@ export function canvasToolbarPosition(
     );
   const preferred = outside.find(fits);
   if (preferred) return preferred;
+
+  // A wide selection bar can cover the entire label in a short landscape
+  // window. Try a scrollable strip on either side before docking inside.
+  const sides = [
+    { start: Math.max(inset, cx + dx + handleClearance), end: view.width - inset },
+    { start: inset, end: Math.min(view.width - inset, cx - dx - handleClearance) },
+  ];
+  for (const box of obstacles) {
+    if (box.top >= top + height + inset || box.top + box.height + inset <= top) continue;
+    for (const side of sides) {
+      const start = box.left - inset,
+        end = box.left + box.width + inset;
+      if (start >= side.end || end <= side.start) continue;
+      if (start - side.start > side.end - end) side.end = start;
+      else side.start = end;
+    }
+  }
+  const available = sides.sort((a, b) => b.end - b.start - (a.end - a.start))[0];
+  const maxWidth = Math.floor(available.end - available.start);
+  if (maxWidth >= Math.min(width, touch ? 200 : 168) && top <= limitY)
+    return { left: available.start, top, maxWidth: Math.min(width, maxWidth) };
 
   // A zoomed item can fill the viewport. Dock inside it, clear of the
   // rotation handle and the other canvas controls.

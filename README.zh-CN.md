@@ -215,6 +215,20 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 
 构建 SDK 后运行 `node examples/studio-lane.mjs --zh` 可输出中文示例画板。
 
+## 文字适应图形
+
+构建后运行 `node examples/shape-labels.mjs --zh` 生成审稿台示例。用 `board.update('decision', { fitText: true })` 开启适应模式。将 `projectScene` 投影后的对象传给 `shapeLabelLayout`，可读出本地文字区域、实际字号、行高、各行文字与原文 UTF-16 起始位置，以及 `truncated` 标记。空标签或未开启适应时返回 undefined。
+
+八种图形支持该选项。清除属性可回到原排版。关联实例可设置 false 覆盖源图层的适应模式。布局最多检查 4,096 个字素，通常缩小到 6 个画板单位为止，设置字号小于 6 时保留原字号。极小图形可能放不下一行。全文、富文本标记、关联样式和字号保持不变。不同设备的字体可能改变换行结果，服务端使用估算宽度。多人使用前请同步升级三个仓库。
+
+## 原地换形
+
+构建后运行 `node examples/change-shape.mjs --zh` 生成审稿流程。加上 `--decision` 可查看换形后的图谱。调用 `changeShapes(board, ['review'], 'diamond', rule)` 将矩形改为菱形。`diagramKinds` 列出支持的八种流程图形。可同时传入多个对象 ID，成功返回 `changed`，一次撤销可恢复整个批次。
+
+换形保留对象 ID、位置、文字、样式、评论及关联。多边形与星形之间保留边数，仅星形保留内半径。可选的 `ConnectionRule` 会看到同批变更后的两个端点，拒绝时整批取消。预览不会触发规则。锁定、隐藏、组件、关联副本、拥有副本的源图层和模板槽位不能直接换形。
+
+沿用 `foldot.board/1`。多人协作使用绑定文字样式的多边形之前，请同步升级 Canvas、SDK 和 Server，旧版本可能拒绝这类样式关联。
+
 ## 预览嵌套画框的尺寸变化
 
 在 main 版中，`expandFrame` 仍然只允许扩大共同的自动布局画框。宿主可以单独传入 `expandAncestors: true`，让规划器计算需扩大的外层画框。

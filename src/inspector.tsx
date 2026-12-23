@@ -5,7 +5,8 @@ import { VariantPanel } from './variant-panel';
 import { variantCaption } from './variants';
 import { publishGroup, canGroupComponents } from './component-groups';
 import { TextStyles, TextStylePicker } from './text-styles';
-import { supportsTextStyle } from './contract';
+import { shapeLabelLayout } from './label-layout';
+import { supportsTextStyle, isDiagramKind } from './contract';
 import { Colors, ColorModes } from './colors';
 import { constraints, type Constraint } from './contract';
 import {
@@ -115,6 +116,7 @@ export function Inspector({
   const s = selection[0];
   if (!s) return null;
   const update = (patch: Partial<Shape>) => board.update(s.id, patch);
+  const fitted = s.fitText && shapeLabelLayout(displayed ?? s);
   const numeric = (
     key:
       | 'x'
@@ -1069,13 +1071,34 @@ export function Inspector({
               />
             </label>
             {numeric('size', 'Font size', 6, 300)}
-            {['text', 'note', 'button', 'rect', 'ellipse'].includes(s.kind) && (
+            {(isDiagramKind(s.kind) || ['text', 'note', 'button'].includes(s.kind)) && (
               <>
                 {numeric('lineHeight', 'Line height (%)', 50, 500)}
                 {numeric('letterSpacing', 'Letter spacing (%)', -20, 200)}
               </>
             )}
           </div>
+          {isDiagramKind(s.kind) && (
+            <>
+              <label className="pr-outside pr-label-fit">
+                <input
+                  type="checkbox"
+                  checked={!!s.fitText}
+                  onChange={(e) =>
+                    update({ fitText: e.target.checked ? true : s.instanceOf ? false : undefined })
+                  }
+                />
+                Fit text to shape
+              </label>
+              {fitted && (
+                <small role="status">
+                  {fitted.truncated
+                    ? 'Label shortened. Enlarge the shape to show more.'
+                    : 'Displayed at ' + Number(fitted.size.toFixed(1)) + ' px · maximum ' + s.size + ' px'}
+                </small>
+              )}
+            </>
+          )}
           {s.kind !== 'frame' && (
             <>
               <hr />

@@ -35,6 +35,19 @@ export const kinds = [
   'wire',
 ] as const;
 export type Kind = (typeof kinds)[number];
+export const diagramKinds = [
+  'rect',
+  'ellipse',
+  'diamond',
+  'triangle',
+  'polygon',
+  'star',
+  'chevron',
+  'callout',
+] as const satisfies readonly Kind[];
+export type DiagramKind = (typeof diagramKinds)[number];
+export const isDiagramKind = (kind: Kind): kind is DiagramKind =>
+  (diagramKinds as readonly Kind[]).includes(kind);
 export const formats = ['bold', 'italic', 'underline', 'strike'] as const;
 export type Format = (typeof formats)[number];
 export type Mark = { start: number; end: number; format: Format };
@@ -292,6 +305,8 @@ export type Shape = {
   style?: string;
   colorMode?: string;
   textStyle?: string;
+  /** Fit the displayed label to a diagram outline. Never changes the authored size. */
+  fitText?: boolean;
   page?: string;
   group?: string;
   locked?: boolean;
@@ -369,7 +384,7 @@ export function textAppearance(s: Shape): Omit<TextStyle, 'id' | 'name'> {
   };
 }
 export function supportsTextStyle(s: Shape) {
-  return !s.instanceOf && ['text', 'note', 'button', 'rect', 'ellipse'].includes(s.kind);
+  return !s.instanceOf && (['text', 'note', 'button'].includes(s.kind) || isDiagramKind(s.kind));
 }
 export type ColorMode = { id: string; name: string; values: Record<string, string> };
 export type ColorStyle = { id: string; name: string; fill: string };
@@ -442,7 +457,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
+  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle fitText page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
     ' ',
   ),
 );
@@ -854,6 +869,7 @@ export function validate(data: DocumentData) {
       (s.branchOf !== undefined && (s.kind !== 'topic' || !key(s.branchOf))) ||
       (s.collapsed !== undefined && (s.kind !== 'topic' || typeof s.collapsed !== 'boolean')) ||
       (s.kind === 'topic' && !!s.parent) ||
+      (s.fitText !== undefined && (typeof s.fitText !== 'boolean' || !isDiagramKind(s.kind))) ||
       (s.textStyle !== undefined && (!key(s.textStyle) || !supportsTextStyle(s))) ||
       (s.anchor !== undefined && (s.kind !== 'comment' || !!s.replyTo || !key(s.anchor))) ||
       (s.pin !== undefined &&
@@ -956,6 +972,27 @@ export function projectShape(
     if (Object.keys(variantPicks).length) choices?.set(id, variantPicks as Choices);
   }
   const result = { ...fields, ...(geometry as object), id } as Shape;
+  // A concurrent edit can set valid star parameters on a row whose kind
+  // has just changed. Keep the CRDT values for undo, but never export them
+  // on incompatible kinds. File/graph parsing still validates every field.
+  if (isDiagramKind(result.kind)) {
+    if (
+      result.kind !== 'star' &&
+      typeof result.innerRadius === 'number' &&
+      result.innerRadius >= 0.05 &&
+      result.innerRadius <= 0.95
+    )
+      delete result.innerRadius;
+    if (
+      result.kind !== 'star' &&
+      result.kind !== 'polygon' &&
+      result.sides !== undefined &&
+      Number.isInteger(result.sides) &&
+      result.sides >= 3 &&
+      result.sides <= 32
+    )
+      delete result.sides;
+  }
   if (fields.overrides && typeof fields.overrides === 'object' && !Array.isArray(fields.overrides)) {
     result.overrides = Object.keys(fields.overrides).sort();
   }
@@ -1311,6 +1348,7 @@ export const inherited: string[] = [
   'size',
   'lineHeight',
   'letterSpacing',
+  'fitText',
   'bold',
   'font',
   'align',

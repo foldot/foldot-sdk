@@ -26,6 +26,7 @@ import { gradientGeometry } from './paint';
 import { pathData } from './curves';
 import { isPolygon, polygonPoints, strokeDash } from './geometry';
 import { decoration, textRuns } from './runs';
+import { shapeLabelLayout } from './label-layout';
 import { wrapLines } from './text-layout';
 import { type Shape, uid } from './model';
 import { canvasOverviewBounds } from './viewport';
@@ -368,6 +369,21 @@ export function renderVector(
                 '</svg>';
             }
           });
+        } else if (s.fitText && s.text) {
+          const layout = shapeLabelLayout(s)!;
+          const u = layout.x + layout.width * (align === 'left' ? 0 : align === 'right' ? 1 : 0.5);
+          const content = layout.lines
+            .map((l, i) =>
+              label(
+                l.text,
+                u,
+                layout.y + (i + 0.5) * layout.lineHeight + layout.size * 0.35,
+                layout.size,
+                l.start,
+              ),
+            )
+            .join('');
+          body += clip(content);
         } else if (s.text && s.kind !== 'image') {
           const pad = note ? 10 : 0,
             size = frame ? 13 : s.size,

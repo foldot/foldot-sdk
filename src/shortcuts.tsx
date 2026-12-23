@@ -67,6 +67,8 @@ const groups: Record<string, readonly Entry[]> = {
     ['Select same line style', 'Shift J'],
     ['Copy connector style', 'Ctrl Alt C'],
     ['Paste connector style', 'Ctrl Alt V'],
+    ['Fit text to shape', 'Alt Shift F'],
+    ['Change shape', 'Alt Shift S'],
     ['Connect to new shape', 'Alt Shift N'],
     ['Insert step on selected connector', 'Alt Shift N'],
     ['Quick create to the right', 'Alt Shift →'],

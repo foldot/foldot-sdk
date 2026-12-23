@@ -12,9 +12,10 @@ import { Photo } from './crop';
 import { lineParts } from './scene';
 import { pathData } from './curves';
 import { isPolygon, strokeDash, polygonPoints } from './geometry';
-function styled(s: Shape) {
-  if (!s.marks?.length) return s.text;
-  return textRuns(s.text, s.marks).map(({ text, formats }, i) => (
+import { shapeLabelLayout } from './label-layout';
+function styled(s: Shape, content = s.text, offset = 0) {
+  if (!s.marks?.length) return content;
+  return textRuns(content, s.marks, offset).map(({ text, formats }, i) => (
     <span
       key={i}
       style={{
@@ -26,6 +27,45 @@ function styled(s: Shape) {
       {text}
     </span>
   ));
+}
+function diagramLabel(s: Shape) {
+  const layout = shapeLabelLayout(s);
+  if (!layout) return <span>{styled(s)}</span>;
+  // Fallback fonts can extend above and below the line box, particularly
+  // CJK in Firefox. Keep the line origins fixed and allow for glyph overhang.
+  const bleed = Math.min(layout.size * 0.2, layout.y, s.height - layout.y - layout.height);
+  const inset = (s.stroke || s.outline) && (s.kind === 'rect' || s.kind === 'ellipse') ? (s.weight ?? 2) : 0;
+  return (
+    <div
+      className="pr-fitted-text"
+      data-truncated={layout.truncated || undefined}
+      style={{
+        position: 'absolute',
+        left: layout.x - inset,
+        top: layout.y - inset - bleed,
+        width: layout.width,
+        height: layout.height + 2 * bleed,
+        paddingBlock: bleed,
+        boxSizing: 'border-box',
+        fontFamily: s.font ?? 'system-ui, sans-serif',
+        fontWeight: s.bold ? 700 : 500,
+        fontSize: layout.size,
+        // A computed letter spacing inherited from the parent is in pixels
+        // at the authored size. Resolve em again at the actual display size.
+        letterSpacing: (s.letterSpacing ?? -0.02) + 'em',
+        lineHeight: layout.lineHeight + 'px',
+        whiteSpace: 'pre',
+        tabSize: 4,
+        overflow: 'hidden',
+      }}
+    >
+      {layout.lines.map((line, i) => (
+        <div key={i} style={{ height: layout.lineHeight }}>
+          {styled(s, line.text, line.start)}
+        </div>
+      ))}
+    </div>
+  );
 }
 export const Visual = memo(function Visual({
   s,
@@ -130,7 +170,7 @@ export const Visual = memo(function Visual({
             />
           )}{' '}
         </svg>
-        <span>{styled(s)}</span>
+        {diagramLabel(s)}
       </>
     );
   if (s.kind === 'image') return <Photo image={s} />;
@@ -183,7 +223,7 @@ export const Visual = memo(function Visual({
       </WidgetBoundary>
     );
   }
-  return <span>{styled(s)}</span>;
+  return diagramLabel(s);
 });
 export function box(s: Shape) {
   return {

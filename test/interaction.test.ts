@@ -389,3 +389,23 @@ test('selection samples the visible perimeter, accounting for mixed, hidden and 
   assert.equal(tone({ ...base, opacity: 0.6 }), 'image');
   assert.equal(tone({ ...base, kind: 'image' }), 'image');
 });
+
+test('a short touch window scrolls the selection toolbar beside the shape instead of blocking text editing', () => {
+  const view = { width: 844, height: 390, scrollX: 0, scrollY: 0, zoom: { value: 1 } };
+  const item = { x: 370, y: 181, width: 104, height: 72, angle: 0 };
+  const pos = canvasToolbarPosition(
+    item,
+    view,
+    { width: 756, height: 52 },
+    [
+      { left: 12, top: 12, width: 387, height: 52 },
+      { left: 636, top: 12, width: 196, height: 52 },
+      { left: 16, top: 72, width: 52, height: 246 },
+      { left: 385, top: 326, width: 447, height: 52 },
+    ],
+    true,
+  );
+  assert.ok(pos && pos.maxWidth && pos.maxWidth >= 200);
+  assert.ok(pos.left + pos.maxWidth <= view.width - 8);
+  assert.ok(pos.left >= item.x + item.width + 72 || pos.left + pos.maxWidth <= item.x - 72);
+});

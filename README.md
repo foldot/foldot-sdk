@@ -247,6 +247,42 @@ Inspect `plan.layout` for `mode`, `frameId`, `slot`, `slots`, `before`, `after` 
 
 Run `node examples/studio-lane.mjs` after building the SDK to print a complete [sample board](https://github.com/foldot/foldot/blob/main/examples/studio-lane.foldot). Add `--zh` for the Chinese version.
 
+### Fit text to shape
+
+```ts
+import { shapeLabelLayout, projectScene, type Board } from '@foldot/react'
+
+export function fitDecision(board: Board) {
+  board.update('decision', { fitText: true })
+  const item = projectScene(board.get().shapes).find(s => s.id === 'decision')
+  return item && shapeLabelLayout(item)
+}
+```
+
+Build and run `node examples/shape-labels.mjs` to print the sample. Add `--zh` for Chinese. Set `fitText` on any of the eight diagram kinds. Remove it to use the original layout. On a linked instance, set it to false to override an enabled source. The UI shortcut is **Alt/Option + Shift + F**.
+
+Use the projected dimensions after auto layout. The read-only helper returns a local box, displayed size, line height, lines with their original UTF-16 offsets, and a truncation flag. It returns undefined for empty or unfitted labels. The stored text, marks, text style and maximum font size stay intact. The browser uses its font metrics. Headless rendering uses estimated widths.
+
+Layout examines at most 4,096 graphemes per label. It stops shrinking at 6 board units or the authored size if smaller. A shortened label can end in an ellipsis. When no line fits the box, the helper returns an empty line list and sets `truncated`. Each device recomputes layout. Update the canvas, SDK and sync service together, since older validators do not accept this optional field.
+
+### Change diagram shapes
+
+```ts
+import { changeShapes, diagramKinds, type Board } from '@foldot/react'
+
+export function markDecision(board: Board) {
+  const result = changeShapes(board, ['review'], 'diamond')
+  if (!result.ok) throw new Error(result.reason)
+  return result.changed
+}
+```
+
+Build first and run `node examples/change-shape.mjs` to print the sample graph. Add `--decision` to print the transformed graph or `--zh` for Chinese. Use `diagramKinds` for the eight supported destinations.
+
+Pass a list of IDs to change one or more ordinary diagram shapes in one undo step. The result lists only changed IDs. A missing, locked, hidden or incompatible layer rejects the entire request. Components, linked copies, source layers with copies and template slots are protected. Pass the host's optional `ConnectionRule` as the fourth argument. It sees both proposed endpoints of each affected wire and can reject the edit. The editor uses the same rule and never invokes it for hover previews.
+
+The object ID, local bounds, text, comments and links stay intact. Sides transfer between stars and polygons. A star's inner radius is omitted for other kinds. Update Canvas, SDK and Server together before sharing linked typography on polygons. The file contract stays `foldot.board/1`. Earlier versions restrict which kinds can use a text style.
+
 ### Preview nested frame changes
 
 On main, the planner can expand several fixed frames in one transaction. `expandFrame` still covers only the shared auto-layout frame. Pass `expandAncestors: true` separately to propose a stored resize higher up. The board remains untouched until you call `apply`.

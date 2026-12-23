@@ -141,6 +141,7 @@ export function SelectionBar({
       root = bar.parentElement!;
     const position = () => {
       const item = items.length === 1 ? items[0] : { ...canvasOverviewBounds(items), angle: 0 };
+      bar.style.removeProperty('max-width');
       const pos = canvasToolbarPosition(
         item,
         { ...cam, ...size },
@@ -148,6 +149,7 @@ export function SelectionBar({
         canvasToolbarObstacles(root),
         root.ownerDocument.defaultView?.matchMedia('(any-pointer:coarse), (pointer:coarse)').matches,
       );
+      if (pos?.maxWidth) bar.style.maxWidth = pos.maxWidth + 'px';
       const { left, top } = pos ?? { left: Math.max(8, (size.width - bar.offsetWidth) / 2), top: 64 };
       bar.style.left = left + 'px';
       bar.style.top = top + 'px';
