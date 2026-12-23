@@ -107,7 +107,8 @@ const board = new Board({
   shapes: items,
   grid: 'dots',
 });
-if (process.argv.includes('--linked')) {
+const followLayout = process.argv.includes('--layout');
+if (followLayout || process.argv.includes('--linked')) {
   const draft = prototypeFromNotes(notes, board.get().shapes, {
     frame: frame.id,
     title: 'title',
@@ -115,6 +116,7 @@ if (process.argv.includes('--linked')) {
     index: 'badge',
     accent: 'banner',
     linked: true,
+    followLayout,
   });
   // Make the downloadable example reproducible. Live work should keep the generated IDs.
   const ids = new Map(draft.map((s, i) => [s.id, 'copy-' + i]));
@@ -128,12 +130,14 @@ if (process.argv.includes('--linked')) {
   }));
   board.edit(screens);
   const local = screens.find((s) => s.parent === screens[1].id && s.storySlot?.role === 'title');
-  board.update(local.id, { size: 26 });
+  board.update(local.id, { size: 26, ...(followLayout && { x: 44, y: 330, width: 270 }) });
   board.update('guide', {
     text: 'Select a screen title and open Properties → Go to design. Change the original to update the set.',
   });
   board.update('hint', {
-    text: 'TRY IT    /    Screen 02 has its own title size. Use Reset appearance on that frame to match the others.',
+    text: followLayout
+      ? 'TRY IT    /    Select the second headline. Reset X in Properties to match the design and keep Y.'
+      : 'TRY IT    /    Screen 02 has its own title size. Use Reset appearance on that frame to match the others.',
   });
 }
 process.stdout.write(JSON.stringify(board.graph(), null, 2) + '\n');

@@ -17,6 +17,8 @@ import {
   toGraph,
   fromGraph,
   inherited,
+  linkedLayoutFields,
+  type LayoutLink,
   type Graph,
   type ColorStyle,
   type ColorMode,
@@ -98,6 +100,19 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
       const keys = map.ensureMergeableMap('overrides');
       for (const key of before?.overrides ?? []) if (!s.overrides.includes(key)) keys.delete(key);
       for (const key of s.overrides) if (!before?.overrides?.includes(key)) keys.set(key, true);
+      continue;
+    }
+    if (name === 'layoutLink' && s.layoutLink && (!before?.layoutLink || map.get(name) instanceof LoroMap)) {
+      if (before?.layoutLink === s.layoutLink) continue;
+      const link = map.ensureMergeableMap(name);
+      for (const field of new Set([
+        ...Object.keys(before?.layoutLink ?? {}),
+        ...Object.keys(s.layoutLink),
+      ]) as Set<keyof LayoutLink>) {
+        const value = s.layoutLink[field];
+        if (value === undefined) link.delete(field);
+        else if (before?.layoutLink?.[field] !== value) link.set(field, value);
+      }
       continue;
     }
     if (name === 'props' && s.props && (!before?.props || map.get('props') instanceof LoroMap)) {
@@ -570,6 +585,16 @@ export class Board {
     variables?: PrototypeVariable[],
   ) {
     const before = new Map(this.current.shapes.map((s) => [s.id, s]));
+    // A changed source, parent or explicit detach ends the layout link. Keep
+    // displayed coordinates so the layer stays in place after detaching.
+    changes = changes.map((s) => {
+      const prior = before.get(s?.id);
+      return s?.layoutLink &&
+        prior?.layoutLink &&
+        (prior.parent !== s.parent || prior.instanceOf !== s.instanceOf)
+        ? { ...s, layoutLink: undefined }
+        : s;
+    });
     // Marks carried through a text replacement use the previous coordinate system.
     // Let the CRDT shift those anchors before reading the normalized ranges.
     const checked = changes.map((s) =>
@@ -580,8 +605,8 @@ export class Board {
     validate({ version: 1, title: title ?? this.current.title, shapes: checked, pages });
     if (new Set(changes.map((s) => s.id)).size !== changes.length) throw Error('Duplicate shape');
     const constrained = constrainedEdits(this.current.shapes, changes, removed);
-    // Linked colors and instance overrides never depend on geometry. Keep the
-    // projected rows intact and commit only the changed geometry registers.
+    // A linked layout can change many layers from a single geometry edit.
+    // Other boards can still commit only the changed geometry registers.
     if (
       changes.length &&
       !removed.length &&
@@ -593,6 +618,7 @@ export class Board {
       !variables &&
       !pages &&
       !hasProjectedConflicts(this.current) &&
+      !this.current.shapes.some((s) => s.layoutLink) &&
       constrained.every((s) => geometryOnly(before.get(s.id), s))
     ) {
       if (!this.isReady()) throw Error('Waiting for initial sync');
@@ -765,9 +791,20 @@ export class Board {
         const family = before.get(s.instanceOf)?.variantSet;
         if (family && rebase.has(family)) edits.set(s.id, s);
         const master = next.get(s.instanceOf);
-        if (!master && gone.has(s.instanceOf)) s = { ...s, instanceOf: undefined, overrides: undefined };
+        if (!master && gone.has(s.instanceOf))
+          s = { ...s, instanceOf: undefined, overrides: undefined, layoutLink: undefined };
         else if (master) {
           const old = before.get(s.id);
+          // Only edited dimensions become local. A source change never writes
+          // to the copy and cannot win a concurrent edit to a different field.
+          if (old?.layoutLink && s.layoutLink && edits.has(s.id)) {
+            const link = { ...s.layoutLink };
+            for (const field of linkedLayoutFields(s)) {
+              if (s[field] !== old[field] && s.layoutLink[field] === old.layoutLink[field])
+                link[field] = s[field];
+            }
+            s = { ...s, layoutLink: link };
+          }
           const overrides = new Set(s.overrides);
           // Detaching the master's named color freezes its local paint. Only
           // instances showing a different mode need an explicit paint override.
@@ -875,6 +912,9 @@ export class Board {
           }
         } else next.instanceOf = raw.instanceOf;
         if (s.instanceOf) {
+          if (s.layoutLink && prev.layoutLink) {
+            for (const field of linkedLayoutFields(s)) next[field] = raw[field];
+          }
           for (const field of inherited) {
             if (s.overrides?.includes(field) || (field === 'marks' && s.overrides?.includes('text')))
               continue;
@@ -930,7 +970,7 @@ export class Board {
   private refreshHistory(changed: boolean | Set<string> | { geometry: Set<string> }) {
     if (!changed) return;
     if (typeof changed === 'object' && 'geometry' in changed) {
-      if (hasProjectedConflicts(this.current)) {
+      if (hasProjectedConflicts(this.current) || this.current.shapes.some((s) => s.layoutLink)) {
         this.refresh();
         return;
       }

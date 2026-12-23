@@ -153,9 +153,19 @@ export function DesignPicker({
               <input
                 type="checkbox"
                 checked={!!design.linked}
-                onChange={(e) => choose({ ...design, linked: e.target.checked })}
+                onChange={(e) => choose({ ...design, linked: e.target.checked, followLayout: false })}
               />
               Link appearance
+            </label>
+          )}
+          {design?.linked && (
+            <label className="pr-link-appearance">
+              <input
+                type="checkbox"
+                checked={!!design.followLayout}
+                onChange={(e) => choose({ ...design, followLayout: e.target.checked })}
+              />
+              Follow layout
             </label>
           )}
         </div>
@@ -163,9 +173,11 @@ export function DesignPicker({
       </div>
       {design && (
         <p className="pr-design-hint">
-          {design.linked
-            ? 'Colors, typography and corners follow the original layers. Text, positions, images and note colors stay local. Existing instances are copied.'
-            : 'Make independent copies of visible artwork and text. Check the preview for content to remove.'}{' '}
+          {design.followLayout
+            ? 'Screen size and layer placement follow the design. Move or resize a layer to override just those fields. Screen positions, content and note colors stay local.'
+            : design.linked
+              ? 'Colors, typography and corners follow the original layers. Text, positions, images and note colors stay local. Existing instances are copied.'
+              : 'Make independent copies of visible artwork and text. Check the preview for content to remove.'}{' '}
           Only the chosen button is reused. Links come from the notes.
         </p>
       )}

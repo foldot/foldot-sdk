@@ -1,5 +1,14 @@
 import type { Board } from './model';
-import { ancestors, descendants, firstSheet, uid, type Shape } from './contract';
+import {
+  ancestors,
+  descendants,
+  firstSheet,
+  uid,
+  layoutSources,
+  linkedLayoutFields,
+  type Shape,
+  type LayoutLink,
+} from './contract';
 import { projectScene } from './projection';
 import { frameScene } from './scene';
 
@@ -12,6 +21,8 @@ export type ScreenDesign = {
   accent?: string;
   /** Follow style edits on original layers. Content and positioning stay local. */
   linked?: boolean;
+  /** Also inherit dimensions and child placement. Requires linked appearance. */
+  followLayout?: boolean;
 };
 
 /** Suggest bindings for a visible top-level frame, preferring previously assigned roles. */
@@ -53,7 +64,14 @@ export function linkedScreenDesign(items: readonly Shape[], screenId: string): S
     fields[role] = s.instanceOf;
   }
   if (!fields.title || !fields.action) return;
-  return { ...fields, frame: frame.id, title: fields.title, action: fields.action, linked: true };
+  return {
+    ...fields,
+    frame: frame.id,
+    title: fields.title,
+    action: fields.action,
+    linked: true,
+    ...(screen.layoutLink && { followLayout: true }),
+  };
 }
 
 // These overrides belong to the screen, even after resetting its appearance.
@@ -73,6 +91,62 @@ export function designLayers(items: readonly Shape[], frame: Shape) {
   return items.filter((s) => copies.has(s.id) && s.instanceOf && sources.has(s.instanceOf));
 }
 
+/** Local position, size or rotation fields on this layer. */
+export function layoutOverrides(item: Shape) {
+  return linkedLayoutFields(item).filter((field) => item.layoutLink?.[field] !== undefined);
+}
+
+/** Start following an existing design without discarding differences.
+ * Reset just one field or a screen, or freeze its geometry and keep style links. */
+export function editScreenLayout(
+  board: Board,
+  screenId: string,
+  action: 'link' | 'reset' | 'freeze',
+  only?: { layer: string; field?: Exclude<keyof LayoutLink, 'above'> },
+) {
+  const items = board.get().shapes;
+  const index = new Map(items.map((s) => [s.id, s]));
+  const screen = index.get(screenId);
+  if (!screen?.instanceOf || screen.kind !== 'frame' || screen.parent) throw Error('Choose a linked screen.');
+  const layers = designLayers(items, screen);
+  if (only && (action !== 'reset' || !layers.some((s) => s.id === only.layer)))
+    throw Error('Choose a layer in this screen.');
+  const sources = action === 'link' ? layoutSources(items) : undefined;
+  const changes: Shape[] = [];
+  for (const s of layers) {
+    if (only && only.layer !== s.id) continue;
+    if ([s, ...ancestors(s, index)].some((item) => item.hidden || item.locked))
+      throw Error('Show and unlock the linked layers first.');
+    if (action === 'freeze') {
+      if (s.layoutLink) changes.push({ ...s, layoutLink: undefined });
+    } else if (sources && !s.layoutLink) {
+      const base = sources.get(s.instanceOf!)!;
+      const link: LayoutLink = {};
+      if (s.storySlot?.role === 'action') {
+        const peers = layers.filter(
+          (item) =>
+            item.parent === s.parent && item.instanceOf === s.instanceOf && item.storySlot?.role === 'action',
+        );
+        const above = peers.length - peers.indexOf(s) - 1;
+        if (above > 0 && above <= 11) link.above = above;
+      }
+      for (const field of linkedLayoutFields(s)) {
+        const original = field === 'y' && link.above ? base.y - link.above * (s.height + 10) : base[field];
+        if (Math.abs(s[field] - original) > 1e-7) link[field] = s[field];
+      }
+      changes.push({ ...s, layoutLink: link });
+    } else if (action === 'reset' && s.layoutLink) {
+      const link = { ...s.layoutLink };
+      const fields = layoutOverrides(s).filter((field) => !only?.field || only.field === field);
+      if (!fields.length) continue;
+      for (const field of fields) delete link[field];
+      changes.push({ ...s, layoutLink: link });
+    }
+  }
+  if (changes.length) board.edit(changes);
+  return changes.length;
+}
+
 /** Reset styles or freeze them on one screen. Never change note roles or unrelated instances. */
 export function editScreenAppearance(board: Board, screenId: string, action: 'reset' | 'detach') {
   const items = board.get().shapes;
@@ -85,20 +159,27 @@ export function editScreenAppearance(board: Board, screenId: string, action: 're
     if ([s, ...ancestors(s, byId)].some((item) => item.hidden || item.locked))
       throw Error('Show and unlock the linked layers first.');
     const keep = screenOverrides(s);
-    if (action === 'detach') changes.push({ ...s, instanceOf: undefined, overrides: undefined });
+    if (action === 'detach')
+      changes.push({ ...s, instanceOf: undefined, overrides: undefined, layoutLink: undefined });
     else if (s.overrides?.some((k) => !keep.includes(k))) changes.push({ ...s, overrides: keep });
   }
   if (changes.length) board.edit(changes);
   return changes.length;
 }
 
-function linkedLayer(item: Shape, source: Shape, design: ScreenDesign): Shape {
+function linkedLayer(item: Shape, source: Shape, design: ScreenDesign, above = 0): Shape {
   if (!design.linked || source.instanceOf || item.kind === 'wire') return item;
-  return { ...item, instanceOf: source.id, overrides: screenOverrides(item) };
+  return {
+    ...item,
+    instanceOf: source.id,
+    overrides: screenOverrides(item),
+    ...(design.followLayout && { layoutLink: above ? { above } : {} }),
+  };
 }
 
 /** Resolve the displayed layout once, excluding source behavior and component bindings. */
 export function prepareScreen(items: readonly Shape[], design: ScreenDesign) {
+  if (design.followLayout && !design.linked) throw Error('Link appearance before following layout.');
   const frame = items.find((s) => s.id === design.frame);
   if (!frame || frame.kind !== 'frame' || frame.hidden || frame.parent)
     throw Error('Choose a visible top-level frame.');
@@ -146,6 +227,7 @@ export function prepareScreen(items: readonly Shape[], design: ScreenDesign) {
       'variantSet',
       'variantValues',
       'instanceOf',
+      'layoutLink',
       'overrides',
       'library',
       'component',
@@ -234,6 +316,7 @@ export function prepareScreen(items: readonly Shape[], design: ScreenDesign) {
                 },
                 action,
                 design,
+                actions.length - i - 1,
               ),
             );
           }

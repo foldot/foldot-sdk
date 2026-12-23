@@ -961,9 +961,42 @@ board.destroy()
 
 Changing the original font size updates the first screen. The second keeps 26 until reset. `linkedScreenDesign(items, screenId)` returns the current source IDs for extending a linked prototype. It returns `undefined` when the screen, source or required bindings are unavailable. A missing binding should prompt a new choice.
 
-`editScreenAppearance` returns the number of changed layers. Each call that changes a screen is one undo step. Reset removes local style overrides. Detach freezes the displayed styles. Both preserve text, note colors, placement and navigation. Locked or hidden linked layers prevent the batch. Text and image content, geometry, new or deleted layers and internal connectors stay independent. Use original layers for the title, button and optional bindings. Other existing instances are copied without new links.
+`editScreenAppearance` returns the number of changed layers. Each call that changes a screen is one undo step. Reset removes local style overrides. Detach freezes the displayed styles. Both preserve text, note colors, placement and navigation. Locked or hidden linked layers prevent the batch. Text and image content, new or deleted layers and internal connectors stay independent. Geometry can follow the design with [Follow screen layout](#follow-screen-layout). Use original layers for the title, button and optional bindings. Other existing instances are copied without new links.
 
 [Linked board](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot) · [Generator](examples/ridge-club.mjs) · [Workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#link-screen-appearance)
+
+### Follow screen layout
+
+On main, set both `linked` and `followLayout` when generating screens. Position, dimensions and rotation follow the original layers across pages. Screen frames keep their own canvas coordinates. Their width and height follow the original. Each changed field becomes local until reset.
+
+~~~tsx
+import { Board, shape, prototypeFromNotes, editScreenLayout, layoutOverrides } from '@foldot/react'
+
+const a = shape('note', 0, 0, { text: 'Start' })
+const b = shape('note', 240, 0, { text: 'Finish' })
+const frame = shape('frame', 900, 0, { width: 360, height: 480 })
+const title = shape('text', 24, 80, { parent: frame.id, width: 310, size: 32 })
+const action = shape('button', 24, 390, { parent: frame.id, width: 310, height: 48 })
+const board = new Board({ version: 1, title: 'Layout', shapes: [a, b, frame, title, action] })
+const design = { frame: frame.id, title: title.id, action: action.id, linked: true, followLayout: true }
+const draft = prototypeFromNotes([a, b], board.get().shapes, design)
+board.edit(draft)
+const screen = draft[1].id
+const layer = draft.find(s => s.parent === screen && s.instanceOf === title.id)!.id
+board.update(layer, { x: 40, y: 120 })
+board.update(title.id, { x: 30, width: 270 })
+editScreenLayout(board, screen, 'reset', { layer, field: 'x' })
+const current = board.get().shapes.find(s => s.id === layer)!
+export const position = [current.x, current.y, current.width] // [30, 120, 270]
+export const localFields = layoutOverrides(current) // ['y']
+board.destroy()
+~~~
+
+Call `editScreenLayout(board, screenId, 'link')` on an existing appearance-linked screen to keep differences as local overrides. Use `'freeze'` to retain the current geometry and continue following styles. Use `'reset'` without a target for the entire screen, with `{ layer }` for one layer or with `{ layer, field }` for one coordinate. A changed batch returns the number of layers affected and takes one undo step. Show and unlock affected layers first.
+
+The optional `layoutLink` property stores local values for `x`, `y`, `width`, `height` and `angle` on instances. An empty object follows all eligible fields. A branch button can carry `above`, the number of sibling buttons below it. The original frame’s auto layout is resolved before copying relative coordinates. Custom path vertices and dimensions remain local. Adding, removing and reparenting layers does not rebuild existing screens. Use matching main builds of Canvas, SDK and Server when sharing boards with this field.
+
+[Try the example](https://github.com/foldot/foldot/blob/main/examples/ridge-layout.foldot) · [Server projection](https://github.com/foldot/foldot-server#follow-screen-layout)
 
 ### Update from notes
 

@@ -4491,3 +4491,35 @@
 .pr-root .pr-inspector .pr-linked-design button:hover {
   background: #e2f6f1;
 }
+
+.pr-follow-layout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 0;
+  color: #164e48;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pr-follow-layout input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--pr-main);
+}
+.pr-layout-overrides > div {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+.pr-root .pr-inspector .pr-linked-design .pr-layout-overrides button {
+  width: auto;
+  font-weight: 600;
+  height: 30px;
+}
+.pr-root .pr-layout-overrides svg {
+  width: 14px;
+  height: 14px;
+}

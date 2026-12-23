@@ -1,4 +1,4 @@
-import { editScreenAppearance } from './screen-design';
+import { editScreenAppearance, editScreenLayout } from './screen-design';
 import { DesignDialog } from './design-picker';
 import { canStartWire, ConnectionHandles, nearestPort, type Snap, type WireDrag } from './connection-handles';
 import { connectionSides, samePort, wireTips, type ConnectionSide, type ConnectionPort } from './contract';
@@ -4722,6 +4722,25 @@ export function Foldot({
                       if (!reveal(only.instanceOf!)) tell('Show the design layer first.');
                     },
                   },
+                  ...(only.kind === 'frame' && !only.parent
+                    ? [...(only.layoutLink ? (['reset', 'freeze'] as const) : (['link'] as const))].map(
+                        (action) => ({
+                          label:
+                            action === 'reset'
+                              ? 'Reset layout'
+                              : action === 'freeze'
+                                ? 'Freeze layout'
+                                : 'Follow layout',
+                          run: () => {
+                            try {
+                              editScreenLayout(board, only.id, action);
+                            } catch {
+                              tell('Show and unlock the linked layers first.');
+                            }
+                          },
+                        }),
+                      )
+                    : []),
                   ...(only.kind === 'frame'
                     ? (['reset', 'detach'] as const).map((action) => ({
                         label: action === 'reset' ? 'Reset appearance' : 'Detach design',

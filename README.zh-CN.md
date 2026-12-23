@@ -59,6 +59,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [代码示例](README.md#link-screen-appearance) · [下载画板](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot)
 
+## 跟随屏幕布局
+
+在 main 版为 `ScreenDesign` 同时设置 `linked: true` 和 `followLayout: true`。生成后，画框保留自己在画布上的位置，宽高跟随样板。已有图层按字段跟随相对位置、宽高和旋转。自定义路径的顶点和尺寸保留本地值。样板的自动布局会先算出实际排版，再同步到屏幕。图层结构变动不会重建已有屏幕。
+
+使用 `layoutOverrides(item)` 查看本地覆盖。调用 `editScreenLayout(board, screenId, 'reset', {layer, field: 'x'})` 单独恢复横坐标。省略 field 可恢复该图层，省略整个目标参数可恢复整屏。用 `'freeze'` 固定当前布局并保留样式关联，用 `'link'` 为已关联样式的画框启用跟随并保留现有差异。每次修改可一次撤销。
+
+可选字段 `layoutLink` 沿用 `foldot.board/1`。共享前请同步升级三端。用 `node examples/ridge-club.mjs --layout` 生成示例，或读[完整接入代码](README.md#follow-screen-layout)。
+
 ## 从便签更新原型
 
 在 main 版，`prototypeFromNotes` 的源便签需要存在于同一画板中。用 `prototypeSources(items, frameId)` 查找同组画框，通过各自的 `sourceNote` 获取便签 ID。调用 `reviewPrototype(board, frameId, additionalNoteIds)` 预览差异，最后一个参数可选。检查 changes 后调用 apply()，整次更新只需一次撤销。预览后画板内容发生变化时，需要重新生成预览再提交。[可编译示例](README.md#update-from-notes) · [Island pass](examples/island-pass.mjs)

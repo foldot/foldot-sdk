@@ -29,7 +29,13 @@ import { frameLayout, frameInsets } from './frame-layout';
 import { type Board, type Shape } from './model';
 import { useState, type ReactNode } from 'react';
 import { X, Copy, Unlink, RotateCcw, Link2, ArrowUpRight } from 'lucide-react';
-import { designLayers, screenOverrides, editScreenAppearance } from './screen-design';
+import {
+  designLayers,
+  screenOverrides,
+  editScreenAppearance,
+  editScreenLayout,
+  layoutOverrides,
+} from './screen-design';
 export type Extension = {
   picture?: (item: Shape) => Shape[];
   label: string;
@@ -206,6 +212,9 @@ export function Inspector({
   const design = frame.instanceOf && frame.kind === 'frame' ? index.get(frame.instanceOf) : undefined;
   const layers = design && selection.length === 1 ? designLayers(board.get().shapes, frame) : [];
   const linked = layers.some((layer) => layer.id === s.id);
+  const layoutChanges = layers.filter((layer) => layoutOverrides(layer).length);
+  const fields = layoutOverrides(s);
+  const fieldLabel = { x: 'X', y: 'Y', width: 'Width', height: 'Height', angle: 'Rotation' };
   const localChanges = layers.filter((layer) =>
     layer.overrides?.some((k) => !screenOverrides(layer).includes(k)),
   ).length;
@@ -260,11 +269,52 @@ export function Inspector({
             <Link2 size={16} /> Linked appearance
           </strong>
           <small>
-            {design.text || 'Untitled frame'} · {layers.length} layers
+            {design.text || 'Untitled frame'} · {layers.length} {layers.length === 1 ? 'layer' : 'layers'}
           </small>
           <button onClick={() => revealVariant(s.instanceOf!)} disabled={design.hidden || source?.hidden}>
             Go to design <ArrowUpRight />
           </button>
+          {s === frame && !locked && (
+            <>
+              <label className="pr-follow-layout">
+                <input
+                  type="checkbox"
+                  checked={!!frame.layoutLink}
+                  disabled={protectedLayer}
+                  onChange={(e) => editScreenLayout(board, frame.id, e.target.checked ? 'link' : 'freeze')}
+                />
+                Follow layout
+              </label>
+              <small>
+                {frame.layoutLink
+                  ? 'Local edits stay in place. Turn off to freeze this layout.'
+                  : 'Follow new size and position edits. Existing differences stay local.'}
+              </small>
+              {frame.layoutLink && !!layoutChanges.length && (
+                <button disabled={protectedLayer} onClick={() => editScreenLayout(board, frame.id, 'reset')}>
+                  <RotateCcw /> Reset layout ({layoutChanges.length})
+                </button>
+              )}
+            </>
+          )}
+          {s.layoutLink && fields.length > 0 && !locked && (
+            <div className="pr-layout-overrides" role="group" aria-label="Local layout changes">
+              <small>Reset a field to follow the design</small>
+              <div>
+                {fields.map((field) => (
+                  <button
+                    key={field}
+                    disabled={protectedLayer}
+                    aria-label={'Reset ' + fieldLabel[field] + ' to design'}
+                    onClick={() => editScreenLayout(board, frame.id, 'reset', { layer: s.id, field })}
+                  >
+                    <RotateCcw />
+                    {fieldLabel[field]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {s === frame && !locked && (
             <>
               <button
@@ -282,7 +332,7 @@ export function Inspector({
               <small>
                 {protectedLayer
                   ? 'Show and unlock all linked layers to reset or detach.'
-                  : 'Applies to this screen. Text, note colors and links stay in place.'}
+                  : 'Reset appearance keeps the layout. Detaching stops both links.'}
               </small>
             </>
           )}

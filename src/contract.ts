@@ -1,3 +1,4 @@
+import { frameLayout } from './frame-layout.js';
 import type { BoardTable } from './canvas-table.js';
 type Source = {
   getMap(name: string): {
@@ -203,6 +204,12 @@ function validStorySlot(slot: StorySlot, kind: Kind) {
   }
 }
 
+export const layoutFields = ['x', 'y', 'width', 'height', 'angle'] as const;
+export type LayoutLink = Partial<Record<(typeof layoutFields)[number], number>> & {
+  /** Number of extra branch buttons below this one. */
+  above?: number;
+};
+
 export type Shape = {
   assignment?: Assignment;
   condition?: Condition;
@@ -310,6 +317,8 @@ export type Shape = {
   hidden?: boolean;
   instanceOf?: string;
   overrides?: string[];
+  /** Local layout overrides. Missing fields follow the original layer. */
+  layoutLink?: LayoutLink;
 };
 export type VariantSet = { id: string; name: string; axes: string[]; kind: Kind };
 const variantLabel = (v: unknown) =>
@@ -431,7 +440,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides'.split(
+  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink'.split(
     ' ',
   ),
 );
@@ -722,6 +731,17 @@ export function validate(data: DocumentData) {
         (s.kind === 'wire' || s.kind === 'comment' || !validInteraction(s.interaction))) ||
       (s.hidden !== undefined && typeof s.hidden !== 'boolean') ||
       (s.instanceOf !== undefined && !key(s.instanceOf)) ||
+      (s.layoutLink !== undefined &&
+        (!s.instanceOf ||
+          !s.layoutLink ||
+          typeof s.layoutLink !== 'object' ||
+          Array.isArray(s.layoutLink) ||
+          Object.entries(s.layoutLink).some(([k, v]) => {
+            if (!number(v)) return true;
+            if (k === 'above') return s.kind !== 'button' || !Number.isInteger(v) || v < 1 || v > 11;
+            if (k === 'width' || k === 'height') return v <= 0;
+            return k !== 'x' && k !== 'y' && k !== 'angle';
+          }))) ||
       (s.overrides !== undefined &&
         (!Array.isArray(s.overrides) || !s.overrides.every((k) => inherited.includes(k)))) ||
       seen.has(s.id) ||
@@ -1152,6 +1172,7 @@ function projectMaps(
     }
     if (deleted(s.instanceOf)) {
       delete s.instanceOf;
+      delete s.layoutLink;
       delete s.overrides;
       repaired = true;
     }
@@ -1233,7 +1254,46 @@ function projectMaps(
       s[field] = scopedColor(frameColorMode(s, sources), master.style);
     }
   }
+  if (data.shapes.some((s) => s.layoutLink)) {
+    const sources = layoutSources(data.shapes);
+    for (const s of data.shapes) {
+      if (!s.layoutLink || !s.instanceOf) continue;
+      const original = sources.get(s.instanceOf);
+      if (!original) continue;
+      const link = s.layoutLink;
+      for (const field of linkedLayoutFields(s)) {
+        const value =
+          link[field] ??
+          (field === 'y' && link.above
+            ? original.y - link.above * ((link.height ?? original.height) + 10)
+            : original[field]);
+        if (number(value) && ((field !== 'width' && field !== 'height') || value > 0)) s[field] = value;
+      }
+    }
+  }
   return data;
+}
+
+/** Root frames keep their canvas placement. Path vertices are local artwork. */
+export function linkedLayoutFields(s: Shape) {
+  if (!s.parent && s.kind === 'frame') return ['width', 'height'] as const;
+  if (s.points || s.contours) return ['x', 'y', 'angle'] as const;
+  return layoutFields;
+}
+
+/** Resolve auto layout once before reading parent-relative layer coordinates. */
+export function layoutSources(items: Shape[]) {
+  const resolved = items.some((s) => s.kind === 'frame' && s.layout && s.layout !== 'free')
+    ? projectFrames(items)
+    : undefined;
+  const byId = new Map((resolved ?? items).map((s) => [s.id, s]));
+  if (!resolved) return byId;
+  const result = new Map(byId);
+  for (const item of resolved) {
+    const parent = item.parent && byId.get(item.parent);
+    if (parent) result.set(item.id, { ...item, x: item.x - parent.x, y: item.y - parent.y });
+  }
+  return result;
 }
 
 export const inherited: string[] = [
@@ -1727,6 +1787,7 @@ export function reviewDocument(data: DocumentData): DocumentData {
       ...portableLinks(s, (id) => (hidden.has(id) ? undefined : id)),
       instanceOf: undefined,
       overrides: undefined,
+      layoutLink: undefined,
       style: undefined,
       colorMode: undefined,
       textStyle: undefined,
@@ -1747,4 +1808,73 @@ export function reviewDocument(data: DocumentData): DocumentData {
     name: 'Value ' + (i + 1),
   }));
   return { version, title, grid, paper, pages, shapes, ...(variables && { variables }) };
+}
+
+// The editor and the storage projection use the same frame measurements.
+export function projectFrames(shapes: Shape[]) {
+  const frames = new Map(shapes.filter((s) => s.kind === 'frame').map((s) => [s.id, s]));
+  const groups = new Map<string, Shape[]>();
+  for (const s of shapes) {
+    if (!s.parent) continue;
+    const f = frames.get(s.parent);
+    if (!f) continue;
+    if (!groups.has(f.id)) groups.set(f.id, []);
+    groups.get(f.id)!.push(s);
+  }
+  const placements = new Map<string, Shape>();
+  const ordered = [...frames.values()].sort(
+    (a, b) => ancestors(a, frames).length - ancestors(b, frames).length,
+  );
+  // Measure from the innermost frames out, then assign space from their
+  // parents down. Only wrapping grids can couple width to intrinsic height.
+  const measured = new Map<string, Shape>();
+  const sized = (s: Shape) => measured.get(s.id) ?? s;
+  const hugging = ordered
+    .filter((f) => f.layout && f.layout !== 'free' && (f.sizingX === 'hug' || f.sizingY === 'hug'))
+    .reverse();
+  function measure() {
+    for (const raw of hugging) {
+      const children = groups.get(raw.id);
+      if (!children) continue;
+      const frame = placements.get(raw.id) ?? raw;
+      const { width, height, placed } = frameLayout(frame, children.map(sized));
+      if (!placed.size) continue;
+      measured.set(raw.id, {
+        ...raw,
+        width: raw.sizingX === 'hug' ? width : raw.width,
+        height: raw.sizingY === 'hug' ? height : raw.height,
+      });
+    }
+  }
+  function place() {
+    placements.clear();
+    for (const raw of ordered) {
+      const f = placements.get(raw.id) ?? sized(raw);
+      if (f !== raw) placements.set(raw.id, f);
+      const children = groups.get(raw.id);
+      if (!children) continue;
+      const items = measured.size ? children.map(sized) : children;
+      if (!f.layout || f.layout === 'free') {
+        for (const s of items) placements.set(s.id, { ...s, x: f.x + s.x, y: f.y + s.y });
+      } else {
+        const result = frameLayout(f, items);
+        for (const [key, value] of result.placed) placements.set(key, value);
+      }
+    }
+  }
+  measure();
+  place();
+  if (
+    hugging.some(
+      (f) =>
+        f.layout === 'grid' &&
+        f.sizingY === 'hug' &&
+        f.sizingX !== 'hug' &&
+        (placements.get(f.id)?.width ?? f.width) !== f.width,
+    )
+  ) {
+    measure();
+    place();
+  }
+  return shapes.map((s) => placements.get(s.id) ?? s);
 }

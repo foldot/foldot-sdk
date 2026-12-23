@@ -2,7 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board, shape, wire, fromGraph, toGraph, type Shape } from '../src/model';
 import { prototypeFromNotes, reviewPrototype } from '../src/storyboard';
-import { screenDesign, linkedScreenDesign, editScreenAppearance } from '../src/screen-design';
+import {
+  screenDesign,
+  linkedScreenDesign,
+  editScreenLayout,
+  editScreenAppearance,
+} from '../src/screen-design';
 import { projectScene } from '../src/projection';
 import { prototypeFlow, presentationDocument } from '../src/presentation';
 import { copyFragment, pasteFragment } from '../src/fragment';
@@ -273,9 +278,9 @@ test('screen design respects the custom headline size, existing navigation and a
   board.destroy();
 });
 
-function linkedSample() {
+function linkedSample(layout = false) {
   const data = sample();
-  const linked = { ...data.design, linked: true };
+  const linked = { ...data.design, linked: true, ...(layout && { followLayout: true }) };
   const screens = prototypeFromNotes(data.notes.slice(0, 3), data.items, linked);
   data.board.edit(screens);
   const frames = top(screens);
@@ -462,4 +467,189 @@ test('linked appearance merges a concurrent override with a source change and do
   assert.equal(find(local).size, 22);
   board.destroy();
   peer.destroy();
+});
+
+test('linked layout follows relative geometry across pages, keeps root placement and resets individual fields', () => {
+  const { board, frame, frames, title, notes, find, layer, linked } = linkedSample(true);
+  const f = frames[0],
+    local = layer(0, title);
+  assert.deepEqual(linkedScreenDesign(board.get().shapes, f.id), linked);
+  const position = [f.x, f.y];
+  board.update(local.id, { x: 92, height: 53, size: 35 });
+  board.update(title.id, { x: 72, y: 151, width: 241, height: 65, angle: 0.18 });
+  board.update(frame.id, { x: 714, y: 278, width: 415, height: 570 });
+  assert.deepEqual([find(f.id).x, find(f.id).y], position);
+  assert.deepEqual([find(f.id).width, find(f.id).height], [415, 570]);
+  const copy = find(local.id);
+  assert.deepEqual([copy.x, copy.y, copy.width, copy.height, copy.angle], [92, 151, 241, 53, 0.18]);
+  assert.deepEqual(copy.layoutLink, { x: 92, height: 53 });
+  assert.equal(copy.size, 35);
+  assert.equal(copy.text, notes[0].text);
+  assert.equal(layer(1, title).x, 72);
+  const before = board.graph();
+  assert.equal(editScreenLayout(board, f.id, 'reset', { layer: local.id, field: 'x' }), 1);
+  assert.equal(find(local.id).x, 72);
+  assert.equal(find(local.id).height, 53);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.equal(editScreenLayout(board, f.id, 'reset'), 1);
+  assert.deepEqual(find(local.id).layoutLink, {});
+  assert.equal(find(local.id).size, 35);
+  assert.equal(find(local.id).height, 65);
+  board.update(title.id, { y: 172 });
+  assert.equal(find(local.id).y, 172);
+  board.undo();
+  assert.equal(find(local.id).y, 151);
+  board.redo();
+  assert.equal(find(local.id).y, 172);
+  const saved = new Board(board.graph());
+  assert.deepEqual(saved.graph(), board.graph());
+  saved.destroy();
+  board.destroy();
+});
+test('linked layout preserves pre-existing differences and freezes geometry independently of appearance', () => {
+  const { board, frames, title, layer, find } = linkedSample();
+  const f = frames[0],
+    local = layer(0, title);
+  board.update(local.id, { x: 18, width: 190 });
+  assert.ok(editScreenLayout(board, f.id, 'link') > 0);
+  assert.deepEqual(find(local.id).layoutLink, { x: 18, width: 190 });
+  board.update(title.id, { x: 86, y: 110, width: 240, ink: '#256bb2' });
+  assert.equal(find(local.id).x, 18);
+  assert.equal(find(local.id).y, 110);
+  assert.equal(layer(1, title).y, title.y);
+  const before = board.graph();
+  editScreenLayout(board, f.id, 'freeze');
+  assert.equal(find(local.id).layoutLink, undefined);
+  assert.equal(find(local.id).y, 110);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  board.update(title.id, { y: 177, ink: '#ff3344' });
+  assert.equal(find(local.id).y, 110);
+  assert.equal(find(local.id).ink, '#ff3344');
+  assert.ok(editScreenLayout(board, f.id, 'link') > 0);
+  assert.equal(find(local.id).y, 110);
+  editScreenLayout(board, f.id, 'reset');
+  assert.equal(find(local.id).y, 177);
+  editScreenAppearance(board, f.id, 'detach');
+  assert.equal(find(local.id).instanceOf, undefined);
+  assert.equal(find(local.id).layoutLink, undefined);
+  assert.equal(find(local.id).y, 177);
+  board.destroy();
+});
+test('linked layout merges independent coordinates on two clients with a source resize on a third', () => {
+  const { board, frames, title, layer, find } = linkedSample(true);
+  const local = layer(0, title).id;
+  const second = new Board(board.snapshot()),
+    third = new Board(board.snapshot());
+  board.update(local, { x: 57 });
+  second.update(local, { y: 109 });
+  third.update(title.id, { x: 68, y: 114, width: 216 });
+  board.merge(second.snapshot());
+  board.merge(third.snapshot());
+  second.merge(board.snapshot());
+  third.merge(board.snapshot());
+  assert.deepEqual(board.graph(), second.graph());
+  assert.deepEqual(board.graph(), third.graph());
+  assert.deepEqual([find(local).x, find(local).y, find(local).width], [57, 109, 216]);
+  board.undo();
+  assert.deepEqual([find(local).x, find(local).y, find(local).width], [68, 109, 216]);
+  board.redo();
+  assert.equal(find(local).x, 57);
+  const peer = new Board(board.snapshot());
+  editScreenLayout(peer, frames[0].id, 'reset', { layer: local, field: 'x' });
+  board.update(local, { angle: 0.1 });
+  board.merge(peer.snapshot());
+  peer.merge(board.snapshot());
+  assert.deepEqual(peer.graph(), board.graph());
+  assert.deepEqual(find(local).layoutLink, { y: 109, angle: 0.1 });
+  board.destroy();
+  second.destroy();
+  third.destroy();
+  peer.destroy();
+});
+test('linked layout resolves nested auto layout and preserves separate branch button positions', () => {
+  const { board, items, frame, notes, design, title, button, small, sun } = sample();
+  const edges = [wire(notes[0], notes[1]), wire(notes[0], notes[2])];
+  const screens = prototypeFromNotes(notes, [...items, ...edges], {
+    ...design,
+    linked: true,
+    followLayout: true,
+  });
+  board.edit([...edges, ...screens]);
+  const entry = screens[0];
+  const get = () => board.get().shapes;
+  const buttons = () =>
+    get()
+      .filter((s) => s.parent === entry.id && s.kind === 'button')
+      .sort((a, b) => a.y - b.y);
+  board.update(button.id, { height: 41, y: 450 });
+  assert.deepEqual(
+    buttons().map((s) => s.y),
+    [399, 450],
+  );
+  assert.equal(reviewPrototype(board, entry.id).count, 0);
+  board.update(small.id, { layout: 'vertical', padding: 12 });
+  const child = () => get().find((s) => s.instanceOf === sun.id)!;
+  assert.equal(child().x, 12);
+  assert.equal(child().y, 12);
+  board.update(small.id, { padding: 18 });
+  assert.equal(child().x, 18);
+  assert.equal(child().y, 18);
+  board.update(child().id, { x: 27 });
+  board.update(small.id, { padding: 8 });
+  assert.equal(child().x, 27);
+  assert.equal(child().y, 8);
+  board.update(frame.id, { x: 15 });
+  assert.equal(child().x, 27);
+  const saved = board.graph();
+  const copy = new Board(board.snapshot());
+  assert.deepEqual(copy.graph(), saved);
+  copy.destroy();
+  board.destroy();
+});
+test('linked layout strips authoring data for review, clipboard and playback and preserves it on page duplication', () => {
+  const { board, frames, title, layer, find } = linkedSample(true);
+  const id = layer(0, title).id;
+  board.update(title.id, { x: 71 });
+  board.update(id, { width: 234 });
+  const playback = presentationDocument(board.get(), 'first', frames[0].id, 'flow');
+  assert.doesNotMatch(JSON.stringify(toGraph(playback.data)), /layoutLink|instanceOf|storySlot/);
+  assert.equal(playback.data.shapes.find((s) => s.kind === 'text' && s.text === 'Find a trail')?.x, 71);
+  const pasted = pasteFragment(copyFragment(board.get().shapes, [frames[0].id]));
+  assert.ok(pasted.every((s) => !s.instanceOf && !s.layoutLink));
+  const page = duplicatePage(board, 'first');
+  assert.equal(
+    board.query({ page: page.id }).filter((s) => s.layoutLink && s.instanceOf === title.id).length,
+    3,
+  );
+  const old = board.graph();
+  deletePage(board, 'source');
+  assert.equal(find(id).x, 71);
+  assert.equal(find(id).width, 234);
+  assert.equal(find(id).layoutLink, undefined);
+  board.undo();
+  assert.deepEqual(board.graph(), old);
+  board.destroy();
+});
+
+test('linked layout survives a design detach racing with a peer adjusting one field', () => {
+  const { board, frames, layer, title } = linkedSample(true);
+  const second = new Board(board.snapshot());
+  const id = layer(0, title).id;
+  editScreenAppearance(board, frames[0].id, 'detach');
+  second.update(id, { y: 333 });
+  board.merge(second.snapshot());
+  second.merge(board.snapshot());
+  assert.deepEqual(board.graph(), second.graph());
+  const saved = board.get().shapes.find((s) => s.id === id)!;
+  assert.equal(saved.instanceOf, undefined);
+  assert.equal(saved.layoutLink, undefined);
+  const restored = new Board(board.snapshot());
+  assert.deepEqual(restored.graph(), board.graph());
+  restored.destroy();
+  second.destroy();
+  board.destroy();
 });

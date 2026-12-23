@@ -48,6 +48,7 @@ export function copyFragment(
         variantValues: undefined,
         ...portableLinks(s, inside),
         instanceOf: master,
+        layoutLink: master ? s.layoutLink : undefined,
         overrides,
       },
     ];

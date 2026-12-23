@@ -61,7 +61,7 @@ const guides = [
       'Select one note and open Properties → Use frame design. Choose 2–12 unlocked, ungrouped notes outside frames on the same page. Or select them together and press Shift H.',
       'Choose a frame, title and button. Optionally map the step number and note color. Check each preview, then choose Create screens.',
     ],
-    tip: 'Choose Link appearance to follow style changes. Click a screen title and open Properties to reset local styles, detach that screen or go to its design. Text and positions stay local.',
+    tip: 'Choose Link appearance for styles. Add Follow layout for size and position. Click a screen title to reset its layout in Properties or select a layer and reset just one field. Text stays local.',
   },
   {
     title: 'Update and play a prototype',
