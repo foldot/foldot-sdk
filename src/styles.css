@@ -6777,3 +6777,169 @@
     }
   }
 }
+
+.pr-root dialog.pr-connected {
+  width: min(660px, calc(100vw - 24px), calc(100cqw - 24px));
+}
+.pr-root dialog.pr-connected[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+}
+.pr-connected .pr-step-body {
+  grid-template-columns: minmax(164px, 0.8fr) minmax(0, 1.65fr);
+  align-items: start;
+  gap: var(--fd-space-3) var(--fd-panel-padding);
+}
+.pr-connected .pr-connection-scopes,
+.pr-connected .pr-connected-result,
+.pr-connected .pr-connected-summary {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: var(--fd-space-2);
+}
+.pr-connected .pr-connection-scopes {
+  gap: var(--fd-space-1);
+}
+.pr-root .pr-connected .pr-connection-scopes button {
+  justify-content: flex-start;
+  height: var(--fd-tool-size);
+  font: var(--fd-type-control);
+}
+.pr-connected .pr-step-picture {
+  height: clamp(128px, 24dvh, 208px);
+  padding: var(--fd-space-2);
+}
+.pr-connected .pr-step-picture p {
+  text-align: center;
+}
+.pr-connected .pr-connected-summary {
+  gap: var(--fd-space-1);
+  font: var(--fd-type-control);
+  font-variant-numeric: tabular-nums;
+}
+.pr-root .pr-connected .pr-connected-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--fd-space-2);
+  min-height: var(--fd-field-size);
+  cursor: pointer;
+}
+.pr-connected .pr-connected-zoom input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--fd-ui-active);
+}
+.pr-connected .pr-connected-zoom svg {
+  width: 16px;
+  height: 16px;
+}
+.pr-connected .pr-connected-note {
+  align-self: center;
+}
+.pr-root .pr-connected footer {
+  gap: var(--fd-space-2);
+}
+@container (max-width: 580px) {
+  .pr-root .pr-connected .pr-step-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--fd-space-2);
+    padding-inline: var(--fd-panel-padding);
+  }
+  .pr-connected .pr-connection-scopes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pr-root .pr-connected .pr-connection-scopes button {
+    justify-content: center;
+    padding: 0 var(--fd-space-1);
+    white-space: normal;
+    gap: var(--fd-space-1);
+  }
+  .pr-connected .pr-connection-scopes button:last-child {
+    grid-column: 1/-1;
+  }
+  .pr-root .pr-connected :is(header, footer) {
+    padding: 8px 12px;
+  }
+  .pr-root .pr-connected footer button {
+    padding-inline: 8px;
+  }
+  .pr-connected .pr-step-picture {
+    height: 112px;
+  }
+}
+@media (max-height: 640px) {
+  .pr-root .pr-connected .pr-step-body {
+    padding: 0 12px 8px;
+    gap: 8px 12px;
+  }
+  .pr-root .pr-connected :is(header, footer) {
+    padding-block: 4px;
+  }
+  .pr-root .pr-connected .pr-step-picture {
+    height: 88px;
+  }
+}
+
+.pr-root .pr-connected .pr-connected-zoom:has(input:focus-visible) {
+  outline: 2px solid var(--fd-ui-keyboard);
+  outline-offset: 2px;
+  border-radius: var(--fd-radius-control);
+}
+.pr-root .pr-connected .pr-connected-zoom input:focus-visible {
+  outline: none;
+}
+.pr-root .pr-connected .pr-connection-scopes button[aria-pressed='true'] {
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+  font-weight: 600;
+}
+@media (max-height: 640px) {
+  .pr-root .pr-connected :is(.pr-connected-result, .pr-connected-summary, .pr-step-name) {
+    gap: 4px;
+  }
+  .pr-root .pr-connected .pr-step-body {
+    padding-block: 0 8px;
+    row-gap: 4px;
+  }
+  .pr-connected .pr-connected-note {
+    font: var(--fd-type-label);
+  }
+}
+@media (max-height: 480px) {
+  @container (min-width:581px) {
+    .pr-root dialog.pr-connected {
+      width: min(812px, calc(100cqw - 24px));
+    }
+    .pr-connected .pr-connection-scopes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pr-root .pr-connected .pr-step-body {
+      grid-template-columns: minmax(260px, 1fr) minmax(0, 1.3fr);
+      grid-template-areas: 'kinds result' 'zoom result' 'info result';
+      grid-template-rows: auto auto 1fr;
+    }
+    .pr-connected .pr-connection-scopes {
+      grid-area: kinds;
+    }
+    .pr-connected .pr-connection-scopes button:last-child {
+      grid-column: 1/-1;
+    }
+    .pr-root .pr-connected .pr-connection-scopes button {
+      justify-content: center;
+      padding-inline: 4px;
+      gap: 4px;
+    }
+    .pr-connected .pr-connected-result {
+      grid-area: result;
+    }
+    .pr-connected .pr-connected-zoom {
+      grid-area: zoom;
+    }
+    .pr-connected .pr-connected-note {
+      grid-area: info;
+    }
+  }
+}

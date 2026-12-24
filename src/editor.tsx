@@ -2,6 +2,9 @@ import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind } from './change-shape';
 import { isDiagramKind as diagramShape } from './contract';
 import { StepDialog } from './step-dialog';
+import { ConnectedDialog, connectionScopes } from './connected-dialog';
+import { connectedSelection, type ConnectedSelection, type ConnectionScope } from './connected-selection';
+import { Network as ConnectedIcon } from 'lucide-react';
 import { FlowDialog } from './flow-dialog';
 import { connectorFlowCandidates, planConnectorFlow, type FlowInsertion } from './insert-flow';
 import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
@@ -1767,6 +1770,101 @@ export function Foldot({
   }
   const [story, reviewStory] = useState<string>();
   const [designNotes, setDesignNotes] = useState<{ ids: string[]; connected?: boolean }>();
+  const [tracing, trace] = useState<{ seeds: string[]; scope: ConnectionScope }>();
+  const traceSeeds = useMemo(() => {
+    if (ed || play || drawing || port || temp.length || marquee || addingWires) return [];
+    if (activeWire) {
+      const from = ids.get(activeWire.from!),
+        to = ids.get(activeWire.to!);
+      return from && to && prototypeSource(from, ids) && prototypeSource(to, ids) ? [from.id, to.id] : [];
+    }
+    if (!picked.length || !picked.every((s) => prototypeSource(s, ids))) return [];
+    return wires.some(
+      (w) => !w.locked && routes.has(w.id) && (selection.has(w.from!) || selection.has(w.to!)),
+    )
+      ? picked.map((s) => s.id)
+      : [];
+  }, [
+    picked,
+    selection,
+    wires,
+    routes,
+    ed,
+    play,
+    drawing,
+    port,
+    temp,
+    marquee,
+    activeWire,
+    addingWires,
+    ids,
+  ]);
+  const canTrace = traceSeeds.length > 0;
+  const traceTrigger = useRef<HTMLElement | null>(null);
+  function closeTrace() {
+    flushSync(() => trace(undefined));
+    const el = traceTrigger.current;
+    (el?.isConnected ? el : root.current)?.focus({ preventScroll: true });
+  }
+  function openTrace(scope: ConnectionScope = 'all') {
+    if (!canTrace) return;
+    traceTrigger.current =
+      root.current?.querySelector<HTMLButtonElement>('[aria-label="Select connected"]') ?? null;
+    context(undefined);
+    panelTo('');
+    trace({ seeds: traceSeeds, scope });
+  }
+  function applyTrace(found: ConnectedSelection, lines = false, zoomTo = false) {
+    trace(undefined);
+    panelTo('');
+    context(undefined);
+    if (!found.wires.length) {
+      tell('No other steps in this direction.');
+      root.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (lines) selectWires(found.wires);
+    else {
+      mode('select');
+      select(found.ids);
+    }
+    if (zoomTo) {
+      follow(undefined);
+      const links = new Set(found.wires);
+      fit(
+        found.ids.map((id) => ids.get(id)!),
+        viewportSize(),
+        false,
+        bendBounds(new Map([...routes].filter(([id]) => links.has(id)))),
+      );
+    }
+    root.current?.focus({ preventScroll: true });
+  }
+  function traceNow(scope: ConnectionScope) {
+    if (!canTrace) return;
+    if (scope === 'between' && traceSeeds.length !== 2) {
+      if (traceSeeds.length === 1) openTrace(scope);
+      else tell('Select one or two steps to find a path.');
+      return;
+    }
+    const result = connectedSelection(all.shapes, traceSeeds, scope);
+    if (!result.wires.length && scope === 'between') {
+      openTrace(scope);
+      return;
+    }
+    applyTrace(result);
+  }
+  const traceActions: QuickAction[] = canTrace
+    ? [
+        { label: 'Select connected', hint: 'Alt Shift R', run: () => openTrace() },
+        ...connectionScopes.map((item) => ({
+          label: 'Select ' + item.label.toLowerCase(),
+          hint: 'Alt Shift ' + item.key,
+          disabled: item.id === 'between' && traceSeeds.length > 2,
+          run: () => traceNow(item.id),
+        })),
+      ]
+    : [];
   const flowStart =
     only &&
     prototypeSource(only, ids) &&
@@ -3287,6 +3385,17 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (canTrace && !drag.current && !menu && !mod && e.altKey && e.shiftKey) {
+        const option = connectionScopes.find((x) => 'Key' + x.key === e.code);
+        if (option || e.code === 'KeyR') {
+          e.preventDefault();
+          if (!e.repeat) {
+            if (option) traceNow(option.id);
+            else openTrace();
+          }
+          return;
+        }
+      }
       if (
         !play &&
         !menu &&
@@ -5264,6 +5373,17 @@ export function Foldot({
             open={() => openInsertStep(true)}
           />
         )}
+      {tracing && (
+        <ConnectedDialog
+          board={board}
+          seeds={tracing.seeds}
+          initial={tracing.scope}
+          world={ids}
+          routes={routes}
+          close={closeTrace}
+          apply={applyTrace}
+        />
+      )}
       {joinFlow && (
         <FlowDialog
           board={board}
@@ -5379,6 +5499,11 @@ export function Foldot({
             <div className="pr-route-alert" role="status">
               No clear route. Move a shape or add a waypoint.
             </div>
+          )}
+          {activeWire && canTrace && (
+            <Btn label="Select connected" run={() => openTrace()}>
+              <ConnectedIcon />
+            </Btn>
           )}
           {activeWire && !addingWires && (
             <button
@@ -5589,6 +5714,7 @@ export function Foldot({
                 ]
               : []),
             { label: 'Fit text to shape', hint: 'Alt Shift F', disabled: !canFitText, run: toggleFitText },
+            ...traceActions,
             { label: 'Change shape', hint: 'Alt Shift S', disabled: !canChange, run: openChange },
             { label: 'Connect to new shape', hint: 'Alt Shift N', disabled: !stepSource, run: nextStep },
             { label: 'Help Center', hint: '?', run: toggle('guide') },
@@ -6486,6 +6612,11 @@ export function Foldot({
                 <Route />
               </Btn>
             )}
+            {canTrace && (
+              <Btn label="Select connected" run={() => openTrace()}>
+                <ConnectedIcon />
+              </Btn>
+            )}
             {canFitText && (
               <Btn label="Fit text to shape" run={toggleFitText} active={fitting}>
                 <LetterText />
@@ -7125,6 +7256,11 @@ export function Foldot({
                     {canFitText && (
                       <Action run={toggleFitText} hint="Alt Shift F" checked={fitting}>
                         Fit text to shape
+                      </Action>
+                    )}
+                    {canTrace && (
+                      <Action hint="Alt Shift R" run={() => openTrace()}>
+                        Select connected
                       </Action>
                     )}
                     {canChange && (

@@ -209,6 +209,24 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 按连接关系选择
+
+构建 SDK 后运行 `node examples/parcel-paths.mjs --zh > parcel-paths.foldot`，可生成带分叉、汇合和额外开票支线的[中文示例](examples/parcel-paths.mjs)。
+
+~~~ts
+import { connectedSelection, type Board, type EditorHandle } from '@foldot/react'
+
+export function highlightDelivery(board: Board, editor: EditorHandle) {
+  const result = connectedSelection(board.query(), ['order', 'reader'], 'between')
+  if (result.wires.length) editor.selectWires(result.wires)
+  return result.distance
+}
+~~~
+
+`connectedSelection` 读取快照，返回步骤 ID、连线 ID 和可选的最短连接数，不写入画板。可用 `editor.select(ids)` 选择步骤，或用 `editor.selectWires(wires)` 只选择命中的连线。画板变化后重新查询。
+
+默认 `all` 选择整个连通区域。`upstream` 和 `downstream` 按连线存储方向查找上游、下游，`neighbors` 只走一条线。`between` 需要两个不同步骤，不区分方向，两次广度优先遍历可找出所有同样短的路径和并行连线。无路径时返回空结果。同页可编辑画框中的便签和图形可参与。跳过隐藏、锁定、编组和原型生成图层，忽略隐藏或锁定连线及直接原型跳转。结果按图层顺序返回。
+
 ## 接入独立流程
 
 构建 SDK 后运行 `node examples/dispatch-review.mjs --zh > dispatch-review.foldot`，加上 `--joined` 可直接接入两条寄送分支。[示例源码](examples/dispatch-review.mjs)

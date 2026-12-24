@@ -209,6 +209,24 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Select connected steps
+
+Build the SDK, then run `node examples/parcel-paths.mjs > parcel-paths.foldot`. The [sample](examples/parcel-paths.mjs) includes a branch that does not lead to the reader.
+
+~~~ts
+import { connectedSelection, type Board, type EditorHandle } from '@foldot/react'
+
+export function highlightDelivery(board: Board, editor: EditorHandle) {
+  const result = connectedSelection(board.query(), ['order', 'reader'], 'between')
+  if (result.wires.length) editor.selectWires(result.wires)
+  return result.distance
+}
+~~~
+
+`connectedSelection` reads a snapshot and returns step IDs, wire IDs and an optional hop distance. It never writes to the document. Use `editor.select(ids)` for the step set or `editor.selectWires(wires)` for just the connector set. Run the query again after the board changes.
+
+The default scope is `all`. Use `upstream`, `downstream` or `neighbors` for one or more seeds. Only the two directional scopes follow arrow direction. The `between` scope requires two distinct steps and keeps the union of all equally short paths in either direction, including parallel wires. It returns an empty result if no path exists. The search uses two breadth-first traversals without enumerating every possible route. Notes and diagram shapes in editable frames are eligible. Grouped, locked and hidden steps, generated screen layers, hidden or locked connectors, and direct prototype actions are excluded. Results follow layer order.
+
 ### Join independent flows
 
 After building the SDK run `node examples/dispatch-review.mjs > dispatch-review.foldot`. Add `--joined` to connect both delivery options. [Example source](examples/dispatch-review.mjs)

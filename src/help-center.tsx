@@ -44,9 +44,10 @@ const guides = [
     title: 'Arrange a selection',
     icon: BoxSelect,
     summary: 'Select, group and position layers.',
-    keywords: 'move align zoom resize lock frame nudge',
+    keywords:
+      'move align zoom resize lock frame nudge select connected upstream downstream neighbors shortest paths entire flow',
     steps: [
-      'Press V to select. Drag around several objects or Shift-click each one. Press Shift 2 to zoom to the selection.',
+      'Press V to select. Drag around several objects or Shift-click each one. Select a connected step and press Alt Shift R to preview the entire flow, one direction, direct neighbors or shortest paths. Choose steps or connectors. Shift 2 zooms to the selection.',
       'Use the arrow keys to move by one unit. Hold Shift to move by ten. Press Ctrl G to move the selection as a group.',
       'Press Ctrl Shift G to ungroup. Use Shift 1 to fit everything on screen.',
     ],
@@ -112,14 +113,22 @@ export function HelpCenter({
   const input = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const previous = useRef<number | undefined>(undefined);
-  const words = normalizeHelp(query.trim()).split(/\s+/);
+  const phrase = normalizeHelp(query.trim()).replace(/\s+/gu, ' ');
+  const words = phrase.split(' ');
+  // Keep the original reading order within each rank. An exact expression
+  // should beat a guide that happens to contain the words in different steps.
   const results =
     query.trim().length === 1 && matches.length
       ? []
-      : guides.filter((g) => {
-          const content = normalizeHelp([g.title, g.summary, g.keywords, ...g.steps, g.tip].join(' '));
-          return words.every((word) => content.includes(word));
-        });
+      : guides
+          .flatMap((guide) => {
+            const headline = normalizeHelp(guide.title + ' ' + guide.summary);
+            const content = normalizeHelp([headline, guide.keywords, ...guide.steps, guide.tip].join(' '));
+            if (!words.every((word) => content.includes(word))) return [];
+            return [{ guide, rank: headline.includes(phrase) ? 0 : content.includes(phrase) ? 1 : 2 }];
+          })
+          .sort((a, b) => a.rank - b.rank)
+          .map((item) => item.guide);
   const count = (n: number, name: string) => n + ' ' + name + (n === 1 ? '' : 's');
   useLayoutEffect(() => {
     if (guide) back.current?.focus();

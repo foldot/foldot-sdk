@@ -120,3 +120,4 @@ export {
   type FlowCandidate,
   type FlowInsertion,
 } from './insert-flow';
+export { connectedSelection, type ConnectedSelection, type ConnectionScope } from './connected-selection';
