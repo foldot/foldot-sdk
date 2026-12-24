@@ -1,4 +1,5 @@
-import { Grid3X3 } from 'lucide-react';
+import { SequenceDialog } from './sequence-dialog';
+import { Grid3X3, ListOrdered } from 'lucide-react';
 import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind } from './change-shape';
 import { isDiagramKind as diagramShape } from './contract';
@@ -2064,6 +2065,25 @@ export function Foldot({
     context(undefined);
     setDesignNotes({ ids: [flowStart.id], connected: true });
   }
+  const [sequence, setSequence] = useState<string[]>();
+  const sequenceTrigger = useRef<HTMLElement | null>(null);
+  const canSequence =
+    !locked &&
+    !ed &&
+    !play &&
+    !drawing &&
+    !port &&
+    !temp.length &&
+    !marquee &&
+    selected.length === picked.length &&
+    canPrototype(picked, ids);
+  function openSequence() {
+    if (!canSequence) return;
+    sequenceTrigger.current = root.current?.querySelector('button[aria-label="Connect in order"]') ?? null;
+    context(undefined);
+    panelTo('');
+    setSequence([...selected]);
+  }
   const canDesign = only ? prototypeSource(only, ids) : canPrototype(picked, ids);
   function openDesign() {
     if (!canDesign) return;
@@ -3682,6 +3702,11 @@ export function Foldot({
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyG' && canAdjustSpacing) {
         e.preventDefault();
         focusSpacing();
+        return;
+      }
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyI' && canSequence) {
+        e.preventDefault();
+        if (!e.repeat) openSequence();
         return;
       }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyA' && canLayout) {
@@ -5737,6 +5762,26 @@ export function Foldot({
             open={() => openInsertStep(true)}
           />
         )}
+      {sequence && (
+        <SequenceDialog
+          theme={theme}
+          board={board}
+          seeds={sequence}
+          rule={connectionRule}
+          close={() => {
+            flushSync(() => setSequence(undefined));
+            const el = sequenceTrigger.current;
+            (el?.isConnected ? el : root.current)?.focus({ preventScroll: true });
+          }}
+          applied={(ids, preview) => {
+            setSequence(undefined);
+            mode('select');
+            select(preview ? [ids[0]] : ids);
+            if (preview) setDesignNotes({ ids: [ids[0]], connected: true });
+            else requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+          }}
+        />
+      )}
       {arranging && (
         <ArrangeDialog
           board={board}
@@ -6100,6 +6145,7 @@ export function Foldot({
                 ]
               : []),
             { label: 'Fit text to shape', hint: 'Alt Shift F', disabled: !canFitText, run: toggleFitText },
+            { label: 'Connect in order', hint: 'Alt Shift I', disabled: !canSequence, run: openSequence },
             { label: 'Arrange flow', hint: 'Alt Shift A', disabled: !canLayout, run: openLayout },
             ...(canReorder ? [{ label: 'Reorder selection', hint: 'Alt Shift O', run: openOrder }] : []),
             ...(canAdjustSpacing
@@ -7022,6 +7068,11 @@ export function Foldot({
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
               <Settings2 />
             </Btn>
+            {canSequence && (
+              <Btn label="Connect in order" run={openSequence}>
+                <ListOrdered />
+              </Btn>
+            )}
             {canReorder && (
               <Btn label="Reorder selection" run={openOrder}>
                 {run.direction === 'grid' ? <Grid3X3 /> : <ArrowRightLeft />}
@@ -7712,6 +7763,11 @@ export function Foldot({
                     {canReorder && (
                       <Action hint="Alt Shift O" run={openOrder}>
                         Reorder selection
+                      </Action>
+                    )}
+                    {canSequence && (
+                      <Action hint="Alt Shift I" run={openSequence}>
+                        Connect in order
                       </Action>
                     )}
                     {canLayout && (

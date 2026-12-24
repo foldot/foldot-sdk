@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -105,6 +105,13 @@ try {
   const tracks=new Board({version:1,title:'Links',shapes:[...stops,
     {...wire(stops[0],stops[1]),id:'west',z:1,stroke:'#ee1166'},
     {...wire(stops[1],stops[2]),id:'east',z:2,stroke:'#117733'}]})
+  const list=new Board({version:1,title:'Chain',shapes:stops})
+  const chainPlan=planSequence(list,['c','a','b'],{order:'selection',routing:'elbow',rule:({wires})=>wires.length!==1?'Missing peer':undefined})
+  if(!chainPlan.ok||chainPlan.ids.join(',')!=='c,a,b'||chainPlan.added.length!==2||!chainPlan.previewSVG().includes('<svg')||!chainPlan.apply().ok)throw Error('Missing sequence')
+  if(planFlowPrototype(list,'c').sources.join(',')!=='c,a,b')throw Error('Wrong sequence for prototype')
+  list.undo()
+  if(list.query().some(s=>s.kind==='wire'))throw Error('Incomplete sequence undo')
+  list.destroy()
   // The first row grows from 116 to 192. Keep the 84-unit gap below it.
   const grid=gridOrder([...stops,shape('note',0,200,{id:'last'})])
   if(!grid||grid.neighbor(0,'bottom')!==3||grid.destination(85,250)!==3||

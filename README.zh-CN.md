@@ -41,6 +41,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 按顺序连接
+
+在本开发分支构建后运行 `node examples/connect-in-order.mjs --zh > sequence.foldot`，加 `--connected` 生成已连线的版本。[查看示例](examples/connect-in-order.mjs)。
+
+先调用 `planSequence(board, ids, { order: 'snake', routing: 'curve', rule })`，检查 `ok`，用 `previewSVG()` 预览。确认后调用 `apply()`，检查返回结果。成功后用 `planFlowPrototype(board, plan.ids[0])` 从起点预览原型。其他分支和回路会保留。
+
+顺序支持按行、按列、蛇形和传入顺序，对应 `rows`、`columns`、`snake`、`selection`。新线支持曲线、直线和折线。已有同向连接会复用。每条新线的规则检查都包含其他拟新增的线。任一规则拒绝或画板已变化时，这批线都不会写入。成功后一键撤销，不移动原对象。
+
 ## 工作台底色
 
 在本开发分支，`<Foldot theme="dark" workspaceColor="light" />` 可以在深色工具栏下使用固定浅色工作台。需要用户自行选择时，通过 `onWorkspaceColorChange` 更新状态。两个属性都省略时，各实例独立管理。按 **Alt/Option + Shift + W** 或从 **Zoom and navigation** 进入。

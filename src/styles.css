@@ -647,10 +647,12 @@
   text-overflow: ellipsis;
 }
 /* Keep stage and grid together without changing the controls over them. */
+.pr-root[data-foldot-theme='dark'] .pr-sequence [data-workspace='light'],
 :is(.pr-root, .pr-viewer)[data-foldot-theme='dark'] > [data-workspace='light'] {
   --fd-ui-stage: var(--fd-ui-light-stage, #f5f7f6);
   --fd-ui-grid: var(--fd-ui-light-grid, #ccd6d7);
 }
+.pr-root[data-foldot-theme='light'] .pr-sequence [data-workspace='dark'],
 :is(.pr-root, .pr-viewer)[data-foldot-theme='light'] > [data-workspace='dark'] {
   --fd-ui-stage: var(--fd-ui-dark-stage, #0e1b29);
   --fd-ui-grid: var(--fd-ui-dark-grid, #334859);
@@ -3511,6 +3513,7 @@
    select appearance otherwise clamps even a touch field to about 22px. */
 @media (forced-colors: none) {
   .pr-viewer header select,
+  .pr-root .pr-sequence .pr-sequence-order select,
   .pr-root .pr-workspace-color select,
   .pr-root .pr-routing[aria-label='Connector'] select:not([multiple]) {
     appearance: none;
@@ -7380,5 +7383,146 @@
   .pr-root .pr-reorder-handle svg {
     width: 20px;
     height: 20px;
+  }
+}
+
+.pr-root dialog.pr-sequence {
+  width: min(748px, calc(100vw - 24px), calc(100cqw - 24px));
+}
+.pr-sequence .pr-step-body {
+  grid-template-columns: minmax(0, 1.33fr) minmax(245px, 1fr);
+}
+.pr-sequence .pr-step-picture {
+  height: clamp(152px, 27dvh, 268px);
+}
+.pr-sequence .pr-sequence-message {
+  grid-column: 1/-1;
+}
+.pr-sequence-route,
+.pr-sequence-order,
+.pr-sequence li {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: var(--fd-space-1);
+}
+.pr-sequence-route {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: var(--fd-radius-bar);
+  padding: var(--fd-space-1);
+  background: var(--fd-ui-stage);
+}
+.pr-root .pr-sequence .pr-sequence-route button {
+  min-width: 0;
+  padding: 0 var(--fd-space-1);
+  font: var(--fd-type-label);
+  gap: var(--fd-space-1);
+}
+.pr-sequence-order {
+  grid-template-columns: minmax(0, 1fr) var(--fd-tool-size);
+}
+.pr-root .pr-sequence .pr-sequence-order select {
+  width: 100%;
+  height: var(--fd-tool-size);
+  padding-inline: var(--fd-field-inset) var(--fd-space-6);
+  color: var(--fd-ui-ink);
+  background-color: var(--fd-ui-surface);
+  border: 1px solid var(--fd-ui-control-edge);
+  border-radius: var(--fd-radius-control);
+  font: var(--fd-type-control);
+}
+.pr-sequence ol {
+  margin: 0;
+  padding: var(--fd-space-1);
+  overflow: auto;
+  max-height: clamp(124px, 31dvh, 292px);
+  overscroll-behavior: contain;
+  border-radius: var(--fd-radius-bar);
+  background: var(--fd-ui-stage);
+}
+.pr-sequence li {
+  grid-template-columns: minmax(0, 1fr) repeat(2, var(--fd-tool-size));
+  border-radius: var(--fd-radius-control);
+}
+.pr-sequence li:focus-within {
+  background: var(--fd-ui-tint);
+}
+.pr-root .pr-sequence :is(li, .pr-sequence-order) button {
+  height: var(--fd-tool-size);
+  min-width: 0;
+  padding: 0;
+}
+.pr-root .pr-sequence .pr-sequence-name {
+  display: flex;
+  align-items: center;
+  min-height: var(--fd-tool-size);
+  min-width: 0;
+  gap: var(--fd-space-2);
+  padding-inline: var(--fd-space-2);
+  justify-content: flex-start;
+  font: var(--fd-type-control);
+  border-radius: var(--fd-radius-control);
+}
+.pr-sequence-name span {
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+}
+.pr-sequence-name[aria-current='step'] span {
+  color: var(--fd-ui-active);
+  font-weight: 700;
+}
+.pr-sequence-name b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.pr-root .pr-sequence footer label {
+  display: flex;
+  align-items: center;
+  min-height: var(--fd-field-size);
+  margin-right: auto;
+  cursor: pointer;
+}
+.pr-sequence footer input {
+  margin: 0;
+  accent-color: var(--fd-ui-active);
+}
+@container (max-width: 660px) {
+  .pr-root .pr-sequence .pr-step-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--fd-space-2);
+    padding-inline: var(--fd-panel-padding);
+  }
+  .pr-root .pr-sequence .pr-step-picture {
+    height: 116px;
+  }
+  .pr-root .pr-sequence .pr-arrange-settings,
+  .pr-root .pr-sequence .pr-arrange-diagram {
+    gap: var(--fd-space-2);
+  }
+  .pr-root .pr-sequence ol {
+    max-height: calc(var(--fd-tool-size) * 3 + 8px);
+  }
+  .pr-root .pr-sequence footer {
+    gap: var(--fd-space-1);
+    padding: 8px 16px;
+  }
+  .pr-root .pr-sequence footer label {
+    font: var(--fd-type-label);
+  }
+  .pr-root .pr-sequence footer button {
+    padding-inline: 8px;
+  }
+}
+@container (max-width: 430px) {
+  .pr-root .pr-sequence .pr-sequence-route button {
+    flex-direction: column;
+    gap: 0;
+    min-height: 44px;
+  }
+  .pr-root .pr-sequence footer label {
+    width: 100%;
   }
 }

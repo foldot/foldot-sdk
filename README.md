@@ -66,6 +66,27 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Connect in order
+
+On this development branch, run `npm run build` then `node examples/connect-in-order.mjs > sequence.foldot`. Add `--connected` to generate the [linked example](examples/connect-in-order.mjs). Both files use the existing board format.
+
+~~~ts
+import { planSequence, type Board, type ConnectionRule } from '@foldot/react'
+
+export function previewSequence(board: Board, rule?: ConnectionRule) {
+  const ids = ['draft', 'review', 'proof', 'publish', 'bind', 'print']
+  const plan = planSequence(board, ids, { order: 'snake', routing: 'curve', rule })
+  if (!plan.ok) throw Error(plan.reason)
+  return { order: plan.ids, picture: plan.previewSVG(), connect: plan.apply }
+}
+~~~
+
+Show the order or the SVG in an image, then call `connect()` on confirmation and check `ok` and any failure `reason`. Use `planFlowPrototype(board, order[0])` on the updated board to preview screens. Other outgoing links can extend the prototype. The plan leaves every existing object in place.
+
+Choose `rows` (default), `columns`, `snake` or `selection` for the supplied ID order. Visual order uses projected, rotated bounds. Choose `curve` (default), `straight` or `elbow` for new connectors. The result reports `added` wire drafts, `reused` consecutive pairs and `other` outgoing links. A visible link in the requested direction counts once even with parallel wires. Hidden links never silently become duplicates.
+
+The connection rule sees all other proposed and existing page wires at apply time. A rejection or a stale plan prevents the batch. Rebuild the plan after any board edit. Rule callbacks should be pure. The editor uses a list for selections over 300 steps to limit preview rendering.
+
 ## Workspace color
 
 On this development branch, the editor chooses a light or dark workspace from visible top-level labels and strokes on the active page. Empty pages and ties follow the interface. The board’s own paper takes precedence. The control is in **Zoom and navigation**, with **Alt/Option + Shift + W** for keyboard access.
