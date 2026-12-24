@@ -1,3 +1,6 @@
+import type { ChoiceRename } from './flow-choices';
+import { ChoicesDialog } from './choices-dialog';
+import { ListTree } from 'lucide-react';
 import { SequenceDialog } from './sequence-dialog';
 import { Grid3X3, ListOrdered } from 'lucide-react';
 import { shapeLabelLayout } from './label-layout';
@@ -1950,7 +1953,7 @@ export function Foldot({
     context(undefined);
     setReviewFrame(designRoot);
   }
-  const [story, reviewStory] = useState<string>();
+  const [story, reviewStory] = useState<{ frameId: string; renames?: ChoiceRename[] }>();
   const [designNotes, setDesignNotes] = useState<{ ids: string[]; connected?: boolean }>();
   const [tracing, trace] = useState<{ seeds: string[]; scope: ConnectionScope }>();
   const traceSeeds = useMemo(() => {
@@ -2100,6 +2103,17 @@ export function Foldot({
     const roots = new Set(matching.map((s) => s.storyRoot ?? s.id));
     return roots.size === 1 ? matching[0] : undefined;
   }, [picked, ids, doc, selection]);
+  const [choiceEditor, editChoices] = useState<{ sourceId: string; frameId?: string }>();
+  const choicesTrigger = useRef<HTMLElement | null>(null);
+  const canEditChoices =
+    !!only && !ed && !play && !drawing && !port && !temp.length && !marquee && prototypeSource(only, ids);
+  function openChoices() {
+    if (!canEditChoices || !only) return;
+    choicesTrigger.current = root.current?.querySelector('button[aria-label="Edit choices"]') ?? null;
+    panelTo('');
+    context(undefined);
+    editChoices({ sourceId: only.id, frameId: storyFrame?.id });
+  }
   const fromDiagram = useMemo(() => {
     if (!storyFrame) return false;
     return (
@@ -2114,7 +2128,7 @@ export function Foldot({
     if (!storyFrame) return;
     panelTo('');
     context(undefined);
-    reviewStory(storyFrame.id);
+    reviewStory({ frameId: storyFrame.id });
   }
   function selectSourceNotes() {
     if (!storyFrame) return;
@@ -3702,6 +3716,11 @@ export function Foldot({
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyG' && canAdjustSpacing) {
         e.preventDefault();
         focusSpacing();
+        return;
+      }
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyT' && canEditChoices) {
+        e.preventDefault();
+        if (!e.repeat) openChoices();
         return;
       }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyI' && canSequence) {
@@ -5762,6 +5781,25 @@ export function Foldot({
             open={() => openInsertStep(true)}
           />
         )}
+      {choiceEditor && (
+        <ChoicesDialog
+          theme={theme}
+          board={board}
+          sourceId={choiceEditor.sourceId}
+          linked={!!choiceEditor.frameId}
+          rule={connectionRule}
+          close={() => {
+            flushSync(() => editChoices(undefined));
+            const el = choicesTrigger.current;
+            (el?.isConnected ? el : root.current)?.focus({ preventScroll: true });
+          }}
+          saved={(review, renames) => {
+            editChoices(undefined);
+            if (review && choiceEditor.frameId) reviewStory({ frameId: choiceEditor.frameId, renames });
+            else root.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       {sequence && (
         <SequenceDialog
           theme={theme}
@@ -6145,6 +6183,7 @@ export function Foldot({
                 ]
               : []),
             { label: 'Fit text to shape', hint: 'Alt Shift F', disabled: !canFitText, run: toggleFitText },
+            { label: 'Edit choices', hint: 'Alt Shift T', disabled: !canEditChoices, run: openChoices },
             { label: 'Connect in order', hint: 'Alt Shift I', disabled: !canSequence, run: openSequence },
             { label: 'Arrange flow', hint: 'Alt Shift A', disabled: !canLayout, run: openLayout },
             ...(canReorder ? [{ label: 'Reorder selection', hint: 'Alt Shift O', run: openOrder }] : []),
@@ -6332,7 +6371,8 @@ export function Foldot({
       {story && (
         <StoryReview
           board={board}
-          frameId={story}
+          frameId={story.frameId}
+          renames={story.renames}
           close={() => {
             reviewStory(undefined);
             root.current?.focus({ preventScroll: true });
@@ -7086,6 +7126,11 @@ export function Foldot({
             {flowStart && (
               <Btn label="Prototype from flow" run={previewFlow}>
                 <Route />
+              </Btn>
+            )}
+            {flowStart && canEditChoices && (
+              <Btn label="Edit choices" run={openChoices}>
+                <ListTree />
               </Btn>
             )}
             {canTrace && (
@@ -7850,6 +7895,12 @@ export function Foldot({
                         hint="Ctrl G"
                       >
                         {picked[0].group ? 'Ungroup' : 'Group selection'}
+                      </Action>
+                    )}
+                    {canEditChoices && (
+                      <Action hint="Alt Shift T" run={openChoices}>
+                        <ListTree />
+                        Edit choices
                       </Action>
                     )}
                     {flowStart && (

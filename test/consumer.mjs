@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -115,6 +115,12 @@ try {
   if(!choices.ok||choices.added.length!==2||!choices.apply().ok)throw Error('Missing branch')
   const choiceButtons=planFlowPrototype(list,'a').preview.filter(s=>s.kind==='button'&&s.text!=='Restart')
   if(choiceButtons.map(x=>x.text).join(',')!=='This week,Today')throw Error('Branch order')
+  const savedChoices=planFlowChoices(list,'a')
+  if(!savedChoices.ok)throw Error('Missing choices')
+  const changedChoices=planFlowChoices(list,'a',{choices:[...savedChoices.choices].reverse()})
+  if(!changedChoices.ok||!changedChoices.previewSVG().includes('Today')||!changedChoices.apply().ok)throw Error('Cannot revise choices')
+  const revisedChoices=planFlowPrototype(list,'a').preview.filter(s=>s.kind==='button'&&s.text!=='Restart')
+  if(revisedChoices.map(x=>x.text).join(',')!=='Today,This week')throw Error('Revised order')
   list.destroy()
   // The first row grows from 116 to 192. Keep the 84-unit gap below it.
   const grid=gridOrder([...stops,shape('note',0,200,{id:'last'})])

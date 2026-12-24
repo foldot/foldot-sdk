@@ -130,5 +130,6 @@ export {
   type FlowInsertion,
 } from './insert-flow';
 export { connectedSelection, type ConnectedSelection, type ConnectionScope } from './connected-selection';
+export { planFlowChoices, type ChoiceRename, type FlowChoice } from './flow-choices';
 export { planSequence, type SequenceOrder, type SequencePattern, type SequenceOptions } from './sequence';
 export { planFlowLayout, type FlowLayoutPlan, type FlowLayoutOptions } from './flow-layout';

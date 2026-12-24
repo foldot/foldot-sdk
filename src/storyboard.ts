@@ -1,3 +1,4 @@
+import type { ChoiceRename } from './flow-choices';
 import { prepareScreen, type ScreenDesign } from './screen-design';
 import type { Board } from './model';
 import {
@@ -193,6 +194,7 @@ function generate(
   width = 320,
   screenHeight?: number,
   keepReadingOrder = false,
+  existingNumbers?: ReadonlyMap<string, number>,
 ) {
   let order = readingOrder([...notes]);
   const page = order[0].page;
@@ -221,6 +223,10 @@ function generate(
     const rank = new Map([...queue].map((id, i) => [id, i]));
     order = order.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
   }
+  // A review can reorder choices without moving the existing frames.
+  // Preserve their generated numbers and append new screens in trace order.
+  if (existingNumbers)
+    order.sort((a, b) => (existingNumbers.get(a.id) ?? Infinity) - (existingNumbers.get(b.id) ?? Infinity));
   const left = Math.min(...order.map((s) => s.x));
   const cols = Math.min(4, order.length);
   const compact = (s: Shape) => {
@@ -358,7 +364,7 @@ function actionButton(frame: Shape, to: string, text: string, index: number, tot
 
 // Reserve exact matches before pairing renamed choices. A sibling that
 // survives a deletion keeps its ID, including on boards from earlier builds.
-function matchActions(actions: Shape[], existing: Shape[]) {
+function matchActions(actions: Shape[], existing: Shape[], former: Map<string, Map<string, string>>) {
   const unmatched = new Set(existing);
   const exact = new Map<string, Map<string, Shape>>();
   for (const button of existing) {
@@ -367,10 +373,14 @@ function matchActions(actions: Shape[], existing: Shape[]) {
     group.set(button.storySlot!.value, button);
     exact.set(button.to, group);
   }
-  const matches = actions.map((action) => {
-    const button = exact.get(action.to!)?.get(action.text);
+  // A newly added parallel route can otherwise take the ID of a renamed one.
+  // Reserve known renames before matching unchanged captions and destinations.
+  const take = (action: Shape, label?: string) => {
+    const button = label && exact.get(action.to!)?.get(label);
     return button && unmatched.delete(button) ? button : undefined;
-  });
+  };
+  const matches = actions.map((action) => take(action, former.get(action.to!)?.get(action.text)));
+  for (const [i, action] of actions.entries()) matches[i] ??= take(action, action.text);
   const remaining = new Map<string, Shape[]>();
   for (const button of [...unmatched].reverse()) {
     if (!button.to) continue;
@@ -413,6 +423,7 @@ export function reviewPrototype(
   frameId: string,
   additionalNotes: readonly string[] = [],
   design?: ScreenDesign,
+  renames: readonly ChoiceRename[] = [],
 ) {
   const base = board.get();
   const members = prototypeSources(base.shapes, frameId);
@@ -442,12 +453,48 @@ export function reviewPrototype(
     readingOrder(notes)
       .filter((s) => s.id !== root.sourceNote && existingSources.has(s.id))
       .every((s, i) => s.id === sourceOrder[i + 1]);
-  const draft = generate(notes, scene, root.sourceNote, undefined, undefined, legacyOrder);
+  const existingByFrame = byParent(items);
+  const numbers = new Map<string, number>();
+  for (const member of members) {
+    const badges = existingByFrame.get(member.id)?.filter((s) => s.storySlot?.role === 'index');
+    const n = badges?.length === 1 ? Number(badges[0].storySlot!.value) : NaN;
+    if (Number.isInteger(n) && n >= 1 && n <= members.length) numbers.set(member.sourceNote!, n);
+  }
+  const complete = numbers.get(root.sourceNote!) === 1 && new Set(numbers.values()).size === members.length;
+  const draft = generate(
+    notes,
+    scene,
+    root.sourceNote,
+    undefined,
+    undefined,
+    legacyOrder,
+    complete ? numbers : undefined,
+  );
   const additions: Shape[] = [];
-  const desiredByFrame = byParent(draft),
-    existingByFrame = byParent(items);
+  const desiredByFrame = byParent(draft);
   const frames = draft.filter((s) => s.kind === 'frame');
   const originals = new Map(members.map((s) => [s.sourceNote!, s]));
+  const formerByFrame = new Map<string, Map<string, Map<string, string>>>();
+  for (const { wireId, before, after } of renames) {
+    const w = byId.get(wireId);
+    if (
+      !w ||
+      w.kind !== 'wire' ||
+      w.hidden ||
+      !w.from ||
+      !w.to ||
+      (label(w.text) || label(byId.get(w.to)?.text ?? '')) !== after
+    )
+      continue;
+    const from = originals.get(w.from)?.id,
+      to = originals.get(w.to)?.id;
+    if (!from || !to) continue;
+    const destinations = formerByFrame.get(from) ?? new Map<string, Map<string, string>>();
+    const captions = destinations.get(to) ?? new Map<string, string>();
+    captions.set(after, before);
+    destinations.set(to, captions);
+    formerByFrame.set(from, destinations);
+  }
   const map = new Map(frames.map((f) => [f.id, originals.get(f.sourceNote!) ?? f]));
   const changes: PrototypeChange[] = [];
   const edits: Shape[] = [];
@@ -590,7 +637,7 @@ export function reviewPrototype(
     }
     const actions = desired.filter((s) => s.kind === 'button');
     const existing = children.filter((s) => s.storySlot?.role === 'action').sort((a, b) => a.y - b.y);
-    const { matches, unmatched } = matchActions(actions, existing);
+    const { matches, unmatched } = matchActions(actions, existing, formerByFrame.get(frame.id) ?? new Map());
     const sameSet = actions.length === existing.length && !unmatched.size;
     // Reflow only an unmodified generated button stack. Untagged layers and
     // custom interactions are never deleted to make space.
@@ -666,7 +713,18 @@ export function reviewPrototype(
           s.x < 296 &&
           s.x + s.width > 24,
       );
-    const reflow = !sameSet && existing.length > 0 && untouched && !obstructed;
+    // Matching destination IDs can mask a changed order. Only reposition
+    // the original generated stack and keep each surviving button's identity.
+    const reordered = sameSet && matches.some((button, i) => button !== existing[i]);
+    const reflow = (!sameSet || reordered) && existing.length > 0 && untouched && !obstructed;
+    if (reordered && reflow) {
+      changes.push({
+        screen,
+        field: 'Navigation',
+        before: existing.map((b) => b.text).join(' → '),
+        after: actions.map((b) => b.text).join(' → '),
+      });
+    }
     if (reflow && grow) {
       edits.push(layout);
       changes.push({
@@ -676,25 +734,33 @@ export function reviewPrototype(
         after: layout.height + ' px high',
       });
     }
-    if (!sameSet && !reflow)
+    if ((!sameSet || reordered) && !reflow)
       changes.push({
         screen,
         field: 'Navigation',
         kept: obstructed ? 'Not enough clear space' : 'Custom or removed buttons',
       });
+    // Keep focus order in the player aligned with the visual stack.
+    const slots = existing.map((b) => b.z).sort((a, b) => a - b);
+    const uniqueSlots = new Set(slots).size === slots.length;
     for (const [i, action] of actions.entries()) {
       const old = matches[i];
+      const slot = uniqueSlots ? slots[i] : undefined;
       if (!old) {
         if (reflow) {
-          edits.push({ ...actionButton(layout, action.to!, action.text, i, actions.length), z: nextZ++ });
+          edits.push({
+            ...actionButton(layout, action.to!, action.text, i, actions.length),
+            z: slot ?? nextZ++,
+          });
           changes.push({ screen, field: 'Button', after: action.text });
         }
         continue;
       }
       if (reflow) {
+        const z = slot ?? nextZ++;
         const fresh = actionButton(layout, action.to!, action.text, i, actions.length);
-        if (old.text !== action.text || old.y !== fresh.y || old.fill !== fresh.fill)
-          edits.push({ ...fresh, id: old.id, z: old.z });
+        if (old.text !== action.text || old.y !== fresh.y || old.fill !== fresh.fill || old.z !== z)
+          edits.push({ ...fresh, id: old.id, z });
       } else if (old.storySlot!.value !== action.text) {
         if (
           !canEdit(old) ||

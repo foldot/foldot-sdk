@@ -41,6 +41,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 编辑已有分支
+
+在本开发分支构建后运行 `node examples/print-branches.mjs --zh --connected | node examples/edit-choices.mjs --zh > updated.foldot`。[查看示例](examples/edit-choices.mjs)。
+
+先用 `planFlowChoices(board, sourceId)` 读取可编辑的出线与可选目标。按需要调整完整的 `choices` 列表，保留 `wireId` 修改旧线，省略 ID 新建曲线。把列表和连接规则传给下一次规划，检查 `ok` 和 `previewSVG()`。旧线若从列表中省略，请先核对 `removed`，再用 `apply({ allowRemoval: true })` 确认移除。画板改变会让草稿失效。
+
+保存后立即调用 `reviewPrototype(board, frameId, [], undefined, result.renames)`，核对按钮顺序和自定义内容，再单独应用原型更新。改名记录只供紧接着的这次审阅使用。重新打开文件后，相同终点的并行路线按原文案与目标匹配，需要复核。
+
 ## 分支与汇合
 
 在本开发分支构建后执行 `node examples/print-branches.mjs --zh > print-branches.foldot`。加 `--connected` 输出已连线的示例。[查看完整代码](examples/print-branches.mjs)。

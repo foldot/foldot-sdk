@@ -647,12 +647,12 @@
   text-overflow: ellipsis;
 }
 /* Keep stage and grid together without changing the controls over them. */
-.pr-root[data-foldot-theme='dark'] .pr-sequence [data-workspace='light'],
+.pr-root[data-foldot-theme='dark'] :is(.pr-sequence, .pr-choices) [data-workspace='light'],
 :is(.pr-root, .pr-viewer)[data-foldot-theme='dark'] > [data-workspace='light'] {
   --fd-ui-stage: var(--fd-ui-light-stage, #f5f7f6);
   --fd-ui-grid: var(--fd-ui-light-grid, #ccd6d7);
 }
-.pr-root[data-foldot-theme='light'] .pr-sequence [data-workspace='dark'],
+.pr-root[data-foldot-theme='light'] :is(.pr-sequence, .pr-choices) [data-workspace='dark'],
 :is(.pr-root, .pr-viewer)[data-foldot-theme='light'] > [data-workspace='dark'] {
   --fd-ui-stage: var(--fd-ui-dark-stage, #0e1b29);
   --fd-ui-grid: var(--fd-ui-dark-grid, #334859);
@@ -7554,4 +7554,136 @@
 }
 .pr-sequence:not([data-pattern='chain']) ol {
   max-height: clamp(212px, 42dvh, 384px);
+}
+
+.pr-root dialog.pr-choices {
+  width: min(792px, calc(100vw - 24px), calc(100cqw - 24px));
+}
+.pr-choices .pr-step-body {
+  grid-template-columns: minmax(0, 1.15fr) minmax(272px, 1fr);
+}
+.pr-choices .pr-step-picture {
+  height: clamp(148px, 34dvh, 336px);
+}
+.pr-choice-head,
+.pr-choice-source,
+.pr-choice-actions,
+.pr-root .pr-choices footer label {
+  display: flex;
+  align-items: center;
+  gap: var(--fd-space-2);
+  min-width: 0;
+}
+.pr-choice-head,
+.pr-choice-source {
+  justify-content: space-between;
+  font: var(--fd-type-control);
+  min-height: var(--fd-field-size);
+}
+.pr-choice-source strong,
+.pr-choice-list b,
+.pr-choice-list small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-choice-list small,
+.pr-choice-source span {
+  font: var(--fd-type-label);
+  color: var(--fd-ui-muted);
+}
+.pr-choice-source span {
+  white-space: nowrap;
+}
+.pr-root .pr-choices .pr-choice-list {
+  padding: var(--fd-space-1);
+  margin: 0;
+  list-style: none;
+  border-radius: var(--fd-radius-bar);
+  background: var(--fd-ui-stage);
+  max-height: clamp(100px, 24dvh, 216px);
+  overflow: auto;
+}
+.pr-root .pr-choices .pr-choice-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-content: start;
+  text-align: left;
+  gap: 0 var(--fd-space-2);
+  padding: var(--fd-space-1) var(--fd-space-2);
+  min-height: var(--fd-tool-size);
+  font: var(--fd-type-control);
+}
+.pr-choice-list li + li {
+  margin-top: var(--fd-space-1);
+}
+.pr-choice-list span {
+  font: var(--fd-type-label);
+}
+.pr-choice-list b {
+  font-weight: 600;
+}
+.pr-choice-list small {
+  grid-column: 2;
+}
+.pr-root .pr-choices .pr-choice-actions button:not(:last-child) {
+  width: var(--fd-tool-size);
+  height: var(--fd-tool-size);
+  padding: 0;
+}
+.pr-root .pr-choices .pr-choice-actions button:last-child {
+  margin-left: auto;
+  color: var(--fd-ui-error);
+}
+.pr-root .pr-choices .pr-choice-removal {
+  width: 100%;
+  color: var(--fd-ui-caution);
+}
+.pr-root .pr-choices input[type='text'] {
+  background: var(--fd-ui-surface);
+  color: var(--fd-ui-ink);
+  font: var(--fd-type-control);
+}
+.pr-root .pr-choices input[aria-invalid='true'] {
+  border-color: var(--fd-ui-error);
+}
+.pr-root .pr-choices footer label {
+  margin-right: auto;
+  min-height: var(--fd-field-size);
+  cursor: pointer;
+}
+.pr-choices footer input {
+  margin: 0;
+  accent-color: var(--fd-ui-active);
+}
+@container (max-width:660px) {
+  .pr-root .pr-choices .pr-step-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--fd-panel-padding);
+    gap: var(--fd-space-2);
+  }
+  .pr-root .pr-choices .pr-step-picture {
+    height: 112px;
+  }
+  .pr-root .pr-choices .pr-arrange-diagram,
+  .pr-root .pr-choices .pr-arrange-settings {
+    gap: var(--fd-space-2);
+  }
+  .pr-root .pr-choices footer {
+    padding: 8px 16px;
+    gap: 4px;
+  }
+  .pr-root .pr-choices footer label {
+    font: var(--fd-type-label);
+  }
+  .pr-root .pr-choices footer button {
+    padding-inline: 8px;
+  }
+}
+@container (max-width:430px) {
+  .pr-root .pr-choices footer label {
+    width: 100%;
+  }
 }

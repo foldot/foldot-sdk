@@ -34,10 +34,11 @@ const guides = [
     icon: Spline,
     summary: 'Bend a line, change dashes or swap arrows.',
     keywords:
-      'bezier wire link path insert step here insert existing step join insert connected flow drag drop split route dotted dashed arrowhead straight curve elbow diagram quick create change shape swap replace convert fit text label wrap overflow',
+      'edit choices rename reorder branch buttons destination retarget bezier wire link path insert step here insert existing step join insert connected flow drag drop split route dotted dashed arrowhead straight curve elbow diagram quick create change shape swap replace convert fit text label wrap overflow',
     steps: [
       'Select a shape and hover over an edge point. Click the plus or drag to empty space. Hover over a shape or use the arrow keys to preview it. Press Enter to add it and type, or Esc to cancel. Press Ctrl Enter to continue to the right. Use Shapes and lines → More shapes to keep the library open. Press L to link existing objects. Select diagram shapes and press Alt Shift S to change them in place. Hover to preview, then press Enter or Esc. Alt Shift F fits labels to their outlines. Enlarge the shape if the label ends in an ellipsis.',
       'Press 1 for straight, 2 for a Bézier curve or 3 for an elbow. Drag the blue dot on a straight line to bend it. Use [ and ] for smaller adjustments.',
+      'Select one source and press Alt Shift T for Edit choices. Change a label or destination, add a wire, or use Shift with Up or Down in the list. Save choices, then review linked screens before applying the prototype changes.',
       'Open Line style for weight, color and dashes. Set each tip separately in Start and End. Shift D cycles patterns and Shift Y swaps the tips.',
     ],
     tip: 'Drag an unconnected note or shape onto a line. Hold Shift while dragging to move only. Select the line and press Alt Shift E to choose an existing step. To join a complete flow, select a line and press Alt Shift J. Check the return paths before confirming. For a new step, click or tap a connector. Choose the plus or press Alt Shift Enter. Alt Shift N starts in the middle. Choose a shape, adjust its position and name it. Check the proposed sizes before expanding nested frames. For a new overlap, move the outer frame if space allows or keep the overlap. Press Enter to insert. On touch screens use Select multiple connectors.',

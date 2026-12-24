@@ -66,6 +66,34 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Edit choices
+
+Build this development branch. Run `node examples/print-branches.mjs --connected | node examples/edit-choices.mjs > updated.foldot`. Use `--initial` on the second command to stop before the revision. The [example](examples/edit-choices.mjs) keeps source and screen changes in separate transactions.
+
+~~~ts
+import { planFlowChoices, reviewPrototype, type Board, type ConnectionRule } from '@foldot/react'
+
+export function reverseChoices(board: Board, source: string, frame: string, rule?: ConnectionRule) {
+  const current = planFlowChoices(board, source)
+  if (!current.ok) throw Error(current.reason)
+  const choices = [...current.choices].reverse()
+  const update = planFlowChoices(board, source, { choices, rule })
+  if (!update.ok) throw Error(update.reason)
+  return {
+    picture: update.previewSVG(),
+    confirm() {
+      const result = update.apply()
+      if (!result.ok) throw Error(result.reason)
+      return reviewPrototype(board, frame, [], undefined, result.renames)
+    },
+  }
+}
+~~~
+
+The first call lists editable outgoing connectors and eligible target IDs. Send the full ordered `choices` array of `{ wireId?, target, label }`. Keep the wire ID to edit an existing link or omit it for a new curve. Inspect `removed` before confirming omitted wires with `apply({ allowRemoval: true })`. A change to the board invalidates the proposal. The supplied connection rule checks new and redirected wires against the proposed graph before commit. Existing links retain their style and source port. Retargeting releases the destination port.
+
+The returned screen review has its own `changes` and `apply()`. Pass `result.renames` only to the immediate review to match renamed parallel buttons. These hints are local and do not travel with the document. Later reviews match existing captions and destinations. The UI skips the diagram picture above 300 choices.
+
 ## Branch and rejoin
 
 Build this development branch and run `node examples/print-branches.mjs > print-branches.foldot`. Add `--connected` for the [result](examples/print-branches.mjs). Use the four IDs from this board to preview a decision with a common destination.

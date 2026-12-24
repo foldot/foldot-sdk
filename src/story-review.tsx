@@ -1,3 +1,4 @@
+import type { ChoiceRename } from './flow-choices';
 import { NoteChooser, DesignPicker, designFrames } from './design-picker';
 import { linkedScreenDesign, type ScreenDesign } from './screen-design';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -16,16 +17,19 @@ function Value({ value }: { value: string }) {
 export function StoryReview({
   board,
   frameId,
+  renames: initialRenames,
   close,
   applied,
 }: {
   board: Board;
   frameId: string;
+  renames?: ChoiceRename[];
   close: () => void;
   applied: (frames: string[]) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [revision, read] = useState(() => board.get());
+  const [renames, setRenames] = useState(initialRenames);
   const [extra, include] = useState<string[]>([]);
   const options = useMemo(
     () => designFrames(revision).filter((f) => !f.sourceNote && !f.storyRoot),
@@ -45,11 +49,11 @@ export function StoryReview({
   );
   const preview = useMemo(() => {
     try {
-      return { plan: reviewPrototype(board, frameId, extra, design) };
+      return { plan: reviewPrototype(board, frameId, extra, design, renames) };
     } catch (e) {
       return { message: e instanceof Error ? e.message : 'Unable to review this prototype.' };
     }
-  }, [revision, extra, board, frameId, design]);
+  }, [revision, extra, board, frameId, design, renames]);
   const plan = preview.plan;
   const connected = plan?.connected ?? [];
 
@@ -60,6 +64,7 @@ export function StoryReview({
   }, []);
   const refresh = () => {
     read(board.get());
+    setRenames(undefined);
     include([]);
     choose(linkedScreenDesign(board.get().shapes, frameId));
     warn('');
