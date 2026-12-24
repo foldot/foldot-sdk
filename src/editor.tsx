@@ -1,6 +1,6 @@
 import type { ChoiceRename } from './flow-choices';
 import { ChoicesDialog } from './choices-dialog';
-import { ListTree } from 'lucide-react';
+import { ListTree, Cable } from 'lucide-react';
 import { SequenceDialog } from './sequence-dialog';
 import { Grid3X3, ListOrdered } from 'lucide-react';
 import { shapeLabelLayout } from './label-layout';
@@ -2103,6 +2103,51 @@ export function Foldot({
     const roots = new Set(matching.map((s) => s.storyRoot ?? s.id));
     return roots.size === 1 ? matching[0] : undefined;
   }, [picked, ids, doc, selection]);
+  const wireSource = useMemo(() => {
+    const id = picked[0]?.sourceWire;
+    if (!id || !routes.has(id) || !picked.every((s) => s.sourceWire === id)) return;
+    return wires.find((w) => w.id === id && !w.locked);
+  }, [picked, routes, wires]);
+  const linkedButtons = useMemo(
+    () => (activeWire ? scene.filter((s) => s.sourceWire === activeWire.id && shown(s) && !lockedBy(s)) : []),
+    [activeWire, scene, folded],
+  );
+  // Keep the toolbar outside the generated stack instead of covering a
+  // neighboring choice. Selection and edits still target the chosen button.
+  const selectionBarItems = useMemo(() => {
+    if (!only?.parent || only.storySlot?.role !== 'action') return pickedScene;
+    return scene.filter((s) => s.parent === only.parent && s.storySlot?.role === 'action' && shown(s));
+  }, [only, pickedScene, scene, folded]);
+  const jumpLabel = wireSource
+    ? 'Go to source connector'
+    : linkedButtons.length
+      ? 'Go to linked buttons'
+      : undefined;
+  function jumpChoice() {
+    if (board.get() !== all || !jumpLabel) return;
+    follow(undefined);
+    if (wireSource) {
+      selectWires([wireSource.id]);
+      const endpoints = [ids.get(wireSource.from!)!, ids.get(wireSource.to!)!];
+      fit(
+        endpoints,
+        viewportSize(),
+        false,
+        bendBounds(new Map([[wireSource.id, routes.get(wireSource.id)!]])),
+      );
+    } else {
+      mode('select');
+      select(linkedButtons.map((s) => s.id));
+      // Include the title and sibling choices so the destination has context.
+      const screens = new Set(
+        linkedButtons
+          .map((s) => s.parent && ids.get(s.parent))
+          .filter((f): f is Shape => !!f && !!f.sourceNote),
+      );
+      fit([...linkedButtons, ...screens]);
+    }
+    root.current?.focus({ preventScroll: true });
+  }
   const [choiceEditor, editChoices] = useState<{ sourceId: string; frameId?: string }>();
   const choicesTrigger = useRef<HTMLElement | null>(null);
   const canEditChoices =
@@ -3716,6 +3761,11 @@ export function Foldot({
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyG' && canAdjustSpacing) {
         e.preventDefault();
         focusSpacing();
+        return;
+      }
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyK' && jumpLabel) {
+        e.preventDefault();
+        if (!e.repeat) jumpChoice();
         return;
       }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyT' && canEditChoices) {
@@ -5907,6 +5957,11 @@ export function Foldot({
           role="toolbar"
           aria-label="Connector"
         >
+          {jumpLabel && activeWire && (
+            <Btn label={jumpLabel} run={jumpChoice}>
+              <Cable />
+            </Btn>
+          )}
           <Btn
             label="Select multiple connectors"
             active={addingWires}
@@ -6183,6 +6238,7 @@ export function Foldot({
                 ]
               : []),
             { label: 'Fit text to shape', hint: 'Alt Shift F', disabled: !canFitText, run: toggleFitText },
+            ...(jumpLabel ? [{ label: jumpLabel, hint: 'Alt Shift K', run: jumpChoice }] : []),
             { label: 'Edit choices', hint: 'Alt Shift T', disabled: !canEditChoices, run: openChoices },
             { label: 'Connect in order', hint: 'Alt Shift I', disabled: !canSequence, run: openSequence },
             { label: 'Arrange flow', hint: 'Alt Shift A', disabled: !canLayout, run: openLayout },
@@ -7100,7 +7156,7 @@ export function Foldot({
         !marquee &&
         !['note', 'frame', 'shapes', 'formats', 'more'].includes(panel) && (
           <SelectionBar
-            items={pickedScene}
+            items={selectionBarItems}
             cam={cam}
             size={size}
             column={canReorder && run.direction === 'vertical'}
@@ -7108,6 +7164,11 @@ export function Foldot({
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
               <Settings2 />
             </Btn>
+            {jumpLabel && wireSource && (
+              <Btn label={jumpLabel} run={jumpChoice}>
+                <Cable />
+              </Btn>
+            )}
             {canSequence && (
               <Btn label="Connect in order" run={openSequence}>
                 <ListOrdered />
@@ -8040,6 +8101,20 @@ export function Foldot({
       {panel === 'export' && (
         <div className="pr-pop pr-export">
           <button onClick={saveNative}>Save .foldot</button>
+          {all.shapes.some((s) => s.sourceWire) && (
+            <button
+              onClick={() => {
+                const graph = board.graph();
+                graph.relations = graph.relations.filter((r) => r.kind !== 'sourceWire');
+                download(
+                  new Blob([JSON.stringify(graph)], { type: 'application/json' }),
+                  name + '-compatible.foldot',
+                );
+              }}
+            >
+              Save without choice links
+            </button>
+          )}
           {picked.length > 0 && (
             <button
               onClick={() => {

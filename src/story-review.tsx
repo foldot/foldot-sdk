@@ -30,6 +30,7 @@ export function StoryReview({
   const ref = useRef<HTMLDialogElement>(null);
   const [revision, read] = useState(() => board.get());
   const [renames, setRenames] = useState(initialRenames);
+  const [linkChoices, link] = useState(false);
   const [extra, include] = useState<string[]>([]);
   const options = useMemo(
     () => designFrames(revision).filter((f) => !f.sourceNote && !f.storyRoot),
@@ -64,15 +65,17 @@ export function StoryReview({
   }, []);
   const refresh = () => {
     read(board.get());
+    link(false);
     setRenames(undefined);
     include([]);
     choose(linkedScreenDesign(board.get().shapes, frameId));
     warn('');
   };
+  const ready = !!plan && (plan.count > 0 || (linkChoices && plan.linkable > 0));
   function apply() {
-    if (!plan?.count || stale) return;
+    if (!plan || !ready || stale) return;
     try {
-      plan.apply();
+      plan.apply({ linkChoices });
       applied(plan.frames);
     } catch (e) {
       warn(e instanceof Error ? e.message : 'Could not apply these changes.');
@@ -112,6 +115,12 @@ export function StoryReview({
         ) : (
           <>
             <p>Review the changes before updating. Your source objects stay as they are.</p>
+            {!!plan?.linkable && (
+              <label className="pr-link-choices">
+                <input type="checkbox" checked={linkChoices} onChange={(e) => link(e.target.checked)} />
+                Link {plan.linkable} {plan.linkable === 1 ? 'button' : 'buttons'} to source connectors
+              </label>
+            )}
             {connected.length > 0 && (
               <div className="pr-connected-steps">
                 <p>
@@ -159,7 +168,9 @@ export function StoryReview({
                   <div className="pr-story-tally" role="status">
                     <strong>
                       {plan.count === 0
-                        ? 'No changes to apply'
+                        ? linkChoices && plan.linkable
+                          ? 'Ready to link source connectors'
+                          : 'No changes to apply'
                         : plan.count === 1
                           ? '1 change'
                           : plan.count + ' changes'}
@@ -208,7 +219,7 @@ export function StoryReview({
             Refresh preview
           </button>
         ) : (
-          <button className="pr-story-apply" onClick={apply} disabled={!plan?.count}>
+          <button className="pr-story-apply" onClick={apply} disabled={!ready}>
             Apply changes
           </button>
         )}

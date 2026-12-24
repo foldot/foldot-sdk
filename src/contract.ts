@@ -235,6 +235,8 @@ export type Shape = {
   displayVariable?: string;
   /** Author-only links to a source note or diagram shape and the first screen. */
   sourceNote?: string;
+  /** Diagram connector behind a generated prototype action. Never exported for playback. */
+  sourceWire?: string;
   storyRoot?: string;
   /** Last generated field, used to preserve subsequent edits. */
   storySlot?: StorySlot;
@@ -463,7 +465,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle fitText page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
+  'id name sourceNote sourceWire storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle fitText page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
     ' ',
   ),
 );
@@ -731,6 +733,7 @@ export function validate(data: DocumentData) {
       !s ||
       Object.keys(s).some((k) => !fields.has(k)) ||
       !key(s.id) ||
+      (s.sourceWire !== undefined && (s.kind !== 'button' || !key(s.sourceWire))) ||
       (s.sourceNote !== undefined && (s.kind !== 'frame' || !key(s.sourceNote))) ||
       (s.storyRoot !== undefined && (s.kind !== 'frame' || !key(s.storyRoot))) ||
       (s.storySlot !== undefined && !validStorySlot(s.storySlot, s.kind)) ||
@@ -1196,6 +1199,10 @@ function projectMaps(
         }
       }
     }
+    if (s.sourceWire && (deleted(s.parent) || deleted(s.to))) {
+      delete s.sourceWire;
+      repaired = true;
+    }
     if (deleted(s.sourceNote)) {
       delete s.sourceNote;
       repaired = true;
@@ -1234,6 +1241,18 @@ function projectMaps(
     }
     return true;
   });
+  // A concurrent delete can remove a wire directly or by dropping one
+  // of its endpoints. Only repair known deletions, never an unknown ID.
+  const retained = new Set(data.shapes.map((s) => s.id));
+  for (const s of data.shapes) {
+    if (
+      s.sourceWire &&
+      (deleted(s.sourceWire) || (ids.get(s.sourceWire) === 'wire' && !retained.has(s.sourceWire)))
+    ) {
+      delete s.sourceWire;
+      repaired = true;
+    }
+  }
   if (repaired) {
     validate(data);
     projectedConflicts.add(data);
@@ -1378,6 +1397,7 @@ export type Relation = {
     | 'parent'
     | 'branchOf'
     | 'sourceNote'
+    | 'sourceWire'
     | 'storyRoot'
     | 'replyTo'
     | 'anchor'
@@ -1406,6 +1426,7 @@ export type Graph = { contract: typeof contract; entities: Entity[]; relations: 
 const refs = [
   'page',
   'sourceNote',
+  'sourceWire',
   'storyRoot',
   'parent',
   'branchOf',
@@ -1518,6 +1539,7 @@ export function checkRelations(
       !s.replyTo &&
       !s.anchor &&
       !s.sourceNote &&
+      !s.sourceWire &&
       !s.storyRoot
     )
       continue;
@@ -1530,6 +1552,7 @@ export function checkRelations(
       'to',
       'instanceOf',
       'sourceNote',
+      'sourceWire',
       'storyRoot',
     ] as const) {
       const value = s[field];
@@ -1538,7 +1561,13 @@ export function checkRelations(
       if (
         !dest ||
         dest.id === s.id ||
-        dest.kind === 'wire' ||
+        (field === 'sourceWire'
+          ? s.kind !== 'button' ||
+            !s.parent ||
+            !s.to ||
+            s.storySlot?.role !== 'action' ||
+            dest.kind !== 'wire'
+          : dest.kind === 'wire') ||
         (field === 'replyTo' && (dest.kind !== 'comment' || !!dest.replyTo)) ||
         (field !== 'replyTo' && dest.kind === 'comment') ||
         (field === 'parent' && dest.kind !== 'frame') ||
@@ -1849,6 +1878,7 @@ export function reviewDocument(data: DocumentData): DocumentData {
       storySlot: undefined,
       storyRoot: undefined,
       sourceNote: undefined,
+      sourceWire: undefined,
       component: undefined,
     }));
 

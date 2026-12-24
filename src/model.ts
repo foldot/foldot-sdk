@@ -759,6 +759,14 @@ export class Board {
             (prior.storySlot === s.storySlot || !s.to || s.storySlot.value !== s.text)))
       )
         s = { ...s, storySlot: undefined };
+      if (
+        s.sourceWire &&
+        (gone.has(s.sourceWire) ||
+          (prior?.storySlot && !s.storySlot) ||
+          (s.parent && gone.has(s.parent)) ||
+          (s.to && gone.has(s.to)))
+      )
+        s = { ...s, sourceWire: undefined };
       if (s.branchOf && gone.has(s.branchOf)) s = { ...s, branchOf: undefined };
       if ((s.to && gone.has(s.to)) || (s.condition && gone.has(s.condition.otherwise)))
         s = { ...s, to: undefined, interaction: undefined, condition: undefined };

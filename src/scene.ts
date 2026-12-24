@@ -62,6 +62,7 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       sourceNote: linked.has(s.id) ? ids.get(s.sourceNote!) : undefined,
       storyRoot: linked.has(s.id) && s.storyRoot ? ids.get(s.storyRoot) : undefined,
       storySlot: s.parent && linked.has(s.parent) ? s.storySlot : undefined,
+      sourceWire: s.sourceWire && s.parent && linked.has(s.parent) ? ids.get(s.sourceWire) : undefined,
       branchOf: s.branchOf ? ids.get(s.branchOf) : undefined,
       anchor: s.anchor ? (ids.get(s.anchor) ?? s.anchor) : undefined,
       replyTo: s.replyTo ? (ids.get(s.replyTo) ?? s.replyTo) : undefined,

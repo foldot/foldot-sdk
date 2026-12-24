@@ -26,6 +26,7 @@ export function copyFragment(
     const parent = inside(s.parent);
     const item = s.parent && !parent ? world.get(s.id)! : s;
     const master = inside(s.instanceOf);
+    const wire = s.sourceWire && world.get(s.sourceWire);
     // Without a palette, preserve a difference between two scoped paints as
     // an ordinary instance override. Other fields still follow the original.
     const paint = s.kind === 'text' ? 'ink' : 'fill';
@@ -39,6 +40,10 @@ export function copyFragment(
         sourceNote: linked(s) ? s.sourceNote : undefined,
         storyRoot: linked(s) ? s.storyRoot : undefined,
         storySlot: parent && linked(world.get(parent)!) ? s.storySlot : undefined,
+        sourceWire:
+          parent && linked(world.get(parent)!) && wire && inside(wire.from) && inside(wire.to)
+            ? wire.id
+            : undefined,
         branchOf: inside(s.branchOf),
         page: undefined,
         style: undefined,

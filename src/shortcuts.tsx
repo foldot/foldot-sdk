@@ -56,6 +56,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Ungroup', 'Ctrl Shift G'],
     ['Lock or unlock', 'Ctrl Shift L'],
     ['Add auto layout', 'Shift A'],
+    ['Go to source connector or linked buttons', 'Alt Shift K'],
     ['Edit choices', 'Alt Shift T'],
     ['Connect in order', 'Alt Shift I'],
     ['Arrange flow', 'Alt Shift A'],

@@ -119,7 +119,9 @@ const label = (text: string) => text.trim().replace(/\s+/gu, ' ');
 // Trace destinations once, but let two named routes to the same step
 // describe different choices. An unlabelled link is only a fallback.
 function connections(nodes: readonly Shape[], items: readonly Shape[]) {
-  const steps = new Map(nodes.map((s) => [s.id, new Map<string, Map<string, number>>()]));
+  const steps = new Map(
+    nodes.map((s) => [s.id, new Map<string, Map<string, { rank: number; wireId?: string }>>()]),
+  );
   for (const [i, s] of items.entries()) {
     if (s.hidden || !s.to) continue;
     const source = s.kind === 'wire' ? s.from! : s.id;
@@ -127,9 +129,10 @@ function connections(nodes: readonly Shape[], items: readonly Shape[]) {
     if (!links || source === s.to) continue;
     const caption = s.kind === 'wire' ? label(s.text) : '';
     const captions = links.get(s.to);
-    if (!captions) links.set(s.to, new Map([[caption, i]]));
+    const origin = { rank: i, wireId: s.kind === 'wire' ? s.id : undefined };
+    if (!captions) links.set(s.to, new Map([[caption, origin]]));
     else if (caption && !captions.has(caption)) {
-      captions.set(caption, captions.get('') ?? i);
+      captions.set(caption, { ...origin, rank: captions.get('')?.rank ?? i });
       captions.delete('');
     }
   }
@@ -210,7 +213,8 @@ function generate(
     if (start > 0) order.unshift(...order.splice(start, 1));
   }
   if (!targets.size) {
-    for (let i = 1; i < order.length; i++) steps.get(order[i - 1].id)!.set(order[i].id, new Map([['', i]]));
+    for (let i = 1; i < order.length; i++)
+      steps.get(order[i - 1].id)!.set(order[i].id, new Map([['', { rank: i }]]));
   } else if (!startNote) {
     const start = order.findIndex((s) => !targets.has(s.id) && steps.get(s.id)!.size);
     if (start > 0) order.unshift(...order.splice(start, 1));
@@ -236,7 +240,7 @@ function generate(
   const routes = new Map(
     order.map(({ id }) => {
       const choices = [...steps.get(id)!].flatMap(([target, captions]) =>
-        [...captions].map(([caption, rank]) => ({ target, caption, rank })),
+        [...captions].map(([caption, origin]) => ({ target, caption, ...origin })),
       );
       return [id, choices.sort((a, b) => a.rank - b.rank)];
     }),
@@ -325,9 +329,11 @@ function generate(
         align: 'left',
       }),
     );
-    const actions = outgoing.length ? outgoing : [{ target: order[0].id, caption: 'Restart' }];
+    const actions = outgoing.length
+      ? outgoing
+      : [{ target: order[0].id, caption: 'Restart', wireId: undefined }];
     let abbreviated = 0;
-    actions.forEach(({ target, caption }, j) => {
+    actions.forEach(({ target, caption, wireId }, j) => {
       const dest = index.get(target)!;
       const title = caption || label(order[dest].text);
       const chars = Array.from(title);
@@ -340,14 +346,21 @@ function generate(
           text = ++abbreviated + ' · ' + summary;
         } while (captions.has(text));
       }
-      result.push(actionButton(frames[i], frames[dest].id, text, j, actions.length));
+      result.push(actionButton(frames[i], frames[dest].id, text, j, actions.length, wireId));
     });
   }
   const z = Date.now();
   return result.map((s, i) => ({ ...s, z: z + i }));
 }
 
-function actionButton(frame: Shape, to: string, text: string, index: number, total: number) {
+function actionButton(
+  frame: Shape,
+  to: string,
+  text: string,
+  index: number,
+  total: number,
+  sourceWire?: string,
+) {
   return shape('button', 24, frame.height - 14 - 60 * (total - index), {
     page: frame.page,
     parent: frame.id,
@@ -359,6 +372,7 @@ function actionButton(frame: Shape, to: string, text: string, index: number, tot
     to,
     size: 15,
     storySlot: { role: 'action', value: text },
+    ...(sourceWire ? { sourceWire } : {}),
   });
 }
 
@@ -366,9 +380,11 @@ function actionButton(frame: Shape, to: string, text: string, index: number, tot
 // survives a deletion keeps its ID, including on boards from earlier builds.
 function matchActions(actions: Shape[], existing: Shape[], former: Map<string, Map<string, string>>) {
   const unmatched = new Set(existing);
+  const byWire = new Map<string, Shape>();
   const exact = new Map<string, Map<string, Shape>>();
   for (const button of existing) {
     if (!button.to) continue;
+    if (button.sourceWire) byWire.set(button.sourceWire, button);
     const group = exact.get(button.to) ?? new Map<string, Shape>();
     group.set(button.storySlot!.value, button);
     exact.set(button.to, group);
@@ -379,7 +395,14 @@ function matchActions(actions: Shape[], existing: Shape[], former: Map<string, M
     const button = label && exact.get(action.to!)?.get(label);
     return button && unmatched.delete(button) ? button : undefined;
   };
-  const matches = actions.map((action) => take(action, former.get(action.to!)?.get(action.text)));
+  // Resolve durable identities before any caption match, including a
+  // simultaneous swap of two parallel labels after saving and reopening.
+  const matches = actions.map((action) => {
+    const button = action.sourceWire ? byWire.get(action.sourceWire) : undefined;
+    return button && button.to === action.to && unmatched.delete(button) ? button : undefined;
+  });
+  for (const [i, action] of actions.entries())
+    matches[i] ??= take(action, former.get(action.to!)?.get(action.text));
   for (const [i, action] of actions.entries()) matches[i] ??= take(action, action.text);
   const remaining = new Map<string, Shape[]>();
   for (const button of [...unmatched].reverse()) {
@@ -497,6 +520,7 @@ export function reviewPrototype(
   }
   const map = new Map(frames.map((f) => [f.id, originals.get(f.sourceNote!) ?? f]));
   const changes: PrototypeChange[] = [];
+  const links: Shape[] = [];
   const edits: Shape[] = [];
   const removed: string[] = [];
   const references = new Set<string>();
@@ -649,7 +673,7 @@ export function reviewPrototype(
         button.text !== button.storySlot!.value
       )
         return false;
-      const baseline = actionButton(frame, button.to, button.text, i, existing.length);
+      const baseline = actionButton(frame, button.to, button.text, i, existing.length, button.sourceWire);
       return Object.keys({ ...baseline, ...button }).every(
         (k) =>
           ['id', 'z', 'storySlot', 'page'].includes(k) ||
@@ -671,7 +695,13 @@ export function reviewPrototype(
         !button.assignment &&
         !references.has(button.id)
       ) {
-        edits.push({ ...button, to: next.to, text: next.text, storySlot: next.storySlot });
+        edits.push({
+          ...button,
+          to: next.to,
+          text: next.text,
+          storySlot: next.storySlot,
+          sourceWire: next.sourceWire,
+        });
         const title = (id: string) =>
           items.find((s) => s.id === id)?.text ?? [...map.values()].find((s) => s.id === id)?.text;
         changes.push({
@@ -749,7 +779,7 @@ export function reviewPrototype(
       if (!old) {
         if (reflow) {
           edits.push({
-            ...actionButton(layout, action.to!, action.text, i, actions.length),
+            ...actionButton(layout, action.to!, action.text, i, actions.length, action.sourceWire),
             z: slot ?? nextZ++,
           });
           changes.push({ screen, field: 'Button', after: action.text });
@@ -758,9 +788,29 @@ export function reviewPrototype(
       }
       if (reflow) {
         const z = slot ?? nextZ++;
-        const fresh = actionButton(layout, action.to!, action.text, i, actions.length);
-        if (old.text !== action.text || old.y !== fresh.y || old.fill !== fresh.fill || old.z !== z)
+        const fresh = actionButton(layout, action.to!, action.text, i, actions.length, action.sourceWire);
+        if (
+          old.text !== action.text ||
+          old.y !== fresh.y ||
+          old.fill !== fresh.fill ||
+          old.z !== z ||
+          old.sourceWire !== action.sourceWire
+        )
           edits.push({ ...fresh, id: old.id, z });
+      } else if (
+        !old.sourceWire &&
+        action.sourceWire &&
+        sameSet &&
+        old.storySlot!.value === action.text &&
+        old.text === action.text &&
+        canEdit(old) &&
+        !old.interaction &&
+        !old.condition &&
+        !old.assignment &&
+        !old.marks?.length
+      ) {
+        // Old boards can elect to bind an unchanged, unambiguous action.
+        links.push({ ...old, sourceWire: action.sourceWire });
       } else if (old.storySlot!.value !== action.text) {
         if (
           !canEdit(old) ||
@@ -778,7 +828,7 @@ export function reviewPrototype(
           });
           continue;
         }
-        edits.push({ ...old, text: action.text, storySlot: action.storySlot });
+        edits.push({ ...old, text: action.text, storySlot: action.storySlot, sourceWire: action.sourceWire });
       }
       if (old.storySlot!.value !== action.text)
         changes.push({ screen, field: 'Button', before: old.text, after: action.text });
@@ -798,9 +848,11 @@ export function reviewPrototype(
     count: changes.filter((c) => !c.kept).length,
     frames: frames.map((f) => map.get(f.id)!.id),
     additions: structuredClone(additions),
-    apply() {
+    linkable: links.length,
+    apply({ linkChoices = false } = {}) {
       if (board.get() !== base) throw Error('The board changed. Review the latest sources before applying.');
-      if (edits.length || removed.length) board.edit(edits, removed);
+      const updates = linkChoices ? [...edits, ...links] : edits;
+      if (updates.length || removed.length) board.edit(updates, removed);
     },
   };
 }

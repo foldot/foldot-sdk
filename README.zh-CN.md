@@ -41,13 +41,19 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 定位原型按钮的来源连线
+
+新生成的按钮通过 `sourceWire` 指向同页来源连线。在 `foldot.board/1` 图中它是关系。完整复制会重新映射，演示和只读数据会移除。没有实际连线的直接跳转、隐式顺序与自动 Restart 按钮不会生成该关系。
+
+用 `reviewPrototype(board, frameId)` 查看 `changes` 和 `linkable`，确认后调用 `plan.apply({ linkChoices: true })`，会应用审阅列表并给能匹配的旧按钮补关联。请使用配套的编辑器与协作服务。兼容副本可通过 **Save without choice links** 导出。
+
 ## 编辑已有分支
 
 在本开发分支构建后运行 `node examples/print-branches.mjs --zh --connected | node examples/edit-choices.mjs --zh > updated.foldot`。[查看示例](examples/edit-choices.mjs)。
 
 先用 `planFlowChoices(board, sourceId)` 读取可编辑的出线与可选目标。按需要调整完整的 `choices` 列表，保留 `wireId` 修改旧线，省略 ID 新建曲线。把列表和连接规则传给下一次规划，检查 `ok` 和 `previewSVG()`。旧线若从列表中省略，请先核对 `removed`，再用 `apply({ allowRemoval: true })` 确认移除。画板改变会让草稿失效。
 
-保存后立即调用 `reviewPrototype(board, frameId, [], undefined, result.renames)`，核对按钮顺序和自定义内容，再单独应用原型更新。改名记录只供紧接着的这次审阅使用。重新打开文件后，相同终点的并行路线按原文案与目标匹配，需要复核。
+保存后立即调用 `reviewPrototype(board, frameId, [], undefined, result.renames)`，核对按钮顺序和自定义内容，再单独应用原型更新。改名记录只供紧接着的这次审阅使用。重新打开文件后优先按已保存的连线 ID 匹配，未关联的旧按钮按文案与目标匹配，需要复核。
 
 ## 分支与汇合
 

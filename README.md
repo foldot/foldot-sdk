@@ -66,6 +66,25 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Trace a prototype button
+
+On this development branch, `planFlowPrototype` and `prototypeFromNotes` record which diagram wire generated an action. `button.sourceWire` contains its shape ID. The graph stores this as a relation from the button to a wire on the same page. Copies remap the relation when both sides travel together. Presentation and live review omit it.
+
+~~~ts
+import { reviewPrototype, type Board } from '@foldot/react'
+
+export function inspectChoiceLinks(board: Board, frameId: string) {
+  const plan = reviewPrototype(board, frameId)
+  return {
+    changes: plan.changes,
+    linkable: plan.linkable,
+    confirm: () => plan.apply({ linkChoices: true }),
+  }
+}
+~~~
+
+Show the change list and number of eligible buttons before confirmation. Calling `apply` with `linkChoices: true` also links unchanged legacy buttons. It includes the other displayed changes. A stale plan must be rebuilt. New choices use the wire ID before matching labels. Direct navigation, implicit steps and Restart have no wire ID. Keep SDK and server builds aligned. Older readers can use a native copy exported with **Save without choice links**.
+
 ## Edit choices
 
 Build this development branch. Run `node examples/print-branches.mjs --connected | node examples/edit-choices.mjs > updated.foldot`. Use `--initial` on the second command to stop before the revision. The [example](examples/edit-choices.mjs) keeps source and screen changes in separate transactions.
@@ -92,7 +111,7 @@ export function reverseChoices(board: Board, source: string, frame: string, rule
 
 The first call lists editable outgoing connectors and eligible target IDs. Send the full ordered `choices` array of `{ wireId?, target, label }`. Keep the wire ID to edit an existing link or omit it for a new curve. Inspect `removed` before confirming omitted wires with `apply({ allowRemoval: true })`. A change to the board invalidates the proposal. The supplied connection rule checks new and redirected wires against the proposed graph before commit. Existing links retain their style and source port. Retargeting releases the destination port.
 
-The returned screen review has its own `changes` and `apply()`. Pass `result.renames` only to the immediate review to match renamed parallel buttons. These hints are local and do not travel with the document. Later reviews match existing captions and destinations. The UI skips the diagram picture above 300 choices.
+The returned screen review has its own `changes` and `apply()`. Pass `result.renames` only to the immediate review to match renamed parallel buttons. These hints are local and do not travel with the document. Later reviews prefer saved wire IDs and fall back to existing captions and destinations. The UI skips the diagram picture above 300 choices.
 
 ## Branch and rejoin
 

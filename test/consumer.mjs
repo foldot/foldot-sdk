@@ -115,6 +115,7 @@ try {
   if(!choices.ok||choices.added.length!==2||!choices.apply().ok)throw Error('Missing branch')
   const choiceButtons=planFlowPrototype(list,'a').preview.filter(s=>s.kind==='button'&&s.text!=='Restart')
   if(choiceButtons.map(x=>x.text).join(',')!=='This week,Today')throw Error('Branch order')
+  if(choiceButtons.some(s=>!s.sourceWire||!list.query().some(w=>w.id===s.sourceWire&&w.kind==='wire')))throw Error('Missing source link')
   const savedChoices=planFlowChoices(list,'a')
   if(!savedChoices.ok)throw Error('Missing choices')
   const changedChoices=planFlowChoices(list,'a',{choices:[...savedChoices.choices].reverse()})

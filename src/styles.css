@@ -7687,3 +7687,23 @@
     width: 100%;
   }
 }
+
+.pr-root .pr-story-review label.pr-link-choices {
+  min-height: var(--fd-field-size);
+  gap: var(--fd-icon-gap);
+  padding: var(--fd-space-2) var(--fd-field-inset);
+  border-radius: var(--fd-radius-control);
+  background: var(--fd-ui-stage);
+  color: var(--fd-ui-ink);
+  font: var(--fd-type-control);
+}
+.pr-root .pr-story-review label.pr-link-choices:has(:checked) {
+  color: var(--fd-ui-active);
+  background: var(--fd-ui-tint);
+}
+.pr-root .pr-story-review label.pr-link-choices input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
