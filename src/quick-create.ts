@@ -1,5 +1,5 @@
 import { connectionPort } from './connector';
-import { shape, type Shape, type ConnectionSide, type Kind } from './contract';
+import { isDiagramKind, shape, type Shape, type ConnectionSide, type Kind } from './contract';
 import { applyAppearance } from './paint';
 import { rotatedBounds } from './viewport';
 
@@ -15,6 +15,14 @@ export function quickCard(origin: Shape, kind: Kind = origin.kind) {
       ...(kind === origin.kind ? { sides, innerRadius } : {}),
     }),
   );
+}
+
+/** Free drops use the same card factory for the local preview and the confirmed edit. */
+export function dropCard(origin: Shape, kind: Kind, fromPort: boolean, paint: Partial<Shape>) {
+  const matches = origin.kind === kind || (isDiagramKind(origin.kind) && isDiagramKind(kind));
+  if (fromPort && matches) return quickCard(origin, kind);
+  const fresh = shape(kind, 0, 0, { ...paint, page: origin.page });
+  return matches ? applyAppearance(origin, fresh) : fresh;
 }
 
 /** Align the first child, then fan out on the same side, nearest free slot first. */

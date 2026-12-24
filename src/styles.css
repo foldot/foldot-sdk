@@ -5606,6 +5606,31 @@
   width: min(268px, calc(100% - 24px));
   z-index: 12;
 }
+/* Use two columns beside the drop point on short landscape screens. */
+.pr-root .pr-pop.pr-context[data-drop-picker='landscape'] {
+  width: 176px;
+}
+.pr-root [data-drop-picker='landscape'] .pr-quick-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pr-root .pr-context[data-drop-picker='landscape'] .pr-quick-choices button {
+  height: 48px;
+  padding-inline: 0;
+}
+.pr-root [data-drop-picker='landscape'] .pr-step-title,
+.pr-root [data-drop-picker='landscape'] hr {
+  display: none;
+}
+@container (max-width: 680px) {
+  .pr-root .pr-context[data-drop-picker] .pr-quick-choices button {
+    height: 48px;
+    padding-inline: 0;
+  }
+  .pr-root [data-drop-picker] .pr-step-title,
+  .pr-root [data-drop-picker] hr {
+    display: none;
+  }
+}
 .pr-root .pr-pop.pr-context[data-change-shape] {
   width: min(336px, calc(100% - 24px));
 }

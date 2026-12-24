@@ -477,6 +477,10 @@ The planner compares visible top-level bounding boxes, ignoring existing overlap
 
 Build the SDK, then run `node examples/release-stack.mjs` to print the [nested board](https://github.com/foldot/foldot/blob/main/examples/release-stack.foldot). Add `--zh` for Chinese. This uses the current board format and needs no server migration.
 
+### Preview a connected shape
+
+On this development branch, the React editor previews the selected shape at a free drop point. Dragging a port between ordinary diagram shapes keeps the source dimensions and paint. Switching between diagrams and notes uses the new tool’s defaults. Hover and keyboard navigation stay local. Confirmation sends one proposal through the host’s existing `connectionRule` and commits the object and wire together. Layout frames may reposition the new child. No host changes or new document fields are required.
+
 ### Quick create on four sides
 
 On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for a library that stays open while drawing.

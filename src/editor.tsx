@@ -11,7 +11,7 @@ import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
 import { StepButton } from './step-button';
 import type { StepKind } from './insert-step';
 import { BetweenHorizontalStart } from 'lucide-react';
-import { quickCard, quickPosition } from './quick-create';
+import { quickCard, quickPosition, dropCard } from './quick-create';
 import type { CSSProperties } from 'react';
 import { useInterfaceTheme, selectionSurface, underlay, type InterfaceTheme } from './theme';
 import { DesignReview } from './design-review';
@@ -49,6 +49,7 @@ import {
   diagramPaths,
   wireEnds,
   wireWidth,
+  wireDashes,
   connectionPort,
   bendBounds,
   wirePath,
@@ -931,6 +932,17 @@ export function Foldot({
     !port &&
     !marquee &&
     !drawing;
+  useLayoutEffect(() => {
+    if (!canReorder) return;
+    const stage = root.current?.querySelector<HTMLElement>('.pr-stage');
+    // Chromium can consume the next tap to stop a fling after a fast drag.
+    // Only claim one-finger reorders. Leave pinching and toolbar scrolling alone.
+    const onMove = (e: TouchEvent) => {
+      if (drag.current?.reorder && e.touches.length === 1 && e.cancelable) e.preventDefault();
+    };
+    stage?.addEventListener('touchmove', onMove, { passive: false });
+    return () => stage?.removeEventListener('touchmove', onMove);
+  }, [canReorder]);
   const sorting = panel === 'reorder' && canReorder;
   const currentIndex = sorting ? Math.max(0, run.ids.indexOf(orderId ?? '')) : 0;
   const activeId = run?.ids[currentIndex];
@@ -1779,19 +1791,15 @@ export function Foldot({
       startWriting(card, destination, origin.kind === 'note' && kind === 'note' ? undefined : menu.step);
       return;
     }
-    if (source.port && origin.kind === kind && canRepeat(origin)) {
-      startWriting(quickCard(origin, kind), point, menu.step);
-      return;
-    }
-    const fresh = shape(kind, 0, 0, {
-      page: current.id === firstSheet.id ? undefined : current.id,
-      ...(kind === 'note' ? stickyPaint(colorNote) : diagramPaint),
-    });
-    const card =
-      origin.kind === kind || (kind !== 'note' && diagramShape(origin.kind))
-        ? applyAppearance(origin, fresh)
-        : fresh;
-    startWriting(card, point, menu.step);
+    startWriting(cardAtDrop(origin, kind, menu.step), point, menu.step);
+  }
+  function cardAtDrop(origin: Shape, kind: Kind, step: NewStep) {
+    return dropCard(
+      origin,
+      kind,
+      !!step.source.port && canRepeat(origin),
+      kind === 'note' ? stickyPaint(colorNote) : diagramPaint,
+    );
   }
   const previousOrigin =
     lastBranch && (ed === lastBranch.child || only?.id === lastBranch.child)
@@ -1822,49 +1830,78 @@ export function Foldot({
     wireDrag?.side === 'new' && !wireDrag.hit && !armed && !menu && tool !== 'connect'
       ? wireDrag.point
       : undefined;
-  const quickSource = menu?.step?.side ? ids.get(menu.step.source.id) : handleSource;
+  const step = menu?.step;
+  const quickSource = step ? ids.get(step.source.id) : handleSource;
   const quickOrigin =
-    quickSource && canRepeat(quickSource) && !armed && !held && !panel && tool !== 'connect'
+    quickSource &&
+    !armed &&
+    !held &&
+    !panel &&
+    (step && !step.side
+      ? canStartWire(quickSource) && shown(quickSource) && !lockedBy(quickSource)
+      : canRepeat(quickSource) && (step || tool !== 'connect'))
       ? quickSource
       : undefined;
-  const sidePreview = menu?.step?.side ?? (!menu ? quickHover : undefined);
+  const sidePreview = step?.side ?? (!menu ? quickHover : undefined);
   const quickPreview = useMemo(() => {
-    if (!quickOrigin || (!sidePreview && !dragPoint)) return;
-    const point = dragPoint ?? quickPosition(quickOrigin, sidePreview!, scene, shown);
-    const card = quickCard(quickOrigin, menu?.step ? quickKind : undefined);
+    if (!quickOrigin || (!step && !sidePreview && !dragPoint)) return;
+    const freeDrop = step && !step.side;
+    const point = freeDrop
+      ? step.point
+      : (dragPoint ?? quickPosition(quickOrigin, sidePreview!, scene, shown));
+    const kind = quickKind ?? nextShapes.find(([kind]) => kind === quickOrigin.kind)?.[0] ?? nextShapes[0][0];
+    const card = freeDrop
+      ? cardAtDrop(quickOrigin, kind, step)
+      : quickCard(quickOrigin, step ? quickKind : undefined);
     card.x = point.x - card.width / 2;
     card.y = point.y - card.height / 2;
-    const connected = !!dragPoint || quickOrigin.kind !== 'note' || card.kind !== 'note';
-    const path = connected
-      ? wirePath(
-          {
-            ...card,
-            kind: 'wire',
-            from: quickOrigin.id,
-            to: card.id,
-            fromPort: sidePreview ?? wireDrag?.source?.port,
-            routing: 'curve',
-            autoRoute: true,
-          },
-          quickOrigin,
-          card,
-          ids,
-          undefined,
-          draftBlocks ?? obstacleIndex(scene, shown),
-        )
-      : undefined;
-    return { card, path };
+    if (!freeDrop && !dragPoint && quickOrigin.kind === 'note' && card.kind === 'note')
+      return { card, point };
+    const edge: Shape = {
+      ...card,
+      kind: 'wire',
+      from: quickOrigin.id,
+      to: card.id,
+      fromPort: step?.source.port ?? sidePreview ?? wireDrag?.source?.port,
+      routing: step?.routing ?? 'curve',
+      autoRoute: true,
+      weight: undefined,
+    };
+    const path = wirePath(
+      edge,
+      quickOrigin,
+      card,
+      ids,
+      undefined,
+      draftBlocks ?? obstacleIndex(scene, shown),
+    );
+    const width = wireWidth(edge, path.length, z);
+    return {
+      card,
+      point,
+      path,
+      width,
+      dashes: wireDashes(
+        freeDrop || dragPoint ? 'short-dash' : undefined,
+        width,
+        path.length,
+        'none',
+        'open',
+      ),
+    };
   }, [
     quickOrigin,
     sidePreview,
     quickKind,
-    menu?.step,
+    step,
     scene,
     ids,
     folded,
     dragPoint,
     draftBlocks,
     wireDrag?.source?.port,
+    colorNote,
+    z,
   ]);
   const [reviewFrame, setReviewFrame] = useState<string>();
   const designRoot = useMemo(() => {
@@ -4461,9 +4498,6 @@ export function Foldot({
     : [];
   const saveNative = () =>
     download(new Blob([JSON.stringify(board.graph())], { type: 'application/json' }), name + '.foldot');
-  const pendingWire: WireDrag | undefined = menu?.step
-    ? { side: 'new', source: menu.step.source, point: menu.step.point }
-    : wireDrag;
   const endpoints =
     activeWire && wireDrag && wireDrag.side !== 'new'
       ? (dragPreview(wireDrag, activeWire) ?? activePath)
@@ -5004,6 +5038,7 @@ export function Foldot({
             <defs>
               <ArrowMarker id={arrow} />
               <ArrowMarker id={arrow + '-selected'} color={selectedLinkColor} />
+              <ArrowMarker id={arrow + '-preview'} color="var(--fd-ui-selection)" />
             </defs>
             {port && pointer && ids.has(port) && (
               <path
@@ -5312,22 +5347,24 @@ export function Foldot({
             {quickPreview?.path && (
               <path
                 data-quick-path=""
+                data-connection-preview={step && !step.side ? '' : undefined}
                 d={quickPreview.path.d}
-                strokeDasharray={dragPoint ? `${5 / z} ${4 / z}` : undefined}
+                {...quickPreview.dashes}
                 fill="none"
                 stroke="var(--fd-ui-selection)"
+                markerEnd={'url(#' + arrow + '-preview)'}
                 opacity={0.75}
-                strokeWidth={2 / z}
+                strokeWidth={quickPreview.width}
                 pointerEvents="none"
               />
             )}
-            {!quickPreview && pendingWire?.side === 'new' && (
+            {!quickPreview && !step && wireDrag?.side === 'new' && (
               <path
                 data-connection-preview=""
-                d={dragPreview(pendingWire)?.d}
+                d={dragPreview(wireDrag)?.d}
                 fill="none"
                 stroke={selectedLinkColor}
-                strokeDasharray={pendingWire.hit ? undefined : `${5 / z} ${4 / z}`}
+                strokeDasharray={wireDrag.hit ? undefined : `${5 / z} ${4 / z}`}
                 strokeWidth={2 / z}
                 markerEnd={'url(#' + arrow + '-selected)'}
               />
@@ -6904,6 +6941,8 @@ export function Foldot({
         !paletteOpen &&
         !designFocus &&
         !port &&
+        !armed &&
+        !wireDrag &&
         ['select', 'pan'].includes(tool) &&
         !menu &&
         !movingView &&
@@ -7327,16 +7366,27 @@ export function Foldot({
           // WebKit focuses the canvas ancestor on mouse down, before the menu receives its click.
           onMouseDown={shapeMenu ? (e) => e.preventDefault() : undefined}
           data-next-shape={shapeMenu ? '' : undefined}
+          data-drop-picker={
+            step && !step.side ? (size.width > 680 && size.height <= 480 ? 'landscape' : '') : undefined
+          }
           data-change-shape={changing ? '' : undefined}
           ref={(el) => {
             if (!el) return;
             const y = menu?.y ?? (limits.y + cam.scrollY) * z;
-            if (changing || (menu?.step?.side && quickPreview)) {
-              // Keep the menu still while hovering different shape tiles.
-              const origin = changing ? limits : quickOrigin!;
+            if (changing || (step && quickPreview)) {
+              // Reserve the largest possible choice so hovering a tile never moves the menu.
+              const inherit = step?.source.port && quickOrigin && canRepeat(quickOrigin);
+              const origin = changing
+                ? limits
+                : step?.side
+                  ? quickOrigin!
+                  : {
+                      width: Math.max(192, inherit ? quickOrigin.width : 0),
+                      height: Math.max(192, inherit ? quickOrigin.height : 0),
+                    };
               const center = changing
                 ? { x: limits.x + limits.width / 2, y: limits.y + limits.height / 2 }
-                : menu!.step!.point;
+                : quickPreview!.point;
               const x = (center.x - origin.width / 2 + cam.scrollX) * z,
                 top = (center.y - origin.height / 2 + cam.scrollY) * z;
               const w = origin.width * z,
@@ -7383,6 +7433,31 @@ export function Foldot({
                     }),
                 );
                 position = free ?? position ?? away;
+              }
+              if (step && !side && quickOrigin) {
+                const source = rotatedBounds(quickOrigin);
+                const sx = (source.x + cam.scrollX) * z,
+                  sy = (source.y + cam.scrollY) * z;
+                const dest = { left: x, top, right: x + w, bottom: top + h };
+                const clear = ([a, b]: number[], rect: typeof dest) =>
+                  a >= rect.right + gap ||
+                  a + el.offsetWidth + gap <= rect.left ||
+                  b >= rect.bottom + gap ||
+                  b + el.offsetHeight + gap <= rect.top;
+                const edges = [
+                  [gap, centerY],
+                  [mx, centerY],
+                  [centerX, gap],
+                  [centerX, my],
+                ].filter((p) => fits(p) && clear(p, dest));
+                const start = {
+                  left: sx,
+                  top: sy,
+                  right: sx + source.width * z,
+                  bottom: sy + source.height * z,
+                };
+                position =
+                  [...options, ...edges].find((p) => clear(p, start)) ?? position ?? edges[0] ?? away;
               }
               const [left, y] = position ?? [centerX, centerY];
               el.style.left = left + 'px';
