@@ -209,6 +209,26 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 网格换位
+
+在当前开发分支构建后运行 `node examples/grid-order.mjs --zh > studio.foldot`。加入 `--ordered` 可输出换位结果。[印刷工作室示例](examples/grid-order.mjs)交换「装订」和「上墨」。
+
+~~~ts
+import { gridOrder, type Board } from '@foldot/react'
+
+export function swapStudioSteps(board: Board) {
+  const selected = new Set(['draft', 'bind', 'proof', 'show', 'ink', 'dry'])
+  const grid = gridOrder(board.query().filter(s => selected.has(s.id)))
+  if (!grid) return
+  const changes = grid.move('bind', grid.ids.indexOf('ink'))
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`gridOrder` 接收同一自由布局父级内的对象。每行顶边对齐，各行从相同的左边缘开始，末行允许少放几个。按旋转后外接框计算，支持不等间距，不能重叠。可先用 `gridSelection` 整理不规则选区。
+
+索引从零开始。`destination(x, y)` 按父级坐标和原始位置判断落点，间距中点是相邻位置的分界。`neighbor(i, side)` 接收 left、right、top 或 bottom，到边界返回 -1。`move(id, to)` 交换两张卡片，返回位置变动，保留各处间距。不同尺寸可能让后续卡片或整行顺移。宿主需检查周围对象、父级布局和权限。协作者修改时取消预览，松手后一次提交并重新计算。
+
 ## 拖动换位
 
 构建当前开发分支后，运行 `node examples/reorder.mjs --zh > reorder.foldot` 生成[小刊物示例](examples/reorder.mjs)。加上 `--vertical` 可生成竖排，加上 `--ordered` 可直接查看整理结果。

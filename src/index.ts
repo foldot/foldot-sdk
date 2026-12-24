@@ -6,6 +6,7 @@ export * from './editor';
 export * from './canvas-table';
 export { arrangeBoxes, noteLines } from './arrange';
 export { linearOrder } from './linear-order';
+export { gridOrder } from './grid-order';
 export { wireOffset, wireLabelPercent, nearestWirePoint } from './waypoints';
 export { nearestConnectionPoint } from './perimeter';
 export {

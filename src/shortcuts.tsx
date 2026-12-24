@@ -59,6 +59,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Adjust spacing', 'Alt Shift G'],
     ['Reorder selection', 'Alt Shift O'],
     ['Move item while reordering', 'Shift ← → ↑ ↓'],
+    ['Swap grid cells while reordering', 'Shift ← → ↑ ↓'],
     ['Bring forward', 'Ctrl ]'],
     ['Send backward', 'Ctrl ['],
     ['Bring to front', 'PageUp'],

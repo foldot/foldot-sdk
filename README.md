@@ -209,6 +209,26 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Swap cards in a grid
+
+Build this development branch, then run `node examples/grid-order.mjs > grid-order.foldot`. Add `--ordered` for the result. The [Open studio example](examples/grid-order.mjs) exchanges Bind and Ink.
+
+~~~ts
+import { gridOrder, type Board } from '@foldot/react'
+
+export function swapStudioSteps(board: Board) {
+  const selected = new Set(['draft', 'bind', 'proof', 'show', 'ink', 'dry'])
+  const grid = gridOrder(board.query().filter(s => selected.has(s.id)))
+  if (!grid) return
+  const changes = grid.move('bind', grid.ids.indexOf('ink'))
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+Call `gridOrder` with siblings in a free parent. It reads top-aligned, left-aligned rows in visual order. Rows cannot overlap. Only the final row may be short. Use `gridSelection` first to arrange irregular selections. Rotated bounds and unequal gaps are supported.
+
+Use zero-based indices. `destination(x, y)` reads the pointer in parent coordinates against the original slots. Gap midpoints divide adjacent slots. `neighbor(i, side)` accepts left, right, top or bottom and returns -1 at an edge. `move(id, to)` exchanges two cards and returns position edits. Row gaps and the gaps within each row stay in place relative to their slots. Mixed sizes can shift other cards or rows. Check surrounding objects, parent layout and permissions. Cancel stale previews after a peer edit. Commit once, then recalculate.
+
 ### Reorder a selection
 
 Build this development branch and run `node examples/reorder.mjs > reorder.foldot`. Try the [print workflow](examples/reorder.mjs) with `--vertical` for a column or `--ordered` for the corrected order.

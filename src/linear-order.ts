@@ -7,22 +7,7 @@ import type { Shape } from './contract';
  * checks parent layout and permissions, then commits the edits in one batch.
  */
 export function linearOrder(items: readonly Shape[]) {
-  if (items.length < 2 || new Set(items.map((s) => s.id)).size !== items.length) return;
-  const first = items[0];
-  if (
-    items.some(
-      (s) =>
-        s.parent !== first.parent ||
-        (s.page ?? 'first') !== (first.page ?? 'first') ||
-        s.locked ||
-        s.hidden ||
-        s.group ||
-        s.layoutLink ||
-        s.storySlot ||
-        ['topic', 'frame', 'wire', 'comment'].includes(s.kind),
-    )
-  )
-    return;
+  if (!canOrder(items)) return;
   const rows = items.map((item) => ({ item, box: rotatedBounds(item) }));
   for (const direction of ['horizontal', 'vertical'] as const) {
     const horizontal = direction === 'horizontal';
@@ -79,4 +64,21 @@ export function linearOrder(items: readonly Shape[]) {
     }
     return { direction, ids, move, destination };
   }
+}
+
+/** Shared guard for spatial ordering. Parent permissions are checked by the host. */
+export function canOrder(items: readonly Shape[]) {
+  if (items.length < 2 || new Set(items.map((s) => s.id)).size !== items.length) return false;
+  const first = items[0];
+  return items.every(
+    (s) =>
+      s.parent === first.parent &&
+      (s.page ?? 'first') === (first.page ?? 'first') &&
+      !s.locked &&
+      !s.hidden &&
+      !s.group &&
+      !s.layoutLink &&
+      !s.storySlot &&
+      !['topic', 'frame', 'wire', 'comment'].includes(s.kind),
+  );
 }

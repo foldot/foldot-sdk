@@ -1,3 +1,4 @@
+import { Grid3X3 } from 'lucide-react';
 import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind } from './change-shape';
 import { isDiagramKind as diagramShape } from './contract';
@@ -227,6 +228,7 @@ import { ArrangeDialog } from './arrange-dialog';
 import { gridSelection, linearSpacing } from './align';
 import { SpacingGrip } from './spacing-grip';
 import { linearOrder } from './linear-order';
+import { gridOrder } from './grid-order';
 import { OrderHandles, OrderTools } from './order-tools';
 import { ArrowRightLeft } from 'lucide-react';
 import { noteLines } from './arrange';
@@ -919,7 +921,7 @@ export function Foldot({
     [canTransform, picked, pickedScene, folded],
   );
   const run = useMemo(
-    () => (canTransform && pickedScene.every(shown) ? linearOrder(picked) : undefined),
+    () => (canTransform && pickedScene.every(shown) ? (linearOrder(picked) ?? gridOrder(picked)) : undefined),
     [canTransform, picked, folded],
   );
   const [orderId, setOrderId] = useState<string>();
@@ -2496,6 +2498,7 @@ export function Foldot({
       e.currentTarget.setPointerCapture(e.pointerId);
       tell('');
       if (sorting) setOrderId(orderTarget);
+      // Grid slots use the free parent's coordinates, including inside nested frames.
       let moved = false;
       const state = { id: orderTarget, to: run.ids.indexOf(orderTarget) };
       let changes: Shape[] = [];
@@ -2503,8 +2506,17 @@ export function Foldot({
         at,
         reorder: state,
         move(p) {
-          const delta = run.direction === 'horizontal' ? p.x - at.x : p.y - at.y;
-          const to = run.destination(orderTarget, Math.abs(delta) < 4 ? 0 : delta / z);
+          const dx = p.x - at.x,
+            dy = p.y - at.y;
+          if (!moved && run.direction === 'grid' && Math.hypot(dx, dy) < 4) return;
+          let to: number;
+          if (run.direction === 'grid') {
+            const point = world(p);
+            to = run.destination(point.x - (container?.x ?? 0), point.y - (container?.y ?? 0));
+          } else {
+            const delta = run.direction === 'horizontal' ? dx : dy;
+            to = run.destination(orderTarget, Math.abs(delta) < 4 ? 0 : delta / z);
+          }
           if (to === state.to) return;
           moved = true;
           state.to = to;
@@ -3614,7 +3626,13 @@ export function Foldot({
         if (back || key === 'arrowright' || key === 'arrowdown' || key === 'home' || key === 'end') {
           e.preventDefault();
           const index =
-            key === 'home' ? 0 : key === 'end' ? run.ids.length - 1 : currentIndex + (back ? -1 : 1);
+            key === 'home'
+              ? 0
+              : key === 'end'
+                ? run.ids.length - 1
+                : run.direction === 'grid'
+                  ? run.neighbor(currentIndex, directionKeys[key]!)
+                  : currentIndex + (back ? -1 : 1);
           if (e.shiftKey) moveItem(index);
           else chooseItem(index);
           return;
@@ -6924,6 +6942,7 @@ export function Foldot({
       {sorting && activeId && !temp.length && !movingView && !menu && (
         <SelectionBar items={pickedScene} cam={cam} size={size} column={run.direction === 'vertical'}>
           <OrderTools
+            compact={size.width < 368 || size.height <= 480}
             run={run}
             index={currentIndex}
             choose={chooseItem}
@@ -6960,7 +6979,7 @@ export function Foldot({
             </Btn>
             {canReorder && (
               <Btn label="Reorder selection" run={openOrder}>
-                <ArrowRightLeft />
+                {run.direction === 'grid' ? <Grid3X3 /> : <ArrowRightLeft />}
               </Btn>
             )}
             {canChange && (

@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -105,6 +105,10 @@ try {
   const tracks=new Board({version:1,title:'Links',shapes:[...stops,
     {...wire(stops[0],stops[1]),id:'west',z:1,stroke:'#ee1166'},
     {...wire(stops[1],stops[2]),id:'east',z:2,stroke:'#117733'}]})
+  // The first row grows from 116 to 192. Keep the 84-unit gap below it.
+  const grid=gridOrder([...stops,shape('note',0,200,{id:'last'})])
+  if(!grid||grid.neighbor(0,'bottom')!==3||grid.destination(85,250)!==3||
+     !grid.move('last',0).some(s=>s.id==='a'&&s.y===276))throw Error('Missing grid swap')
   const run=linearOrder([shape('rect',50,40,{id:'proof',width:80}),shape('note',170,50,{id:'print',width:70})])
   if(!run||run.direction!=='horizontal'||run.destination('proof',110)!==1||run.move('proof',1).find(card=>card.id==='proof')?.x!==160) throw Error('Order SDK')
   const layout=planFlowLayout(tracks,['a','b','c'],{direction:'down',gap:72})
