@@ -361,6 +361,19 @@ const directionKeys: Record<string, ConnectionSide | undefined> = {
   arrowdown: 'bottom',
   arrowleft: 'left',
 };
+// Hints and contrast backing belong to the active field only. Keep the
+// placeholder out of the draft and leave compact labels room for the caret.
+function labelEditorProps(s: Shape, surface: ReturnType<typeof selectionSurface>) {
+  const card = diagramShape(s.kind) || s.kind === 'note';
+  const room = s.width >= s.size * 5 + 16 && s.height >= s.size * (s.lineHeight ?? 1.25) + 8;
+  const background = s.outline ? surface : underlay(s.fill);
+  const backing = card && (s.gradient || background === 'image' || background === underlay(s.ink));
+  return {
+    className: s.fitText || isPolygon(s.kind) || backing ? 'pr-label-input' : undefined,
+    placeholder: card && room ? 'Add text' : undefined,
+  };
+}
+
 const shapeChoices = nextShapes.filter(([kind]) => diagramShape(kind));
 const diagramPaint = { outline: true, ink: '#1e1e1e', size: 20 };
 const stickyPaint = (fill: string) => ({ fill, ink: fill === '#171717' ? '#ffffff' : '#171717' });
@@ -4799,7 +4812,7 @@ export function Foldot({
                   {ed === s.id ? (
                     <textarea
                       ref={inputText}
-                      className={s.fitText || isPolygon(s.kind) ? 'pr-label-input' : undefined}
+                      {...labelEditorProps(s, selectionTone)}
                       onSelect={(e) =>
                         setRange([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])
                       }

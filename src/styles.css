@@ -5169,6 +5169,11 @@
   color: var(--fd-ui-muted);
   opacity: 1;
 }
+/* Transparent editors sit on the artwork, independent of the UI theme. */
+.pr-root .pr-item textarea[placeholder]:not(.pr-label-input)::placeholder {
+  color: inherit;
+  font-style: italic;
+}
 .pr-root .pr-shortcuts .pr-help-search label {
   margin-inline: 0;
 }
