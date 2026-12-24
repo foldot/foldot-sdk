@@ -45,10 +45,11 @@ const guides = [
     icon: BoxSelect,
     summary: 'Select, group and position layers.',
     keywords:
-      'move align zoom resize lock frame nudge arrange flow tidy up direction step gap branch gap select connected upstream downstream neighbors shortest paths entire flow',
+      'move align zoom resize lock frame nudge arrange flow tidy up direction step gap branch gap adjust spacing equal gaps select connected upstream downstream neighbors shortest paths entire flow',
     steps: [
       'Press V to select. Drag around several objects or Shift-click each one. Select a connected step and press Alt Shift R to preview the entire flow, one direction, direct neighbors or shortest paths. Choose steps or connectors. Shift 2 zooms to the selection. Press Alt Shift A on a connected step or selection to preview Arrange flow. Choose a direction and set the step and branch gaps. Check overlap before applying.',
       'Use the arrow keys to move by one unit. Hold Shift to move by ten. Press Ctrl G to move the selection as a group.',
+      'Select an evenly spaced row or column. Drag the gap control or press Alt Shift G, then use the arrow keys to adjust spacing. Hold Shift with an arrow for ten pixels. The first object stays put.',
       'Press Ctrl Shift G to ungroup. Use Shift 1 to fit everything on screen.',
     ],
     tip: 'If an object will not move, check the lock on the object and its parent in Layers.',

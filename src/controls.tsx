@@ -129,11 +129,13 @@ export function SelectionBar({
   cam,
   size,
   children,
+  column,
 }: {
   items: Shape[];
   cam: Camera;
   size: { width: number; height: number };
   children: ReactNode;
+  column?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -142,13 +144,51 @@ export function SelectionBar({
     const position = () => {
       const item = items.length === 1 ? items[0] : { ...canvasOverviewBounds(items), angle: 0 };
       bar.style.removeProperty('max-width');
+      bar.removeAttribute('data-column');
+      bar.removeAttribute('aria-orientation');
+      const obstacles = canvasToolbarObstacles(root);
       const pos = canvasToolbarPosition(
         item,
         { ...cam, ...size },
         { width: bar.offsetWidth, height: bar.offsetHeight },
-        canvasToolbarObstacles(root),
+        obstacles,
         root.ownerDocument.defaultView?.matchMedia('(any-pointer:coarse), (pointer:coarse)').matches,
       );
+      // A column can fill the phone vertically. Keep its middle card accessible.
+      if (column && size.width <= 680 && items.length > 1) {
+        const z = cam.zoom.value;
+        const x = (item.x + cam.scrollX) * z;
+        const y = (item.y + cam.scrollY) * z;
+        const end = y + item.height * z;
+        const covers =
+          !pos ||
+          (pos.top < end &&
+            pos.top + bar.offsetHeight > y &&
+            pos.left < x + item.width * z &&
+            pos.left + (pos.maxWidth ?? bar.offsetWidth) > x);
+        if (covers && x >= 84) {
+          const inset = 12;
+          const rail = obstacles.filter((b) => b.left < 72);
+          const center = (y + end) / 2;
+          const start = Math.max(
+            inset,
+            ...rail.filter((b) => b.top + b.height <= center).map((b) => b.top + b.height + 8),
+          );
+          const bottom = Math.min(
+            size.height - inset,
+            ...rail.filter((b) => b.top >= center).map((b) => b.top - 8),
+          );
+          if (bottom - start >= 152 && !rail.some((b) => b.top < center && b.top + b.height > center)) {
+            bar.dataset.column = 'true';
+            bar.setAttribute('aria-orientation', 'vertical');
+            bar.style.setProperty('--pr-column-height', Math.min(292, bottom - start) + 'px');
+            bar.style.left = inset + 'px';
+            bar.style.top =
+              Math.max(start, Math.min(bottom - bar.offsetHeight, center - bar.offsetHeight / 2)) + 'px';
+            return;
+          }
+        }
+      }
       if (pos?.maxWidth) bar.style.maxWidth = pos.maxWidth + 'px';
       const { left, top } = pos ?? { left: Math.max(8, (size.width - bar.offsetWidth) / 2), top: 64 };
       bar.style.left = left + 'px';

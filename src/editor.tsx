@@ -223,7 +223,8 @@ import {
 } from './viewport';
 import { readingOrder } from './layout';
 import { ArrangeDialog } from './arrange-dialog';
-import { gridSelection } from './align';
+import { gridSelection, linearSpacing } from './align';
+import { SpacingGrip } from './spacing-grip';
 import { noteLines } from './arrange';
 import { projectScene, copyShapes, connector, download, savePicture } from './scene';
 import {
@@ -374,6 +375,7 @@ type Drag = {
   at: Point;
   move: (p: Point, moveOnly?: boolean) => void;
   end: (moveOnly?: boolean) => void;
+  spacing?: { gap: number };
   shift?: (held: boolean) => void;
 };
 const pt = (e: Pick<Pointer, 'clientX' | 'clientY'>) => ({ x: e.clientX, y: e.clientY });
@@ -907,6 +909,32 @@ export function Foldot({
     !picked.some((s) => s.kind === 'frame') &&
     (!container?.layout || container.layout === 'free');
   const selectedFrame = only?.kind === 'frame' ? (ancestors(only, ids).at(-1)?.id ?? only.id) : undefined;
+  const spacing = useMemo(
+    () => (canTransform && pickedScene.every(shown) ? linearSpacing(picked) : undefined),
+    [canTransform, picked, pickedScene, folded],
+  );
+  const gapGrip = useRef<HTMLDivElement>(null);
+  const canAdjustSpacing =
+    !!spacing &&
+    spacing.gap <= 2000 &&
+    interfaceVisible &&
+    tool === 'select' &&
+    !ed &&
+    !play &&
+    !port &&
+    !marquee &&
+    !drawing;
+  useLayoutEffect(() => {
+    if (!drag.current?.spacing) return;
+    drag.current = null;
+    preview([]);
+    tell('The board changed. Adjust spacing again.');
+  }, [all, current.id]);
+  const focusSpacing = () => {
+    panelTo('');
+    context(undefined);
+    requestAnimationFrame(() => gapGrip.current?.focus({ preventScroll: true }));
+  };
   const z = cam.zoom.value;
   // A group can span different surfaces. Share one two-tone overlay rather than
   // scanning the whole scene for each selected item.
@@ -2376,6 +2404,32 @@ export function Foldot({
     if (tool === 'path' && e.pointerType === 'pen') penPointer.current = e.pointerId;
     e.preventDefault();
     root.current!.focus({ preventScroll: true });
+    if (target.dataset.spacing !== undefined && canAdjustSpacing && !space.current && e.button === 0) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      tell('');
+      let changes: Shape[] = [];
+      const horizontal = spacing.direction === 'horizontal';
+      const active = { gap: spacing.gap };
+      drag.current = {
+        at,
+        spacing: active,
+        move(p, snap) {
+          const delta = (horizontal ? p.x - at.x : p.y - at.y) / z;
+          const value = snap ? Math.round((spacing.gap + delta) / 10) * 10 : spacing.gap + Math.round(delta);
+          active.gap = Math.max(0, Math.min(2000, Math.round(value * 100) / 100));
+          changes = spacing.edits(active.gap);
+          preview(changes);
+        },
+        end() {
+          if (board.get() !== all) {
+            tell('The board changed. Adjust spacing again.');
+            return;
+          }
+          if (changes.length) board.edit(changes);
+        },
+      };
+      return;
+    }
     target.setPointerCapture(e.pointerId);
     const a = world(at),
       id = target.closest<HTMLElement>('[data-shape]')?.dataset.shape;
@@ -3421,6 +3475,19 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (drag.current?.spacing) {
+        if (key === 'escape') {
+          drag.current = null;
+          preview([]);
+        }
+        e.preventDefault();
+        return;
+      }
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyG' && canAdjustSpacing) {
+        e.preventDefault();
+        focusSpacing();
+        return;
+      }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyA' && canLayout) {
         e.preventDefault();
         if (!e.repeat) openLayout();
@@ -4449,7 +4516,11 @@ export function Foldot({
         onDoubleClick={(e) => {
           if ((e.target as Element).closest('[data-foldot-control]')) return;
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
-          if ((e.target as HTMLElement).dataset.port) return;
+          if (
+            (e.target as HTMLElement).dataset.port ||
+            (e.target as HTMLElement).dataset.spacing !== undefined
+          )
+            return;
           const { wire, wireLabel, bend, waypoint, addPoint } = (e.target as HTMLElement).dataset;
           if (waypoint !== undefined) {
             removePoint(Number(waypoint));
@@ -5303,6 +5374,39 @@ export function Foldot({
             />
           )}
         </div>
+        {canAdjustSpacing &&
+          (!temp.length || drag.current?.spacing) &&
+          !held &&
+          !movingView &&
+          !menu &&
+          !panel && (
+            <SpacingGrip
+              handle={gapGrip}
+              spacing={spacing}
+              size={size}
+              preview={drag.current?.spacing?.gap}
+              obstacles={scene}
+              camera={cam}
+              dimensions={dimensions}
+              bounds={{
+                x: (limits.x + cam.scrollX) * z,
+                y: (limits.y + cam.scrollY) * z,
+                width: limits.width * z,
+                height: limits.height * z,
+              }}
+              origin={
+                spacing.direction === 'horizontal'
+                  ? (container?.x ?? 0) + cam.scrollX
+                  : (container?.y ?? 0) + cam.scrollY
+              }
+              exit={() => root.current?.focus({ preventScroll: true })}
+              commit={(value) => {
+                if (board.get() !== all) return;
+                const changes = spacing.edits(value);
+                if (changes.length) board.edit(changes);
+              }}
+            />
+          )}
       </div>
       <div className="pr-bar pr-top" role="toolbar" aria-label="Board">
         {start}
@@ -5778,6 +5882,9 @@ export function Foldot({
               : []),
             { label: 'Fit text to shape', hint: 'Alt Shift F', disabled: !canFitText, run: toggleFitText },
             { label: 'Arrange flow', hint: 'Alt Shift A', disabled: !canLayout, run: openLayout },
+            ...(canAdjustSpacing
+              ? [{ label: 'Adjust spacing', hint: 'Alt Shift G', run: focusSpacing }]
+              : []),
             ...traceActions,
             { label: 'Change shape', hint: 'Alt Shift S', disabled: !canChange, run: openChange },
             { label: 'Connect to new shape', hint: 'Alt Shift N', disabled: !stepSource, run: nextStep },
@@ -6662,7 +6769,12 @@ export function Foldot({
         !temp.length &&
         !marquee &&
         !['note', 'frame', 'shapes', 'formats', 'more'].includes(panel) && (
-          <SelectionBar items={pickedScene} cam={cam} size={size}>
+          <SelectionBar
+            items={pickedScene}
+            cam={cam}
+            size={size}
+            column={canAdjustSpacing && spacing.direction === 'vertical'}
+          >
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
               <Settings2 />
             </Btn>

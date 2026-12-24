@@ -209,6 +209,26 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Adjust spacing on the canvas
+
+Build this development branch and run `node examples/spacing.mjs > spacing.foldot`. The [example](examples/spacing.mjs) supports `--vertical` for a column and `--compact` for 36 px gaps.
+
+~~~ts
+import { connectedSelection, linearSpacing, type Board } from '@foldot/react'
+
+export function compactSteps(board: Board) {
+  const shapes = board.query()
+  const { ids } = connectedSelection(shapes, ['draft'])
+  const selected = new Set(ids)
+  const run = linearSpacing(shapes.filter(s => selected.has(s.id)))
+  if (!run) return
+  const changes = run.edits(36)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`linearSpacing` recognizes an evenly spaced row or column from sibling shapes in parent coordinates. It reports the direction, the first trailing edge and the shared gap. Its `edits` method returns only changed positions. Hosts must check parent visibility, edit permission and free layout. Recompute after a board change before committing. For uneven gaps, use `selectionSpacing` with an explicit axis.
+
 ### Arrange a flow
 
 Build this development branch and run `node examples/press-layout.mjs > press-layout.foldot`. The [example](examples/press-layout.mjs) has two branches, a merge and an anchored comment. Pass `--arranged` to generate the result with default gaps.

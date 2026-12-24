@@ -209,6 +209,26 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 在画布上调整间距
+
+构建当前开发分支后，运行 `node examples/spacing.mjs --zh > spacing.foldot` 生成[三步示例](examples/spacing.mjs)。加上 `--vertical` 可生成竖排，加上 `--compact` 可生成间距为 36 的版本。
+
+~~~ts
+import { connectedSelection, linearSpacing, type Board } from '@foldot/react'
+
+export function compactSteps(board: Board) {
+  const shapes = board.query()
+  const { ids } = connectedSelection(shapes, ['draft'])
+  const selected = new Set(ids)
+  const run = linearSpacing(shapes.filter(s => selected.has(s.id)))
+  if (!run) return
+  const changes = run.edits(36)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`linearSpacing` 使用父级坐标识别等间距的一行或一列，返回方向、首个图形的尾边坐标和统一间距。`edits` 仅返回位置变化的对象。宿主负责检查父级可见性、编辑权限和自由布局。画板变化后先重新计算，再提交。间距不等时可使用 `selectionSpacing` 指定方向。
+
 ## 整理流程
 
 构建当前开发分支后运行 `node examples/press-layout.mjs --zh > press-layout.foldot`，可生成包含两条分支、汇合点和锚定评论的[印制间示例](examples/press-layout.mjs)。加上 `--arranged` 可直接生成按默认间距整理后的版本。

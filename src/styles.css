@@ -7084,3 +7084,67 @@
     padding: 4px 0 0;
   }
 }
+
+.pr-root .pr-spacing-grip {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--fd-space-1);
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+  min-height: 32px;
+  min-width: 56px;
+  isolation: isolate;
+  color: var(--fd-ui-active);
+  padding: 0 8px;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+/* Keep the whole touch target interactive, including the transparent corners. */
+.pr-root .pr-spacing-grip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid var(--fd-ui-active);
+  border-radius: var(--fd-radius-control);
+  background: var(--fd-ui-surface);
+}
+.pr-root .pr-spacing-grip[data-spacing='vertical'] {
+  cursor: ns-resize;
+}
+.pr-root .pr-spacing-grip:is(:hover, :focus-visible, [data-dragging])::before {
+  background: var(--fd-ui-tint);
+}
+.pr-root .pr-spacing-grip:focus-visible::before {
+  outline: 2px solid var(--fd-ui-keyboard);
+  outline-offset: 2px;
+}
+.pr-root .pr-spacing-grip svg {
+  pointer-events: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+@media (any-pointer: coarse), (pointer: coarse) {
+  .pr-root .pr-spacing-grip {
+    min-height: 44px;
+  }
+  .pr-root .pr-spacing-grip svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.pr-root .pr-options[data-column] {
+  flex-direction: column;
+  max-height: var(--pr-column-height);
+  width: calc(var(--fd-tool-size) + 8px);
+  overflow-x: hidden;
+}
+.pr-root .pr-options[data-column] > * {
+  flex-shrink: 0;
+}
