@@ -209,6 +209,27 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 整理流程
+
+构建当前开发分支后运行 `node examples/press-layout.mjs --zh > press-layout.foldot`，可生成包含两条分支、汇合点和锚定评论的[印制间示例](examples/press-layout.mjs)。加上 `--arranged` 可直接生成按默认间距整理后的版本。
+
+~~~ts
+import { connectedSelection, planFlowLayout, type Board } from '@foldot/react'
+
+export function previewPrintFlow(board: Board) {
+  const { ids } = connectedSelection(board.query(), ['draft'])
+  const plan = planFlowLayout(board, ids, {
+    direction: 'right', gap: 88, branchGap: 72,
+  })
+  if (!plan.ok) throw new Error(plan.reason)
+  return plan
+}
+~~~
+
+`planFlowLayout` 读取当前快照，按需调用 `previewSVG()` 生成预览。确认 `changed`、`bounds` 和 `overlaps` 后再调用 `apply()` 并检查返回结果。画板变化后需要重新计算。若与同层可见对象重叠，可用 `findSpace: true` 重新规划，或让用户明确同意后调用 `apply({ allowOverlap: true })`。
+
+至少选择同一自由布局内的两个可编辑对象。方向可用 `right`（默认）、`down`、`left`、`up`。步骤和分支间距范围为 0 至 2,000，默认为 100 和 64。间距计算考虑旋转后的外接框，找空位时沿单轴整体平移。连线交叉和溢出的文字仍需人工检查。应用时只提交一次坐标变更，保留连线、回路和评论锚点，可一步撤销。
+
 ## 按连接关系选择
 
 构建 SDK 后运行 `node examples/parcel-paths.mjs --zh > parcel-paths.foldot`，可生成带分叉、汇合和额外开票支线的[中文示例](examples/parcel-paths.mjs)。

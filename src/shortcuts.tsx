@@ -55,6 +55,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Ungroup', 'Ctrl Shift G'],
     ['Lock or unlock', 'Ctrl Shift L'],
     ['Add auto layout', 'Shift A'],
+    ['Arrange flow', 'Alt Shift A'],
     ['Bring forward', 'Ctrl ]'],
     ['Send backward', 'Ctrl ['],
     ['Bring to front', 'PageUp'],

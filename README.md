@@ -209,6 +209,27 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Arrange a flow
+
+Build this development branch and run `node examples/press-layout.mjs > press-layout.foldot`. The [example](examples/press-layout.mjs) has two branches, a merge and an anchored comment. Pass `--arranged` to generate the result with default gaps.
+
+~~~ts
+import { connectedSelection, planFlowLayout, type Board } from '@foldot/react'
+
+export function previewPrintFlow(board: Board) {
+  const { ids } = connectedSelection(board.query(), ['draft'])
+  const plan = planFlowLayout(board, ids, {
+    direction: 'right', gap: 88, branchGap: 72,
+  })
+  if (!plan.ok) throw new Error(plan.reason)
+  return plan
+}
+~~~
+
+`planFlowLayout` reads a snapshot. Call `previewSVG()` only when a preview is needed. Inspect `changed`, `bounds` and `overlaps` before calling `apply()`. A stale plan cannot apply. If the proposed positions overlap a visible sibling, recompute with `findSpace: true` or request explicit approval before calling `apply({ allowOverlap: true })`. Handle a failed result in either case.
+
+Choose at least two editable siblings in one free layout. Directions are `right` (default), `down`, `left` and `up`. Step and branch gaps accept 0–2,000, defaulting to 100 and 64. Space search moves the whole layout along one axis. Rotated bounds count toward spacing. Crossings and text overflow may remain. Applying changes positions in one undoable edit and keeps the existing wires, return paths and anchors.
+
 ### Select connected steps
 
 Build the SDK, then run `node examples/parcel-paths.mjs > parcel-paths.foldot`. The [sample](examples/parcel-paths.mjs) includes a branch that does not lead to the reader.

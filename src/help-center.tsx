@@ -45,9 +45,9 @@ const guides = [
     icon: BoxSelect,
     summary: 'Select, group and position layers.',
     keywords:
-      'move align zoom resize lock frame nudge select connected upstream downstream neighbors shortest paths entire flow',
+      'move align zoom resize lock frame nudge arrange flow tidy up direction step gap branch gap select connected upstream downstream neighbors shortest paths entire flow',
     steps: [
-      'Press V to select. Drag around several objects or Shift-click each one. Select a connected step and press Alt Shift R to preview the entire flow, one direction, direct neighbors or shortest paths. Choose steps or connectors. Shift 2 zooms to the selection.',
+      'Press V to select. Drag around several objects or Shift-click each one. Select a connected step and press Alt Shift R to preview the entire flow, one direction, direct neighbors or shortest paths. Choose steps or connectors. Shift 2 zooms to the selection. Press Alt Shift A on a connected step or selection to preview Arrange flow. Choose a direction and set the step and branch gaps. Check overlap before applying.',
       'Use the arrow keys to move by one unit. Hold Shift to move by ten. Press Ctrl G to move the selection as a group.',
       'Press Ctrl Shift G to ungroup. Use Shift 1 to fit everything on screen.',
     ],

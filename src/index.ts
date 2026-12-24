@@ -121,3 +121,4 @@ export {
   type FlowInsertion,
 } from './insert-flow';
 export { connectedSelection, type ConnectedSelection, type ConnectionScope } from './connected-selection';
+export { planFlowLayout, type FlowLayoutPlan, type FlowLayoutOptions } from './flow-layout';

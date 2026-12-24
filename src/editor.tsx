@@ -221,7 +221,8 @@ import {
   canvasNodeWindow,
   mouseWheelDetector,
 } from './viewport';
-import { arrangeFlow, readingOrder } from './layout';
+import { readingOrder } from './layout';
+import { ArrangeDialog } from './arrange-dialog';
 import { gridSelection } from './align';
 import { noteLines } from './arrange';
 import { projectScene, copyShapes, connector, download, savePicture } from './scene';
@@ -858,6 +859,41 @@ export function Foldot({
   const [measureId, measure] = useState<string>();
   const reference = measureId && !selection.has(measureId) ? ids.get(measureId) : undefined;
   const container = picked[0]?.parent ? ids.get(picked[0].parent) : undefined;
+  const [arranging, arrange] = useState<string[]>();
+  const layoutTrigger = useRef<HTMLElement | null>(null);
+  const canLayout =
+    !locked &&
+    !ed &&
+    !play &&
+    !drawing &&
+    !port &&
+    !temp.length &&
+    !marquee &&
+    ((canArrange &&
+      (!container?.layout || container.layout === 'free') &&
+      picked.every((s) => !s.group && !s.hidden && s.kind !== 'topic' && !s.layoutLink && !s.storySlot)) ||
+      (!!only &&
+        prototypeSource(only, ids) &&
+        (!container?.layout || container.layout === 'free') &&
+        wires.some((w) => !w.locked && (w.from === only.id || w.to === only.id))));
+  function openLayout() {
+    if (!canLayout) return;
+    const seeds = only ? connectedSelection(all.shapes, [only.id]).ids : picked.map((s) => s.id);
+    if (seeds.length < 2) {
+      tell('Select at least two unlocked steps.');
+      return;
+    }
+    layoutTrigger.current =
+      root.current?.querySelector<HTMLButtonElement>('button[aria-label="Arrange flow"]') ?? null;
+    context(undefined);
+    panelTo('');
+    arrange(seeds);
+  }
+  function closeLayout() {
+    flushSync(() => arrange(undefined));
+    const el = layoutTrigger.current;
+    (el?.isConnected ? el : root.current)?.focus({ preventScroll: true });
+  }
   const canWrap =
     picked.length > 0 &&
     !locked &&
@@ -3385,6 +3421,11 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyA' && canLayout) {
+        e.preventDefault();
+        if (!e.repeat) openLayout();
+        return;
+      }
       if (canTrace && !drag.current && !menu && !mod && e.altKey && e.shiftKey) {
         const option = connectionScopes.find((x) => 'Key' + x.key === e.code);
         if (option || e.code === 'KeyR') {
@@ -5373,6 +5414,28 @@ export function Foldot({
             open={() => openInsertStep(true)}
           />
         )}
+      {arranging && (
+        <ArrangeDialog
+          board={board}
+          seeds={arranging}
+          close={closeLayout}
+          applied={(plan) => {
+            arrange(undefined);
+            mode('select');
+            select(plan.nodes.map((s) => s.id));
+            const view = { x: -cam.scrollX, y: -cam.scrollY, width: size.width / z, height: size.height / z };
+            const b = plan.bounds;
+            if (
+              b.x < view.x ||
+              b.y < view.y ||
+              b.x + b.width > view.x + view.width ||
+              b.y + b.height > view.y + view.height
+            )
+              fit([{ ...plan.nodes[0], ...b, angle: 0, parent: undefined }]);
+            requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+          }}
+        />
+      )}
       {tracing && (
         <ConnectedDialog
           board={board}
@@ -5714,6 +5777,7 @@ export function Foldot({
                 ]
               : []),
             { label: 'Fit text to shape', hint: 'Alt Shift F', disabled: !canFitText, run: toggleFitText },
+            { label: 'Arrange flow', hint: 'Alt Shift A', disabled: !canLayout, run: openLayout },
             ...traceActions,
             { label: 'Change shape', hint: 'Alt Shift S', disabled: !canChange, run: openChange },
             { label: 'Connect to new shape', hint: 'Alt Shift N', disabled: !stepSource, run: nextStep },
@@ -6881,17 +6945,7 @@ export function Foldot({
                     >
                       <Grid2X2 />
                     </Btn>
-                    <Btn
-                      label="Arrange flow"
-                      run={() =>
-                        insert(
-                          arrangeFlow(picked, [
-                            ...picked.flatMap((s) => (s.to ? [{ from: s.id, to: s.to }] : [])),
-                            ...wires.map((w) => ({ from: w.from!, to: w.to! })),
-                          ]),
-                        )
-                      }
-                    >
+                    <Btn label="Arrange flow" disabled={!canLayout} run={openLayout}>
                       <GitFork />
                     </Btn>
                     <Btn
@@ -7256,6 +7310,11 @@ export function Foldot({
                     {canFitText && (
                       <Action run={toggleFitText} hint="Alt Shift F" checked={fitting}>
                         Fit text to shape
+                      </Action>
+                    )}
+                    {canLayout && (
+                      <Action hint="Alt Shift A" run={openLayout}>
+                        Arrange flow
                       </Action>
                     )}
                     {canTrace && (
