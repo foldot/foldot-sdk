@@ -48,6 +48,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Edit selected text', 'Enter'],
     ['Add next sticky note', 'Ctrl Enter'],
     ['Add next connected shape', 'Ctrl Enter'],
+    ['Choose next shape', 'Ctrl Shift Enter'],
     ['Delete', 'Delete'],
     ['Nudge one unit', '←↑↓→'],
     ['Nudge ten units', 'Shift ←↑↓→'],

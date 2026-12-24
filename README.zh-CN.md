@@ -41,6 +41,10 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 连续选形
+
+本开发分支的 React 编辑器支持在图形或便签中输入时按 **Ctrl/⌘ + Shift + Enter**，用 **Shift + 方向键** 转向，按 **O** 接一个椭圆。继续按 **Ctrl/⌘ + Enter** 会沿用最新一步的方向。在选形菜单按 **Esc** 恢复之前的视野。用户确认后仍由已有连线规则校验。方向与预览缩放仅在当前编辑器生效，文档格式和宿主参数保持不变。
+
 ## 批量复制与预览
 
 在本开发分支构建 SDK 后，运行 [贴纸样例](examples/label-sheet.mjs) 的命令 `node examples/label-sheet.mjs --zh --sheet > sheet.foldot`。去掉 `--sheet` 即可得到单张贴纸。

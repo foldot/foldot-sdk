@@ -1,7 +1,7 @@
 import { connectionPort } from './connector';
 import { isDiagramKind, shape, type Shape, type ConnectionSide, type Kind } from './contract';
 import { applyAppearance } from './paint';
-import { rotatedBounds } from './viewport';
+import { canvasOverviewBounds, rotatedBounds } from './viewport';
 
 /** A new card only inherits appearance and dimensions, never identity or behavior. */
 export function quickCard(origin: Shape, kind: Kind = origin.kind) {
@@ -78,4 +78,68 @@ export function quickPosition(
   }
   const offset = (positive <= -negative ? positive : negative) * stride;
   return { x: x + (horizontal ? 0 : offset), y: y + (horizontal ? offset : 0) };
+}
+
+/** Show the source and the proposed step together, with space for the
+ * measured shape picker. The editor keeps the actual camera unmodified. */
+export function quickCreateView(
+  origin: Shape,
+  point: { x: number; y: number },
+  view: { scrollX: number; scrollY: number; zoom: { value: number } },
+  size: { width: number; height: number },
+  picker: { width: number; height: number },
+  neighbors: readonly Shape[] = [],
+) {
+  const box = canvasOverviewBounds([
+    origin,
+    {
+      x: point.x - origin.width / 2,
+      y: point.y - origin.height / 2,
+      width: origin.width,
+      height: origin.height,
+    },
+  ]);
+  const gap = 12;
+  const compact = size.width <= 680;
+  const minX = compact ? gap : 84;
+  const top = 84;
+  // In portrait place the picker below the preview. On a wider canvas use
+  // the side farther from the flow and keep the selection still if it fits.
+  const below = compact && size.height - picker.height > top + 64;
+  const leftSide = !below && (box.x + box.width / 2 + view.scrollX) * view.zoom.value > size.width / 2;
+  const left = leftSide ? minX + picker.width + gap : minX;
+  const right = below || leftSide ? size.width - gap : size.width - picker.width - gap * 2;
+  const maxY = size.height - picker.height - (below && size.height >= 760 ? 136 : gap);
+  const bottom = below ? maxY - gap : size.height - 84;
+  const width = right - left,
+    height = bottom - top;
+  if (Math.min(width, height) < 32 || !picker.width || !picker.height) return;
+  const scale = Math.max(0.01, Math.min(view.zoom.value, width / box.width, height / box.height));
+  const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(n, hi));
+  const place = (at: number, length: number, scroll: number, start: number, end: number) => {
+    const x = (at + length / 2 + scroll) * view.zoom.value - (length * scale) / 2;
+    return clamp(x, start, end - length * scale);
+  };
+  const x = place(box.x, box.width, view.scrollX, left, right);
+  const y = place(box.y, box.height, view.scrollY, top, bottom);
+  const camera = { scrollX: x / scale - box.x, scrollY: y / scale - box.y, zoom: { value: scale } };
+  if (below) return { camera, left: (size.width - picker.width) / 2, top: maxY };
+
+  const pickerY = clamp(y + (box.height * scale - picker.height) / 2, maxY >= top ? top : gap, maxY);
+  const near = leftSide ? x - picker.width - gap : x + box.width * scale + gap;
+  // Slide to the same edge when the previous step would be covered.
+  const far = leftSide ? minX : size.width - picker.width - gap;
+  const overlaps = (start: number) =>
+    neighbors.some((s) => {
+      const b = rotatedBounds(s);
+      const px = (b.x + camera.scrollX) * scale,
+        py = (b.y + camera.scrollY) * scale;
+      return (
+        px < start + picker.width &&
+        px + b.width * scale > start &&
+        py < pickerY + picker.height &&
+        py + b.height * scale > pickerY
+      );
+    });
+  return { camera, left: overlaps(near) && !overlaps(far) ? far : near, top: pickerY };
 }

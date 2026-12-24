@@ -23,7 +23,7 @@ const guides = [
       'brainstorm bulk create quick add quick create stickies connect in order sequence snake rows columns branch and rejoin merge choice labels',
     steps: [
       'Press N and click the canvas. Type an idea and press Enter. Click the plus on a selected note’s edge for a new note on that side.',
-      'Press Ctrl Enter to continue on a new note to the right. Use Shift Enter for a line break in the same note.',
+      'Press Ctrl Enter for another note. Press Ctrl Shift Enter to choose the next shape and direction. Use Shift Enter for a line break in the same note.',
       'For a decision, select a start and at least two alternatives. Press Alt Shift I and choose Branch from first. Add a shared end with Branch and rejoin. Enter short labels to name the prototype buttons.',
       'To start from a list, leave text editing and paste several lines onto an empty part of the canvas. Select two or more notes or diagram shapes and press Alt Shift I to connect in order. Check the sequence, move steps with Shift and an arrow, then choose Connect. Turn on Preview prototype next to try the links.',
     ],
@@ -36,7 +36,7 @@ const guides = [
     keywords:
       'go to source connector linked buttons trace jump edit choices rename reorder branch buttons destination retarget bezier wire link path insert step here insert existing step join insert connected flow drag drop split route dotted dashed arrowhead straight curve elbow diagram quick create change shape swap replace convert fit text label wrap overflow',
     steps: [
-      'Select a shape and hover over an edge point. Click the plus or drag to empty space. Hover over a shape or use the arrow keys to preview it. Press Enter to add it and type, or Esc to cancel. Press Ctrl Enter to continue to the right. Use Shapes and lines → More shapes to keep the library open. Press L to link existing objects. Select diagram shapes and press Alt Shift S to change them in place. Hover to preview, then press Enter or Esc. Alt Shift F fits labels to their outlines. Enlarge the shape if the label ends in an ellipsis.',
+      'Select a shape and hover over an edge point. Click the plus or drag to empty space. Hover over a shape or use the arrow keys to preview it. Press Enter to add it and type, or Esc to cancel. While typing, press Ctrl Shift Enter to choose the next shape. Hold Shift and press an arrow to change direction. Press Ctrl Enter to keep going in that direction. Use Shapes and lines → More shapes to keep the library open. Press L to link existing objects. Select diagram shapes and press Alt Shift S to change them in place. Hover to preview, then press Enter or Esc. Alt Shift F fits labels to their outlines. Enlarge the shape if the label ends in an ellipsis.',
       'Press 1 for straight, 2 for a Bézier curve or 3 for an elbow. Drag the blue dot on a straight line to bend it. Use [ and ] for smaller adjustments.',
       'Select a generated button and press Alt Shift K to find its source connector. Press it again to return to linked buttons. On older prototypes use Shift F and check Link buttons to source connectors before editing.',
       'Select one source and press Alt Shift T for Edit choices. Change a label or destination, add a wire, or use Shift with Up or Down in the list. Save choices, then review linked screens before applying the prototype changes.',

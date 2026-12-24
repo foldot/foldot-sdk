@@ -19,7 +19,7 @@ import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
 import { StepButton } from './step-button';
 import type { StepKind } from './insert-step';
 import { BetweenHorizontalStart } from 'lucide-react';
-import { quickCard, quickPosition, dropCard } from './quick-create';
+import { quickCard, quickPosition, quickCreateView, dropCard } from './quick-create';
 import type { CSSProperties } from 'react';
 import {
   useInterfaceTheme,
@@ -638,7 +638,7 @@ export function Foldot({
     drag = useRef<Drag | null>(null),
     space = useRef(false);
   const [size, setSize] = useState({ width: 0, height: 0 }),
-    [cam, camera] = useState(center),
+    [view, camera] = useState(center),
     [tool, setTool] = useState<Tool>('pan');
   const [selected, select] = useState<string[]>([]),
     [ed, setEd] = useState<string>();
@@ -1063,6 +1063,42 @@ export function Foldot({
       root.current?.querySelector<HTMLElement>('.pr-spacing-grip')?.focus({ preventScroll: true }),
     );
   };
+  const [pickerSize, measurePicker] = useState({ width: 0, height: 0 });
+  const step = menu?.step;
+  useLayoutEffect(() => {
+    if (!step?.side) return;
+    const el = root.current?.querySelector<HTMLElement>('[data-next-shape]');
+    if (!el) return;
+    const measure = () =>
+      measurePicker((prev) =>
+        prev.width === el.offsetWidth && prev.height === el.offsetHeight
+          ? prev
+          : { width: el.offsetWidth, height: el.offsetHeight },
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [step?.side]);
+  const sidePoint = useMemo(() => {
+    const origin = step?.side && ids.get(step.source.id);
+    return origin && step?.side ? quickPosition(origin, step.side, scene, shown) : undefined;
+  }, [step, ids, scene, folded]);
+  const pickerView = useMemo(
+    () =>
+      step && sidePoint
+        ? quickCreateView(
+            ids.get(step.source.id)!,
+            sidePoint,
+            view,
+            size,
+            pickerSize,
+            scene.filter((s) => s.kind !== 'frame' && s.id !== step.source.id && shown(s)),
+          )
+        : undefined,
+    [step, sidePoint, view, size, pickerSize, ids, scene, folded],
+  );
+  const cam = pickerView?.camera ?? view;
   const z = cam.zoom.value;
   // A group can span different surfaces. Share one two-tone overlay rather than
   // scanning the whole scene for each selected item.
@@ -1860,17 +1896,27 @@ export function Foldot({
     }
     return { x, y };
   }
+  // Continue an explicit direction only while its newest card is active.
+  // Returning to an older card starts a fresh row.
+  const direction = lastBranch && lastBranch.child === only?.id ? lastBranch.side : undefined;
+  useLayoutEffect(() => {
+    if (lastBranch && !direction) branchFrom(undefined);
+  }, [lastBranch, direction]);
+  function chooseNext(origin: Shape, side: ConnectionSide = direction ?? 'right') {
+    offerStep({ id: origin.id, port: side }, quickPosition(origin, side, scene, shown), side);
+  }
   function quickSide(origin: Shape, side: ConnectionSide) {
-    const point = quickPosition(origin, side, scene, shown);
-    if (origin.kind === 'note') startWriting(quickCard(origin), point);
-    else offerStep({ id: origin.id, port: side }, point, side);
+    if (origin.kind === 'note') repeatStep(origin, side);
+    else chooseNext(origin, side);
   }
   function nextStep() {
     if (stepSource) offerStep({ id: stepSource.id }, nextPosition(stepSource));
   }
   function startWriting(card: Shape, point: Point, connection?: NewStep) {
     const target = place({ ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 });
-    if (connection) {
+    const separateNote =
+      connection?.side && card.kind === 'note' && ids.get(connection.source.id)?.kind === 'note';
+    if (connection && !separateNote) {
       const { source, routing } = connection;
       if (!changeConnection(source.id, target, undefined, { fromPort: source.port }, routing)) return;
       mode('select');
@@ -1883,19 +1929,21 @@ export function Foldot({
     setEd(target.id);
   }
   function revealStep(card: Shape, point: Point) {
-    // While typing a row of cards, move only as far as the next card needs.
+    // The temporary picker view disappears on commit. Pan from the user's
+    // original zoom just enough to reveal the new label.
+    const z = view.zoom.value;
     const inset = (center: number, length: number, start: number, end: number) => {
       const min = start + (length * z) / 2,
         max = end - (length * z) / 2;
       if (min > max) return (start + end) / 2 - center;
       return Math.max(min, Math.min(max, center)) - center;
     };
-    const dx = inset((point.x + cam.scrollX) * z, card.width, size.width < 680 ? 12 : 84, size.width - 16);
+    const dx = inset((point.x + view.scrollX) * z, card.width, size.width <= 680 ? 12 : 84, size.width - 16);
     const dy = inset(
-      (point.y + cam.scrollY) * z,
+      (point.y + view.scrollY) * z,
       card.height,
       92,
-      size.height - (size.width < 680 ? 118 : 74),
+      size.height - (size.width <= 680 ? 144 : 84),
     );
     if (dx || dy) camera((v) => ({ ...v, scrollX: v.scrollX + dx / z, scrollY: v.scrollY + dy / z }));
   }
@@ -1907,17 +1955,24 @@ export function Foldot({
     canStartWire(s) &&
     shown(s) &&
     !lockedBy(s);
-  function repeatStep(origin: Shape) {
+  function repeatStep(origin: Shape, side = direction) {
     if (!canRepeat(origin)) return;
     const { kind, width, height } = origin;
     const next = quickCard(origin);
-    const point = nextPosition(origin, width, height, kind === 'note' ? 24 : 80);
+    const point = side
+      ? quickPosition(origin, side, scene, shown)
+      : nextPosition(origin, width, height, kind === 'note' ? 24 : 80);
     startWriting(
       next,
       point,
-      kind === 'note'
+      kind === 'note' && !side
         ? undefined
-        : { source: { id: origin.id }, point, routing: tool === 'connect' ? nextRouting : 'curve' },
+        : {
+            source: { id: origin.id, port: side },
+            point,
+            side,
+            routing: tool === 'connect' ? nextRouting : 'curve',
+          },
     );
   }
   function addStep(kind: Kind) {
@@ -1938,7 +1993,7 @@ export function Foldot({
     if (side) {
       const destination = quickPosition(origin, side, scene, shown);
       const card = quickCard(origin, kind);
-      startWriting(card, destination, origin.kind === 'note' && kind === 'note' ? undefined : menu.step);
+      startWriting(card, destination, menu.step);
       return;
     }
     startWriting(cardAtDrop(origin, kind, menu.step), point, menu.step);
@@ -1958,6 +2013,7 @@ export function Foldot({
   const branch =
     lastBranch &&
     previousOrigin &&
+    !(previousOrigin.kind === 'note' && only?.kind === 'note') &&
     canRepeat(previousOrigin) &&
     !held &&
     !panel &&
@@ -1980,7 +2036,6 @@ export function Foldot({
     wireDrag?.side === 'new' && !wireDrag.hit && !armed && !menu && tool !== 'connect'
       ? wireDrag.point
       : undefined;
-  const step = menu?.step;
   const quickSource = step ? ids.get(step.source.id) : handleSource;
   const quickOrigin =
     quickSource &&
@@ -1998,7 +2053,7 @@ export function Foldot({
     const freeDrop = step && !step.side;
     const point = freeDrop
       ? step.point
-      : (dragPoint ?? quickPosition(quickOrigin, sidePreview!, scene, shown));
+      : (dragPoint ?? sidePoint ?? quickPosition(quickOrigin, sidePreview!, scene, shown));
     const kind = quickKind ?? nextShapes.find(([kind]) => kind === quickOrigin.kind)?.[0] ?? nextShapes[0][0];
     const card = freeDrop
       ? cardAtDrop(quickOrigin, kind, step)
@@ -2042,6 +2097,7 @@ export function Foldot({
   }, [
     quickOrigin,
     sidePreview,
+    sidePoint,
     quickKind,
     step,
     scene,
@@ -4029,7 +4085,7 @@ export function Foldot({
         const origin = ids.get(menu.step.source.id);
         if (origin && side && canRepeat(origin)) {
           e.preventDefault();
-          offerStep({ id: origin.id, port: side }, quickPosition(origin, side, scene, shown), side);
+          chooseNext(origin, side);
         }
         return;
       }
@@ -4185,15 +4241,18 @@ export function Foldot({
       if (
         mod &&
         key === 'enter' &&
-        !e.shiftKey &&
         !e.altKey &&
         !drag.current &&
+        !menu &&
         !panel &&
         stepSource &&
         canRepeat(stepSource)
       ) {
         e.preventDefault();
-        if (!e.repeat) repeatStep(stepSource);
+        if (!e.repeat) {
+          if (e.shiftKey) chooseNext(stepSource);
+          else repeatStep(stepSource);
+        }
         return;
       }
       if (mod && key === 'g') {
@@ -4792,6 +4851,7 @@ export function Foldot({
       data-palette-dock={(docked && paletteOpen) || undefined}
       data-design-dock={designFocus ? true : undefined}
       data-focus-mode={!interfaceVisible || undefined}
+      data-quick-dock={step?.side && size.width <= 680 && size.height < 760 ? '' : undefined}
       tabIndex={0}
       ref={root}
       onKeyDown={(e) => {
@@ -5109,11 +5169,13 @@ export function Foldot({
                           if (s.kind === 'text' && !s.text) board.edit([], [s.id]);
                           root.current?.focus();
                         }
-                        if (e.key === 'Enter' && !e.shiftKey && !s.table) {
+                        if (e.key === 'Enter' && !s.table) {
+                          const next = (e.metaKey || e.ctrlKey) && !e.altKey && canRepeat(s);
+                          if (e.shiftKey && !next) return;
                           e.preventDefault();
-                          if ((e.metaKey || e.ctrlKey) && !e.altKey && canRepeat(s)) {
+                          if (next) {
                             if (e.repeat) return;
-                            e.currentTarget.dataset.repeat = 'yes';
+                            e.currentTarget.dataset.repeat = e.shiftKey ? 'choose' : 'same';
                           }
                           select([s.id]);
                           root.current?.focus({ preventScroll: true });
@@ -5152,7 +5214,8 @@ export function Foldot({
                           });
                         if (s.kind === 'text' && !value && !s.text) board.edit([], [s.id]);
                         // Continue only after a successful draft merge. A conflict stays with the original note.
-                        if (e.target.dataset.repeat) repeatStep(s);
+                        if (e.target.dataset.repeat === 'choose') chooseNext(s);
+                        else if (e.target.dataset.repeat === 'same') repeatStep(s);
                       }}
                     />
                   ) : (
@@ -5171,7 +5234,7 @@ export function Foldot({
                       }
                     />
                   )}
-                  {only?.id === s.id && !ed && !locked && (
+                  {only?.id === s.id && !ed && !locked && !step?.side && (
                     <>
                       {s.kind === 'line' || s.kind === 'arrow' || (s.kind === 'path' && pathId === s.id)
                         ? vertices(s).map(([x, y], index, all) => {
@@ -5597,7 +5660,7 @@ export function Foldot({
                 </circle>
               </g>
             )}
-            {handleSource && (
+            {handleSource && !step?.side && (
               <ConnectionHandles
                 shape={handleSource}
                 touch={touchTargets}
@@ -6393,6 +6456,7 @@ export function Foldot({
                     hint: 'Ctrl Enter',
                     run: () => repeatStep(stepSource),
                   },
+                  { label: 'Choose next shape', hint: 'Ctrl Shift Enter', run: () => chooseNext(stepSource) },
                 ]
               : []),
             { label: 'Fit text to shape', hint: 'Alt Shift F', disabled: !canFitText, run: toggleFitText },
@@ -7364,16 +7428,7 @@ export function Foldot({
               </Btn>
             )}
             {stepSource && canRepeat(stepSource) && (
-              <Btn
-                label="Quick create"
-                run={() =>
-                  offerStep(
-                    { id: stepSource.id, port: 'right' },
-                    quickPosition(stepSource, 'right', scene, shown),
-                    'right',
-                  )
-                }
-              >
+              <Btn label="Quick create" run={() => chooseNext(stepSource)}>
                 <Plus />
               </Btn>
             )}
@@ -7750,6 +7805,7 @@ export function Foldot({
           aria-label={changing ? 'Change shape' : menu?.step ? 'Connect to new shape' : 'Canvas actions'}
           // WebKit focuses the canvas ancestor on mouse down, before the menu receives its click.
           onMouseDown={shapeMenu ? (e) => e.preventDefault() : undefined}
+          data-direction-picker={step?.side ? (size.height <= 620 ? 'short' : '') : undefined}
           data-next-shape={shapeMenu ? '' : undefined}
           data-drop-picker={
             step && !step.side ? (size.width > 680 && size.height <= 480 ? 'landscape' : '') : undefined
@@ -7757,6 +7813,11 @@ export function Foldot({
           data-change-shape={changing ? '' : undefined}
           ref={(el) => {
             if (!el) return;
+            if (pickerView) {
+              el.style.left = pickerView.left + 'px';
+              el.style.top = pickerView.top + 'px';
+              return;
+            }
             const y = menu?.y ?? (limits.y + cam.scrollY) * z;
             if (changing || (step && quickPreview)) {
               // Reserve the largest possible choice so hovering a tile never moves the menu.
@@ -7923,12 +7984,7 @@ export function Foldot({
                         onClick={() => {
                           if (!menu.step) return;
                           const origin = ids.get(menu.step.source.id);
-                          if (origin && canRepeat(origin))
-                            offerStep(
-                              { id: origin.id, port: side },
-                              quickPosition(origin, side, scene, shown),
-                              side,
-                            );
+                          if (origin && canRepeat(origin)) chooseNext(origin, side);
                         }}
                       >
                         <ArrowRight style={{ transform: 'rotate(' + (i - 1) * 90 + 'deg)' }} />

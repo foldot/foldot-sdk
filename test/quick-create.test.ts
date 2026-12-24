@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shape } from '../src/contract';
-import { quickPosition, quickCard, dropCard } from '../src/quick-create';
+import { quickCreateView, quickPosition, quickCard, dropCard } from '../src/quick-create';
 const source = shape('rect', 0, 0, {
   width: 120,
   height: 80,
@@ -84,4 +84,62 @@ test('dropping across note and diagram types keeps the target defaults and page'
   );
   const fromMenu = dropCard(source, 'ellipse', false, {});
   assert.deepEqual([fromMenu.width, fromMenu.height, fromMenu.fill], [140, 140, source.fill]);
+});
+
+test('quick create frames a rotated source and each proposed branch without moving the saved view', () => {
+  const origin = { ...source, angle: Math.PI / 6 };
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [680, 820],
+    [844, 390],
+    [1360, 840],
+    [1440, 900],
+  ]) {
+    const picker = { width: 268, height: height <= 620 ? 268 : 350 };
+    for (const scale of [0.5, 1, 2, 10]) {
+      const view = {
+        scrollX: width / (scale * 2) - 60,
+        scrollY: height / (scale * 2) - 40,
+        zoom: { value: scale },
+      };
+      const before = structuredClone(view);
+      for (const side of ['right', 'bottom', 'left', 'top'] as const) {
+        const point = quickPosition(origin, side, [origin], visible);
+        const fit = quickCreateView(origin, point, view, { width, height }, picker);
+        assert.ok(fit);
+        const { camera, left, top } = fit;
+        assert.ok(
+          left >= 11.99 &&
+            top >= 11.99 &&
+            left + picker.width <= width - 11.99 &&
+            top + picker.height <= height - 11.99,
+        );
+        assert.ok(camera.zoom.value <= scale);
+        for (const box of [origin, { ...source, x: point.x - 60, y: point.y - 40 }]) {
+          const x = (box.x + camera.scrollX) * camera.zoom.value,
+            y = (box.y + camera.scrollY) * camera.zoom.value;
+          const right = x + box.width * camera.zoom.value,
+            bottom = y + box.height * camera.zoom.value;
+          assert.ok(x >= 11.99 && right <= width - 11.99 && y >= 83.99 && bottom < height);
+          assert.ok(right <= left - 11.99 || x >= left + picker.width + 11.99 || bottom <= top - 11.99);
+        }
+        assert.deepEqual(view, before);
+      }
+    }
+  }
+});
+
+test('quick create moves the picker to the free edge before covering the previous step', () => {
+  const peer = { ...source, id: 'peer', x: -200 };
+  const fit = quickCreateView(
+    source,
+    { x: 260, y: 40 },
+    { scrollX: 590, scrollY: 340, zoom: { value: 1 } },
+    { width: 1360, height: 840 },
+    { width: 268, height: 342 },
+    [peer],
+  );
+  assert.ok(fit);
+  assert.ok(fit.left + 268 <= peer.x + fit.camera.scrollX);
 });

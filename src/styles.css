@@ -7747,3 +7747,16 @@
     height: 116px;
   }
 }
+
+.pr-root [data-direction-picker='short'] .pr-step-title,
+.pr-root [data-direction-picker='short'] hr {
+  display: none;
+}
+.pr-root .pr-context[data-direction-picker='short'] .pr-quick-choices button {
+  height: 48px;
+  padding: 0;
+  gap: var(--fd-space-1);
+}
+.pr-root[data-quick-dock] > :is(.pr-tools, .pr-zoom) {
+  visibility: hidden;
+}

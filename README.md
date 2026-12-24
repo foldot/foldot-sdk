@@ -66,6 +66,10 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Choose next shape
+
+On this development branch the React editor accepts **Ctrl/⌘ + Shift + Enter** while typing in a diagram shape or note. Pick a direction with **Shift + an arrow** and press **O** for an ellipse. **Ctrl/⌘ + Enter** keeps the direction while the latest card is active. **Esc** in the picker restores the previous view. Existing connection rules still check the new wire when the user confirms a shape. Direction and preview zoom are local to the editor. The document format and host props are unchanged.
+
 ## Repeat copies
 
 On this development branch, build the SDK and run [the label sheet example](examples/label-sheet.mjs). Run `node examples/label-sheet.mjs --sheet > sheet.foldot` for six independent groups or omit `--sheet` for the original.
