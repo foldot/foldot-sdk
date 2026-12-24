@@ -14,7 +14,14 @@ import type { StepKind } from './insert-step';
 import { BetweenHorizontalStart } from 'lucide-react';
 import { quickCard, quickPosition, dropCard } from './quick-create';
 import type { CSSProperties } from 'react';
-import { useInterfaceTheme, selectionSurface, underlay, type InterfaceTheme } from './theme';
+import {
+  useInterfaceTheme,
+  selectionSurface,
+  underlay,
+  workspaceTone,
+  type WorkspaceColor,
+  type InterfaceTheme,
+} from './theme';
 import { DesignReview } from './design-review';
 import { editScreenAppearance, editScreenLayout } from './screen-design';
 import { DesignDialog } from './design-picker';
@@ -299,6 +306,8 @@ function SelectionRing({ zoom }: { zoom: number }) {
 
 export interface FoldotProps {
   theme?: InterfaceTheme;
+  workspaceColor?: WorkspaceColor;
+  onWorkspaceColorChange?: (mode: WorkspaceColor) => void;
   density?: 'standard' | 'compact';
   maxImportSnapshotBytes?: number;
   editorRef?: Ref<EditorHandle | null>;
@@ -411,6 +420,8 @@ export function Foldot({
   board: provided,
   density = 'standard',
   theme: preference,
+  workspaceColor,
+  onWorkspaceColorChange,
   maxImportSnapshotBytes,
   editorRef,
   onViewportChange,
@@ -597,7 +608,20 @@ export function Foldot({
   const [movingView, panning] = useState(false);
 
   const theme = useInterfaceTheme(preference);
-  const stageTone = all.paper ? underlay(all.paper) : theme;
+  const [localColor, setLocalColor] = useState<WorkspaceColor>('auto');
+  const workspace = workspaceColor ?? localColor;
+  const stageTone = useMemo(
+    () => workspaceTone(doc.shapes, theme, workspace, all.paper),
+    [doc, theme, workspace, all.paper],
+  );
+  const canChooseWorkspace = !all.paper && (workspaceColor === undefined || !!onWorkspaceColorChange);
+  const focusWorkspace = () => {
+    context(undefined);
+    panelTo('navigation');
+    requestAnimationFrame(() =>
+      root.current?.querySelector<HTMLSelectElement>('.pr-workspace-color select')?.focus(),
+    );
+  };
   const paper = all.paper ?? '#f2f2f2';
   const setPaper = (color: string) => board.setPaper({ paper: color });
   const root = useRef<HTMLDivElement>(null),
@@ -3625,6 +3649,19 @@ export function Foldot({
         e.preventDefault();
         return;
       }
+      if (
+        !drag.current &&
+        !menu &&
+        !mod &&
+        e.altKey &&
+        e.shiftKey &&
+        e.code === 'KeyW' &&
+        canChooseWorkspace
+      ) {
+        e.preventDefault();
+        if (!e.repeat) focusWorkspace();
+        return;
+      }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyO' && canReorder) {
         e.preventDefault();
         if (!e.repeat) (sorting ? finishOrder : openOrder)();
@@ -4633,6 +4670,7 @@ export function Foldot({
         className={
           'pr-stage pr-tool-' + (held ? 'pan' : drawing ? 'draw' : tool) + (movingView ? ' pr-panning' : '')
         }
+        data-workspace={all.paper ? undefined : stageTone}
         style={{
           backgroundColor: all.paper ?? 'var(--fd-ui-stage)',
           ...gridStyle(
@@ -6085,6 +6123,9 @@ export function Foldot({
             { label: 'Cycle grid', hint: 'G', run: cycleGrid },
             { label: 'Minimap', hint: 'M', run: () => toggleMap(!overview) },
             { label: 'Zoom and navigation', run: toggle('navigation') },
+            ...(canChooseWorkspace
+              ? [{ label: 'Workspace color', hint: 'Alt Shift W', run: focusWorkspace }]
+              : []),
             { label: 'Actual size', hint: 'Ctrl 0', run: () => zoom(1 / z) },
             { label: 'Toggle full screen', run: full },
             { label: 'Present', disabled: !frames.length, run: () => show({ start: selectedFrame }) },
@@ -6914,6 +6955,15 @@ export function Foldot({
       {panel === 'navigation' && (
         <NavigationMenu
           {...{ grid, changeGrid, snap, changeSnap, dimensions, overview }}
+          workspace={all.paper ? undefined : workspace}
+          changeWorkspace={
+            canChooseWorkspace
+              ? (mode) => {
+                  if (workspaceColor === undefined) setLocalColor(mode);
+                  onWorkspaceColorChange?.(mode);
+                }
+              : undefined
+          }
           showSize={() => showSize(!dimensions)}
           toggleMap={() => {
             toggleMap(!overview);

@@ -45,12 +45,13 @@ const guides = [
     icon: BoxSelect,
     summary: 'Select, group and position layers.',
     keywords:
-      'move align zoom resize lock frame nudge arrange flow tidy up direction step gap branch gap adjust spacing equal gaps grid gaps row gap column gap horizontal vertical reorder selection move earlier later rows columns grid swap cells select connected upstream downstream neighbors shortest paths entire flow',
+      'workspace color dark light background contrast zoom navigation move align zoom resize lock frame nudge arrange flow tidy up direction step gap branch gap adjust spacing equal gaps grid gaps row gap column gap horizontal vertical reorder selection move earlier later rows columns grid swap cells select connected upstream downstream neighbors shortest paths entire flow',
     steps: [
       'Press V to select. Drag around several objects or Shift-click each one. Select a connected step and press Alt Shift R to preview the entire flow, one direction, direct neighbors or shortest paths. Choose steps or connectors. Shift 2 zooms to the selection. Press Alt Shift A on a connected step or selection to preview Arrange flow. Choose a direction and set the step and branch gaps. Check overlap before applying.',
       'Use the arrow keys to move by one unit. Hold Shift to move by ten. Press Ctrl G to move the selection as a group.',
       'Drag a gap control on an evenly spaced row, column or grid. Press Alt Shift G to focus it and Tab to reach the second axis. Adjust spacing with the arrows, or hold Shift for ten pixels. For exact or mixed gaps, use Properties. Each axis changes independently.',
       'Drag a grip to reorder a row or column. In a grid, drop on another card to swap. Use Properties → Apply grid to line up uneven rows first. Or press Alt Shift O, pick an item with the arrow keys and hold Shift with an arrow to move it. Links stay attached. Esc exits.',
+      'Use Zoom and navigation → Workspace color or press Alt Shift W. Auto chooses a background for text and strokes on this page. Pick Light, Dark or Match UI for your own view. A saved board background takes priority.',
       'Press Ctrl Shift G to ungroup. Use Shift 1 to fit everything on screen.',
     ],
     tip: 'If an object will not move, check the lock on the object and its parent in Layers.',

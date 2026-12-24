@@ -19,16 +19,57 @@ export function useInterfaceTheme(preference?: InterfaceTheme): 'light' | 'dark'
   return mode === 'system' ? (dark ? 'dark' : 'light') : mode;
 }
 
-/** Choose the more legible selection color against the surface outside the object. */
-export function underlay(fill: string) {
+function luminance(fill: string) {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = parseInt(fill.slice(i, i + 2), 16) / 255;
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.29 ? 'dark' : 'light';
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Choose the more legible selection color against the surface outside the object. */
+export function underlay(fill: string) {
+  return luminance(fill) < 0.29 ? 'dark' : 'light';
 }
 
 type Tone = 'dark' | 'light';
+export type WorkspaceColor = 'auto' | 'theme' | Tone;
+
+// Compare against the two default stage tokens. Count only marks drawn
+// directly on the page. A frame's children have their own backing.
+const light = luminance('#f5f7f6') + 0.05;
+const dark = luminance('#0e1b29') + 0.05;
+export function workspaceTone(
+  items: readonly Shape[],
+  theme: Tone,
+  mode: WorkspaceColor,
+  paper?: string,
+): Tone {
+  if (paper) return underlay(paper);
+  if (mode === 'theme') return theme;
+  if (mode !== 'auto') return mode;
+  let balance = 0;
+  for (const item of items) {
+    if (item.parent || item.hidden || item.opacity === 0) continue;
+    const label = (item.kind === 'text' || item.outline) && item.text.trim();
+    const color = label
+      ? item.ink
+      : item.outline
+        ? (item.stroke ?? item.ink)
+        : item.kind === 'line' ||
+            item.kind === 'arrow' ||
+            (item.kind === 'path' && !item.noStroke && !item.interior)
+          ? item.fill
+          : undefined;
+    if (!color) continue;
+    const ink = luminance(color) + 0.05;
+    const onLight = light / ink,
+      onDark = ink / dark;
+    if (Math.min(onLight, onDark) < (label ? 4.5 : 3)) balance += onLight > onDark ? 1 : -1;
+  }
+  return balance === 0 ? theme : balance > 0 ? 'light' : 'dark';
+}
+
 /** Sample the outline, not the selected object's fill. Use a halo on mixed or unknown backgrounds. */
 export function selectionSurface(
   item: Shape,

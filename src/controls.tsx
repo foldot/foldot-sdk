@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Shape } from './model';
+import type { WorkspaceColor } from './theme';
 import { canvasToolbarObstacles, canvasToolbarPosition, noteColors } from './paper';
 import { canvasOverviewBounds } from './viewport';
 export function Btn({
@@ -207,6 +208,8 @@ export function SelectionBar({
 }
 export type Grid = 'plain' | 'grid' | 'dots';
 export function NavigationMenu({
+  workspace,
+  changeWorkspace,
   grid,
   changeGrid,
   snap,
@@ -222,6 +225,8 @@ export function NavigationMenu({
   fullscreen,
   hideInterface,
 }: {
+  workspace?: WorkspaceColor;
+  changeWorkspace?: (mode: WorkspaceColor) => void;
   grid: Grid;
   changeGrid: (g: Grid) => void;
   snap: 'off' | 'objects' | 'grid';
@@ -250,6 +255,28 @@ export function NavigationMenu({
         <MapIcon />
         {overview ? 'Hide minimap' : 'Show minimap'}
       </Action>
+      <label
+        className="pr-workspace-color"
+        title={workspace ? 'Only affects your view · Alt Shift W' : 'The board has a saved background color'}
+      >
+        Workspace color
+        <select
+          disabled={!changeWorkspace}
+          value={workspace ?? 'paper'}
+          onChange={(e) => changeWorkspace?.(e.target.value as WorkspaceColor)}
+        >
+          {workspace ? (
+            <>
+              <option value="auto">Auto</option>
+              <option value="theme">Match UI</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </>
+          ) : (
+            <option value="paper">Board</option>
+          )}
+        </select>
+      </label>
       <details>
         <summary>
           <Grid3X3 /> Grid <ChevronDown />

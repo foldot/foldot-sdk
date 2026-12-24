@@ -261,7 +261,10 @@ try {
     </main>
   }
   const broken=location.hash==='#invalid'
-  const app=location.hash==='#themes'?<FoldotTheme.Provider value="dark">
+  const app=location.hash==='#workspace-color'?<FoldotTheme.Provider value="dark">
+    <div style={{height:400}}><Foldot workspaceColor="light" onWorkspaceColorChange={v=>document.body.dataset.choice=v}/></div>
+    <div style={{height:400}}><Foldot workspaceColor="dark" /></div>
+  </FoldotTheme.Provider>:location.hash==='#themes'?<FoldotTheme.Provider value="dark">
     <div style={{height:400}}><Foldot initial={{version:1,title:'Day',paper:'#ffffff',shapes:[shape('frame',0,0,{text:'Paper'})]}}/></div>
     <div style={{height:400}}><Foldot theme="light" initial={{version:1,title:'Night',paper:'#102339',shapes:[shape('frame',0,0,{text:'Paper'})]}}/></div>
   </FoldotTheme.Provider>:location.hash==='#tracks'?<Tracks/>:location.hash==='#store'?<Store/>:location.hash==='#order'?<Order/>:location.hash==='#tools'?<Tools/>:location.hash==='#selector'?<Counter/>:location.hash==='#play'?<Player
@@ -442,6 +445,22 @@ try {
       'rgb(16, 35, 57)',
       'rgb(255, 255, 255)',
     ]);
+    await embeds.goto(pathToFileURL(join(cwd, 'index.html')).href + '#workspace-color');
+    await embeds.reload();
+    await editors.nth(1).waitFor();
+    assert.deepEqual(
+      await editors.evaluateAll((nodes) => nodes.map((n) => [n.dataset.foldotTheme, n.dataset.underlay])),
+      [
+        ['dark', 'light'],
+        ['dark', 'dark'],
+      ],
+    );
+    await editors.nth(0).getByRole('button', { name: 'Zoom and navigation' }).click();
+    await editors.nth(0).getByLabel('Workspace color').selectOption('theme');
+    assert.equal(await embeds.locator('body').getAttribute('data-choice'), 'theme');
+    assert.equal(await editors.nth(0).getAttribute('data-underlay'), 'light');
+    await editors.nth(1).getByRole('button', { name: 'Zoom and navigation' }).click();
+    assert.ok(await editors.nth(1).getByLabel('Workspace color').isDisabled());
     await embeds.close();
     const tools = await b.newPage({ offline: true });
     tools.setDefaultTimeout(5000);

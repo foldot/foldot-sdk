@@ -66,6 +66,23 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Workspace color
+
+On this development branch, the editor chooses a light or dark workspace from visible top-level labels and strokes on the active page. Empty pages and ties follow the interface. The board’s own paper takes precedence. The control is in **Zoom and navigation**, with **Alt/Option + Shift + W** for keyboard access.
+
+~~~tsx
+import { useState } from 'react'
+import { Foldot, type WorkspaceColor } from '@foldot/react'
+import '@foldot/react/styles.css'
+
+export function Diagram() {
+  const [color, setColor] = useState<WorkspaceColor>('auto')
+  return <Foldot theme="dark" workspaceColor={color} onWorkspaceColorChange={setColor} />
+}
+~~~
+
+Omit both props for local per-instance state. Use `'auto'`, `'theme'`, `'light'` or `'dark'` to control the view. A fixed prop without a callback disables the picker. Auto compares against the default stage colors. For custom palettes, choose a fixed view or follow the theme. The SDK never stores this choice in board data, undo history, collaboration or exports.
+
 ## Interface themes on main
 
 Build from main to use this API. Import the usual `@foldot/react/styles.css` once. The editor follows the system by default. Give one instance a fixed preference or share one across a subtree.

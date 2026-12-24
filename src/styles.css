@@ -646,6 +646,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Keep stage and grid together without changing the controls over them. */
+.pr-root[data-foldot-theme='dark'] > .pr-stage[data-workspace='light'] {
+  --fd-ui-stage: var(--fd-ui-light-stage, #f5f7f6);
+  --fd-ui-grid: var(--fd-ui-light-grid, #ccd6d7);
+}
+.pr-root[data-foldot-theme='light'] > .pr-stage[data-workspace='dark'] {
+  --fd-ui-stage: var(--fd-ui-dark-stage, #0e1b29);
+  --fd-ui-grid: var(--fd-ui-dark-grid, #334859);
+}
+.pr-root .pr-navigation .pr-workspace-color {
+  padding: var(--fd-space-1) var(--fd-space-2);
+  justify-content: space-between;
+  font: var(--fd-type-label);
+}
+.pr-root .pr-navigation .pr-workspace-color select {
+  min-height: var(--fd-field-size);
+  width: 100px;
+  padding-inline: var(--fd-space-2) var(--fd-space-6);
+  border-radius: var(--fd-radius-control);
+  border: var(--fd-edge-width) solid var(--fd-ui-control-edge);
+  color: var(--fd-ui-ink);
+  background-color: var(--fd-ui-surface);
+  font: var(--fd-type-control);
+}
+.pr-root .pr-workspace-color select:disabled {
+  color: var(--fd-ui-muted);
+  cursor: default;
+}
 .pr-navigation {
   bottom: 66px;
   right: 12px;
@@ -3453,6 +3481,7 @@
 /* Leave the native picker and keyboard handling intact. WebKit's default
    select appearance otherwise clamps even a touch field to about 22px. */
 @media (forced-colors: none) {
+  .pr-root .pr-workspace-color select,
   .pr-root .pr-routing[aria-label='Connector'] select:not([multiple]) {
     appearance: none;
     height: var(--fd-field-size);

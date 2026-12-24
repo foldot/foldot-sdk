@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectionSurface } from '../src/theme';
+import { selectionSurface, workspaceTone } from '../src/theme';
 import { box } from '../src/visual';
 import { Board, shape, validate, firstSheet } from '../src/model';
 import { copyShapes, vector, projectScene } from '../src/scene';
@@ -408,4 +408,41 @@ test('a short touch window scrolls the selection toolbar beside the shape instea
   assert.ok(pos && pos.maxWidth && pos.maxWidth >= 200);
   assert.ok(pos.left + pos.maxWidth <= view.width - 8);
   assert.ok(pos.left >= item.x + item.width + 72 || pos.left + pos.maxWidth <= item.x - 72);
+});
+
+test('auto workspace uses visible text and unfilled strokes on the current page', () => {
+  const ink = '#102339',
+    white = '#ffffff';
+  const dark = shape('rect', 0, 0, { outline: true, ink, text: 'Review' });
+  const light = shape('text', 20, 90, { ink: white, text: 'Complete' });
+  assert.equal(workspaceTone([dark], 'dark', 'auto'), 'light');
+  assert.equal(workspaceTone([light], 'light', 'auto'), 'dark');
+  for (const item of [
+    { ...dark, parent: 'f' },
+    { ...dark, hidden: true },
+    { ...dark, opacity: 0 },
+    { ...dark, outline: false },
+    { ...light, text: '   ' },
+  ]) {
+    assert.equal(workspaceTone([item], 'dark', 'auto'), 'dark');
+  }
+  assert.equal(workspaceTone([dark, light], 'dark', 'auto'), 'dark');
+  assert.equal(workspaceTone([light, dark], 'light', 'auto'), 'light');
+  assert.equal(workspaceTone([dark, light, { ...dark, id: 'extra' }], 'dark', 'auto'), 'light');
+  assert.equal(workspaceTone([{ ...dark, text: '', stroke: white }], 'light', 'auto'), 'dark');
+  for (const kind of ['arrow', 'path', 'line'] as const) {
+    const stroke = shape(kind, 2, 2, { fill: ink });
+    assert.equal(workspaceTone([stroke], 'dark', 'auto'), 'light');
+    assert.equal(workspaceTone([{ ...stroke, fill: '#777777' }], 'dark', 'auto'), 'dark');
+  }
+});
+test('workspace preferences yield to saved paper and keep controls independent', () => {
+  const items = [shape('rect', 0, 0, { outline: true, ink: '#000000' })];
+  assert.equal(workspaceTone(items, 'dark', 'theme'), 'dark');
+  assert.equal(workspaceTone(items, 'dark', 'light'), 'light');
+  assert.equal(workspaceTone(items, 'light', 'dark'), 'dark');
+  for (const mode of ['theme', 'auto', 'light', 'dark'] as const) {
+    assert.equal(workspaceTone(items, 'light', mode, '#102339'), 'dark');
+    assert.equal(workspaceTone(items, 'dark', mode, '#F9FAFC'), 'light');
+  }
 });

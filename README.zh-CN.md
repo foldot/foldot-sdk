@@ -41,6 +41,12 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 工作台底色
+
+在本开发分支，`<Foldot theme="dark" workspaceColor="light" />` 可以在深色工具栏下使用固定浅色工作台。需要用户自行选择时，通过 `onWorkspaceColorChange` 更新状态。两个属性都省略时，各实例独立管理。按 **Alt/Option + Shift + W** 或从 **Zoom and navigation** 进入。
+
+`WorkspaceColor` 支持 `'auto'`、`'theme'`、`'light'`、`'dark'`。默认根据当前页顶层文字和线条与标准工作台底色的对比度选择。没有明显倾向时跟随界面。已有画纸色优先。SDK 不向文档、协作记录或导出内容写入偏好。
+
 ## 界面主题
 
 从 main 构建后，继续导入 `@foldot/react/styles.css`。默认跟随系统。可给 `Foldot`、`BoardViewer` 和 `Player` 传 `theme="light"`、`"dark"` 或 `"system"`。下面两个实例在同一页面独立显示。
