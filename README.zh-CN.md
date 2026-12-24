@@ -209,6 +209,30 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 拖动换位
+
+构建当前开发分支后，运行 `node examples/reorder.mjs --zh > reorder.foldot` 生成[小刊物示例](examples/reorder.mjs)。加上 `--vertical` 可生成竖排，加上 `--ordered` 可直接查看整理结果。
+
+~~~ts
+import { connectedSelection, linearOrder, type Board } from '@foldot/react'
+
+export function movePrintAfterReview(board: Board) {
+  const shapes = board.query()
+  const { ids } = connectedSelection(shapes, ['draft'])
+  const selected = new Set(ids)
+  const run = linearOrder(shapes.filter(s => selected.has(s.id)))
+  if (!run) return
+  const to = run.ids.indexOf('review')
+  if (to < 0 || run.ids.indexOf('print') >= to) return
+  const changes = run.move('print', to)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`linearOrder` 使用父级坐标识别同一自由布局中互不重叠的一行或一列，支持旋转和不等间距。返回的 `ids` 按视觉顺序排列。向 `move` 传入对象 ID 和从零开始的最终位置，得到受影响对象的新坐标。各处间隔保持原值，图层层级、评论和连线关系不变。
+
+拖动时使用开始时的布局，调用 `destination(id, delta)`，传入沿排列方向移动的画布距离，反向为负。对象不存在或距离无效时返回 -1。目标无效或位置不变时不产生编辑。宿主负责检查父级布局和编辑权限。协作者改动时取消预览，松手时一次提交。
+
 ## 在画布上调整间距
 
 构建当前开发分支后，运行 `node examples/spacing.mjs --zh > spacing.foldot` 生成[三步示例](examples/spacing.mjs)。加上 `--vertical` 可生成竖排，加上 `--compact` 可生成间距为 36 的版本。

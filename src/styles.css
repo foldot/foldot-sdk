@@ -7148,3 +7148,128 @@
 .pr-root .pr-options[data-column] > * {
   flex-shrink: 0;
 }
+
+.pr-root .pr-order-object {
+  position: absolute;
+  pointer-events: none;
+}
+.pr-order-object[data-active] {
+  outline: 2px solid var(--fd-ui-active);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--fd-ui-surface);
+}
+.pr-order-object .pr-reorder-handle {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  color: var(--fd-ui-active);
+  background: var(--fd-ui-surface);
+  border-radius: var(--fd-radius-control);
+  box-shadow: inset 0 0 0 1px var(--fd-ui-active);
+  width: 32px;
+  height: 24px;
+  visibility: hidden;
+  cursor: grab;
+  pointer-events: auto;
+}
+.pr-order-object .pr-reorder-handle[data-axis='vertical'] {
+  top: 50%;
+  left: 4px;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 32px;
+}
+.pr-root .pr-stage:has(.pr-picked:hover, .pr-reorder-handle:hover) .pr-reorder-handle,
+.pr-root .pr-stage:has(.pr-order-object[data-active]) .pr-reorder-handle {
+  visibility: visible;
+}
+.pr-root .pr-reorder-handle:hover {
+  background: var(--fd-ui-tint);
+}
+.pr-root .pr-reorder-handle svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+  pointer-events: none;
+}
+.pr-root .pr-order-position {
+  white-space: nowrap;
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--fd-ui-active);
+  background: var(--fd-ui-tint);
+  border-radius: var(--fd-radius-tag);
+  padding: 4px;
+  min-width: var(--fd-tool-size);
+}
+.pr-root .pr-order-index {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: var(--fd-tool-size);
+  height: var(--fd-tool-size);
+  background: var(--fd-ui-tint);
+  font: var(--fd-type-control);
+  font-variant-numeric: tabular-nums;
+  color: var(--fd-ui-active);
+  border-radius: var(--fd-radius-control);
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.pr-root .pr-order-index svg {
+  width: 16px;
+  height: 16px;
+}
+.pr-root .pr-order-index select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.pr-root .pr-order-index:focus-within {
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: var(--fd-focus-gap);
+}
+.pr-root .pr-options[data-column] .pr-order-index {
+  padding: 0;
+  gap: 0;
+  height: var(--fd-tool-size);
+  width: var(--fd-tool-size);
+}
+.pr-root .pr-options[data-column] .pr-order-total {
+  display: none;
+}
+.pr-root .pr-order-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.pr-root .pr-order-position {
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--fd-ui-on-active);
+  background: var(--fd-ui-active);
+}
+@media (any-pointer: coarse), (pointer: coarse) {
+  .pr-root .pr-order-object .pr-reorder-handle[data-axis] {
+    width: 44px;
+    height: 44px;
+  }
+  .pr-root .pr-reorder-handle svg {
+    width: 20px;
+    height: 20px;
+  }
+}

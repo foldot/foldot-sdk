@@ -225,6 +225,9 @@ import { readingOrder } from './layout';
 import { ArrangeDialog } from './arrange-dialog';
 import { gridSelection, linearSpacing } from './align';
 import { SpacingGrip } from './spacing-grip';
+import { linearOrder } from './linear-order';
+import { OrderHandles, OrderTools } from './order-tools';
+import { ArrowRightLeft } from 'lucide-react';
 import { noteLines } from './arrange';
 import { projectScene, copyShapes, connector, download, savePicture } from './scene';
 import {
@@ -376,6 +379,7 @@ type Drag = {
   move: (p: Point, moveOnly?: boolean) => void;
   end: (moveOnly?: boolean) => void;
   spacing?: { gap: number };
+  reorder?: { id: string; to: number };
   shift?: (held: boolean) => void;
 };
 const pt = (e: Pick<Pointer, 'clientX' | 'clientY'>) => ({ x: e.clientX, y: e.clientY });
@@ -913,6 +917,49 @@ export function Foldot({
     () => (canTransform && pickedScene.every(shown) ? linearSpacing(picked) : undefined),
     [canTransform, picked, pickedScene, folded],
   );
+  const run = useMemo(
+    () => (canTransform && pickedScene.every(shown) ? linearOrder(picked) : undefined),
+    [canTransform, picked, folded],
+  );
+  const [orderId, setOrderId] = useState<string>();
+  const canReorder =
+    !!run &&
+    interfaceVisible &&
+    (tool === 'select' || tool === 'pan') &&
+    !ed &&
+    !play &&
+    !port &&
+    !marquee &&
+    !drawing;
+  const sorting = panel === 'reorder' && canReorder;
+  const currentIndex = sorting ? Math.max(0, run.ids.indexOf(orderId ?? '')) : 0;
+  const activeId = run?.ids[currentIndex];
+  const finishOrder = () => {
+    panelTo('');
+    root.current?.focus({ preventScroll: true });
+  };
+  const openOrder = () => {
+    if (!canReorder) return;
+    setOrderId(run.ids[0]);
+    setTool('select');
+    context(undefined);
+    panelTo('reorder');
+    root.current?.focus({ preventScroll: true });
+  };
+  function chooseItem(index: number) {
+    if (!run?.ids[index]) return;
+    setOrderId(run.ids[index]);
+    root.current?.focus({ preventScroll: true });
+  }
+  function moveItem(index: number) {
+    if (!sorting || !activeId || board.get() !== all) return;
+    const changes = run.move(activeId, index);
+    if (changes.length) {
+      setOrderId(activeId);
+      board.edit(changes);
+    }
+    root.current?.focus({ preventScroll: true });
+  }
   const gapGrip = useRef<HTMLDivElement>(null);
   const canAdjustSpacing =
     !!spacing &&
@@ -925,10 +972,11 @@ export function Foldot({
     !marquee &&
     !drawing;
   useLayoutEffect(() => {
-    if (!drag.current?.spacing) return;
+    const reorder = drag.current?.reorder;
+    if (!drag.current?.spacing && !reorder) return;
     drag.current = null;
     preview([]);
-    tell('The board changed. Adjust spacing again.');
+    tell(reorder ? 'The board changed. Reorder again.' : 'The board changed. Adjust spacing again.');
   }, [all, current.id]);
   const focusSpacing = () => {
     panelTo('');
@@ -2404,6 +2452,42 @@ export function Foldot({
     if (tool === 'path' && e.pointerType === 'pen') penPointer.current = e.pointerId;
     e.preventDefault();
     root.current!.focus({ preventScroll: true });
+    const orderTarget =
+      target.dataset.reorder ??
+      (sorting ? target.closest<HTMLElement>('[data-shape]')?.dataset.shape : undefined);
+    if (orderTarget && canReorder && run.ids.includes(orderTarget) && !space.current && e.button === 0) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      tell('');
+      if (sorting) setOrderId(orderTarget);
+      let moved = false;
+      const state = { id: orderTarget, to: run.ids.indexOf(orderTarget) };
+      let changes: Shape[] = [];
+      drag.current = {
+        at,
+        reorder: state,
+        move(p) {
+          const delta = run.direction === 'horizontal' ? p.x - at.x : p.y - at.y;
+          const to = run.destination(orderTarget, Math.abs(delta) < 4 ? 0 : delta / z);
+          if (to === state.to) return;
+          moved = true;
+          state.to = to;
+          changes = run.move(orderTarget, to);
+          preview(changes);
+        },
+        end() {
+          if (board.get() !== all) {
+            tell('The board changed. Reorder again.');
+            return;
+          }
+          if (changes.length) board.edit(changes);
+          else if (!moved && !sorting) {
+            setOrderId(orderTarget);
+            panelTo('reorder');
+          }
+        },
+      };
+      return;
+    }
     if (target.dataset.spacing !== undefined && canAdjustSpacing && !space.current && e.button === 0) {
       e.currentTarget.setPointerCapture(e.pointerId);
       tell('');
@@ -3475,13 +3559,34 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
-      if (drag.current?.spacing) {
+      if (drag.current?.spacing || drag.current?.reorder) {
         if (key === 'escape') {
           drag.current = null;
           preview([]);
         }
         e.preventDefault();
         return;
+      }
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyO' && canReorder) {
+        e.preventDefault();
+        if (!e.repeat) (sorting ? finishOrder : openOrder)();
+        return;
+      }
+      if (sorting && !mod && !e.altKey && !drag.current) {
+        const back = key === 'arrowleft' || key === 'arrowup';
+        if (back || key === 'arrowright' || key === 'arrowdown' || key === 'home' || key === 'end') {
+          e.preventDefault();
+          const index =
+            key === 'home' ? 0 : key === 'end' ? run.ids.length - 1 : currentIndex + (back ? -1 : 1);
+          if (e.shiftKey) moveItem(index);
+          else chooseItem(index);
+          return;
+        }
+        if (key === 'enter' && !(e.target as Element).closest('button')) {
+          e.preventDefault();
+          finishOrder();
+          return;
+        }
       }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyG' && canAdjustSpacing) {
         e.preventDefault();
@@ -4518,6 +4623,8 @@ export function Foldot({
           if (e.button !== 0 || port || !['select', 'pan'].includes(tool)) return;
           if (
             (e.target as HTMLElement).dataset.port ||
+            sorting ||
+            (e.target as HTMLElement).dataset.reorder !== undefined ||
             (e.target as HTMLElement).dataset.spacing !== undefined
           )
             return;
@@ -5342,6 +5449,23 @@ export function Foldot({
                 }}
               />
             )}
+          {canReorder &&
+            tool === 'select' &&
+            !held &&
+            !movingView &&
+            !menu &&
+            (!panel || sorting) &&
+            (!temp.length || drag.current?.reorder) &&
+            (sorting || !touchTargets || drag.current?.reorder) && (
+              <OrderHandles
+                run={run}
+                items={pickedScene}
+                zoom={z}
+                active={sorting ? activeId : undefined}
+                dragging={drag.current?.reorder}
+                touch={touchTargets}
+              />
+            )}
           {!play && (
             <Pins
               drop={(item, pt) => {
@@ -5882,6 +6006,7 @@ export function Foldot({
               : []),
             { label: 'Fit text to shape', hint: 'Alt Shift F', disabled: !canFitText, run: toggleFitText },
             { label: 'Arrange flow', hint: 'Alt Shift A', disabled: !canLayout, run: openLayout },
+            ...(canReorder ? [{ label: 'Reorder selection', hint: 'Alt Shift O', run: openOrder }] : []),
             ...(canAdjustSpacing
               ? [{ label: 'Adjust spacing', hint: 'Alt Shift G', run: focusSpacing }]
               : []),
@@ -6759,7 +6884,23 @@ export function Foldot({
           palette={() => panelTo('palette')}
         />
       )}
+      {sorting && activeId && !temp.length && !movingView && !menu && (
+        <SelectionBar items={pickedScene} cam={cam} size={size} column={run.direction === 'vertical'}>
+          <OrderTools
+            run={run}
+            index={currentIndex}
+            choose={chooseItem}
+            move={moveItem}
+            close={finishOrder}
+            labels={(id) => {
+              const s = ids.get(id)!;
+              return (s.text.trim() || s.name || s.kind).slice(0, 90);
+            }}
+          />
+        </SelectionBar>
+      )}
       {picked.length > 0 &&
+        !sorting &&
         !paletteOpen &&
         !designFocus &&
         !port &&
@@ -6773,11 +6914,16 @@ export function Foldot({
             items={pickedScene}
             cam={cam}
             size={size}
-            column={canAdjustSpacing && spacing.direction === 'vertical'}
+            column={canReorder && run.direction === 'vertical'}
           >
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
               <Settings2 />
             </Btn>
+            {canReorder && (
+              <Btn label="Reorder selection" run={openOrder}>
+                <ArrowRightLeft />
+              </Btn>
+            )}
             {canChange && (
               <Btn label="Change shape" run={openChange}>
                 <Shapes />
@@ -7422,6 +7568,11 @@ export function Foldot({
                     {canFitText && (
                       <Action run={toggleFitText} hint="Alt Shift F" checked={fitting}>
                         Fit text to shape
+                      </Action>
+                    )}
+                    {canReorder && (
+                      <Action hint="Alt Shift O" run={openOrder}>
+                        Reorder selection
                       </Action>
                     )}
                     {canLayout && (

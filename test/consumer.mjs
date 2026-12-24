@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -105,6 +105,8 @@ try {
   const tracks=new Board({version:1,title:'Links',shapes:[...stops,
     {...wire(stops[0],stops[1]),id:'west',z:1,stroke:'#ee1166'},
     {...wire(stops[1],stops[2]),id:'east',z:2,stroke:'#117733'}]})
+  const run=linearOrder([shape('rect',50,40,{id:'proof',width:80}),shape('note',170,50,{id:'print',width:70})])
+  if(!run||run.direction!=='horizontal'||run.destination('proof',110)!==1||run.move('proof',1).find(card=>card.id==='proof')?.x!==160) throw Error('Order SDK')
   const layout=planFlowLayout(tracks,['a','b','c'],{direction:'down',gap:72})
   if(!layout.ok||layout.levels!==3||layout.nodes[0].y>=layout.nodes[2].y||!layout.previewSVG().includes('<svg'))throw Error('Missing layout preview')
   if(!layout.apply().ok)throw Error('Failed to apply layout')

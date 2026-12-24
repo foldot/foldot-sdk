@@ -209,6 +209,30 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Reorder a selection
+
+Build this development branch and run `node examples/reorder.mjs > reorder.foldot`. Try the [print workflow](examples/reorder.mjs) with `--vertical` for a column or `--ordered` for the corrected order.
+
+~~~ts
+import { connectedSelection, linearOrder, type Board } from '@foldot/react'
+
+export function movePrintAfterReview(board: Board) {
+  const shapes = board.query()
+  const { ids } = connectedSelection(shapes, ['draft'])
+  const selected = new Set(ids)
+  const run = linearOrder(shapes.filter(s => selected.has(s.id)))
+  if (!run) return
+  const to = run.ids.indexOf('review')
+  if (to < 0 || run.ids.indexOf('print') >= to) return
+  const changes = run.move('print', to)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`linearOrder` takes sibling shapes in parent coordinates. It recognizes one non-overlapping row or column, including unequal gaps and rotated shapes. Its `ids` are in visual order. Pass an ID and a zero-based final index to `move`. The result contains the affected shapes with new coordinates. Gaps stay with their positions. The layer stack, comments and wires retain their identities.
+
+For pointer interaction, call `destination(id, delta)` with the signed travel in canvas units along the detected axis. Use the original run throughout a drag. A missing ID or invalid delta returns -1. Invalid or unchanged moves produce no edits. Hosts check parent layout and permissions, cancel on a peer change and commit once on release.
+
 ### Adjust spacing on the canvas
 
 Build this development branch and run `node examples/spacing.mjs > spacing.foldot`. The [example](examples/spacing.mjs) supports `--vertical` for a column and `--compact` for 36 px gaps.
