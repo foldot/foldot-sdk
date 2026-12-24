@@ -94,7 +94,10 @@ export function canvasToolbarPosition(
   }
   const available = sides.sort((a, b) => b.end - b.start - (a.end - a.start))[0];
   const maxWidth = Math.floor(available.end - available.start);
-  if (maxWidth >= Math.min(width, touch ? 200 : 168) && top <= limitY)
+  // In short landscape windows two full touch targets and the bar insets
+  // fit beside a large group. Keep the middle of the artwork available.
+  const minimum = touch ? (view.height < 480 && view.width > 680 ? 100 : 200) : 168;
+  if (maxWidth >= Math.min(width, minimum) && top <= limitY)
     return { left: available.start, top, maxWidth: Math.min(width, maxWidth) };
 
   // A zoomed item can fill the viewport. Dock inside it, clear of the

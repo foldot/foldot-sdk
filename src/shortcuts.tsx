@@ -40,6 +40,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Paste', 'Ctrl V'],
     ['Cut', 'Ctrl X'],
     ['Duplicate', 'Ctrl D'],
+    ['Repeat copies', 'Alt Shift M'],
     ['Duplicate while moving', 'Alt Drag'],
     ['Copy style', 'Ctrl Alt C'],
     ['Paste style', 'Ctrl Alt V'],

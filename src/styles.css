@@ -647,12 +647,12 @@
   text-overflow: ellipsis;
 }
 /* Keep stage and grid together without changing the controls over them. */
-.pr-root[data-foldot-theme='dark'] :is(.pr-sequence, .pr-choices) [data-workspace='light'],
+.pr-root[data-foldot-theme='dark'] :is(.pr-sequence, .pr-choices, .pr-repeat) [data-workspace='light'],
 :is(.pr-root, .pr-viewer)[data-foldot-theme='dark'] > [data-workspace='light'] {
   --fd-ui-stage: var(--fd-ui-light-stage, #f5f7f6);
   --fd-ui-grid: var(--fd-ui-light-grid, #ccd6d7);
 }
-.pr-root[data-foldot-theme='light'] :is(.pr-sequence, .pr-choices) [data-workspace='dark'],
+.pr-root[data-foldot-theme='light'] :is(.pr-sequence, .pr-choices, .pr-repeat) [data-workspace='dark'],
 :is(.pr-root, .pr-viewer)[data-foldot-theme='light'] > [data-workspace='dark'] {
   --fd-ui-stage: var(--fd-ui-dark-stage, #0e1b29);
   --fd-ui-grid: var(--fd-ui-dark-grid, #334859);
@@ -7706,4 +7706,44 @@
   width: 16px;
   height: 16px;
   flex-shrink: 0;
+}
+
+.pr-root dialog.pr-repeat {
+  width: min(744px, calc(100vw - 24px), calc(100cqw - 24px));
+}
+.pr-repeat .pr-step-body {
+  grid-template-columns: minmax(0, 1.45fr) minmax(224px, 1fr);
+}
+.pr-copy-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fd-space-1);
+  padding: var(--fd-space-1);
+  background: var(--fd-ui-stage);
+  border-radius: var(--fd-radius-bar);
+}
+.pr-root .pr-repeat .pr-copy-modes button {
+  font: var(--fd-type-control);
+  gap: var(--fd-icon-gap);
+  padding-inline: var(--fd-space-1);
+}
+.pr-root .pr-repeat .pr-copy-warning {
+  color: var(--fd-ui-caution);
+}
+.pr-root .pr-repeat .pr-arrange-gaps label:has(input[inputmode='numeric']) input {
+  padding-right: var(--fd-space-2);
+}
+@container (max-width: 610px) {
+  .pr-root .pr-repeat .pr-step-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 16px;
+    gap: 8px;
+  }
+  .pr-repeat .pr-arrange-settings,
+  .pr-repeat .pr-arrange-diagram {
+    gap: var(--fd-space-2);
+  }
+  .pr-root .pr-repeat .pr-step-picture {
+    height: 116px;
+  }
 }

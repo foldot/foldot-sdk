@@ -1,3 +1,6 @@
+import { CopyPlus } from 'lucide-react';
+import { RepeatDialog } from './repeat-dialog';
+import { checkCopyRules, copyFamily, copyRoots, copyStep, type CopyStep } from './repeat-copies';
 import type { ChoiceRename } from './flow-choices';
 import { ChoicesDialog } from './choices-dialog';
 import { ListTree, Cable } from 'lucide-react';
@@ -407,6 +410,7 @@ type Drag = {
   at: Point;
   move: (p: Point, moveOnly?: boolean) => void;
   end: (moveOnly?: boolean) => void;
+  copying?: boolean;
   spacing?: { direction: 'horizontal' | 'vertical'; gap: number };
   reorder?: { id: string; to: number };
   shift?: (held: boolean) => void;
@@ -551,10 +555,13 @@ export function Foldot({
     waypoints?: Shape['waypoints'];
     labelPercent?: number;
   }>();
+  const [temp, preview] = useState<Shape[]>([]);
+  const draftLinks = useMemo(() => temp.filter((s) => s.kind === 'wire'), [temp]);
   const wires = useMemo(() => {
     const visible = all.shapes.filter(
       (s) => s.kind === 'wire' && !s.hidden && (s.page ?? firstSheet.id) === current.id,
     );
+    if (draftLinks.length) return [...visible, ...draftLinks];
     if (joining)
       return visible.flatMap((w) =>
         w.id === joining.incoming.id ? [joining.incoming, ...joining.outgoing] : [w],
@@ -562,7 +569,7 @@ export function Foldot({
     if (!stepDrop || stepDrop.review) return visible;
     const { incoming, outgoing } = stepDrop.plan;
     return visible.flatMap((w) => (w.id === incoming.id ? [incoming, outgoing] : [w]));
-  }, [all, current.id, stepDrop, joining]);
+  }, [all, current.id, stepDrop, joining, draftLinks]);
   const doc = useMemo(
     () => ({
       ...all,
@@ -634,8 +641,7 @@ export function Foldot({
     [cam, camera] = useState(center),
     [tool, setTool] = useState<Tool>('pan');
   const [selected, select] = useState<string[]>([]),
-    [ed, setEd] = useState<string>(),
-    [temp, preview] = useState<Shape[]>([]);
+    [ed, setEd] = useState<string>();
   const [port, link] = useState<string>(),
     [play, show] = useState<{ start?: string; preview?: Presentation }>(),
     [panel, panelTo] = useState('');
@@ -647,7 +653,11 @@ export function Foldot({
   const choices = changing ? shapeChoices : nextShapes;
   const previewType = changing && changing.base === all ? quickKind : undefined;
   const scene = useMemo(() => {
-    const draft = new Map(constrainedEdits(doc.shapes, temp).map((s) => [s.id, s]));
+    const draft = new Map(
+      constrainedEdits(doc.shapes, draftLinks.length ? temp.filter((s) => s.kind !== 'wire') : temp).map(
+        (s) => [s.id, s],
+      ),
+    );
     const merged = doc.shapes.map((s) => {
       const next = draft.get(s.id);
       draft.delete(s.id);
@@ -656,7 +666,7 @@ export function Foldot({
       return next || s;
     });
     return paintOrder(projectScene([...merged, ...draft.values()]));
-  }, [doc, temp, changing, previewType]);
+  }, [doc, temp, changing, previewType, draftLinks]);
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
   const folded = useMemo(() => foldedTopics(doc.shapes), [doc]);
   const topics = useMemo(() => scene.filter((s) => s.kind === 'topic'), [scene]);
@@ -981,6 +991,20 @@ export function Foldot({
     stage?.addEventListener('touchmove', onMove, { passive: false });
     return () => stage?.removeEventListener('touchmove', onMove);
   }, [canReorder]);
+  useLayoutEffect(() => {
+    const stage = root.current?.querySelector<HTMLElement>('.pr-stage');
+    if (!stage) return;
+    // A tap selects on pointerdown. Chromium may then synthesize a click on
+    // a newly mounted toolbar button directly over the finger.
+    const finishTap = (e: TouchEvent) => {
+      if (!e.cancelable || e.touches.length || e.changedTouches.length !== 1) return;
+      const t = e.changedTouches[0];
+      const hit = stage.ownerDocument.elementFromPoint(t.clientX, t.clientY);
+      if (hit?.closest('.pr-options') && root.current?.contains(hit)) e.preventDefault();
+    };
+    stage.addEventListener('touchend', finishTap, { passive: false });
+    return () => stage.removeEventListener('touchend', finishTap);
+  }, [board, play]);
   const sorting = panel === 'reorder' && canReorder;
   const currentIndex = sorting ? Math.max(0, run.ids.indexOf(orderId ?? '')) : 0;
   const activeId = run?.ids[currentIndex];
@@ -1019,10 +1043,18 @@ export function Foldot({
   const canAdjustSpacing = spacings.length > 0 && canReorder && tool === 'select';
   useLayoutEffect(() => {
     const reorder = drag.current?.reorder;
-    if (!drag.current?.spacing && !reorder) return;
+    const copying = drag.current?.copying;
+    if (!drag.current?.spacing && !reorder && !copying) return;
     drag.current = null;
     preview([]);
-    tell(reorder ? 'The board changed. Reorder again.' : 'The board changed. Adjust spacing again.');
+    if (copying) guide({});
+    tell(
+      copying
+        ? 'The board changed. Try duplicating again.'
+        : reorder
+          ? 'The board changed. Reorder again.'
+          : 'The board changed. Adjust spacing again.',
+    );
   }, [all, current.id]);
   const focusSpacing = () => {
     panelTo('');
@@ -1517,11 +1549,7 @@ export function Foldot({
     }
   }
   function group() {
-    const roots = new Set(ed ? [ed] : selected);
-    const family = topicBranch(doc.shapes, descendants(doc.shapes, roots));
-    const items = doc.shapes.filter((s) => family.has(s.id));
-    const members = new Set(items.map((s) => s.id));
-    return [...items, ...wires.filter((w) => members.has(w.from!) && members.has(w.to!))];
+    return copyFamily([...doc.shapes, ...wires], ed ? [ed] : selected);
   }
   function fragment() {
     return copyFragment(
@@ -1585,23 +1613,109 @@ export function Foldot({
     mode('select');
     select(items.filter((s) => s.kind !== 'wire').map((s) => s.id));
   }
-  const duplicateSource = useRef(new Map<string, string>());
+  const duplicateSource = useRef(new Map<string, { source: string; chosen: string[] }>());
+  // Only a local translation or turn of the current copy can extend the
+  // repeat. Switching selections or receiving a board revision ends it.
+  const recentCopy = useRef<{ base: DocumentData; originals: Shape[]; ids: string[] } | undefined>(undefined);
+  const [repeat, setRepeat] = useState<{ seeds: string[]; step?: CopyStep }>();
+  const repeatTrigger = useRef<HTMLElement | null>(null);
+  const repeatRoots = useMemo(() => copyRoots(picked), [picked]);
+  const repeatParent = repeatRoots[0]?.parent;
+  const repeatLayout = repeatParent ? ids.get(repeatParent)?.layout : undefined;
+  const canRepeatCopies =
+    !!repeatRoots.length &&
+    !ed &&
+    !locked &&
+    !play &&
+    !drawing &&
+    !port &&
+    !marquee &&
+    !temp.length &&
+    repeatRoots.every((s) => !s.hidden && !s.layoutLink && s.parent === repeatParent) &&
+    (!repeatLayout || repeatLayout === 'free');
+  useLayoutEffect(() => {
+    const c = recentCopy.current;
+    if (
+      c &&
+      (c.base !== all || ed || c.ids.length !== selection.size || !c.ids.every((id) => selection.has(id)))
+    )
+      recentCopy.current = undefined;
+  }, [all, selection, ed]);
+  function repeatStepForSelection() {
+    const c = recentCopy.current;
+    if (
+      !c ||
+      c.base !== all ||
+      !canRepeatCopies ||
+      c.ids.length !== selection.size ||
+      !c.ids.every((id) => selection.has(id))
+    )
+      return;
+    const active = new Map(picked.map((s) => [s.id, s]));
+    return copyStep(
+      c.originals,
+      c.ids.flatMap((id) => active.get(id) ?? []),
+    );
+  }
+  function openRepeat() {
+    if (!canRepeatCopies) return;
+    repeatTrigger.current = root.current?.querySelector('button[aria-label="Repeat copies"]') ?? null;
+    context(undefined);
+    panelTo('');
+    setRepeat({ seeds: picked.map((s) => s.id), step: repeatStepForSelection() });
+  }
+  function finishCopies(originals: Shape[], sets: string[][], grid = false) {
+    const sources = originals.map((s) => s.id);
+    const last = sets[sets.length - 1];
+    if (duplicateSource.current.size + sets.length * sources.length > 50000) duplicateSource.current.clear();
+    const chosen = grid ? [...sources, ...sets.flat()] : last;
+    for (const ids of sets)
+      ids.forEach((id, i) => duplicateSource.current.set(id, { source: sources[i], chosen }));
+    mode('select');
+    select(chosen);
+    const data = board.get();
+    const byId = new Map(data.shapes.map((s) => [s.id, s]));
+    const prior = sets.length > 1 ? sets[sets.length - 2].map((id) => byId.get(id)!) : originals;
+    recentCopy.current = grid ? undefined : { base: data, originals: prior, ids: last };
+  }
+  function commitCopies(originals: Shape[], copies: Shape[]) {
+    const problem = checkCopyRules(all.shapes, copies, currentRule.current);
+    if (problem || board.get() !== all) {
+      tell(problem || 'The board changed. Try duplicating again.');
+      return;
+    }
+    try {
+      commitInsert(board, copies);
+    } catch {
+      tell('Could not duplicate. Check the board limits.');
+      return;
+    }
+    finishCopies(copyRoots(originals), [copyRoots(copies).map((s) => s.id)]);
+  }
+  function moveSelection(updates: Shape[]) {
+    const recent = recentCopy.current;
+    const valid = recent?.base === all && board.get() === all;
+    board.edit(updates);
+    if (valid && recent) recentCopy.current = { ...recent, base: board.get() };
+  }
   function historyStep(redo: boolean) {
+    recentCopy.current = undefined;
     const before = new Set(doc.shapes.map((s) => s.id));
     if (redo) board.redo();
     else board.undo();
     const after = board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id);
     const live = new Set(after.map((s) => s.id));
     if (redo) {
-      const restored = after.filter((s) => !before.has(s.id) && duplicateSource.current.has(s.id));
-      if (restored.length) {
-        const ids = new Set(restored.map((s) => s.id));
-        select(restored.filter((s) => !s.parent || !ids.has(s.parent)).map((s) => s.id));
+      const restored = after.find((s) => !before.has(s.id) && duplicateSource.current.has(s.id));
+      if (restored) {
+        select(duplicateSource.current.get(restored.id)!.chosen.filter((id) => live.has(id)));
         return;
       }
     }
-    const mapped = selected.map((id) => (live.has(id) ? id : (duplicateSource.current.get(id) ?? id)));
-    select(mapped);
+    const mapped = selected.map((id) =>
+      live.has(id) ? id : (duplicateSource.current.get(id)?.source ?? id),
+    );
+    select([...new Set(mapped)]);
   }
   const currentRule = useRef(connectionRule);
   currentRule.current = connectionRule;
@@ -2242,14 +2356,12 @@ export function Foldot({
     }
   }
   function duplicate() {
-    if (locked || !picked.length) return;
+    if (locked || !picked.length || drag.current) return;
     const originals = group();
-    const copy = copyShapes(originals, 10, 10);
-    copy.forEach((s, i) => duplicateSource.current.set(s.id, originals[i].id));
-    if (duplicateSource.current.size > 50000) duplicateSource.current.clear();
-    insert(copy);
-    const copiedIds = new Set<string>(copy.map((s) => s.id));
-    select(copy.filter((c) => !c.parent || !copiedIds.has(c.parent)).map((c) => c.id));
+    const step = repeatStepForSelection();
+    const copies = copyShapes(originals, step?.dx ?? 10, step?.dy ?? 10);
+    if (step?.degrees) copyRoots(copies)[0].angle += (step.degrees * Math.PI) / 180;
+    commitCopies(originals, copies);
   }
   const matchActions: QuickAction[] = [];
   if (only && !locked && !ed && !['wire', 'comment'].includes(only.kind)) {
@@ -3391,6 +3503,8 @@ export function Foldot({
           (!s.parent || !ids.get(s.parent)?.layout || ids.get(s.parent)?.layout === 'free'),
       );
     let flowTarget: { id: string; percent: number; entry: string } | undefined;
+    const copyItems = e.altKey && !grip && !turn ? copyFamily([...doc.shapes, ...wires], next) : undefined;
+    const clones = copyItems && copyShapes(copyItems, 0, 0);
     const entries = new Map<string, string | undefined>();
     let last: Point | undefined,
       drop: StepDrop | undefined,
@@ -3494,7 +3608,15 @@ export function Foldot({
           guide(aligned.guides);
           changes = moving.map((s) => ({ ...s, x: s.x + aligned.d.x, y: s.y + aligned.d.y }));
         }
-        preview(changes);
+        if (clones && copyItems) {
+          const moved = new Map(changes.map((s) => [s.id, s]));
+          preview(
+            clones.map((clone, i) => {
+              const point = moved.get(copyItems[i].id);
+              return point ? { ...clone, x: point.x, y: point.y } : clone;
+            }),
+          );
+        } else preview(changes);
       },
       (moveOnly) => {
         if (flowTarget && moveOnly && last) drag.current?.move(last, true);
@@ -3546,18 +3668,22 @@ export function Foldot({
           const parent = s.parent && ids.get(s.parent);
           return [place(parent ? { ...next, x: s.x + parent.x, y: s.y + parent.y } : next)];
         });
-        if (e.altKey && !grip && !turn) {
+        if (clones && copyItems) {
+          if (board.get() !== all || updates.length !== moving.length) {
+            tell('The board changed. Try duplicating again.');
+            return;
+          }
           const moved = new Map(updates.map((s) => [s.id, s]));
-          const clones = copyShapes(
-            group().map((s) => moved.get(s.id) ?? s),
-            0,
-            0,
-          );
-          insert(clones);
-          select(clones.filter((s) => !s.parent || !clones.some((v) => v.id === s.parent)).map((s) => s.id));
-        } else board.edit(updates);
+          const copies = clones.map((clone, i) => {
+            const point = moved.get(copyItems[i].id);
+            return point ? { ...clone, x: point.x, y: point.y, parent: point.parent } : clone;
+          });
+          commitCopies(copyItems, copies);
+        } else if (grip) board.edit(updates);
+        else moveSelection(updates);
       },
     );
+    if (clones && drag.current) (drag.current as Drag).copying = true;
     if ((join || joinMany) && drag.current)
       (drag.current as Drag).shift = (held) => {
         if (last) drag.current?.move(last, held);
@@ -3718,10 +3844,11 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
-      if (drag.current?.spacing || drag.current?.reorder) {
+      if (drag.current?.spacing || drag.current?.reorder || drag.current?.copying) {
         if (key === 'escape') {
           drag.current = null;
           preview([]);
+          guide({});
         }
         e.preventDefault();
         return;
@@ -3766,6 +3893,11 @@ export function Foldot({
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyK' && jumpLabel) {
         e.preventDefault();
         if (!e.repeat) jumpChoice();
+        return;
+      }
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyM' && canRepeatCopies) {
+        e.preventDefault();
+        if (!e.repeat) openRepeat();
         return;
       }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyT' && canEditChoices) {
@@ -4085,7 +4217,7 @@ export function Foldot({
         const branches = topicBranch(doc.shapes, selection);
         const moving = doc.shapes.filter((s) => branches.has(s.id));
         if (moving.some((s) => lockedBy(s))) return;
-        board.edit(
+        moveSelection(
           moving
             .filter((s) => !s.parent || !ancestors(s, ids).some((f) => selection.has(f.id)))
             .map((s) => ({
@@ -5850,6 +5982,32 @@ export function Foldot({
           }}
         />
       )}
+      {repeat && (
+        <RepeatDialog
+          board={board}
+          theme={theme}
+          seeds={repeat.seeds}
+          initial={repeat.step}
+          rule={connectionRule}
+          close={() => {
+            flushSync(() => setRepeat(undefined));
+            const el = repeatTrigger.current;
+            (el?.isConnected ? el : root.current)?.focus({ preventScroll: true });
+          }}
+          applied={(sources, sets, grid) => {
+            setRepeat(undefined);
+            const sourceSet = new Set(sources);
+            const originals = all.shapes.filter((s) => sourceSet.has(s.id));
+            finishCopies(originals, sets, grid);
+            const chosen = new Set([...sources, ...sets.flat()]);
+            const placed = projectScene(
+              board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id && s.kind !== 'wire'),
+            );
+            fit(placed.filter((s) => chosen.has(s.id)));
+            root.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       {sequence && (
         <SequenceDialog
           theme={theme}
@@ -6379,6 +6537,7 @@ export function Foldot({
             },
             { label: 'Undo', hint: 'Ctrl Z', disabled: !board.canUndo(), run: () => historyStep(false) },
             { label: 'Redo', hint: 'Ctrl Shift Z', disabled: !board.canRedo(), run: () => historyStep(true) },
+            { label: 'Repeat copies', hint: 'Alt Shift M', disabled: !canRepeatCopies, run: openRepeat },
             { label: 'Duplicate', hint: 'Ctrl D', disabled: !picked.length || locked, run: duplicate },
             { label: 'Properties', disabled: !picked.length, run: toggle('properties') },
             { label: 'Export', run: toggle('export') },
@@ -7510,6 +7669,11 @@ export function Foldot({
                 <Btn label="Duplicate" run={duplicate}>
                   <Copy />
                 </Btn>
+                {canRepeatCopies && (
+                  <Btn label="Repeat copies" run={openRepeat}>
+                    <CopyPlus />
+                  </Btn>
+                )}
                 <Btn label="Delete" run={remove}>
                   <Trash2 />
                 </Btn>
@@ -7938,6 +8102,11 @@ export function Foldot({
                     <Action disabled={locked} run={duplicate} hint="Ctrl D">
                       Duplicate
                     </Action>
+                    {canRepeatCopies && (
+                      <Action run={openRepeat} hint="Alt Shift M">
+                        Repeat copies
+                      </Action>
+                    )}
                     <Action disabled={locked} run={remove} hint="Delete">
                       Delete
                     </Action>

@@ -66,6 +66,25 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Repeat copies
+
+On this development branch, build the SDK and run [the label sheet example](examples/label-sheet.mjs). Run `node examples/label-sheet.mjs --sheet > sheet.foldot` for six independent groups or omit `--sheet` for the original.
+
+```ts
+import { planCopies, type Board, type RepeatOptions } from '@foldot/react'
+
+function previewSheet(board: Board, selectedIds: string[]) {
+  const grid: RepeatOptions = {
+    mode: 'grid', count: 5, columns: 3, columnGap: 24, rowGap: 24
+  }
+  return planCopies(board, selectedIds, grid)
+}
+```
+
+Pass every selected layer ID, including all members of a group. On success, use `plan.previewSVG()`, `plan.extent` and `plan.overflow` for review. Call `plan.apply()` once on confirmation. Check `ok` and display `reason` on failure at either step. A changed board needs a fresh plan. An optional `rule` checks each new connection against the other wires before a single undoable edit.
+
+`count` excludes the original. Use `{count: 3, dx: 150, dy: 0, degrees: 10}` for cumulative steps on a single rectangle. Roots must share one free layout. Each array in `plan.sets` maps to `plan.sources` in order. Children keep their local coordinates. The editor remembers the last local move for **Ctrl/⌘ + D** without storing it in the graph.
+
 ## Trace a prototype button
 
 On this development branch, `planFlowPrototype` and `prototypeFromNotes` record which diagram wire generated an action. `button.sourceWire` contains its shape ID. The graph stores this as a relation from the button to a wire on the same page. Copies remap the relation when both sides travel together. Presentation and live review omit it.

@@ -41,6 +41,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 批量复制与预览
+
+在本开发分支构建 SDK 后，运行 [贴纸样例](examples/label-sheet.mjs) 的命令 `node examples/label-sheet.mjs --zh --sheet > sheet.foldot`。去掉 `--sheet` 即可得到单张贴纸。
+
+调用 `planCopies(board, ids, {mode: 'grid', count: 5, columns: 3, columnGap: 24, rowGap: 24})`。传入选中的所有图层 ID，包含整组成员。原件占第一个格子，`count` 只计算新增份数。也可选中单个矩形，传入 `{count: 3, dx: 150, dy: 0, degrees: 10}` 逐次移动和旋转。
+
+选区的根对象要处在同一个自由布局中。规划成功后，通过 `previewSVG()`、`extent` 和 `overflow` 核对结果。用户确认后再调用 `apply()`，一次撤销即可移除全批副本。两步都要检查 `ok`，失败时显示 `reason`。画板变化后重新规划。可传入 `rule` 校验新连线。每组 `sets` 中的 ID 顺序与 `sources` 一致，内部连线和按钮会指向各自那一份里的对象。
+
 ## 定位原型按钮的来源连线
 
 新生成的按钮通过 `sourceWire` 指向同页来源连线。在 `foldot.board/1` 图中它是关系。完整复制会重新映射，演示和只读数据会移除。没有实际连线的直接跳转、隐式顺序与自动 Restart 按钮不会生成该关系。

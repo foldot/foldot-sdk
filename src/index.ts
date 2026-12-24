@@ -133,3 +133,4 @@ export { connectedSelection, type ConnectedSelection, type ConnectionScope } fro
 export { planFlowChoices, type ChoiceRename, type FlowChoice } from './flow-choices';
 export { planSequence, type SequenceOrder, type SequencePattern, type SequenceOptions } from './sequence';
 export { planFlowLayout, type FlowLayoutPlan, type FlowLayoutOptions } from './flow-layout';
+export { planCopies, type CopyStep, type RepeatOptions } from './repeat-copies';

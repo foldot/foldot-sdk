@@ -49,9 +49,10 @@ const guides = [
     icon: BoxSelect,
     summary: 'Select, group and position layers.',
     keywords:
-      'workspace color dark light background contrast zoom navigation move align zoom resize lock frame nudge arrange flow tidy up direction step gap branch gap adjust spacing equal gaps grid gaps row gap column gap horizontal vertical reorder selection move earlier later rows columns grid swap cells select connected upstream downstream neighbors shortest paths entire flow',
+      'repeat copies duplicate offset rows columns rotate pattern workspace color dark light background contrast zoom navigation move align zoom resize lock frame nudge arrange flow tidy up direction step gap branch gap adjust spacing equal gaps grid gaps row gap column gap horizontal vertical reorder selection move earlier later rows columns grid swap cells select connected upstream downstream neighbors shortest paths entire flow',
     steps: [
       'Press V to select. Drag around several objects or Shift-click each one. Select a connected step and press Alt Shift R to preview the entire flow, one direction, direct neighbors or shortest paths. Choose steps or connectors. Shift 2 zooms to the selection. Press Alt Shift A on a connected step or selection to preview Arrange flow. Choose a direction and set the step and branch gaps. Check overlap before applying.',
+      'Alt-drag to make a copy. Press Ctrl D to repeat the move. Or duplicate once, move the copy and press Ctrl D again. Use Alt Shift M for Repeat copies. Enter the number of extra copies, offsets or grid gaps. One undo removes the whole batch.',
       'Use the arrow keys to move by one unit. Hold Shift to move by ten. Press Ctrl G to move the selection as a group.',
       'Drag a gap control on an evenly spaced row, column or grid. Press Alt Shift G to focus it and Tab to reach the second axis. Adjust spacing with the arrows, or hold Shift for ten pixels. For exact or mixed gaps, use Properties. Each axis changes independently.',
       'Drag a grip to reorder a row or column. In a grid, drop on another card to swap. Use Properties → Apply grid to line up uneven rows first. Or press Alt Shift O, pick an item with the arrow keys and hold Shift with an arrow to move it. Links stay attached. Esc exits.',
