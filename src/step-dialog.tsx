@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, X, ChevronDown, type LucideIcon } from 'lucide-react';
 import type { StepClearance } from './step-clearance';
+import { connectorFlowCandidates } from './insert-flow';
 import type { Board } from './model';
 import type { ConnectionRule } from './connections';
 import { connectorStepCandidates, planConnectorStep, type StepKind, type ConnectorStep } from './insert-step';
@@ -83,6 +84,7 @@ export function StepDialog({
   choices,
   initialPercent = 50,
   initialCard,
+  useFlow,
   rule,
   close,
   inserted,
@@ -92,6 +94,7 @@ export function StepDialog({
   choices: readonly [StepKind, string, LucideIcon, string][];
   initialPercent?: number;
   initialCard?: string;
+  useFlow: (percent: number) => void;
   rule?: ConnectionRule;
   close: () => void;
   inserted: (plan: ConnectorStep) => void;
@@ -105,6 +108,10 @@ export function StepDialog({
   const [existingId, chooseCard] = useState(initialCard);
   const [query, filter] = useState('');
   const reuse = existingId !== undefined;
+  const hasFlow = useMemo(
+    () => !!edge && connectorFlowCandidates(revision.shapes, edge).length > 0,
+    [revision, edge],
+  );
   const candidates = useMemo(() => {
     if (!edge) return [];
     const ids = new Map(revision.shapes.map((s) => [s.id, s]));
@@ -225,18 +232,22 @@ export function StepDialog({
       >
         <header>
           <h2>Insert step</h2>
-          {(reuse || candidates.length > 0) && (
+          {(reuse || hasFlow || candidates.length > 0) && (
             <button
               type="button"
               className="pr-reuse-toggle"
               disabled={stale}
               onClick={() => {
+                if (!reuse && hasFlow && !candidates.length) {
+                  useFlow(percent);
+                  return;
+                }
                 chooseCard(reuse ? undefined : '');
                 filter('');
                 resetApproval();
               }}
             >
-              {reuse ? 'New shape' : 'Use existing'}
+              {reuse ? 'New shape' : !candidates.length && hasFlow ? 'Insert flow' : 'Use existing'}
             </button>
           )}
           <button aria-label="Close insert step" type="button" title="Close · Esc" onClick={close}>
@@ -262,6 +273,17 @@ export function StepDialog({
           {reuse ? (
             <>
               <div className="pr-step-shape">
+                {hasFlow && (
+                  <button
+                    type="button"
+                    className="pr-choose-flow"
+                    disabled={stale}
+                    onClick={() => useFlow(percent)}
+                  >
+                    Insert a connected flow
+                    <ArrowRight aria-hidden="true" />
+                  </button>
+                )}
                 {candidates.length > 8 && (
                   <label>
                     Find a step

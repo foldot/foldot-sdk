@@ -209,6 +209,34 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Join independent flows
+
+After building the SDK run `node examples/dispatch-review.mjs > dispatch-review.foldot`. Add `--joined` to connect both delivery options. [Example source](examples/dispatch-review.mjs)
+
+`connectorFlowCandidates` returns the independent connected components on the wire's page. Each result includes card IDs, internal wire IDs, possible entries and terminal exits. A valid entry reaches every card. If the flow has no terminal exit, choose a card explicitly. Locked and hidden wires remain part of the connectivity check and disqualify an incomplete selection.
+
+~~~ts
+import {
+  connectorFlowCandidates, planConnectorFlow,
+  type Board, type ConnectionRule,
+} from '@foldot/react'
+
+export function previewDelivery(board: Board, rule?: ConnectionRule) {
+  const edge = board.query({ kind: 'wire' }).find(w => w.id === 'send')
+  if (!edge) return
+  const flows = connectorFlowCandidates(board.query(), edge)
+  const delivery = flows.find(f => f.entries.includes('route'))
+  if (!delivery) return
+  return planConnectorFlow(board, edge.id, {
+    entryId: 'route', percent: 50, rule,
+  })
+}
+~~~
+
+Check `plan.ok`, display `plan.previewSVG()` and ask the user to confirm before calling `plan.apply()`. Omit `exitId` to return all terminal steps or choose one terminal step. For a closed loop, supply an explicit exit. With `keepPosition: true`, only the new and retargeted wires are edited. A layout that cannot move as a unit defaults to that option. Otherwise `percent` chooses a point from 5 to 95. The planner preserves relative positions, internal wire IDs, labels and comment anchors. Inspect `shifted` for nearby placement.
+
+A host rule sees each proposed connection and all its peers before the single edit. A rejected rule or stale preview leaves the document intact. Existing connectors and the board format are unchanged outside the proposal. This feature is available on the development branch.
+
 ### Reuse an existing step
 
 After building the SDK run `node examples/print-check.mjs --joined > proof.foldot` for a connected example. Omit `--joined` to try the drag in an editor. The original note carries a pinned comment. [Example source](examples/print-check.mjs)

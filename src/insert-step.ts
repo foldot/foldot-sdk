@@ -93,7 +93,13 @@ function availableSteps(page: readonly Shape[], edge: Shape, onlyId?: string) {
 
 // Keep the chosen point on the main axis. Obstacles exclude intervals on
 // the perpendicular axis. Merge them in one sweep and take the nearest gap.
-function freeCenter(point: Point, card: Shape, vertical: boolean, scene: Shape[], frame: Shape | undefined) {
+export function freeCenter(
+  point: Point,
+  card: Pick<Shape, 'width' | 'height'>,
+  vertical: boolean,
+  scene: Shape[],
+  frame: Shape | undefined,
+) {
   const [x, y] = vertical ? [point.y, point.x] : [point.x, point.y];
   const half = (vertical ? card.height : card.width) / 2,
     cross = (vertical ? card.width : card.height) / 2;
@@ -288,45 +294,12 @@ export function planConnectorStep(
     }
   }
   const projected = world.get(card.id)!;
-  // Keep the original label and identity on the source side. Copy only visual
-  // properties to the new leg, not the label, metadata or the old source port.
-  const incoming: Shape = { ...edge, to: card.id, toPort: undefined, waypoints: undefined, bend: undefined };
-  const outgoing: Shape = {
-    ...wire(card, b, edge.routing),
-    ...wireAppearance(edge),
-    autoRoute: edge.autoRoute,
-    toPort: edge.toPort,
-  };
-  const peers = neighbors.flatMap((s) => (s === edge ? [incoming, outgoing] : [s]));
-  const offsets = inletOffsets(peers, world);
-  if (path.points.length) {
-    // Stored waypoints are offsets relative to the pair of endpoints. Rebase
-    // surviving points against their new endpoints in the same page space.
-    const start = connectionEnds(
-      world.get(a.id)!,
-      projected,
-      world,
-      offsets.get(incoming.id),
-      true,
-      incoming,
-    );
-    const end = connectionEnds(projected, world.get(b.id)!, world, offsets.get(outgoing.id), true, outgoing);
-    const cut = layout ? (100 * (layout.slot - 0.5)) / layout.slots : percent;
-    const pointPercents = (measured ?? measure()).pointPercents!;
-    const cos = Math.cos(projected.angle),
-      sin = Math.sin(projected.angle);
-    for (const [index, p] of path.points.entries()) {
-      const dx = p.x - projected.x - projected.width / 2,
-        dy = p.y - projected.y - projected.height / 2;
-      if (
-        Math.abs(dx * cos + dy * sin) <= projected.width / 2 &&
-        Math.abs(dy * cos - dx * sin) <= projected.height / 2
-      )
-        continue;
-      const leg = pointPercents[index] <= cut ? incoming : outgoing;
-      (leg.waypoints ??= []).push(wireOffset(leg === incoming ? start : end, p));
-    }
-  }
+  const cut = layout ? (100 * (layout.slot - 0.5)) / layout.slots : percent;
+  const {
+    incoming,
+    outgoing: [outgoing],
+    offsets,
+  } = splitRoute(edge, b, projected, [projected], [projected], neighbors, world, path, cut, measured);
   try {
     validate({ version: 1, title: base.title, shapes: [card, incoming, outgoing, ...layoutEdits] });
   } catch {
@@ -388,4 +361,57 @@ export function planConnectorStep(
       return { ok: true };
     },
   };
+}
+
+// Both single-step and multi-step insertion preserve the original source
+// connector. Rebase authored waypoints in traversal order on every new leg.
+export function splitRoute(
+  edge: Shape,
+  destination: Shape,
+  entry: Shape,
+  exits: Shape[],
+  moved: Shape[],
+  neighbors: Shape[],
+  world: Map<string, Shape>,
+  path: ReturnType<typeof wirePath>,
+  cut: number,
+  measured?: ReturnType<typeof traceWire>,
+) {
+  const incoming: Shape = { ...edge, to: entry.id, toPort: undefined, waypoints: undefined, bend: undefined };
+  const outgoing: Shape[] = exits.map((exit) => ({
+    ...wire(exit, destination, edge.routing),
+    ...wireAppearance(edge),
+    autoRoute: edge.autoRoute,
+    toPort: edge.toPort,
+  }));
+  const peers = neighbors.flatMap((s) => (s.id === edge.id ? [incoming, ...outgoing] : [s]));
+  const offsets = inletOffsets(peers, world);
+  if (path.points.length) {
+    const stops =
+      measured ?? traceWire(path, edge.routing, path.bend, edge.waypoints, cut, true, path.detour);
+    const covered = (p: Point) =>
+      moved.some((s) => {
+        const dx = p.x - s.x - s.width / 2,
+          dy = p.y - s.y - s.height / 2;
+        const cos = Math.cos(s.angle),
+          sin = Math.sin(s.angle);
+        return Math.abs(dx * cos + dy * sin) <= s.width / 2 && Math.abs(dy * cos - dx * sin) <= s.height / 2;
+      });
+    const points = path.points
+      .map((p, i) => ({ point: p, first: stops.pointPercents![i] <= cut }))
+      .filter((s) => !covered(s.point));
+    for (const leg of [incoming, ...outgoing]) {
+      const ends = connectionEnds(
+        world.get(leg.from!)!,
+        world.get(leg.to!)!,
+        world,
+        offsets.get(leg.id),
+        true,
+        leg,
+      );
+      for (const { point, first } of points)
+        if (first === (leg === incoming)) (leg.waypoints ??= []).push(wireOffset(ends, point));
+    }
+  }
+  return { incoming, outgoing, offsets };
 }

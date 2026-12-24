@@ -209,6 +209,32 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 接入独立流程
+
+构建 SDK 后运行 `node examples/dispatch-review.mjs --zh > dispatch-review.foldot`，加上 `--joined` 可直接接入两条寄送分支。[示例源码](examples/dispatch-review.mjs)
+
+`connectorFlowCandidates` 返回目标连线所在页面内可用的独立流程。每个流程包含卡片和内部连线的 ID、能到达所有步骤的入口，以及没有后继的终点。隐藏或锁定的连线也参与完整性检查。
+
+~~~ts
+import {
+  connectorFlowCandidates, planConnectorFlow,
+  type Board, type ConnectionRule,
+} from '@foldot/react'
+
+export function previewDelivery(board: Board, rule?: ConnectionRule) {
+  const edge = board.query({ kind: 'wire' }).find(w => w.id === 'send')
+  if (!edge) return
+  const flows = connectorFlowCandidates(board.query(), edge)
+  const delivery = flows.find(f => f.entries.includes('route'))
+  if (!delivery) return
+  return planConnectorFlow(board, edge.id, {
+    entryId: 'route', percent: 50, rule,
+  })
+}
+~~~
+
+检查 `plan.ok`，展示 `plan.previewSVG()`，确认后再调用 `plan.apply()`。省略 `exitId` 时所有终点都会接到原目标，也可只选一个终点。闭环没有自然终点，需要明确指定出口。设置 `keepPosition: true` 时只改连线，不能整体移动的布局默认采用这种方式。否则 `percent` 在 5 到 95 之间指定位置，`shifted` 表示为避让而平移。内部连线、文字和评论保持原有标识。宿主规则逐条检查新连线和其余提案，全部通过才一次提交。过期预览不会写入。画板格式保持不变。
+
 ## 把已有便签接入流程
 
 构建 SDK 后运行 `node examples/print-check.mjs --zh --joined > proof.foldot`。去掉 `--joined` 即可在画板里练习拖入。[示例源码](examples/print-check.mjs)

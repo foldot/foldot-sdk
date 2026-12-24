@@ -6646,3 +6646,134 @@
     padding: 8px 16px;
   }
 }
+
+.pr-root .pr-insert-step .pr-choose-flow {
+  justify-content: space-between;
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+  font: var(--fd-type-control);
+  font-weight: 600;
+}
+.pr-root dialog.pr-insert-flow {
+  width: min(568px, calc(100vw - 24px), calc(100cqw - 24px));
+}
+.pr-insert-flow .pr-flow-target {
+  display: flex;
+  align-items: center;
+  gap: var(--fd-space-2);
+  color: var(--fd-ui-active);
+  font: var(--fd-type-control);
+}
+.pr-insert-flow .pr-flow-target svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.pr-insert-flow .pr-flow-target strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pr-insert-flow .pr-step-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fd-space-3);
+}
+.pr-insert-flow .pr-flow-controls {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fd-space-3);
+}
+.pr-insert-flow .pr-step-picture {
+  height: clamp(112px, 24dvh, 224px);
+}
+.pr-root .pr-insert-flow .pr-flow-keep {
+  display: flex;
+  align-items: center;
+  min-height: var(--fd-hit-min);
+  cursor: pointer;
+}
+.pr-root .pr-insert-flow .pr-flow-keep input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--fd-ui-active);
+  margin: 0;
+}
+.pr-root .pr-insert-flow .pr-flow-empty {
+  padding-block: var(--fd-space-6);
+  font: var(--fd-type-body);
+}
+@container (max-width: 500px) {
+  .pr-insert-flow .pr-flow-controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--fd-space-2);
+  }
+  .pr-insert-flow .pr-step-picture {
+    height: 112px;
+  }
+  .pr-root .pr-insert-flow .pr-step-body {
+    padding-inline: var(--fd-panel-padding);
+    gap: var(--fd-space-2);
+  }
+}
+
+.pr-insert-flow .pr-flow-target {
+  min-width: 0;
+}
+.pr-insert-flow .pr-step-body > p {
+  overflow-wrap: anywhere;
+}
+.pr-root .pr-insert-flow .pr-flow-keep:has(input:focus-visible) {
+  outline: 2px solid var(--fd-ui-keyboard);
+  outline-offset: 2px;
+  border-radius: var(--fd-radius-control);
+}
+.pr-root .pr-insert-flow .pr-flow-keep input:focus-visible {
+  outline: none;
+}
+@media (max-height: 640px) {
+  .pr-root .pr-insert-flow :is(header, footer) {
+    padding: 4px 16px;
+  }
+  .pr-root .pr-insert-flow .pr-step-body {
+    gap: 8px;
+    padding: 0 16px 8px;
+  }
+  .pr-insert-flow .pr-flow-controls {
+    gap: 4px;
+  }
+  .pr-insert-flow label {
+    gap: 4px;
+  }
+  .pr-insert-flow .pr-step-picture {
+    height: 84px;
+  }
+}
+@media (max-height: 480px) {
+  @container (min-width:640px) {
+    .pr-root dialog.pr-insert-flow {
+      width: min(800px, calc(100cqw - 24px));
+    }
+    .pr-root .pr-insert-flow .pr-step-body {
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+      grid-template-areas: 'target controls' 'image controls' 'info info';
+      grid-template-rows: auto minmax(96px, 1fr) auto;
+      column-gap: var(--fd-panel-padding);
+    }
+    .pr-insert-flow .pr-flow-target {
+      grid-area: target;
+    }
+    .pr-insert-flow .pr-step-picture {
+      grid-area: image;
+      height: 100%;
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .pr-insert-flow .pr-flow-controls {
+      grid-area: controls;
+      gap: 8px;
+    }
+    .pr-insert-flow .pr-step-body > p {
+      grid-area: info;
+    }
+  }
+}

@@ -114,3 +114,9 @@ export { FoldotTheme, useInterfaceTheme, type InterfaceTheme } from './theme';
 export { planConnectorStep, connectorStepCandidates, type ConnectorStep, type StepKind } from './insert-step';
 export type { StepClearance } from './step-clearance';
 export type { StepLayout, StepFrameChange } from './step-layout';
+export {
+  connectorFlowCandidates,
+  planConnectorFlow,
+  type FlowCandidate,
+  type FlowInsertion,
+} from './insert-flow';

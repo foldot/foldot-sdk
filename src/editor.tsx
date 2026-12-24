@@ -2,6 +2,8 @@ import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind } from './change-shape';
 import { isDiagramKind as diagramShape } from './contract';
 import { StepDialog } from './step-dialog';
+import { FlowDialog } from './flow-dialog';
+import { connectorFlowCandidates, planConnectorFlow, type FlowInsertion } from './insert-flow';
 import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
 import { StepButton } from './step-button';
 import type { StepKind } from './insert-step';
@@ -459,6 +461,17 @@ export function Foldot({
   const [wireIds, setWireIds] = useState<string[]>([]);
   const [addingWires, setAddingWires] = useState(false);
   const [insertEdge, setInsertEdge] = useState<{ id: string; percent?: number; existingId?: string }>();
+  const [joinFlow, setJoinFlow] = useState<{ id: string; percent?: number; entry?: string }>();
+  const [flowDrop, showFlowDrop] = useState<{ id: string; base: DocumentData; plan?: FlowInsertion }>();
+  const highlightedFlow = flowDrop?.base === all ? flowDrop.id : undefined;
+  const joining = highlightedFlow ? flowDrop?.plan : undefined;
+  const returns = useMemo(() => new Set(joining?.outgoing.map((s) => s.id)), [joining]);
+  function openFlow() {
+    if (!activeWire || wireDrag || drag.current) return;
+    context(undefined);
+    panelTo('');
+    setJoinFlow({ id: activeWire.id, percent: spot?.percent });
+  }
   const [stepping, showDrop] = useState<StepDrop>();
   const stepDrop = stepping?.base === all ? stepping : undefined;
   const [wireSpot, markWire] = useState<{
@@ -501,10 +514,14 @@ export function Foldot({
     const visible = all.shapes.filter(
       (s) => s.kind === 'wire' && !s.hidden && (s.page ?? firstSheet.id) === current.id,
     );
+    if (joining)
+      return visible.flatMap((w) =>
+        w.id === joining.incoming.id ? [joining.incoming, ...joining.outgoing] : [w],
+      );
     if (!stepDrop || stepDrop.review) return visible;
     const { incoming, outgoing } = stepDrop.plan;
     return visible.flatMap((w) => (w.id === incoming.id ? [incoming, outgoing] : [w]));
-  }, [all, current.id, stepDrop]);
+  }, [all, current.id, stepDrop, joining]);
   const doc = useMemo(
     () => ({
       ...all,
@@ -1247,6 +1264,7 @@ export function Foldot({
       previewBend(undefined);
       showWirePreview(undefined);
       showDrop(undefined);
+      showFlowDrop(undefined);
       drag.current = null;
       panning(false);
       guide({});
@@ -1293,6 +1311,7 @@ export function Foldot({
     previewBend(undefined);
     showWirePreview(undefined);
     showDrop(undefined);
+    showFlowDrop(undefined);
     drag.current = null;
     guide({});
     trail([]);
@@ -2211,6 +2230,7 @@ export function Foldot({
         previewBend(undefined);
         showWirePreview(undefined);
         showDrop(undefined);
+        showFlowDrop(undefined);
         drag.current = null;
         preview([]);
         mark(undefined);
@@ -2925,14 +2945,60 @@ export function Foldot({
       !item.library &&
       (!layoutFrame?.layout || layoutFrame.layout === 'free') &&
       !all.shapes.some((s) => s.from === item.id || s.to === item.id);
+    const joinMany =
+      wires.length &&
+      moving.length > 1 &&
+      !grip &&
+      !turn &&
+      !e.altKey &&
+      !e.shiftKey &&
+      moving.every(
+        (s) =>
+          (s.kind === 'note' || diagramShape(s.kind)) &&
+          !s.group &&
+          !s.locked &&
+          (!s.parent || !ids.get(s.parent)?.layout || ids.get(s.parent)?.layout === 'free'),
+      );
+    let flowTarget: { id: string; percent: number; entry: string } | undefined;
+    const entries = new Map<string, string | undefined>();
     let last: Point | undefined,
       drop: StepDrop | undefined,
       staleDrop = false;
     track(
       (p, moveOnly) => {
         last = p;
-        if (Math.hypot(p.x - at.x, p.y - at.y) < 3 && !changes.length && !drop && !staleDrop) return;
+        if (Math.hypot(p.x - at.x, p.y - at.y) < 3 && !changes.length && !drop && !flowTarget && !staleDrop)
+          return;
         const d = shift(p, at, z);
+        if (joinMany) {
+          const target =
+            !moveOnly && stepDropTarget(wires, routes, world(p), (e.pointerType === 'touch' ? 14 : 9) / z);
+          if (target && !entries.has(target.id)) {
+            const edge = wires.find((w) => w.id === target.id)!;
+            const candidate = connectorFlowCandidates(all.shapes, edge).find(
+              (f) => f.ids.length === moving.length && f.ids.every((id) => setIds.has(id)),
+            );
+            entries.set(target.id, candidate?.entries[0]);
+          }
+          const entry = target && entries.get(target.id);
+          flowTarget = target && entry ? { ...target, entry } : undefined;
+          if (flowTarget) {
+            if (board.get() !== all) {
+              showFlowDrop(undefined);
+              preview([]);
+              return;
+            }
+            const plan = planConnectorFlow(board, flowTarget.id, {
+              entryId: flowTarget.entry,
+              percent: flowTarget.percent,
+            });
+            showFlowDrop({ id: flowTarget.id, base: all, plan: plan.ok ? plan : undefined });
+            guide({});
+            preview(plan.ok ? plan.cards : []);
+            return;
+          }
+          showFlowDrop(undefined);
+        }
         if (join) {
           const target =
             !moveOnly &&
@@ -2941,6 +3007,7 @@ export function Foldot({
             staleDrop = true;
             drop = undefined;
             showDrop(undefined);
+            showFlowDrop(undefined);
             preview([]);
             return;
           }
@@ -2999,6 +3066,12 @@ export function Foldot({
         preview(changes);
       },
       (moveOnly) => {
+        if (flowTarget && moveOnly && last) drag.current?.move(last, true);
+        if (flowTarget && !moveOnly) {
+          if (board.get() !== all) tell('The board changed. Try moving the flow again.');
+          else setJoinFlow(flowTarget);
+          return;
+        }
         if (staleDrop || (drop && board.get() !== all)) {
           tell('The board changed. Try moving the step again.');
           return;
@@ -3054,7 +3127,7 @@ export function Foldot({
         } else board.edit(updates);
       },
     );
-    if (join && drag.current)
+    if ((join || joinMany) && drag.current)
       (drag.current as Drag).shift = (held) => {
         if (last) drag.current?.move(last, held);
       };
@@ -3115,6 +3188,7 @@ export function Foldot({
     previewBend(undefined);
     showWirePreview(undefined);
     showDrop(undefined);
+    showFlowDrop(undefined);
     drag.current = null;
     panning(false);
     preview([]);
@@ -3213,6 +3287,20 @@ export function Foldot({
       }
       const key = e.key.toLowerCase(),
         mod = e.ctrlKey || e.metaKey;
+      if (
+        !play &&
+        !menu &&
+        !drag.current &&
+        !mod &&
+        e.altKey &&
+        e.shiftKey &&
+        e.code === 'KeyJ' &&
+        activeWire
+      ) {
+        e.preventDefault();
+        if (!e.repeat) openFlow();
+        return;
+      }
       if (key === 'shift' && !e.repeat) drag.current?.shift?.(true);
       if (
         !play &&
@@ -3903,6 +3991,7 @@ export function Foldot({
   };
   const wireCommands: QuickAction[] = wireSelection.length
     ? [
+        ...(activeWire ? [{ label: 'Insert flow', hint: 'Alt Shift J', run: openFlow }] : []),
         ...(activeWire
           ? [{ label: 'Insert existing step', hint: 'Alt Shift E', run: () => openInsertStep(true, '') }]
           : []),
@@ -4728,7 +4817,9 @@ export function Foldot({
               const selectable = !port && !drawing && ['pan', 'select'].includes(tool);
               return (
                 <g key={w.id}>
-                  {stepDrop && (w.id === stepDrop.id || w.id === stepDrop.plan.outgoing.id) && (
+                  {(highlightedFlow === w.id ||
+                    returns.has(w.id) ||
+                    (stepDrop && (w.id === stepDrop.id || w.id === stepDrop.plan.outgoing.id))) && (
                     <path
                       data-step-drop={w.id}
                       d={path}
@@ -5173,6 +5264,27 @@ export function Foldot({
             open={() => openInsertStep(true)}
           />
         )}
+      {joinFlow && (
+        <FlowDialog
+          board={board}
+          id={joinFlow.id}
+          initialEntry={joinFlow.entry}
+          initialPercent={joinFlow.percent}
+          rule={connectionRule}
+          close={() => {
+            flushSync(() => setJoinFlow(undefined));
+            (insertButton.current ?? root.current)?.focus({ preventScroll: true });
+          }}
+          inserted={(plan) => {
+            setJoinFlow(undefined);
+            mode('select');
+            select(plan.cards.map((s) => s.id));
+            const cards = plan.preview.filter((s) => s.kind !== 'wire');
+            if (cards.some((s) => !visible(s))) fit(cards);
+            requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+          }}
+        />
+      )}
       {insertEdge && (
         <StepDialog
           board={board}
@@ -5180,6 +5292,10 @@ export function Foldot({
           choices={nextShapes}
           initialPercent={insertEdge.percent}
           initialCard={insertEdge.existingId}
+          useFlow={(percent) => {
+            setInsertEdge(undefined);
+            setJoinFlow({ id: insertEdge.id, percent });
+          }}
           rule={connectionRule}
           close={closeInsertStep}
           inserted={({ card, preview }) => {
@@ -7156,6 +7272,11 @@ export function Foldot({
               </>
             )}
           </ActionMenu.Provider>
+        </div>
+      )}
+      {highlightedFlow && (
+        <div className="pr-toast pr-step-drop" role="status">
+          Release to review flow{!touchTargets && ' · Shift to move only'}
         </div>
       )}
       {stepDrop && (

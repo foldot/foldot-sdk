@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -116,6 +116,16 @@ try {
   reuse.undo()
   if(reuse.query().length!==4||reuse.query({kind:'wire'}).length!==1)throw Error('Could not undo reuse')
   reuse.destroy()
+  const sideA=shape('note',0,400,{id:'proof-a',text:'Proof'})
+  const sideB=shape('ellipse',440,400,{id:'proof-b',text:'Approve'})
+  const joinBoard=new Board({version:1,title:'Join',shapes:[...stops,west,sideA,sideB,wire(sideA,sideB)]})
+  const flows=connectorFlowCandidates(joinBoard.query(),west)
+  if(flows.length!==1||flows[0].entries[0]!=='proof-a')throw Error('Missing flow')
+  const join=planConnectorFlow(joinBoard,west.id,{entryId:sideA.id,keepPosition:true})
+  if(!join.ok||join.outgoing[0].from!==sideB.id||!join.apply().ok)throw Error('Could not insert a flow')
+  joinBoard.undo()
+  if(joinBoard.query({kind:'wire'}).length!==2)throw Error('Join history')
+  joinBoard.destroy()
   const pending=planConnectorStep(tracks,'west',{kind:'diamond',text:'Check',percent:mark.percent})
   if(!pending.ok||pending.incoming.id!=='west'||pending.outgoing.from!==pending.card.id||tracks.get().shapes.length!==5)
     throw Error('Invalid step plan')
