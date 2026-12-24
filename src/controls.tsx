@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
   Check,
   ChevronDown,
+  Contrast,
   Copy,
   Grid3X3,
   Grip,
@@ -207,6 +208,40 @@ export function SelectionBar({
   );
 }
 export type Grid = 'plain' | 'grid' | 'dots';
+export function WorkspacePicker({
+  workspace,
+  changeWorkspace,
+}: {
+  workspace?: WorkspaceColor;
+  changeWorkspace?: (mode: WorkspaceColor) => void;
+}) {
+  return (
+    <label
+      className="pr-workspace-color"
+      title={workspace ? 'Only affects your view · Alt Shift W' : 'The board has a saved background color'}
+    >
+      <Contrast className="pr-workspace-icon" aria-hidden="true" />
+      <span>Workspace color</span>
+      <select
+        aria-label="Workspace color"
+        disabled={!changeWorkspace}
+        value={workspace ?? 'paper'}
+        onChange={(e) => changeWorkspace?.(e.target.value as WorkspaceColor)}
+      >
+        {workspace ? (
+          <>
+            <option value="auto">Auto</option>
+            <option value="theme">Match UI</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </>
+        ) : (
+          <option value="paper">Board</option>
+        )}
+      </select>
+    </label>
+  );
+}
 export function NavigationMenu({
   workspace,
   changeWorkspace,
@@ -255,28 +290,7 @@ export function NavigationMenu({
         <MapIcon />
         {overview ? 'Hide minimap' : 'Show minimap'}
       </Action>
-      <label
-        className="pr-workspace-color"
-        title={workspace ? 'Only affects your view · Alt Shift W' : 'The board has a saved background color'}
-      >
-        Workspace color
-        <select
-          disabled={!changeWorkspace}
-          value={workspace ?? 'paper'}
-          onChange={(e) => changeWorkspace?.(e.target.value as WorkspaceColor)}
-        >
-          {workspace ? (
-            <>
-              <option value="auto">Auto</option>
-              <option value="theme">Match UI</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </>
-          ) : (
-            <option value="paper">Board</option>
-          )}
-        </select>
-      </label>
+      <WorkspacePicker workspace={workspace} changeWorkspace={changeWorkspace} />
       <details>
         <summary>
           <Grid3X3 /> Grid <ChevronDown />

@@ -18,7 +18,7 @@ import {
   useInterfaceTheme,
   selectionSurface,
   underlay,
-  workspaceTone,
+  useWorkspaceColor,
   type WorkspaceColor,
   type InterfaceTheme,
 } from './theme';
@@ -608,13 +608,11 @@ export function Foldot({
   const [movingView, panning] = useState(false);
 
   const theme = useInterfaceTheme(preference);
-  const [localColor, setLocalColor] = useState<WorkspaceColor>('auto');
-  const workspace = workspaceColor ?? localColor;
-  const stageTone = useMemo(
-    () => workspaceTone(doc.shapes, theme, workspace, all.paper),
-    [doc, theme, workspace, all.paper],
-  );
-  const canChooseWorkspace = !all.paper && (workspaceColor === undefined || !!onWorkspaceColorChange);
+  const {
+    workspace,
+    tone: stageTone,
+    changeWorkspace,
+  } = useWorkspaceColor(doc.shapes, theme, all.paper, workspaceColor, onWorkspaceColorChange);
   const focusWorkspace = () => {
     context(undefined);
     panelTo('navigation');
@@ -3649,15 +3647,7 @@ export function Foldot({
         e.preventDefault();
         return;
       }
-      if (
-        !drag.current &&
-        !menu &&
-        !mod &&
-        e.altKey &&
-        e.shiftKey &&
-        e.code === 'KeyW' &&
-        canChooseWorkspace
-      ) {
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyW' && changeWorkspace) {
         e.preventDefault();
         if (!e.repeat) focusWorkspace();
         return;
@@ -6123,7 +6113,7 @@ export function Foldot({
             { label: 'Cycle grid', hint: 'G', run: cycleGrid },
             { label: 'Minimap', hint: 'M', run: () => toggleMap(!overview) },
             { label: 'Zoom and navigation', run: toggle('navigation') },
-            ...(canChooseWorkspace
+            ...(changeWorkspace
               ? [{ label: 'Workspace color', hint: 'Alt Shift W', run: focusWorkspace }]
               : []),
             { label: 'Actual size', hint: 'Ctrl 0', run: () => zoom(1 / z) },
@@ -6956,14 +6946,7 @@ export function Foldot({
         <NavigationMenu
           {...{ grid, changeGrid, snap, changeSnap, dimensions, overview }}
           workspace={all.paper ? undefined : workspace}
-          changeWorkspace={
-            canChooseWorkspace
-              ? (mode) => {
-                  if (workspaceColor === undefined) setLocalColor(mode);
-                  onWorkspaceColorChange?.(mode);
-                }
-              : undefined
-          }
+          changeWorkspace={changeWorkspace}
           showSize={() => showSize(!dimensions)}
           toggleMap={() => {
             toggleMap(!overview);

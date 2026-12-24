@@ -83,6 +83,19 @@ export function Diagram() {
 
 Omit both props for local per-instance state. Use `'auto'`, `'theme'`, `'light'` or `'dark'` to control the view. A fixed prop without a callback disables the picker. Auto compares against the default stage colors. For custom palettes, choose a fixed view or follow the theme. The SDK never stores this choice in board data, undo history, collaboration or exports.
 
+### Workspace color in review
+
+`BoardViewer` accepts the same `workspaceColor` and `onWorkspaceColorChange` props as the editor. Omit both for per-viewer state that starts in Auto. Set only `workspaceColor` to hold a fixed choice and hide the local picker. An explicit `data.paper` takes precedence in all modes. Page changes recompute Auto. Zoom, contrast and interface theme do not alter the SVG. The viewer keeps its choice across live updates until unmount.
+
+~~~tsx
+import { BoardViewer, type DocumentData } from '@foldot/react'
+import '@foldot/react/styles.css'
+
+export function Review({ data }: { data: DocumentData }) {
+  return <BoardViewer data={data} theme="dark" workspaceColor="light" />
+}
+~~~
+
 ## Interface themes on main
 
 Build from main to use this API. Import the usual `@foldot/react/styles.css` once. The editor follows the system by default. Give one instance a fixed preference or share one across a subtree.

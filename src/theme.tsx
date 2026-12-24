@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { useMemo, useState, createContext, useContext, useSyncExternalStore } from 'react';
 import type { Shape } from './contract';
 
 export type InterfaceTheme = 'light' | 'dark' | 'system';
@@ -68,6 +68,28 @@ export function workspaceTone(
     if (Math.min(onLight, onDark) < (label ? 4.5 : 3)) balance += onLight > onDark ? 1 : -1;
   }
   return balance === 0 ? theme : balance > 0 ? 'light' : 'dark';
+}
+
+// A controlled host owns the preference. Read-only and editing sessions
+// otherwise manage it locally, independently of the shared document.
+export function useWorkspaceColor(
+  items: readonly Shape[],
+  theme: Tone,
+  paper: string | undefined,
+  value?: WorkspaceColor,
+  onChange?: (mode: WorkspaceColor) => void,
+) {
+  const [local, setLocal] = useState<WorkspaceColor>('auto');
+  const workspace = value ?? local;
+  const tone = useMemo(() => workspaceTone(items, theme, workspace, paper), [items, theme, workspace, paper]);
+  const changeWorkspace =
+    paper || (value !== undefined && !onChange)
+      ? undefined
+      : (mode: WorkspaceColor) => {
+          if (value === undefined) setLocal(mode);
+          onChange?.(mode);
+        };
+  return { workspace, tone, changeWorkspace };
 }
 
 /** Sample the outline, not the selected object's fill. Use a halo on mixed or unknown backgrounds. */

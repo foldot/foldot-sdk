@@ -647,11 +647,11 @@
   text-overflow: ellipsis;
 }
 /* Keep stage and grid together without changing the controls over them. */
-.pr-root[data-foldot-theme='dark'] > .pr-stage[data-workspace='light'] {
+:is(.pr-root, .pr-viewer)[data-foldot-theme='dark'] > [data-workspace='light'] {
   --fd-ui-stage: var(--fd-ui-light-stage, #f5f7f6);
   --fd-ui-grid: var(--fd-ui-light-grid, #ccd6d7);
 }
-.pr-root[data-foldot-theme='light'] > .pr-stage[data-workspace='dark'] {
+:is(.pr-root, .pr-viewer)[data-foldot-theme='light'] > [data-workspace='dark'] {
   --fd-ui-stage: var(--fd-ui-dark-stage, #0e1b29);
   --fd-ui-grid: var(--fd-ui-dark-grid, #334859);
 }
@@ -1597,6 +1597,7 @@
   }
 }
 .pr-viewer {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -1617,13 +1618,41 @@
     inset 0 0 0 var(--fd-edge-width) var(--fd-ui-divider),
     var(--fd-ui-float);
 }
+.pr-viewer .pr-review-zoom {
+  display: flex;
+  gap: var(--fd-space-1);
+}
+.pr-viewer:focus-visible {
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: -2px;
+}
+.pr-workspace-color .pr-workspace-icon {
+  display: none;
+}
+.pr-viewer header .pr-workspace-color {
+  display: flex;
+  gap: var(--fd-space-2);
+  align-items: center;
+  font: var(--fd-type-label);
+}
+@container (max-width: 680px) {
+  .pr-viewer header .pr-workspace-icon {
+    display: block;
+    width: var(--fd-tool-icon);
+    height: var(--fd-tool-icon);
+    stroke-width: var(--fd-tool-stroke);
+  }
+  .pr-viewer header .pr-workspace-color span {
+    display: none;
+  }
+}
 .pr-viewer strong {
   max-width: 45vw;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.pr-viewer header span {
+.pr-viewer header > span {
   color: var(--fd-ui-active);
   padding: 5px 8px;
   border-radius: var(--fd-radius-tag);
@@ -3481,6 +3510,7 @@
 /* Leave the native picker and keyboard handling intact. WebKit's default
    select appearance otherwise clamps even a touch field to about 22px. */
 @media (forced-colors: none) {
+  .pr-viewer header select,
   .pr-root .pr-workspace-color select,
   .pr-root .pr-routing[aria-label='Connector'] select:not([multiple]) {
     appearance: none;
@@ -5261,7 +5291,7 @@
   height: var(--fd-field-size);
   border: 1px solid var(--fd-ui-control-edge);
 }
-.pr-viewer header span {
+.pr-viewer header > span {
   border-radius: var(--fd-radius-tag);
   font: var(--fd-type-label);
 }

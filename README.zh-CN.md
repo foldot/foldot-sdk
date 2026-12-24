@@ -47,6 +47,10 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 `WorkspaceColor` 支持 `'auto'`、`'theme'`、`'light'`、`'dark'`。默认根据当前页顶层文字和线条与标准工作台底色的对比度选择。没有明显倾向时跟随界面。已有画纸色优先。SDK 不向文档、协作记录或导出内容写入偏好。
 
+### 只读视图的工作台底色
+
+`BoardViewer` 和编辑器共用 `workspaceColor` 与 `onWorkspaceColorChange`。默认每个只读实例独立管理，自动模式按当前页计算。只传固定值时隐藏选择器。文档指定的 `data.paper` 始终优先。改变底色不会改动 SVG，实时更新也会保留本次查看的偏好。
+
 ## 界面主题
 
 从 main 构建后，继续导入 `@foldot/react/styles.css`。默认跟随系统。可给 `Foldot`、`BoardViewer` 和 `Player` 传 `theme="light"`、`"dark"` 或 `"system"`。下面两个实例在同一页面独立显示。
