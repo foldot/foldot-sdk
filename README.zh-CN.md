@@ -209,6 +209,23 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 分别调整行距和列距
+
+在本开发分支构建后运行 `node examples/grid-order.mjs --zh --spaced > spaced.foldot`。[示例](examples/grid-order.mjs)先交换「装订」和「上墨」，然后把列距设为 72，行距设为 48。
+
+~~~ts
+import { gridOrder, type Board } from '@foldot/react'
+
+export function setGap(board: Board, ids: ReadonlySet<string>, axis: 'horizontal' | 'vertical', gap: number) {
+  const grid = gridOrder(board.query().filter(s => ids.has(s.id)))
+  if (!grid || grid.ids.length !== ids.size) return
+  const changes = grid[axis].edits(gap)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+先检查编辑权限和父级是否为自由布局。`gridOrder` 返回的 `horizontal` 和 `vertical` 各自提供间距 `gap`、起始边缘 `edge` 和位置修改 `edits(value)`。间距保留两位小数，同一方向有多个间距时返回 `undefined`。横向以每行第一张卡片为锚点，纵向固定首行，按上一行旋转后最低的底边计算。修改一个方向会保留另一个方向的所有间距。负值、非有限数、坐标越界和无变化都返回空数组。连续调整两个方向时，每次提交后重新读取选区。
+
 ## 网格换位
 
 在当前开发分支构建后运行 `node examples/grid-order.mjs --zh > studio.foldot`。加入 `--ordered` 可输出换位结果。[印刷工作室示例](examples/grid-order.mjs)交换「装订」和「上墨」。

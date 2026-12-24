@@ -135,3 +135,85 @@ test('grid swap rejects ambiguous rows, overlap, controlled layers and bad coord
   ])
     assert.equal(gridOrder(invalid), undefined);
 });
+
+test('grid gaps pin each row start and the top row, and never flatten a short row', () => {
+  const grid = gridOrder([...cards].reverse())!;
+  assert.deepEqual(
+    [grid.horizontal.edge, grid.horizontal.gap, grid.vertical.edge, grid.vertical.gap],
+    [150, 28, 145, 24],
+  );
+  assert.deepEqual(grid.horizontal.edits(28), []);
+  assert.deepEqual(grid.vertical.edits(24), []);
+  for (const axis of [grid.horizontal, grid.vertical]) {
+    for (const bad of [-1, NaN, Infinity, 1e8, 5e7]) assert.deepEqual(axis.edits(bad), []);
+  }
+  const a = apply(cards, grid.horizontal.edits(0));
+  const b = apply(a, gridOrder(a)!.vertical.edits(10.5));
+  assert.deepEqual(
+    b,
+    cards.map((s, i) => ({ ...s, x: 50 + (i % 3) * 100, y: 75 + Math.floor(i / 3) * 80.5 })),
+  );
+  assert.deepEqual(gridOrder(b)!.ids, grid.ids);
+});
+
+test('mixed gaps stay mixed on the untouched axis including after a swap', () => {
+  const mixed = cards.map((s, i) => ({ ...s, width: 77 + i, height: 41 + i }));
+  const grid = gridOrder(mixed)!;
+  assert.equal(grid.horizontal.gap, undefined);
+  assert.equal(grid.vertical.gap, undefined);
+  const h = apply(mixed, grid.horizontal.edits(7.5));
+  assert.equal(gridOrder(h)!.vertical.gap, undefined);
+  const v = apply(mixed, grid.vertical.edits(0));
+  assert.equal(gridOrder(v)!.horizontal.gap, undefined);
+  assert.deepEqual(
+    v.map((s) => s.y),
+    [75, 75, 75, 118, 118, 118, 164, 164],
+  );
+  const hv = apply(h, gridOrder(h)!.vertical.edits(0));
+  assert.deepEqual(hv, apply(v, gridOrder(v)!.horizontal.edits(7.5)));
+  const swapped = gridOrder(apply(hv, gridOrder(hv)!.move('card2', 7)))!;
+  assert.equal(swapped.horizontal.gap, 7.5);
+  assert.equal(swapped.vertical.gap, 0);
+});
+
+test('rotated visual edges give independent decimal gaps without position drift', () => {
+  const shapes = cards.map((s, i) => ({ ...s, angle: i * 0.4, width: 53 + i * 7, parent: 'free' }));
+  const packed = apply(shapes, gridSelection(shapes, 3, 0));
+  const g = gridOrder(packed)!;
+  assert.equal(g.vertical.gap, 0);
+  assert.equal(g.horizontal.gap, 0);
+  for (const axis of [g.horizontal, g.vertical]) {
+    const next = apply(packed, axis.edits(9.25));
+    const measured = gridOrder(next)![axis.direction];
+    assert.equal(measured.gap, 9.25);
+    assert.deepEqual(measured.edits(9.25), []);
+    const key = axis.direction === 'horizontal' ? 'x' : 'y';
+    for (const [i, s] of next.entries()) assert.deepEqual({ ...s, [key]: packed[i][key] }, packed[i]);
+  }
+});
+
+test('grid gap updates preserve the document, anchors and other shapes across undo and reload', () => {
+  const extra = shape('rect', 500, 10, { id: 'extra' });
+  const board = new Board({
+    version: 1,
+    title: 'Space',
+    shapes: [...cards, extra, wire(cards[0], cards[4])],
+  });
+  const before = board.graph();
+  board.edit(gridOrder(cards)!.vertical.edits(91));
+  const after = board.graph();
+  assert.deepEqual(after.relations, before.relations);
+  const copy = new Board(after);
+  assert.deepEqual(copy.graph(), after);
+  assert.equal(gridOrder(copy.query().filter((s) => s.id.startsWith('card')))!.vertical.gap, 91);
+  assert.deepEqual(
+    copy.query().find((s) => s.id === 'extra'),
+    board.query().find((s) => s.id === 'extra'),
+  );
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.deepEqual(board.graph(), after);
+  board.destroy();
+  copy.destroy();
+});

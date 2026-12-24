@@ -1,12 +1,11 @@
 import { MoveHorizontal, MoveVertical } from 'lucide-react';
-import { useLayoutEffect, type RefObject } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { rotatedBounds, type CanvasViewport } from './viewport';
 import type { Shape } from './contract';
 import { canvasToolbarObstacles } from './paper';
 import type { linearSpacing } from './align';
 
 export function SpacingGrip({
-  handle,
   spacing,
   camera,
   size,
@@ -18,7 +17,6 @@ export function SpacingGrip({
   exit,
   commit,
 }: {
-  handle: RefObject<HTMLDivElement | null>;
   spacing: NonNullable<ReturnType<typeof linearSpacing>>;
   camera: { scrollX: number; scrollY: number; zoom: { value: number } };
   size: { width: number; height: number };
@@ -30,6 +28,7 @@ export function SpacingGrip({
   exit: () => void;
   commit: (gap: number) => void;
 }) {
+  const handle = useRef<HTMLDivElement>(null);
   const horizontal = spacing.direction === 'horizontal';
   const Icon = horizontal ? MoveHorizontal : MoveVertical;
   const zoom = camera.zoom.value;
@@ -44,10 +43,21 @@ export function SpacingGrip({
       h = el.offsetHeight;
     const box = root.getBoundingClientRect();
     const bars = canvasToolbarObstacles(root);
-    for (const node of root.querySelectorAll('.pr-options,.pr-dims')) {
+    // Horizontal is laid out first. Reserve its final position for the row control.
+    const avoid = '.pr-options,.pr-dims,.pr-pin,[data-reorder]';
+    const sibling = !horizontal && root.querySelector('[data-spacing="horizontal"]');
+    for (const node of root.querySelectorAll(avoid)) {
       const r = node.getBoundingClientRect();
       bars.push({ left: r.left - box.left, top: r.top - box.top, width: r.width, height: r.height });
     }
+    const other = sibling && sibling.getBoundingClientRect();
+    if (other)
+      bars.push({
+        left: other.left - box.left,
+        top: other.top - box.top,
+        width: other.width,
+        height: other.height,
+      });
     const x = horizontal ? mid - w / 2 : bounds.x + bounds.width + 16;
     const y = horizontal ? bounds.y + bounds.height + 12 : mid - h / 2;
     const collides = (
@@ -68,6 +78,23 @@ export function SpacingGrip({
       [bounds.x + bounds.width + 16, bounds.y + bounds.height / 2 - h / 2],
       [bounds.x - w - 16, bounds.y + bounds.height / 2 - h / 2],
     ];
+    // On phones the two targets can share the strip below the selection.
+    if (other)
+      candidates.push(
+        [other.right - box.left + 8, other.top - box.top],
+        [other.left - box.left - w - 8, other.top - box.top],
+      );
+    const centerX = clamp(bounds.x + bounds.width / 2 - w / 2, 8, size.width - w - 8);
+    const centerY = clamp(bounds.y + bounds.height / 2 - h / 2, 8, size.height - h - 8);
+    candidates.push(
+      [centerX, bounds.y - h - 12],
+      [centerX, bounds.y + bounds.height + 12],
+      [horizontal ? x : bounds.x - w - 16, horizontal ? bounds.y - h - 12 : y],
+    );
+    // The first gap may be offscreen at high zoom or behind a toolbar.
+    for (const t of [centerY, size.height / 2 - h / 2, 72, size.height - h - 72]) {
+      candidates.push([size.width - w - 12, t], [12, t], [centerX, t]);
+    }
     if (horizontal && dimensions) candidates.unshift([x, y + 28]);
     const available = candidates.filter(
       ([left, top]) =>
@@ -109,7 +136,7 @@ export function SpacingGrip({
       aria-valuetext={gap + ' px'}
       aria-valuemin={0}
       aria-valuemax={2000}
-      title="Adjust spacing · Alt Shift G"
+      title={(horizontal ? 'Horizontal gap' : 'Vertical gap') + ' · Alt Shift G'}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey || dragging) return;
         e.stopPropagation();

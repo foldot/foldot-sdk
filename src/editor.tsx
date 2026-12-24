@@ -381,7 +381,7 @@ type Drag = {
   at: Point;
   move: (p: Point, moveOnly?: boolean) => void;
   end: (moveOnly?: boolean) => void;
-  spacing?: { gap: number };
+  spacing?: { direction: 'horizontal' | 'vertical'; gap: number };
   reorder?: { id: string; to: number };
   shift?: (held: boolean) => void;
 };
@@ -916,10 +916,6 @@ export function Foldot({
     !picked.some((s) => s.kind === 'frame') &&
     (!container?.layout || container.layout === 'free');
   const selectedFrame = only?.kind === 'frame' ? (ancestors(only, ids).at(-1)?.id ?? only.id) : undefined;
-  const spacing = useMemo(
-    () => (canTransform && pickedScene.every(shown) ? linearSpacing(picked) : undefined),
-    [canTransform, picked, pickedScene, folded],
-  );
   const run = useMemo(
     () => (canTransform && pickedScene.every(shown) ? (linearOrder(picked) ?? gridOrder(picked)) : undefined),
     [canTransform, picked, folded],
@@ -938,9 +934,10 @@ export function Foldot({
     if (!canReorder) return;
     const stage = root.current?.querySelector<HTMLElement>('.pr-stage');
     // Chromium can consume the next tap to stop a fling after a fast drag.
-    // Only claim one-finger reorders. Leave pinching and toolbar scrolling alone.
+    // Only claim one-finger reorders and spacing drags. Leave pinching and toolbar scrolling alone.
     const onMove = (e: TouchEvent) => {
-      if (drag.current?.reorder && e.touches.length === 1 && e.cancelable) e.preventDefault();
+      if ((drag.current?.reorder || drag.current?.spacing) && e.touches.length === 1 && e.cancelable)
+        e.preventDefault();
     };
     stage?.addEventListener('touchmove', onMove, { passive: false });
     return () => stage?.removeEventListener('touchmove', onMove);
@@ -974,17 +971,13 @@ export function Foldot({
     }
     root.current?.focus({ preventScroll: true });
   }
-  const gapGrip = useRef<HTMLDivElement>(null);
-  const canAdjustSpacing =
-    !!spacing &&
-    spacing.gap <= 2000 &&
-    interfaceVisible &&
-    tool === 'select' &&
-    !ed &&
-    !play &&
-    !port &&
-    !marquee &&
-    !drawing;
+  const spacings = useMemo(() => {
+    const axes = run?.direction === 'grid' ? [run.horizontal, run.vertical] : [run && linearSpacing(picked)];
+    return axes.flatMap((axis) =>
+      axis && axis.gap !== undefined && axis.gap <= 2000 ? [{ ...axis, gap: axis.gap }] : [],
+    );
+  }, [run, picked]);
+  const canAdjustSpacing = spacings.length > 0 && canReorder && tool === 'select';
   useLayoutEffect(() => {
     const reorder = drag.current?.reorder;
     if (!drag.current?.spacing && !reorder) return;
@@ -995,7 +988,9 @@ export function Foldot({
   const focusSpacing = () => {
     panelTo('');
     context(undefined);
-    requestAnimationFrame(() => gapGrip.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() =>
+      root.current?.querySelector<HTMLElement>('.pr-spacing-grip')?.focus({ preventScroll: true }),
+    );
   };
   const z = cam.zoom.value;
   // A group can span different surfaces. Share one two-tone overlay rather than
@@ -2537,12 +2532,13 @@ export function Foldot({
       };
       return;
     }
-    if (target.dataset.spacing !== undefined && canAdjustSpacing && !space.current && e.button === 0) {
+    const spacing = spacings.find((axis) => axis.direction === target.dataset.spacing);
+    if (spacing && canAdjustSpacing && !space.current && e.button === 0) {
       e.currentTarget.setPointerCapture(e.pointerId);
       tell('');
       let changes: Shape[] = [];
       const horizontal = spacing.direction === 'horizontal';
-      const active = { gap: spacing.gap };
+      const active = { direction: spacing.direction, gap: spacing.gap };
       drag.current = {
         at,
         spacing: active,
@@ -5558,12 +5554,15 @@ export function Foldot({
           !held &&
           !movingView &&
           !menu &&
-          !panel && (
+          !panel &&
+          spacings.map((spacing) => (
             <SpacingGrip
-              handle={gapGrip}
+              key={spacing.direction}
               spacing={spacing}
               size={size}
-              preview={drag.current?.spacing?.gap}
+              preview={
+                drag.current?.spacing?.direction === spacing.direction ? drag.current.spacing.gap : undefined
+              }
               obstacles={scene}
               camera={cam}
               dimensions={dimensions}
@@ -5585,7 +5584,7 @@ export function Foldot({
                 if (changes.length) board.edit(changes);
               }}
             />
-          )}
+          ))}
       </div>
       <div className="pr-bar pr-top" role="toolbar" aria-label="Board">
         {start}

@@ -1,5 +1,6 @@
 // npm run build && node examples/grid-order.mjs > grid-order.foldot
 import { Board, shape, wire, gridOrder, comment, commentLocation } from '../dist/index.js';
+const spaced = process.argv.includes('--spaced');
 const zh = process.argv.includes('--zh');
 const text = (en, cn) => (zh ? cn : en);
 const ink = '#152C39',
@@ -22,10 +23,15 @@ add('text', 'edition', 108, 32, 921, 44, {
 });
 add('text', 'title', 62, 88, 1004, 68, { text: title, size: 42, bold: true, align: 'left' });
 add('text', 'hint', 64, 167, 1020, 72, {
-  text: text(
-    'Select Sketch. Press Alt / Option + Shift + C. Swap Bind and Ink.',
-    '选中「草图」，按 Alt / Option + Shift + C。把「装订」和「上墨」换个位置。',
-  ),
+  text: spaced
+    ? text(
+        'Select Sketch. Press Alt / Option + Shift + C. Drag either gap.',
+        '选中「草图」，按 Alt / Option + Shift + C，拖动横向或纵向间距。',
+      )
+    : text(
+        'Select Sketch. Press Alt / Option + Shift + C. Swap Bind and Ink.',
+        '选中「草图」，按 Alt / Option + Shift + C。把「装订」和「上墨」换个位置。',
+      ),
   size: 22,
   align: 'left',
   ink: green,
@@ -75,10 +81,16 @@ items.push({
   z: items.length + 1,
 });
 const board = new Board({ version: 1, title, grid: 'plain', paper: cream, shapes: items });
-if (process.argv.includes('--ordered')) {
+if (spaced || process.argv.includes('--ordered')) {
   const run = gridOrder(cells);
   if (!run) throw Error('Expected a grid');
   board.edit(run.move('bind', run.ids.indexOf('ink')));
+}
+if (spaced) {
+  // Each operation reads the previous result so neither overwrites the other axis.
+  const selection = () => gridOrder(board.query().filter((s) => cells.some((c) => c.id === s.id)));
+  board.edit(selection().horizontal.edits(72));
+  board.edit(selection().vertical.edits(48));
 }
 process.stdout.write(JSON.stringify(board.graph(), null, 2) + '\n');
 board.destroy();

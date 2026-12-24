@@ -23,6 +23,7 @@ import {
 import { instantiate, componentLibrary, swapInstance } from './library';
 import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
+import { gridOrder } from './grid-order';
 import { alignSelection, clusterNotes, gridSelection, selectionSpacing, type Alignment } from './align';
 import { isPolygon } from './geometry';
 import { projectScene } from './projection';
@@ -218,6 +219,7 @@ export function Inspector({
     !['line', 'arrow', 'path', 'wire', 'comment'].includes(s.kind);
   const canHug = s.kind === 'frame' && !!s.layout && s.layout !== 'free';
   const free = (!parent?.layout || parent.layout === 'free') && selection.every((v) => v.parent === s.parent);
+  const grid = free && !locked ? gridOrder(selection) : undefined;
   const frame = ancestors(s, index).at(-1) ?? s;
   const design = frame.instanceOf && frame.kind === 'frame' ? index.get(frame.instanceOf) : undefined;
   const layers = design && selection.length === 1 ? designLayers(board.get().shapes, frame) : [];
@@ -537,10 +539,10 @@ export function Inspector({
           </div>
           {free && (
             <>
-              <b>Exact spacing</b>
+              <b>{grid ? 'Grid gaps' : 'Exact spacing'}</b>
               <div className="pr-inspect-grid">
                 {(['horizontal', 'vertical'] as const).map((direction) => {
-                  const spacing = selectionSpacing(selection, direction);
+                  const spacing = grid?.[direction] ?? selectionSpacing(selection, direction);
                   if (!spacing) return null;
                   const label = direction === 'horizontal' ? 'Horizontal gap' : 'Vertical gap';
                   const initial = spacing.gap === undefined || spacing.gap < 0 ? '' : String(spacing.gap);
@@ -556,6 +558,7 @@ export function Inspector({
                         placeholder={spacing.gap === undefined ? 'Mixed' : 'Overlap'}
                         defaultValue={initial}
                         onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing) return;
                           if (e.key === 'Escape') e.currentTarget.value = initial;
                           if (e.key === 'Escape' || e.key === 'Enter') e.currentTarget.blur();
                         }}
@@ -571,7 +574,11 @@ export function Inspector({
                   );
                 })}
               </div>
-              <small>Keep the leftmost or topmost object in place.</small>
+              <small>
+                {grid
+                  ? 'Keep each row’s left edge and the top row fixed.'
+                  : 'Keep the leftmost or topmost object in place.'}
+              </small>
               <hr />
               <b>Grid</b>
               <form

@@ -7144,6 +7144,9 @@
 .pr-root .pr-spacing-grip:is(:hover, :focus-visible, [data-dragging])::before {
   background: var(--fd-ui-tint);
 }
+.pr-root .pr-spacing-grip:focus-visible {
+  outline: none;
+}
 .pr-root .pr-spacing-grip:focus-visible::before {
   outline: 2px solid var(--fd-ui-keyboard);
   outline-offset: 2px;

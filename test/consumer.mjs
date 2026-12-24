@@ -109,6 +109,8 @@ try {
   const grid=gridOrder([...stops,shape('note',0,200,{id:'last'})])
   if(!grid||grid.neighbor(0,'bottom')!==3||grid.destination(85,250)!==3||
      !grid.move('last',0).some(s=>s.id==='a'&&s.y===276))throw Error('Missing grid swap')
+  if(grid.vertical.gap!==84||grid.vertical.edits(0)[0]?.y!==116||
+     !grid.horizontal.edits(16).every(s=>s.y===0))throw Error('Missing grid spacing')
   const run=linearOrder([shape('rect',50,40,{id:'proof',width:80}),shape('note',170,50,{id:'print',width:70})])
   if(!run||run.direction!=='horizontal'||run.destination('proof',110)!==1||run.move('proof',1).find(card=>card.id==='proof')?.x!==160) throw Error('Order SDK')
   const layout=planFlowLayout(tracks,['a','b','c'],{direction:'down',gap:72})

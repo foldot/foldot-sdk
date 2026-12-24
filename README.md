@@ -209,6 +209,23 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Adjust grid gaps
+
+Use this development branch with the [studio example](examples/grid-order.mjs). Build and run `node examples/grid-order.mjs --spaced > spaced.foldot` to swap the cards and set horizontal spacing to 72 and vertical spacing to 48.
+
+~~~ts
+import { gridOrder, type Board } from '@foldot/react'
+
+export function setGap(board: Board, ids: ReadonlySet<string>, axis: 'horizontal' | 'vertical', gap: number) {
+  const grid = gridOrder(board.query().filter(s => ids.has(s.id)))
+  if (!grid || grid.ids.length !== ids.size) return
+  const changes = grid[axis].edits(gap)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+Check permissions and the free parent first. Each axis exposes `gap` (rounded to two decimals, or `undefined` for mixed gaps), `edge` (the end of the first card or the bottom of the first row) and `edits(value)`. Horizontal spacing anchors the first card in each row. Vertical spacing anchors the top row and uses the tallest rotated bounds in each row. Only the requested coordinates change. Invalid, negative, out-of-range or unchanged edits return an empty array. Read the selection again before the next edit so a second axis uses current coordinates.
+
 ### Swap cards in a grid
 
 Build this development branch, then run `node examples/grid-order.mjs > grid-order.foldot`. Add `--ordered` for the result. The [Open studio example](examples/grid-order.mjs) exchanges Bind and Ink.

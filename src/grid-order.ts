@@ -5,7 +5,7 @@ import { rotatedBounds } from './viewport';
 const epsilon = 1e-6;
 
 /**
- * Reorder the left-aligned rows produced by gridSelection. All but the last
+ * Reorder or space the left-aligned rows produced by gridSelection. All but the last
  * row must have the same length. Work in the free parent's coordinates.
  * Hit testing always uses the original cells, even while a preview reflows.
  */
@@ -95,7 +95,51 @@ export function gridOrder(items: readonly Shape[]) {
     }
     return edits;
   }
-  return { direction: 'grid' as const, ids, columns, rows: rows.length, destination, neighbor, move };
+  // A column gap is measured within each row. A row gap starts at the
+  // tallest visual bottom. Never round or reconstruct the untouched axis.
+  function spacing(direction: 'horizontal' | 'vertical') {
+    const across = direction === 'horizontal';
+    const first = slots[0].box;
+    const edge = across ? first.x + first.width : rows[0].top + rows[0].height;
+    const gaps = across
+      ? rows.flatMap((row) => row.gaps)
+      : rows.slice(1).map((row, i) => Math.max(0, row.top - rows[i].top - rows[i].height));
+    const gap = gaps.every((g) => Math.abs(g - gaps[0]) < 0.001)
+      ? Math.round(gaps[0] * 100) / 100
+      : undefined;
+    function edits(value: number) {
+      if (!Number.isFinite(value) || value < 0) return [];
+      const axis = across ? 'x' : 'y';
+      const changes: Shape[] = [];
+      let y = rows[0].top;
+      for (const row of rows) {
+        let x = row.cells[0].box.x;
+        for (const { item, box } of row.cells) {
+          const delta = across ? x - box.x : y - row.top;
+          if (Math.abs(delta) > epsilon) {
+            const position = item[axis] + delta;
+            if (!Number.isFinite(position) || Math.abs(position) >= 1e8) return [];
+            changes.push({ ...item, [axis]: position });
+          }
+          x += box.width + value;
+        }
+        y += row.height + value;
+      }
+      return changes;
+    }
+    return { direction, gap, edge, edits };
+  }
+  return {
+    direction: 'grid' as const,
+    ids,
+    columns,
+    rows: rows.length,
+    destination,
+    neighbor,
+    move,
+    horizontal: spacing('horizontal'),
+    vertical: spacing('vertical'),
+  };
 }
 
 function nearest(count: number, boundary: (i: number) => number, point: number) {
