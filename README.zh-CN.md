@@ -41,6 +41,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 分支与汇合
+
+在本开发分支构建后执行 `node examples/print-branches.mjs --zh > print-branches.foldot`。加 `--connected` 输出已连线的示例。[查看完整代码](examples/print-branches.mjs)。
+
+`planSequence` 的 `pattern` 默认是 `chain`，还支持 `branch`、`merge` 和 `split-join`。分支从排序后的第一步出发，汇合指向最后一步。分支后汇合时，每个中间步骤都接收一条起点连线，再连接到终点。
+
+用 `labels` 传入卡片 ID 到短标签的 Map。分支按目标 ID，汇合按来源 ID，分支后汇合按中间卡片 ID，只给起点发出的连线命名。每个标签最多 25 个 Unicode 码点。`labelIds` 列出可以命名的卡片。已有连接保留原来的文字、样式和顺序。生成原型时只包含从起点可达的路径。
+
 ## 按顺序连接
 
 在本开发分支构建后运行 `node examples/connect-in-order.mjs --zh > sequence.foldot`，加 `--connected` 生成已连线的版本。[查看示例](examples/connect-in-order.mjs)。

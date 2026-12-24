@@ -8,7 +8,13 @@ import { rotatedBounds } from './viewport';
 import type { Board } from './model';
 
 export type SequenceOrder = 'rows' | 'columns' | 'snake' | 'selection';
+export type SequencePattern = 'chain' | 'branch' | 'merge' | 'split-join';
+export const validBranchLabel = (text: string) => Array.from(text.trim()).length <= 25;
 export type SequenceOptions = {
+  /** The first step starts a branch. The last step ends a merge. */
+  pattern?: SequencePattern;
+  /** New branch labels by destination ID, or by source ID for a merge. */
+  labels?: ReadonlyMap<string, string>;
   order?: SequenceOrder;
   routing?: Shape['routing'];
   rule?: ConnectionRule;
@@ -44,7 +50,13 @@ function visualOrder(nodes: Shape[], order: SequenceOrder) {
  * Supply an explicit sequence in selection order, or derive it from visual bounds. */
 export function planSequence(board: Board, selection: readonly string[], options: SequenceOptions = {}) {
   const base = board.get(),
-    { order = 'rows', routing = 'curve', rule } = options;
+    { order = 'rows', routing = 'curve', pattern = 'chain', labels, rule } = options;
+  if (!['chain', 'branch', 'merge', 'split-join'].includes(pattern))
+    return reject('Choose a connection pattern.');
+  if (pattern === 'split-join' && selection.length < 4)
+    return reject('Choose a start, at least two branches and a shared end.');
+  if (pattern !== 'chain' && selection.length < 3)
+    return reject('Select at least three steps to branch or merge.');
   if (
     !['rows', 'columns', 'snake', 'selection'].includes(order) ||
     !['straight', 'curve', 'elbow'].includes(routing)
@@ -67,24 +79,51 @@ export function planSequence(board: Board, selection: readonly string[], options
   const ids = sorted.map((s) => s.id);
   const selected = new Set(ids);
   const wires = items.filter((s) => s.kind === 'wire');
-  const next = new Map(ids.slice(1).map((id, i) => [ids[i], id]));
-  const existing = new Set<string>(),
-    hidden = new Set<string>();
+  // Use ordered pairs, not just sources. Each fork shares a source and
+  // each merge shares a destination. Parallel links still count once.
+  const first = ids[0],
+    last = ids[ids.length - 1];
+  const pairs: { from: string; to: string; labelId?: string; visible?: boolean; hidden?: boolean }[] = [];
+  if (pattern === 'chain') {
+    for (let i = 1; i < ids.length; i++) pairs.push({ from: ids[i - 1], to: ids[i] });
+  } else {
+    const branches = ids.slice(pattern === 'merge' ? 0 : 1, pattern === 'branch' ? ids.length : -1);
+    if (pattern !== 'merge') for (const id of branches) pairs.push({ from: first, to: id, labelId: id });
+    if (pattern !== 'branch')
+      for (const id of branches)
+        pairs.push({ from: id, to: last, labelId: pattern === 'merge' ? id : undefined });
+  }
+  const requests = new Map<string, Map<string, (typeof pairs)[number]>>();
+  for (const pair of pairs) {
+    if (!requests.has(pair.from)) requests.set(pair.from, new Map());
+    requests.get(pair.from)!.set(pair.to, pair);
+  }
   let other = 0;
   for (const item of [...steps, ...wires]) {
     const from = item.kind === 'wire' ? item.from! : item.id;
     if (!item.to || !selected.has(from)) continue;
-    if (next.get(from) === item.to) (item.hidden ? hidden : existing).add(from);
+    const pair = requests.get(from)?.get(item.to);
+    if (pair) pair[item.hidden ? 'hidden' : 'visible'] = true;
     else if (!item.hidden) other++;
   }
+  // The document breaks equal z ties by ID. Keep new choices in the
+  // reviewed order through persistence, remote edits and prototype creation.
+  const z = Date.now();
   const added: Shape[] = [];
-  for (const [from, to] of next) {
-    if (existing.has(from)) continue;
-    if (hidden.has(from)) return reject('An existing connector is hidden. Show it or change the order.');
+  const labelIds: string[] = [];
+  for (const { from, to, labelId, visible, hidden } of pairs) {
+    if (visible) continue;
+    if (hidden) return reject('An existing connector is hidden. Show it or change the order.');
     if (base.shapes.length + added.length >= maxBoardShapes)
       return reject('This board has no room for all the new connectors.');
+    const caption = labelId ? labels?.get(labelId) : undefined;
+    if (caption !== undefined && (typeof caption !== 'string' || !validBranchLabel(caption)))
+      return reject('Keep each branch label to 25 characters or fewer.');
+    if (labelId) labelIds.push(labelId);
     added.push({
       ...wire(source.get(from)!, source.get(to)!, routing),
+      z: z + added.length,
+      ...(caption?.trim() ? { text: caption.trim() } : {}),
       ...(routing === 'straight' ? {} : { autoRoute: true }),
     });
   }
@@ -92,7 +131,8 @@ export function planSequence(board: Board, selection: readonly string[], options
     ok: true as const,
     ids: [...ids],
     added: structuredClone(added),
-    reused: existing.size,
+    labelIds,
+    reused: pairs.length - added.length,
     other,
     previewSVG() {
       const links = wires

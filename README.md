@@ -66,6 +66,29 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Branch and rejoin
+
+Build this development branch and run `node examples/print-branches.mjs > print-branches.foldot`. Add `--connected` for the [result](examples/print-branches.mjs). Use the four IDs from this board to preview a decision with a common destination.
+
+~~~ts
+import { planSequence, type Board, type ConnectionRule } from '@foldot/react'
+
+export function previewPrintChoices(board: Board, rule?: ConnectionRule) {
+  const plan = planSequence(board, ['choice', 'standard', 'rush', 'delivery'], {
+    order: 'selection',
+    pattern: 'split-join',
+    labels: new Map([['standard', 'This week'], ['rush', 'Today']]),
+    rule,
+  })
+  if (!plan.ok) throw Error(plan.reason)
+  return { svg: plan.previewSVG(), confirm: plan.apply }
+}
+~~~
+
+Check `confirm().ok` and any failure reason. The default `chain` connects consecutive steps. Use `branch` for one start, `merge` for one destination or `split-join` for both. These patterns use the ordered first and last cards. Supply `labels` by the destination card ID for branch choices, or the source card ID for a merge. Split-and-join labels apply to the outgoing choice only. Up to 25 Unicode code points fit a short choice. `labelIds` lists editable IDs. Existing pairs are reused with their original labels and ordering.
+
+Call `planFlowPrototype` with the start ID after connecting. Only reachable steps enter the preview. A merge alone has multiple starting points. Use separate previews for independent entries.
+
 ## Connect in order
 
 On this development branch, run `npm run build` then `node examples/connect-in-order.mjs > sequence.foldot`. Add `--connected` to generate the [linked example](examples/connect-in-order.mjs). Both files use the existing board format.

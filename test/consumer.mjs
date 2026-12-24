@@ -111,6 +111,10 @@ try {
   if(planFlowPrototype(list,'c').sources.join(',')!=='c,a,b')throw Error('Wrong sequence for prototype')
   list.undo()
   if(list.query().some(s=>s.kind==='wire'))throw Error('Incomplete sequence undo')
+  const choices=planSequence(list,['a','b','c'],{pattern:'branch',labels:new Map([['b','This week'],['c','Today']])})
+  if(!choices.ok||choices.added.length!==2||!choices.apply().ok)throw Error('Missing branch')
+  const choiceButtons=planFlowPrototype(list,'a').preview.filter(s=>s.kind==='button'&&s.text!=='Restart')
+  if(choiceButtons.map(x=>x.text).join(',')!=='This week,Today')throw Error('Branch order')
   list.destroy()
   // The first row grows from 116 to 192. Keep the 84-unit gap below it.
   const grid=gridOrder([...stops,shape('note',0,200,{id:'last'})])

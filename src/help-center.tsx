@@ -20,10 +20,11 @@ const guides = [
     icon: StickyNote,
     summary: 'Type a series of notes or paste a list.',
     keywords:
-      'brainstorm bulk create quick add quick create stickies connect in order sequence snake rows columns',
+      'brainstorm bulk create quick add quick create stickies connect in order sequence snake rows columns branch and rejoin merge choice labels',
     steps: [
       'Press N and click the canvas. Type an idea and press Enter. Click the plus on a selected note’s edge for a new note on that side.',
       'Press Ctrl Enter to continue on a new note to the right. Use Shift Enter for a line break in the same note.',
+      'For a decision, select a start and at least two alternatives. Press Alt Shift I and choose Branch from first. Add a shared end with Branch and rejoin. Enter short labels to name the prototype buttons.',
       'To start from a list, leave text editing and paste several lines onto an empty part of the canvas. Select two or more notes or diagram shapes and press Alt Shift I to connect in order. Check the sequence, move steps with Shift and an arrow, then choose Connect. Turn on Preview prototype next to try the links.',
     ],
     tip: 'With a single unlocked shape or note selected, press Alt Shift and an arrow key to quick create on that side. Drag a connection point to link two notes.',

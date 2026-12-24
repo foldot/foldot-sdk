@@ -153,3 +153,139 @@ test('a concurrent label edit invalidates the plan before or during validation',
   assert.equal(b.query().find((s) => s.id === 'proof')!.text, 'Peer');
   b.destroy();
 });
+
+test('branches create labelled choices in the supplied order and converge on the shared end', () => {
+  const b = boardOf();
+  const order = ['draft', 'dry', 'bind', 'print', 'proof', 'send'];
+  const labels = new Map([
+    ['dry', '  Express  '],
+    ['bind', 'A & B'],
+    ['print', '电子版'],
+    ['proof', ''],
+  ]);
+  const before = b.graph();
+  const p = planSequence(b, order, { order: 'selection', pattern: 'split-join', labels });
+  assert.ok(p.ok);
+  assert.deepEqual(p.labelIds, order.slice(1, -1));
+  assert.equal(p.added.length, 8);
+  assert.ok(p.previewSVG().includes('A &amp; B'));
+  assert.deepEqual(b.graph(), before);
+  labels.set('dry', 'modified');
+  p.added[0].text = 'outside';
+  assert.ok(p.apply().ok);
+  const after = b.graph();
+  assert.deepEqual(
+    after.entities.filter((e) => e.type !== 'wire'),
+    before.entities,
+  );
+  const copy = new Board(after);
+  for (const board of [b, copy]) {
+    const story = planFlowPrototype(board, 'draft');
+    assert.deepEqual(story.sources, order);
+    const frames = story.preview.filter((n) => n.kind === 'frame');
+    const buttons = story.preview.filter((n) => n.kind === 'button');
+    assert.deepEqual(
+      buttons.filter((n) => n.parent === frames[0].id).map((n) => n.text),
+      ['Express', 'A & B', '电子版', 'proof'],
+    );
+    assert.equal(buttons.filter((n) => n.to === frames.at(-1)!.id).length, 4);
+    const again = planSequence(board, order, { order: 'selection', pattern: 'split-join', labels });
+    assert.ok(again.ok);
+    assert.equal(again.reused, 8);
+    assert.equal(again.added.length, 0);
+  }
+  b.undo();
+  assert.deepEqual(b.graph(), before);
+  b.redo();
+  assert.deepEqual(b.graph(), after);
+  copy.destroy();
+  b.destroy();
+});
+test('fan out and merge respect connector modes and label the right leg', () => {
+  const b = boardOf();
+  for (const pattern of ['branch', 'merge'] as const) {
+    const p = planSequence(b, names, {
+      pattern,
+      order: 'selection',
+      routing: 'elbow',
+      labels: new Map([['proof', 'Check']]),
+    });
+    assert.ok(p.ok);
+    assert.equal(p.added.length, names.length - 1);
+    assert.equal(p.added.filter((s) => s.text === 'Check').length, 1);
+    for (const [i, s] of p.added.entries()) {
+      assert.equal(s.routing, 'elbow');
+      assert.ok(s.autoRoute);
+      assert.equal(s.from, pattern === 'branch' ? names[0] : names[i]);
+      assert.equal(s.to, pattern === 'branch' ? names[i + 1] : names.at(-1));
+      assert.equal(s.text, (pattern === 'branch' ? s.to : s.from) === 'proof' ? 'Check' : '');
+    }
+  }
+  b.destroy();
+});
+test('branches reuse direct, parallel and partial links, preserving locked labels and unrelated forks', () => {
+  const a = wire(cards[0], cards[1]);
+  const b = boardOf([
+    ...cards.slice(0, 2),
+    { ...cards[2], to: 'send' },
+    ...cards.slice(3),
+    { ...a, text: 'Old', locked: true },
+    { ...wire(cards[0], cards[1]), text: 'Later' },
+    wire(cards[3], cards[0]),
+  ]);
+  const before = b.graph();
+  const p = planSequence(b, names, { pattern: 'split-join', labels: new Map([['proof', 'Not applied']]) });
+  assert.ok(p.ok);
+  assert.equal(p.other, 1);
+  assert.equal(p.reused, 2);
+  assert.equal(p.added.length, 6);
+  assert.ok(!p.labelIds.includes('proof'));
+  assert.ok(p.apply().ok);
+  assert.deepEqual(
+    b
+      .query()
+      .filter((w) => w.from === 'draft' && w.to === 'proof')
+      .map((s) => s.text)
+      .sort(),
+    ['Later', 'Old'],
+  );
+  b.undo();
+  assert.deepEqual(b.graph(), before);
+  b.destroy();
+});
+test('invalid pattern, missing choices and hidden merge edge reject the whole batch', () => {
+  const b = boardOf([...cards, { ...wire(cards[2], cards[5]), hidden: true }]);
+  const before = b.graph();
+  assert.ok(!planSequence(b, names, { pattern: 'split-join' }).ok);
+  assert.ok(!planSequence(b, names, { pattern: 'bad' as never }).ok);
+  for (const pattern of ['branch', 'merge', 'split-join'] as const)
+    assert.ok(!planSequence(b, names.slice(0, pattern === 'split-join' ? 3 : 2), { pattern }).ok);
+  const labels = new Map([['proof', '⭐'.repeat(26)]]);
+  assert.ok(!planSequence(b, names, { pattern: 'branch', labels }).ok);
+  labels.set('proof', '😀'.repeat(25));
+  assert.ok(planSequence(b, names, { pattern: 'branch', labels }).ok);
+  assert.deepEqual(b.graph(), before);
+  b.destroy();
+});
+test('branch and rejoin validates the complete fork before writing and rejects stale previews', () => {
+  const b = boardOf();
+  const before = b.graph();
+  let calls = 0;
+  const p = planSequence(b, names, {
+    pattern: 'split-join',
+    rule: (c) => {
+      calls++;
+      if (c.wires.length !== 7) return 'Missing edges';
+      if (c.source.id === 'dry' && c.target.id === 'send') return 'No rush';
+    },
+  });
+  assert.ok(p.ok);
+  assert.deepEqual(p.apply(), { ok: false, reason: 'No rush' });
+  assert.equal(calls, 8);
+  assert.deepEqual(b.graph(), before);
+  b.update('send', { text: 'Peer' });
+  assert.ok(!p.apply().ok);
+  assert.equal(calls, 8);
+  assert.equal(b.query().filter((s) => s.kind === 'wire').length, 0);
+  b.destroy();
+});
