@@ -1,3 +1,5 @@
+import { Scaling } from 'lucide-react';
+import { MatchSizeDialog } from './match-size-dialog';
 import { AlignHorizontalJustifyStart } from 'lucide-react';
 import { alignmentUnits, planAlignment, type AlignmentReference, type AlignmentOptions } from './alignment';
 import { alignActions, AlignmentTools, alignmentViewport } from './alignment-tools';
@@ -1010,6 +1012,40 @@ export function Foldot({
     }
     const result = plan.apply();
     if (!result.ok) tell(result.reason);
+  }
+  const [sizePlan, setSizePlan] = useState<{ seeds: string[]; keyId?: string }>();
+  const sizeTrigger = useRef<HTMLElement | null>(null);
+  const canMatchSize = canAlign && alignable?.ok && alignable.units.length > 1;
+  function openMatchSize() {
+    if (!canMatchSize || !alignable?.ok) return;
+    sizeTrigger.current = root.current?.querySelector('button[aria-label="Match size"]') ?? null;
+    const keyId =
+      aligning && typeof anchor === 'object'
+        ? aligning.units.find((group) => group.some((s) => s.id === anchor.keyId))?.[0].id
+        : undefined;
+    context(undefined);
+    if (!aligning) panelTo('');
+    setSizePlan({ seeds: [...selected], keyId });
+  }
+  function closeSizePlan(changed?: number) {
+    flushSync(() => setSizePlan(undefined));
+    if (changed) {
+      tell(changed === 1 ? 'Updated 1 layer.' : 'Updated ' + changed + ' layers.');
+      const changedIds = new Set(sizePlan?.seeds);
+      const placed = projectScene(
+        board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id && s.kind !== 'wire'),
+      ).filter((s) => changedIds.has(s.id));
+      const bounds = canvasOverviewBounds(placed);
+      if (
+        (bounds.x + cam.scrollX) * z < 0 ||
+        (bounds.y + cam.scrollY) * z < 0 ||
+        (bounds.x + bounds.width + cam.scrollX) * z > size.width ||
+        (bounds.y + bounds.height + cam.scrollY) * z > size.height
+      )
+        fit(placed);
+    }
+    const trigger = sizeTrigger.current;
+    (trigger?.isConnected ? trigger : root.current)?.focus({ preventScroll: true });
   }
   const [arranging, arrange] = useState<string[]>();
   const layoutTrigger = useRef<HTMLElement | null>(null);
@@ -4089,6 +4125,11 @@ export function Foldot({
         return;
       }
       if (canAlign && !drag.current && !menu && !mod && e.altKey) {
+        if (e.shiftKey && e.code === 'KeyQ' && canMatchSize) {
+          e.preventDefault();
+          if (!e.repeat) openMatchSize();
+          return;
+        }
         if (e.shiftKey && e.code === 'KeyV') {
           e.preventDefault();
           if (!e.repeat) aligning ? closeAlignment() : openAlignment();
@@ -6284,6 +6325,15 @@ export function Foldot({
           }}
         />
       )}
+      {sizePlan && (
+        <MatchSizeDialog
+          board={board}
+          seeds={sizePlan.seeds}
+          theme={theme}
+          keyId={sizePlan.keyId}
+          close={closeSizePlan}
+        />
+      )}
       {repeat && (
         <RepeatDialog
           board={board}
@@ -6856,6 +6906,7 @@ export function Foldot({
             },
             { label: 'Undo', hint: 'Ctrl Z', disabled: !board.canUndo(), run: () => historyStep(false) },
             { label: 'Redo', hint: 'Ctrl Shift Z', disabled: !board.canRedo(), run: () => historyStep(true) },
+            { label: 'Match size', hint: 'Alt Shift Q', disabled: !canMatchSize, run: openMatchSize },
             { label: 'Alignment tools', hint: 'Alt Shift V', disabled: !canAlign, run: openAlignment },
             ...(canAlign
               ? alignActions.map(([label, key, , options]) => ({
@@ -6931,6 +6982,7 @@ export function Foldot({
       )}
       {panel === 'properties' && picked.length > 0 && (
         <Inspector
+          matchSize={canMatchSize ? openMatchSize : undefined}
           align={canAlign ? applyAlignment : undefined}
           openAlignment={canAlign ? openAlignment : undefined}
           previewColors={previewColors}
@@ -7673,6 +7725,11 @@ export function Foldot({
             {canAlign && panel !== 'properties' && (
               <Btn label="Alignment tools" run={openAlignment}>
                 <AlignHorizontalJustifyStart />
+              </Btn>
+            )}
+            {canMatchSize && panel !== 'properties' && (
+              <Btn label="Match size" run={openMatchSize}>
+                <Scaling />
               </Btn>
             )}
             {jumpLabel && wireSource && (
@@ -8497,6 +8554,11 @@ export function Foldot({
                     {canAlign && (
                       <Action run={openAlignment} hint="Alt Shift V">
                         Alignment tools
+                      </Action>
+                    )}
+                    {canMatchSize && (
+                      <Action hint="Alt Shift Q" run={openMatchSize}>
+                        Match size
                       </Action>
                     )}
                     {canRepeatCopies && (

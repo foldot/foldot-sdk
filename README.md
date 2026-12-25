@@ -66,6 +66,35 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Match size
+
+On this development branch, build the SDK and run `node examples/match-size.mjs --matched > print.foldot`. Omit `--matched` to open the original cards. [View the example](examples/match-size.mjs).
+
+```ts
+import { planMatchSize, type Board } from '@foldot/react'
+
+function matchProof(board: Board) {
+  const plan = planMatchSize(board, ['draft', 'proof', 'press'], {
+    reference: { keyId: 'proof' },
+    axis: 'both',
+    keepGaps: true
+  })
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    before: plan.previewSVG(true),
+    after: plan.previewSVG(),
+    changed: plan.changed,
+    overlap: plan.overlap,
+    overflow: plan.overflow,
+    confirm: plan.apply
+  }
+}
+```
+
+Use a selected key, `'largest'`, `'smallest'` or an exact size such as `{ width: 240 }` with `axis: 'width'`. For a single axis, set `proportional: true` to keep aspect ratios. Matching both axes defaults to the largest width and height independently. Provide complete groups and visible unlocked layers sharing a free layout. A group with rotated members needs uniform scaling.
+
+Omit `keepGaps` to detect rows, columns and regular grids. Set it to false to keep centers. Requesting it explicitly for a scattered selection returns a reason. Check `overlap` for new intersections with visible sibling bounds and `overflow` for frame edges. The preview is local. Check `confirm().ok` and regenerate a stale plan. The edit writes the existing geometry and sizing fields together and respects nested constraints.
+
 ## Align to a key object
 
 On this development branch, build the SDK and run `node examples/align-key.mjs --aligned > handoff.foldot`. Omit `--aligned` for the original diagram. [See the example](examples/align-key.mjs).

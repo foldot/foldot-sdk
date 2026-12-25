@@ -1,0 +1,245 @@
+import { obstacleIndex, intersects } from './obstacles';
+import { alignmentUnits } from './alignment';
+import { constrainedEdits } from './constraints';
+import { firstSheet, validate, type Shape } from './contract';
+import { gridOrder } from './grid-order';
+import { linearOrder } from './linear-order';
+import { projectScene } from './projection';
+import { renderVector } from './scene';
+import { canvasOverviewBounds, rotatedBounds, type CanvasViewport as Box } from './viewport';
+import type { Board } from './model';
+
+export type MatchSizeOptions = {
+  axis?: 'width' | 'height' | 'both';
+  /** Largest and smallest compare each dimension separately. */
+  reference?: 'largest' | 'smallest' | { keyId: string } | { width?: number; height?: number };
+  /** Scale the other dimension by the same factor when matching one axis. */
+  proportional?: boolean;
+  /** Defaults to preserving the visible gaps in a row, column or regular grid. */
+  keepGaps?: boolean;
+};
+type Failure = { ok: false; reason: string };
+const fail = (reason: string): Failure => ({ ok: false, reason });
+const equal = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+const cx = (b: Box) => b.x + b.width / 2;
+const cy = (b: Box) => b.y + b.height / 2;
+const bounds = (shapes: Shape[]) => canvasOverviewBounds(shapes);
+
+type Unit = {
+  layers: Shape[];
+  before: Box;
+  after: Box;
+  resized: Shape[];
+  x: number;
+  y: number;
+};
+
+// Positions are in page space until commit. Reuse the selection ordering
+// rules on the visual boxes, including the envelope of a complete group.
+function orderOf(units: Unit[]) {
+  const cells = units.map(({ layers, before }): Shape => ({
+    ...layers[0],
+    ...before,
+    angle: 0,
+    kind: 'rect',
+    group: undefined,
+    storySlot: undefined,
+  }));
+  return linearOrder(cells) ?? gridOrder(cells);
+}
+function keepSpacing(units: Unit[], run: NonNullable<ReturnType<typeof orderOf>>, key?: Unit) {
+  const byId = new Map(units.map((u) => [u.layers[0].id, u]));
+  const ordered = run.ids.map((id) => byId.get(id)!);
+  if (run.direction === 'grid') {
+    let dy = 0;
+    for (let start = 0; start < ordered.length; start += run.columns) {
+      const row = ordered.slice(start, start + run.columns);
+      let dx = 0,
+        before = 0,
+        after = 0;
+      for (const item of row) {
+        item.x = item.before.x + dx;
+        item.y = item.before.y + dy;
+        dx += item.after.width - item.before.width;
+        before = Math.max(before, item.before.height);
+        after = Math.max(after, item.after.height);
+      }
+      dy += after - before;
+    }
+  } else {
+    const [axis, side] =
+      run.direction === 'horizontal' ? (['x', 'width'] as const) : (['y', 'height'] as const);
+    let delta = 0;
+    for (const item of ordered) {
+      item[axis] = item.before[axis] + delta;
+      delta += item.after[side] - item.before[side];
+    }
+  }
+  // Anchor the whole arrangement to the reference. With no key, the first
+  // edge stays put. Original differences in gaps never get averaged away.
+  if (key) {
+    const dx = key.before.x - key.x,
+      dy = key.before.y - key.y;
+    for (const item of ordered) {
+      item.x += dx;
+      item.y += dy;
+    }
+  }
+}
+
+export function planMatchSize(board: Board, selection: readonly string[], options: MatchSizeOptions = {}) {
+  const base = board.get();
+  const scope = alignmentUnits(base.shapes, selection);
+  if (!scope.ok) return scope;
+  if (scope.units.length < 2) return fail('Select at least two objects or complete groups.');
+  const { axis = 'both', reference = 'largest', proportional = false } = options;
+  if (!['width', 'height', 'both'].includes(axis)) return fail('Choose width, height or both.');
+  if (proportional && axis === 'both') return fail('Choose one dimension to keep proportions.');
+  const page = scope.units[0][0].page ?? firstSheet.id;
+  const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
+  const scene = projectScene(items);
+  const world = new Map(scene.map((s) => [s.id, s]));
+  const units: Unit[] = scope.units.map((layers) => {
+    const before = bounds(layers.map((s) => world.get(s.id)!));
+    return { layers, before, after: before, resized: layers, x: before.x, y: before.y };
+  });
+  // A single layer uses its inspector dimensions before rotation. A group
+  // has no authored dimensions, so use its visible envelope.
+  const dimensions = (u: Unit) => (u.layers.length === 1 ? world.get(u.layers[0].id)! : u.before);
+  const key =
+    typeof reference === 'object' && reference && 'keyId' in reference
+      ? units.find((u) => u.layers.some((s) => s.id === reference.keyId))
+      : undefined;
+  function dimension(side: 'width' | 'height') {
+    if (axis !== 'both' && axis !== side) return;
+    if (key) return dimensions(key)[side];
+    if (reference === 'largest' || reference === 'smallest') {
+      const compare = reference === 'largest' ? Math.max : Math.min;
+      return units.reduce((n, u) => compare(n, dimensions(u)[side]), dimensions(units[0])[side]);
+    }
+    if (typeof reference === 'object' && reference && !('keyId' in reference)) return reference[side];
+  }
+  if (typeof reference === 'object' && reference && 'keyId' in reference && !key)
+    return fail('Choose a reference in the current selection.');
+  const width = dimension('width'),
+    height = dimension('height');
+  const valid = (n?: number) => n !== undefined && Number.isFinite(n) && n > 0 && n < 1e8;
+  if ((axis !== 'height' && !valid(width)) || (axis !== 'width' && !valid(height)))
+    return fail('Enter a positive size within the board limits.');
+  for (const unit of units) {
+    const size = dimensions(unit);
+    const sx = width !== undefined ? width / size.width : proportional ? height! / size.height : 1;
+    const sy = height !== undefined ? height / size.height : proportional ? sx : 1;
+    const resizeX = !equal(size.width, size.width * sx);
+    const resizeY = !equal(size.height, size.height * sy);
+    if (!resizeX && !resizeY) continue;
+    if (unit.layers.length > 1 && !equal(sx, sy) && unit.layers.some((s) => !equal(Math.sin(s.angle), 0)))
+      return fail('A rotated group needs proportional resizing. Choose one dimension and keep proportions.');
+    unit.resized = unit.layers.map((s) => {
+      const layer = world.get(s.id)!;
+      const w = unit.layers.length === 1 && width !== undefined ? width : layer.width * sx,
+        h = unit.layers.length === 1 && height !== undefined ? height : layer.height * sy;
+      const dx = (cx(layer) - cx(unit.before)) * (sx - 1) + (layer.width - w) / 2;
+      const dy = (cy(layer) - cy(unit.before)) * (sy - 1) + (layer.height - h) / 2;
+      return {
+        ...s,
+        x: s.x + dx,
+        y: s.y + dy,
+        ...(!resizeX ? {} : { width: w, ...(s.sizingX ? { sizingX: 'fixed' as const } : {}) }),
+        ...(!resizeY ? {} : { height: h, ...(s.sizingY ? { sizingY: 'fixed' as const } : {}) }),
+        ...(s.points ? { points: s.points.map((p) => p.map((n, i) => n * (i % 2 ? sy : sx))) } : {}),
+      };
+    });
+    unit.after = bounds(
+      unit.resized.map((s, i) => {
+        const old = unit.layers[i],
+          layer = world.get(old.id)!;
+        return {
+          ...layer,
+          x: layer.x + s.x - old.x,
+          y: layer.y + s.y - old.y,
+          width: resizeX ? s.width : layer.width,
+          height: resizeY ? s.height : layer.height,
+        };
+      }),
+    );
+    unit.x = unit.after.x;
+    unit.y = unit.after.y;
+  }
+  const run = orderOf(units);
+  if (options.keepGaps && !run) return fail('Choose a row, a column or a regular grid to keep gaps.');
+  const keep = options.keepGaps ?? !!run;
+  if (keep && run) keepSpacing(units, run, key);
+  const edits: Shape[] = [];
+  for (const u of units) {
+    if (u === key) continue;
+    for (const [i, s] of u.resized.entries()) {
+      const old = u.layers[i];
+      const x = s.x + (u.x - u.after.x),
+        y = s.y + (u.y - u.after.y);
+      if (s === old && equal(x, old.x) && equal(y, old.y)) continue;
+      edits.push({ ...s, x: equal(x, old.x) ? old.x : x, y: equal(y, old.y) ? old.y : y });
+    }
+  }
+  const all = constrainedEdits(items, edits);
+  try {
+    validate({ version: 1, title: base.title, shapes: all });
+  } catch {
+    return fail('The resized objects would exceed the board limits.');
+  }
+  const lookup = new Map(all.map((s) => [s.id, s]));
+  const projected = projectScene(items.map((s) => lookup.get(s.id) ?? s));
+  const result = new Map(projected.map((s) => [s.id, s]));
+  const final = units.map((u) => bounds(u.layers.map((s) => result.get(s.id)!)));
+  const extent = canvasOverviewBounds(final);
+  const frame = scope.parent && world.get(scope.parent.id);
+  const overflow =
+    !!frame &&
+    (extent.x < frame.x - 1e-6 ||
+      extent.y < frame.y - 1e-6 ||
+      extent.x + extent.width > frame.x + frame.width + 1e-6 ||
+      extent.y + extent.height > frame.y + frame.height + 1e-6);
+  // Only flag new intersections. Existing intentional overlaps, including
+  // members of a composed group, are left alone.
+  const obstacles = obstacleIndex(projected, (s) => s.parent === scope.parent?.id);
+  const area = (s: Shape) => {
+    const b = rotatedBounds(s);
+    return { left: b.x + 1e-6, top: b.y + 1e-6, right: b.x + b.width - 1e-6, bottom: b.y + b.height - 1e-6 };
+  };
+  const overlap = edits.some((s) => {
+    const previous = area(world.get(s.id)!);
+    return obstacles(area(result.get(s.id)!)).some(
+      ({ shape }) =>
+        shape.id !== s.id &&
+        !(s.group && s.group === shape.group) &&
+        !intersects(previous, area(world.get(shape.id)!)),
+    );
+  });
+  const viewport = canvasOverviewBounds([...units.map((u) => u.before), ...final]);
+  const crop = {
+    x: viewport.x - 32,
+    y: viewport.y - 32,
+    width: viewport.width + 64,
+    height: viewport.height + 64,
+  };
+  return {
+    ok: true as const,
+    width,
+    height,
+    extent,
+    overflow,
+    overlap,
+    keepGaps: keep,
+    layout: run?.direction,
+    changed: edits.map((s) => s.id),
+    pageSize: items.length,
+    previewSVG(before = false) {
+      return renderVector(before ? scene : projected, undefined, crop, undefined, base.paper).svg;
+    },
+    apply() {
+      if (board.get() !== base) return fail('The board changed. Refresh and review the sizes again.');
+      if (edits.length) board.edit(edits);
+      return { ok: true as const };
+    },
+  };
+}

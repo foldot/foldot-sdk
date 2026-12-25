@@ -82,6 +82,7 @@ function CustomPanel({
   return <>{render(item, update)}</>;
 }
 export function Inspector({
+  matchSize,
   align,
   openAlignment,
   ctx,
@@ -106,6 +107,7 @@ export function Inspector({
   ctx: EditorContext;
   align?: (options: AlignmentOptions) => void;
   openAlignment?: () => void;
+  matchSize?: () => void;
   previewColors: PreviewColors;
   onPaletteOpen: (open: boolean) => void;
   showCluster: () => void;
@@ -532,6 +534,11 @@ export function Inspector({
               </button>
             ))}
           </div>
+          {matchSize && (
+            <button onClick={matchSize} title="Match size · Alt Shift Q">
+              Match size
+            </button>
+          )}
           <b>Distribute spacing</b>
           <div className="pr-inspect-grid">
             {(['horizontal', 'vertical'] as const).map((axis) => {

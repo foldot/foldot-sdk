@@ -8035,3 +8035,86 @@
 .pr-root .pr-align-dock[data-side] .pr-align-icons button {
   width: 100%;
 }
+
+.pr-root dialog.pr-match-size {
+  width: min(828px, calc(100vw - 24px), calc(100cqw - 24px));
+}
+.pr-root .pr-match-size .pr-match-modes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pr-root .pr-match-size .pr-arrange-settings,
+.pr-root .pr-match-size .pr-arrange-diagram {
+  gap: var(--fd-space-2);
+}
+.pr-root .pr-match-size select {
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--fd-ui-control-edge);
+  border-radius: var(--fd-radius-control);
+  padding-left: var(--fd-field-inset);
+}
+.pr-root .pr-match-size label {
+  min-width: 0;
+}
+.pr-root .pr-match-size .pr-arrange-gaps input:disabled {
+  padding-right: var(--fd-space-2);
+}
+.pr-root .pr-match-size .pr-match-checks {
+  display: flex;
+  gap: var(--fd-space-2);
+  flex-wrap: wrap;
+}
+.pr-root .pr-match-size .pr-match-checks label {
+  display: flex;
+  align-items: center;
+  min-height: var(--fd-field-size);
+  gap: var(--fd-icon-gap);
+  font: var(--fd-type-control);
+  cursor: pointer;
+}
+.pr-root .pr-match-size .pr-match-checks input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--fd-ui-active);
+}
+@media (max-height: 620px) {
+  .pr-root .pr-match-size .pr-step-picture {
+    height: 100px;
+  }
+}
+
+.pr-root .pr-match-size .pr-match-hint {
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+}
+.pr-root .pr-match-size .pr-match-checks:empty {
+  display: none;
+}
+@media (max-height: 620px) {
+  .pr-root .pr-match-size .pr-match-source {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--fd-space-2);
+    align-items: center;
+  }
+  .pr-root .pr-match-size .pr-arrange-settings,
+  .pr-root .pr-match-size .pr-arrange-diagram {
+    gap: var(--fd-space-1);
+  }
+  .pr-root .pr-match-size .pr-match-checks label {
+    font: var(--fd-type-label);
+  }
+}
+@container (max-width:360px) {
+  .pr-root .pr-match-size .pr-step-picture {
+    height: 84px;
+  }
+  .pr-root .pr-match-size .pr-arrange-settings,
+  .pr-root .pr-match-size .pr-arrange-diagram {
+    gap: var(--fd-space-1);
+  }
+  .pr-root .pr-match-size .pr-match-checks label {
+    font: var(--fd-type-label);
+  }
+}

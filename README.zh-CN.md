@@ -41,6 +41,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 统一尺寸
+
+在本开发分支构建 SDK，运行 `node examples/match-size.mjs --zh --matched > print.foldot`。去掉 `--matched` 可以得到调整前的画板。[查看示例](examples/match-size.mjs)
+
+调用 `planMatchSize(board, ['draft', 'proof', 'press'], { reference: { keyId: 'proof' }, axis: 'both', keepGaps: true })` 以校样为基准统一宽高。也可以分别取最大值、最小值或设置精确尺寸。只改宽或高时，`proportional: true` 让另一轴等比缩放。
+
+传入同一自由布局中的可见、未锁定图层和完整编组。自动识别行、列或规则网格的间距。设置 `keepGaps: false` 保留中心点。用 `previewSVG(true)` 和 `previewSVG()` 比较调整前后，检查 `overlap` 和 `overflow`。确认后调用 `apply()` 并检查返回结果。画板变化后重新规划。单次撤销可还原本次修改，包括画框约束引起的子图层变化。
+
 ## 对齐到基准对象
 
 在本开发分支构建 SDK，运行 `node examples/align-key.mjs --zh --aligned > handoff.foldot`。去掉 `--aligned` 可得到对齐前的画板。[查看示例](examples/align-key.mjs)
