@@ -2237,13 +2237,21 @@ export function Foldot({
       mode('select');
       select([target.id]);
     } else insert([target]);
-    revealStep(card, point);
+    // Only automatic placement needs to reserve a full set of ports.
+    // A free drop should stay at the point the user chose.
+    revealStep(card, point, !connection || !!connection.side);
     if (connection?.side)
       branchFrom({ origin: connection.source.id, side: connection.side, child: target.id });
     rememberKind(card.kind);
     setEd(target.id);
   }
-  function revealStep(card: Shape, point: Point) {
+  const stepArea = {
+    left: size.width <= 680 ? 0 : 72,
+    top: 72,
+    right: size.width,
+    bottom: size.height - (size.width <= 680 ? 132 : 72),
+  };
+  function revealStep(card: Shape, point: Point, reservePorts = false) {
     // The temporary picker view disappears on commit. Pan from the user's
     // original zoom just enough to reveal the new label.
     const z = view.zoom.value;
@@ -2253,20 +2261,18 @@ export function Foldot({
       if (min > max) return (start + end) / 2 - center;
       return Math.max(min, Math.min(max, center)) - center;
     };
-    // Reserve the port's offset and hit radius even when the label itself fits.
-    const clearance = touchTargets ? 72 : 40;
-    const narrow = size.width <= 680;
+    const clearance = reservePorts ? (touchTargets ? 72 : 40) : 12;
     const dx = inset(
       (point.x + view.scrollX) * z,
       card.width,
-      (narrow ? 0 : 72) + clearance,
-      size.width - clearance,
+      stepArea.left + clearance,
+      stepArea.right - clearance,
     );
     const dy = inset(
       (point.y + view.scrollY) * z,
       card.height,
-      72 + clearance,
-      size.height - (narrow ? 132 : 72) - clearance,
+      stepArea.top + clearance,
+      stepArea.bottom - clearance,
     );
     if (dx || dy) camera((v) => ({ ...v, scrollX: v.scrollX + dx / z, scrollY: v.scrollY + dy / z }));
   }
@@ -6260,10 +6266,10 @@ export function Foldot({
                   touchCenters.some((center) => Math.hypot(center.x - x, center.y - y) * z < 36)
                 }
                 viewport={{
-                  x: -cam.scrollX,
-                  y: -cam.scrollY,
-                  width: size.width / z,
-                  height: size.height / z,
+                  x: (ed ? stepArea.left / z : 0) - cam.scrollX,
+                  y: (ed ? stepArea.top / z : 0) - cam.scrollY,
+                  width: (ed ? stepArea.right - stepArea.left : size.width) / z,
+                  height: (ed ? stepArea.bottom - stepArea.top : size.height) / z,
                 }}
                 quick={quickOrigin && !menu ? quickHover : undefined}
                 underlay={selectionTone}
