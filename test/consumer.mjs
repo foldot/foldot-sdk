@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -121,6 +121,14 @@ try {
   if(guide.position!==42.5||emptyBatch.get().pages?.[0].guides?.[0].id!==guide.id)throw Error('Missing guide')
   emptyBatch.undo()
   if(emptyBatch.get().pages?.[0].guides?.length)throw Error('Guide undo failed')
+  const sampleGrid:LayoutGrid={kind:'columns',alignment:'stretch',margin:24,gutter:16,count:4}
+  const poster=shape('frame',0,0,{id:'print-grid',width:624,height:448})
+  emptyBatch.edit([poster])
+  const gridPlan=planLayoutGrids(emptyBatch,[poster.id],[sampleGrid])
+  const measured=measureLayoutGrid(poster,sampleGrid)
+  if(!gridPlan.ok||!gridPlan.apply().ok||measured.kind==='square'||measured.size!==132)throw Error('Layout grid not applied')
+  emptyBatch.undo()
+  if(emptyBatch.query()[0].layoutGrids)throw Error('Incomplete grid undo')
   emptyBatch.destroy()
   const naming: LayerNameOptions={pattern:'Step {nn}',order:'rows'}
   const batchNames=planLayerNames(list,['a','b','c'],naming)

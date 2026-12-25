@@ -85,6 +85,30 @@ function convert(board: Board, ids: string[], kind: StepKind) {
 
 对原始画板调用 `convert(board, ['check'], 'diamond')`，传入 `'note'` 可以换回便签。对象的文字、评论、连线和原型来源始终保留。便签变成图形时自动适应文字。换回便签时使用底色，移除图形的描边、文字适应和多边形参数。一次撤销可以恢复整批对象。显示变量的对象可选择便签、矩形和椭圆。多人编辑请使用配套服务端。
 
+## 画框布局网格
+
+在本开发分支构建 SDK 后，运行 `node examples/coast-grid.mjs --zh --grids > coast.foldot`。加上 `--aligned` 可对齐标题，省略后两个参数生成原始画板。[查看示例](examples/coast-grid.mjs)。
+
+```ts
+import { measureLayoutGrid, planLayoutGrids, type Board, type LayoutGrid } from '@foldot/react'
+
+function columns(board: Board) {
+  const grid: LayoutGrid = {
+    kind: 'columns', alignment: 'stretch', count: 4, margin: 24, gutter: 16
+  }
+  const plan = planLayoutGrids(board, ['cover', 'route'], [grid])
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    cover: measureLayoutGrid({ width: 624, height: 448 }, grid),
+    changed: plan.changed, clipped: plan.clipped, confirm: plan.apply
+  }
+}
+```
+
+`measureLayoutGrid` 接收画框显示尺寸。行列网格返回起点、尺寸、数量和步长。方格可以用 `{ kind: 'square', size: 8 }`。固定行列支持 `start`、`center` 和 `end`，使用 `size` 指定尺寸，`margin` 指定靠边偏移。还可设置六位十六进制颜色、0 到 1 的透明度和 `hidden`。传空数组可以清除网格。调用 `confirm()` 后检查结果，画板版本变化时重新预览。
+
+画框可选属性 `layoutGrids` 最多保存八层。调整时不会移动子图层，也不会更新自动布局。同一画框的网格整体同步，多个画框独立更新。请与配套的 Canvas 和 Server 一起使用。
+
 ## 标尺与参考线
 
 构建本开发分支后，运行 `node examples/print-guides.mjs --zh --guides --aligned > posters.foldot`。省略后两个选项即可得到尚未对齐标题、没有参考线的版本。[查看示例](examples/print-guides.mjs)。

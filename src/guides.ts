@@ -102,7 +102,7 @@ export function rulerTicks(length: number, offset: number, zoom: number) {
 export function snapGuide(
   axis: 'x' | 'y',
   edges: readonly number[],
-  lines: readonly RulerGuide[],
+  lines: readonly Pick<RulerGuide, 'axis' | 'position'>[],
   z: number,
 ) {
   let distance = 5 / z,

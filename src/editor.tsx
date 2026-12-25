@@ -1,3 +1,5 @@
+import { FrameOverlay, GridDialog } from './grid-dialog';
+import { gridStops } from './layout-grids';
 import { Rulers, GuideDialog } from './rulers';
 import { snapGuide } from './guides';
 import { BulkDialog } from './bulk-dialog';
@@ -693,6 +695,11 @@ export function Foldot({
   const [marquee, mark] = useState<ReturnType<typeof bounds>>(),
     [message, tell] = useState('');
   const arrow = useId().replaceAll(':', '');
+  const [layoutVisible, showLayout] = useState(true);
+  const [layoutSnap, snapLayout] = useState(true);
+  const [editingGrids, editGrids] = useState<string[]>();
+  const gridTrigger = useRef<HTMLElement | null>(null);
+  const gridOverlay = layoutVisible && interfaceVisible && !play;
   const visibleRulers = rulers && interfaceVisible && !play;
   const pageLines = visibleRulers && guideSnap ? (current.guides ?? []) : [];
   const changing = menu?.change;
@@ -1054,6 +1061,21 @@ export function Foldot({
     !temp.length &&
     !marquee &&
     pickedScene.every(shown);
+  const canGrid = canName && picked.every((s) => s.kind === 'frame');
+  function openLayoutGrids() {
+    if (!canGrid || drag.current) return;
+    gridTrigger.current =
+      root.current?.querySelector<HTMLElement>('button[aria-label="Layout grids"]') ?? null;
+    panelTo('');
+    context(undefined);
+    editGrids([...selected]);
+  }
+  function toggleLayout() {
+    panelTo('');
+    context(undefined);
+    showLayout((v) => !v);
+    root.current?.focus({ preventScroll: true });
+  }
   function openNames(seeds = selected) {
     if (!seeds.length || play || ed || drag.current) return;
     const fromLayers = panel === 'layers' || panel === 'frames';
@@ -3878,6 +3900,10 @@ export function Foldot({
       (s) => shown(s) && visible(s) && !setIds.has(s.id) && !ancestors(s, ids).some((f) => setIds.has(f.id)),
     );
     const originals = moving.map((s) => ids.get(s.id)!);
+    const parentGrid =
+      gridOverlay && layoutSnap && item.parent && originals.every((s) => s.parent === item.parent)
+        ? ids.get(item.parent)
+        : undefined;
     const layoutFrame =
       moving.length === 1 && item.parent && !grip && !turn && !e.altKey ? ids.get(item.parent) : undefined;
     let reordered: Shape[] | undefined;
@@ -4002,13 +4028,24 @@ export function Foldot({
           const original = moving[0],
             projected = originals[0];
           const resizeDelta = { ...d };
-          if (pageLines.length && !e.shiftKey && !e.altKey && !item.angle && item.kind !== 'image') {
+          if (
+            (pageLines.length || parentGrid?.layoutGrids) &&
+            !e.shiftKey &&
+            !e.altKey &&
+            !item.angle &&
+            item.kind !== 'image'
+          ) {
             const marks: { x?: number; y?: number } = {};
             for (const axis of ['x', 'y'] as const) {
               const high = grip.includes(axis === 'x' ? 'e' : 's');
               if (!high && !grip.includes(axis === 'x' ? 'w' : 'n')) continue;
               const edge = projected[axis] + (high ? (axis === 'x' ? projected.width : projected.height) : 0);
-              const line = snapGuide(axis, [edge + d[axis]], pageLines, z);
+              const point = edge + d[axis];
+              const line =
+                snapGuide(axis, [point], pageLines, z) ??
+                (parentGrid?.layoutGrids
+                  ? snapGuide(axis, [point], gridStops(parentGrid, axis, [point], z), z)
+                  : undefined);
               if (line) {
                 resizeDelta[axis] = line.position - edge;
                 marks[axis] = line.position;
@@ -4039,6 +4076,7 @@ export function Foldot({
             snap === 'grid',
             snap === 'objects' && !e.altKey,
             e.altKey ? [] : pageLines,
+            e.altKey ? undefined : parentGrid,
           );
           guide(aligned.guides);
           changes = moving.map((s) => ({ ...s, x: s.x + aligned.d.x, y: s.y + aligned.d.y }));
@@ -4305,6 +4343,18 @@ export function Foldot({
           else openGuides();
         }
         return;
+      }
+      if (!menu && !mod && !drag.current && interfaceVisible && !play && !ed) {
+        if (e.altKey && !e.shiftKey && e.code === 'KeyG' && canGrid) {
+          e.preventDefault();
+          if (!e.repeat) openLayoutGrids();
+          return;
+        }
+        if (!e.altKey && e.shiftKey && e.code === 'Quote') {
+          e.preventDefault();
+          if (!e.repeat) toggleLayout();
+          return;
+        }
       }
       if (!menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyZ') {
         e.preventDefault();
@@ -6308,6 +6358,12 @@ export function Foldot({
                 }}
               />
             )}
+          {gridOverlay &&
+            owners.map((s) =>
+              s.layoutGrids?.some((g) => !g.hidden && g.opacity !== 0) && visible(s) ? (
+                <FrameOverlay key={s.id} frame={s} zoom={z} />
+              ) : null,
+            )}
           {canReorder &&
             tool === 'select' &&
             !held &&
@@ -6394,6 +6450,22 @@ export function Foldot({
             />
           ))}
       </div>
+      {editingGrids && (
+        <GridDialog
+          board={board}
+          seeds={editingGrids}
+          snap={layoutSnap}
+          toggleSnap={snapLayout}
+          close={(applied) => {
+            flushSync(() => {
+              editGrids(undefined);
+              if (applied) showLayout(true);
+            });
+            const button = gridTrigger.current;
+            (button?.isConnected ? button : root.current)?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       {visibleRulers && (
         <Rulers
           key={current.id}
@@ -7040,6 +7112,12 @@ export function Foldot({
             { label: 'Keyboard shortcuts', hint: 'F1', run: toggle('help') },
             { label: 'Cycle grid', hint: 'G', run: cycleGrid },
             { label: 'Minimap', hint: 'M', run: () => toggleMap(!overview) },
+            { label: 'Layout grids', hint: 'Alt G', disabled: !canGrid, run: openLayoutGrids },
+            {
+              label: layoutVisible ? 'Hide layout grids' : 'Show layout grids',
+              hint: "Shift '",
+              run: toggleLayout,
+            },
             { label: rulers ? 'Hide rulers' : 'Show rulers', hint: 'Shift R', run: toggleRulers },
             { label: 'Manage guides', hint: 'Shift ;', run: () => openGuides() },
             { label: 'Zoom and navigation', run: toggle('navigation') },
@@ -7247,6 +7325,7 @@ export function Foldot({
       )}
       {panel === 'properties' && picked.length > 0 && (
         <Inspector
+          layoutGrids={canGrid ? openLayoutGrids : undefined}
           matchSize={canMatchSize ? openMatchSize : undefined}
           align={canAlign ? applyAlignment : undefined}
           openAlignment={canAlign ? openAlignment : undefined}
@@ -7905,6 +7984,8 @@ export function Foldot({
       {panel === 'navigation' && (
         <NavigationMenu
           rulers={rulers}
+          layoutVisible={layoutVisible}
+          toggleLayout={toggleLayout}
           toggleRulers={toggleRulers}
           openGuides={() => openGuides()}
           {...{ grid, changeGrid, snap, changeSnap, dimensions, overview }}
@@ -8244,6 +8325,11 @@ export function Foldot({
                       <option key={k}>{k}</option>
                     ))}
                   </select>
+                )}
+                {canGrid && (
+                  <Btn label="Layout grids" run={openLayoutGrids}>
+                    <Grid3X3 />
+                  </Btn>
                 )}
                 {only?.kind === 'frame' && (
                   <select
@@ -8916,6 +9002,11 @@ export function Foldot({
                     {canAutoLayout && (
                       <Action hint="Shift A" run={() => wrapFrame(true)}>
                         Add auto layout
+                      </Action>
+                    )}
+                    {canGrid && (
+                      <Action run={openLayoutGrids} hint="Alt G">
+                        Layout grids
                       </Action>
                     )}
                     {only?.kind === 'frame' && (

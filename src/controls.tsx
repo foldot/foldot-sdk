@@ -247,6 +247,8 @@ export function WorkspacePicker({
 export function NavigationMenu({
   rulers,
   toggleRulers,
+  layoutVisible,
+  toggleLayout,
   openGuides,
   workspace,
   changeWorkspace,
@@ -266,6 +268,8 @@ export function NavigationMenu({
   hideInterface,
 }: {
   rulers: boolean;
+  layoutVisible: boolean;
+  toggleLayout: () => void;
   toggleRulers: () => void;
   openGuides: () => void;
   workspace?: WorkspaceColor;
@@ -314,6 +318,10 @@ export function NavigationMenu({
           Snap to grid
         </Action>
       </details>
+      <Action run={toggleLayout} checked={layoutVisible} hint={"Shift '"}>
+        <Grid3X3 />
+        Layout grids
+      </Action>
       <Action run={toggleRulers} checked={rulers} hint="Shift R">
         <Ruler />
         Rulers

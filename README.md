@@ -110,6 +110,30 @@ function convert(board: Board, ids: string[], kind: StepKind) {
 
 Call `convert(board, ['check'], 'diamond')` on the original notes and pass `'note'` to switch back. The same object keeps its pins, wires, text and prototype references. Note text fits the new outline automatically. Paper uses the object's fill and drops the diagram stroke, fit setting and polygon parameters. Undo restores a whole batch. Variable displays support notes, rectangles and ellipses. Use the matching server for concurrent editing.
 
+## Layout grids
+
+On this development branch build the SDK, then run `node examples/coast-grid.mjs --grids > coast.foldot`. Add `--aligned` to align the title, or omit both flags for the original artwork. [View the example](examples/coast-grid.mjs).
+
+```ts
+import { measureLayoutGrid, planLayoutGrids, type Board, type LayoutGrid } from '@foldot/react'
+
+function columns(board: Board) {
+  const grid: LayoutGrid = {
+    kind: 'columns', alignment: 'stretch', count: 4, margin: 24, gutter: 16
+  }
+  const plan = planLayoutGrids(board, ['cover', 'route'], [grid])
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    cover: measureLayoutGrid({ width: 624, height: 448 }, grid),
+    changed: plan.changed, clipped: plan.clipped, confirm: plan.apply
+  }
+}
+```
+
+Pass the projected size to `measureLayoutGrid`. Columns and rows return a start, size, count and step. A square grid uses `{ kind: 'square', size: 8 }`. Fixed columns or rows accept `alignment` of `start`, `center` or `end`, with `size` and an outer offset in `margin`. Optional fields are a six-digit hex `color`, `opacity` from 0 to 1 and `hidden`. An empty list clears the grids. Check the result of `confirm()`. Rebuild the plan after a board revision.
+
+The frame property `layoutGrids` accepts up to eight layers. Changing it leaves child geometry and auto layout alone. All layers on the same frame share one collaboration value. Changes to different frames are independent. Use a matching Canvas and Server before sharing these files.
+
 ## Rulers and guides
 
 On this development branch, build the SDK and run `node examples/print-guides.mjs --guides --aligned > posters.foldot`. Omit both flags to start with the unaligned title and no guides. [Open the example](examples/print-guides.mjs).

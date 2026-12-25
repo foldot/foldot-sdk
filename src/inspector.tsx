@@ -82,6 +82,7 @@ function CustomPanel({
   return <>{render(item, update)}</>;
 }
 export function Inspector({
+  layoutGrids,
   matchSize,
   align,
   openAlignment,
@@ -108,6 +109,7 @@ export function Inspector({
   align?: (options: AlignmentOptions) => void;
   openAlignment?: () => void;
   matchSize?: () => void;
+  layoutGrids?: () => void;
   previewColors: PreviewColors;
   onPaletteOpen: (open: boolean) => void;
   showCluster: () => void;
@@ -400,6 +402,13 @@ export function Inspector({
             {reviewLabel}
           </button>
           <button onClick={selectSources}>{sourceLabel}</button>
+        </div>
+      )}
+      {layoutGrids && (
+        <div className="pr-story-actions">
+          <button title="Layout grids · Alt G" onClick={layoutGrids}>
+            Layout grids
+          </button>
         </div>
       )}
       {!locked && selection.every((v) => v.kind === 'frame') && (

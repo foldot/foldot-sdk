@@ -1,3 +1,4 @@
+import { gridStops } from './layout-grids';
 import { snapGuide } from './guides';
 import type { RulerGuide } from './contract';
 import type { Gap } from './measure';
@@ -45,6 +46,7 @@ export function alignMove(
   grid: boolean,
   snap: boolean,
   lines: readonly RulerGuide[] = [],
+  frame?: Shape,
 ) {
   const b = canvasOverviewBounds(items);
   const siblings = snap && items.every((s) => s.parent === items[0].parent);
@@ -53,7 +55,19 @@ export function alignMove(
   for (const axis of ['x', 'y'] as const) {
     const dim = axis === 'x' ? 'width' : 'height';
     const start = b[axis] + delta[axis];
-    const match = snapGuide(axis, [start, start + b[dim] / 2, start + b[dim]], lines, z);
+    const edges = [start, start + b[dim] / 2, start + b[dim]];
+    // Explicit page guides accept centers. Column boundaries are margins:
+    // a nearby midpoint must not pull the outer edge off its column.
+    const match = snapGuide(axis, edges, lines, z);
+    if (!match && frame?.layoutGrids) {
+      const outer = [start, start + b[dim]];
+      const track = snapGuide(axis, outer, gridStops(frame, axis, outer, z), z);
+      if (track) {
+        d[axis] = track.position - (b[axis] + track.index * b[dim]);
+        guides[axis] = track.position;
+        continue;
+      }
+    }
     if (match) {
       d[axis] = match.position - (b[axis] + (match.index * b[dim]) / 2);
       guides[axis] = match.position;

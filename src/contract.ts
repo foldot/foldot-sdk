@@ -310,6 +310,8 @@ export type Shape = {
   crossAlign?: 'start' | 'center' | 'end' | 'stretch';
   distribute?: 'start' | 'center' | 'end' | 'between';
   layout?: 'free' | 'vertical' | 'horizontal' | 'grid';
+  /** Editor-only reference geometry, independent of auto layout. */
+  layoutGrids?: LayoutGrid[];
   component?: string;
   props?: Record<string, string>;
   style?: string;
@@ -375,6 +377,28 @@ export function canBeVariant(s: Shape) {
 }
 /** Page-local editor guides. An x coordinate describes a vertical line. */
 export type RulerGuide = { id: string; axis: 'x' | 'y'; position: number; locked?: boolean };
+type GridPaint = { color?: string; opacity?: number; hidden?: boolean };
+export type LayoutGrid = GridPaint &
+  (
+    | { kind: 'square'; size: number }
+    | {
+        kind: 'columns' | 'rows';
+        count: number;
+        gutter: number;
+        margin: number;
+        alignment: 'stretch';
+        size?: never;
+      }
+    | {
+        kind: 'columns' | 'rows';
+        count: number;
+        gutter: number;
+        margin: number;
+        alignment: 'start' | 'center' | 'end';
+        size: number;
+      }
+  );
+export const maxFrameGrids = 8;
 export type Sheet = { id: string; name: string; guides?: RulerGuide[] };
 export const maxPageGuides = 512;
 export const typographyFields = ['size', 'font', 'bold', 'lineHeight', 'letterSpacing'] as const;
@@ -470,7 +494,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name sourceNote sourceWire storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle fitText page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
+  'id name sourceNote sourceWire storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap layoutGrids kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle fitText page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
     ' ',
   ),
 );
@@ -598,6 +622,32 @@ export function variableBindings(s: Shape, lookup: (id: string) => string | unde
   };
 }
 
+export function validLayoutGrid(grid: LayoutGrid) {
+  if (
+    !grid ||
+    typeof grid !== 'object' ||
+    Array.isArray(grid) ||
+    (grid.color !== undefined && !color(grid.color)) ||
+    (grid.opacity !== undefined && (!number(grid.opacity) || grid.opacity < 0 || grid.opacity > 1)) ||
+    (grid.hidden !== undefined && typeof grid.hidden !== 'boolean')
+  )
+    return false;
+  const painted = ['kind', 'color', 'opacity', 'hidden'];
+  const sized = grid.size !== undefined && number(grid.size) && grid.size >= 1 && grid.size <= 1000000;
+  if (grid.kind === 'square')
+    return sized && Object.keys(grid).every((k) => k === 'size' || painted.includes(k));
+  return (
+    (grid.kind === 'columns' || grid.kind === 'rows') &&
+    Number.isInteger(grid.count) &&
+    grid.count >= 1 &&
+    grid.count <= 100 &&
+    [grid.margin, grid.gutter].every((n) => number(n) && n >= 0 && n <= 1000000) &&
+    (grid.alignment === 'stretch'
+      ? grid.size === undefined
+      : ['start', 'center', 'end'].includes(grid.alignment) && sized) &&
+    Object.keys(grid).every((k) => [...painted, 'count', 'size', 'alignment', 'margin', 'gutter'].includes(k))
+  );
+}
 function validRulerGuide(g: RulerGuide) {
   return (
     !!g &&
@@ -877,6 +927,12 @@ export function validate(data: DocumentData) {
       (s.distribute !== undefined &&
         (s.kind !== 'frame' || !['start', 'center', 'end', 'between'].includes(s.distribute))) ||
       (s.layout !== undefined && !['free', 'horizontal', 'vertical', 'grid'].includes(s.layout)) ||
+      (s.layoutGrids !== undefined &&
+        (s.kind !== 'frame' ||
+          !Array.isArray(s.layoutGrids) ||
+          !s.layoutGrids.length ||
+          s.layoutGrids.length > maxFrameGrids ||
+          !Array.from(s.layoutGrids).every(validLayoutGrid))) ||
       (s.props !== undefined && !strings(s.props)) ||
       (s.kind === 'wire'
         ? !key(s.from) || !key(s.to) || s.from === s.to || !!s.parent || !!s.instanceOf
@@ -1943,6 +1999,7 @@ export function reviewDocument(data: DocumentData): DocumentData {
       storyRoot: undefined,
       sourceNote: undefined,
       sourceWire: undefined,
+      layoutGrids: undefined,
       component: undefined,
     }));
 

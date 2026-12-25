@@ -25,6 +25,8 @@ const groups: Record<string, readonly Entry[]> = {
     ['Minimap', 'M'],
     ['Rulers (without a connector selected)', 'Shift R'],
     ['Manage guides', 'Shift ;'],
+    ['Edit layout grids', 'Alt G'],
+    ['Show or hide layout grids', "Shift '"],
     ['Cycle grid', 'G'],
     ['Workspace color', 'Alt Shift W'],
     ['Layers', 'Alt O'],

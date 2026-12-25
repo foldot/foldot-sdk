@@ -1,3 +1,4 @@
+export { measureLayoutGrid, planLayoutGrids } from './layout-grids';
 export { editGuides, type GuideEdit } from './guides';
 export { planBulkCreate, type BulkCreateOptions, type BulkLayout } from './bulk-create';
 export { shapeLabelLayout, type ShapeLabelLayout } from './label-layout';
