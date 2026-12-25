@@ -144,6 +144,22 @@ test('quick create moves the picker to the free edge before covering the previou
   assert.ok(fit.left + 268 <= peer.x + fit.camera.scrollX);
 });
 
+test('quick create switches sides when both positions cover the previous step', () => {
+  const picker = { width: 268, height: 352 };
+  const size = { width: 1256, height: 768 };
+  const view = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
+  for (const reverse of [false, true]) {
+    const left = reverse ? 388 : 450;
+    const previous = { ...source, id: 'previous', x: reverse ? 840 : 182, y: 310, width: 180 };
+    const origin = { ...previous, id: 'source', x: reverse ? left + 240 : left };
+    const point = { x: reverse ? left + 90 : left + 330, y: 350 };
+    const result = quickCreateView(origin, point, view, size, picker, [previous]);
+    assert.ok(result);
+    assert.deepEqual(result.camera, view);
+    assert.ok(reverse ? result.left + picker.width <= left - 12 : result.left >= left + 420 + 12);
+  }
+});
+
 test('change shape reserves space for the entire selection and never writes the camera', () => {
   const bounds = { x: -830, y: 175, width: 930, height: 462 };
   for (const [width, height] of [
