@@ -5754,7 +5754,7 @@
 .pr-root .pr-shape-shelf {
   left: calc(var(--fd-edge-left) + var(--fd-bar-size) + 8px);
   top: calc(var(--fd-edge-top) + var(--fd-bar-size) + 8px);
-  width: calc(4 * var(--fd-tool-size) + 36px);
+  width: max(208px, calc(4 * var(--fd-tool-size) + 36px));
   padding: 12px;
   gap: 8px;
   border-radius: var(--fd-radius-bar);
@@ -5767,61 +5767,72 @@
 .pr-root .pr-shape-shelf header button {
   width: var(--fd-tool-size);
 }
+.pr-root .pr-shape-shelf header strong {
+  font: var(--fd-type-panel);
+}
 .pr-root .pr-shape-search {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: var(--fd-tool-size);
-  padding: 0 8px;
-  border: 1px solid var(--fd-ui-divider);
+  flex: none;
+  gap: var(--fd-icon-gap);
+  padding-left: var(--fd-field-inset);
+  box-shadow: inset 0 0 0 1px var(--fd-ui-control-edge);
   border-radius: var(--fd-radius-control);
-  background: var(--fd-ui-surface-quiet);
   color: var(--fd-ui-muted);
 }
-.pr-root .pr-shape-search:focus-within {
-  border-color: var(--fd-ui-active);
-  box-shadow: 0 0 0 2px var(--fd-ui-focus);
+.pr-root .pr-shape-search:has(input:focus-visible) {
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: var(--fd-focus-gap);
 }
-.pr-root .pr-shape-search > svg {
+.pr-root .pr-shape-search > svg,
+.pr-root .pr-shape-search button svg {
   width: 16px;
   height: 16px;
-  flex: 0 0 auto;
 }
-.pr-root .pr-shape-search input {
+.pr-root .pr-shape-search input,
+.pr-root .pr-shape-search input:focus-visible {
+  appearance: none;
+  height: var(--fd-field-size);
+  padding: 0;
   min-width: 0;
   flex: 1;
-  border: 0;
   outline: 0;
   background: transparent;
   color: var(--fd-ui-ink);
   font: var(--fd-type-control);
 }
-.pr-root .pr-shape-search input::placeholder {
-  color: var(--fd-ui-muted);
+.pr-root .pr-shape-search input::-webkit-search-cancel-button {
+  display: none;
 }
 .pr-root .pr-shape-search button {
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
-  padding: 0;
-  border-radius: var(--fd-radius-handle);
-  color: var(--fd-ui-muted);
+  width: var(--fd-field-size);
+  height: var(--fd-field-size);
+  min-width: var(--fd-field-size);
 }
-.pr-root .pr-shape-search button svg {
-  width: 14px;
-  height: 14px;
+.pr-root .pr-shape-shelf > * {
+  flex-shrink: 0;
 }
-.pr-root .pr-shape-search-empty {
-  margin: 2px 0 0;
-  color: var(--fd-ui-muted);
+.pr-root .pr-library-grid[data-results] {
+  grid-template-columns: 1fr;
+}
+.pr-root .pr-library-grid[data-results] button {
+  justify-content: flex-start;
+  padding: 0 var(--fd-space-2);
+}
+.pr-root .pr-library-grid[data-results] kbd {
   font: var(--fd-type-label);
+  margin-left: auto;
+  color: inherit;
+}
+.pr-root .pr-library-grid button[aria-pressed='true'] svg {
+  stroke-width: 2.25;
 }
 .pr-root .pr-shape-shelf small {
   font: var(--fd-type-label);
   color: var(--fd-ui-muted);
 }
 @container (max-width:680px) {
-  .pr-root .pr-shape-shelf {
+  .pr-root .pr-pop.pr-shape-shelf {
     top: auto;
     left: 12px;
     bottom: calc(132px + env(safe-area-inset-bottom, 0px));

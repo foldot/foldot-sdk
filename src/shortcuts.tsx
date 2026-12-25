@@ -30,6 +30,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Cycle grid', 'G'],
     ['Workspace color', 'Alt Shift W'],
     ['Layers', 'Alt O'],
+    ['Search shape library', 'Alt B'],
     ['Rename layers', 'Alt Shift X'],
     ['Find and replace', 'Ctrl F'],
     ['Hide or show interface', 'Ctrl \\'],

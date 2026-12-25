@@ -868,7 +868,9 @@ On this development branch, the React editor previews the selected shape at a fr
 
 ### Quick create on four sides
 
-On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for a library that stays open while drawing. Use **Search shapes** to filter shape, line and connector choices without leaving the canvas.
+On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for the shape library.
+
+On this development branch, an unlocked diagram shape or sticky note keeps its connection points while you type. Click a point to finish the label and continue, or drag to choose a destination. The editor merges the label before proposing a connection. Conflicting text stays available for recovery and cancels the connection. Press **Alt/Option + B** to search shapes and connectors by name or alias. Search stays local to each editor. The library closes after tool selection on narrow or short canvases.
 
 Previews and the four most recently used shapes live in the editor instance. Creating a connected shape calls the host's `connectionRule` with the proposed target and source port, then writes the shape and wire in one undo step. The next card inherits dimensions and appearance. It gets a new identity and an empty label. Repeating on a side searches nearby open positions. Independent sticky notes require no connection rule. The document contract and CSS import stay the same.
 

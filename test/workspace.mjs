@@ -30,6 +30,13 @@ try {
   assert.equal(await links.count(), 5);
   await p.locator('.pr-root').focus();
   await p.keyboard.press('Escape');
+  await p.keyboard.press('Alt+b');
+  const searchShapes = p.getByRole('searchbox', { name: 'Search shapes' });
+  await searchShapes.fill('bezier');
+  await p.getByRole('button', { name: 'Draw curve connector' }).waitFor();
+  await searchShapes.press('Escape');
+  await searchShapes.press('Escape');
+  assert.equal(await searchShapes.count(), 0);
   await p.keyboard.press('l');
   await taskCard('Beta rollout').click();
   await taskCard('User interviews').click();

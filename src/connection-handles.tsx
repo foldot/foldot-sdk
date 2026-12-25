@@ -29,6 +29,7 @@ export function ConnectionHandles({
   shape,
   zoom,
   source = false,
+  editing = false,
   touch = false,
   coversObject,
   viewport,
@@ -39,6 +40,7 @@ export function ConnectionHandles({
   shape: Shape;
   zoom: number;
   source?: boolean;
+  editing?: boolean;
   touch?: boolean;
   coversObject?: (x: number, y: number) => boolean;
   viewport?: { x: number; y: number; width: number; height: number };
@@ -55,7 +57,7 @@ export function ConnectionHandles({
         const { x, y, normal: n } = connectionPort(shape, side);
         // Start just past the resize handles. Leave the rotation knob at top center.
         const space = touch ? 48 : 28;
-        const shift = source && side === 'top' ? -space : 0;
+        const shift = source && !editing && side === 'top' ? -space : 0;
         let dx = source ? n.x * space + c * shift : 0,
           dy = source ? n.y * space + t * shift : 0;
         // Keep a full touch target while moving it away from a nearby
@@ -65,7 +67,7 @@ export function ConnectionHandles({
           for (const distance of [48, -48, 36, -36]) {
             const u = dx - n.y * distance,
               v = dy + n.x * distance;
-            if (side === 'top' && Math.abs(u * c + v * t) < 44) continue;
+            if (!editing && side === 'top' && Math.abs(u * c + v * t) < 44) continue;
             if (coversObject(x + u / zoom, y + v / zoom)) continue;
             dx = u;
             dy = v;
@@ -73,13 +75,14 @@ export function ConnectionHandles({
             break;
           }
         }
-        if (source && touch && viewport) {
+        if (source && (touch || editing) && viewport) {
           const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-          const u = clamp(dx, (viewport.x - x) * zoom + 22, (viewport.x + viewport.width - x) * zoom - 22);
-          const v = clamp(dy, (viewport.y - y) * zoom + 22, (viewport.y + viewport.height - y) * zoom - 22);
+          const r = touch ? 22 : 12;
+          const u = clamp(dx, (viewport.x - x) * zoom + r, (viewport.x + viewport.width - x) * zoom - r);
+          const v = clamp(dy, (viewport.y - y) * zoom + r, (viewport.y + viewport.height - y) * zoom - r);
           if (
             (u !== dx || v !== dy) &&
-            u * n.x + v * n.y >= 24 &&
+            u * n.x + v * n.y >= (editing ? r : 24) &&
             !coversObject?.(x + u / zoom, y + v / zoom)
           ) {
             dx = u;

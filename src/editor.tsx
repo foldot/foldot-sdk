@@ -2,6 +2,7 @@ import { FrameOverlay, GridDialog } from './grid-dialog';
 import { gridStops } from './layout-grids';
 import { Rulers, GuideDialog } from './rulers';
 import { snapGuide } from './guides';
+import { ShapeShelf } from './shape-shelf';
 import { BulkDialog } from './bulk-dialog';
 import { RenameDialog } from './rename-dialog';
 import { TextCursorInput } from 'lucide-react';
@@ -395,6 +396,10 @@ const tools: [Tool, string, typeof MousePointer2, string][] = [
 const nextShapes = tools.filter((t): t is [StepKind, string, typeof MousePointer2, string] =>
   ['note', 'rect', 'ellipse', 'diamond', 'triangle', 'polygon', 'star', 'chevron', 'callout'].includes(t[0]),
 );
+const shelfTools = tools.filter(
+  (entry): entry is [Kind, string, typeof MousePointer2, string] =>
+    entry[0] === 'line' || entry[0] === 'arrow' || diagramShape(entry[0] as Kind),
+);
 const directionKeys: Record<string, ConnectionSide | undefined> = {
   arrowup: 'top',
   arrowright: 'right',
@@ -524,7 +529,16 @@ export function Foldot({
   const labelInput = useRef<HTMLInputElement>(null);
   const [recentShapes, recentTo] = useState<Kind[]>([]);
   const [shapeShelf, shelfTo] = useState(false);
-  const [shapeShelfQuery, setShapeShelfQuery] = useState('');
+  const shelfSearch = useRef<HTMLInputElement>(null);
+  function openShapeShelf() {
+    openPanel('');
+    shelfTo(true);
+    requestAnimationFrame(() => shelfSearch.current?.select());
+  }
+  function closeShapeShelf() {
+    shelfTo(false);
+    root.current?.focus({ preventScroll: true });
+  }
   function rememberKind(kind: Kind) {
     if (diagramShape(kind) || kind === 'line' || kind === 'arrow')
       recentTo((old) => [kind, ...old.filter((k) => k !== kind)].slice(0, 4));
@@ -1388,12 +1402,23 @@ export function Foldot({
   function cardAt(p: Point) {
     return batch?.findLast((s) => s.x <= p.x && s.x + s.width >= p.x && s.y <= p.y && s.y + s.height >= p.y);
   }
-  const stepSource =
+  const canRepeat = (s: Shape) =>
+    (s.kind === 'note' || diagramShape(s.kind)) &&
+    !s.component &&
+    !s.instanceOf &&
+    !s.library &&
+    canStartWire(s) &&
+    shown(s) &&
+    !lockedBy(s);
+  const shelfVisible =
+    shapeShelf && !play && interfaceVisible && !menu && !panel && !ed && !armed && !wireDrag;
+  const shelfOverlay = size.width <= 680 || size.height <= 480;
+  const portSource =
     only &&
     pickedScene[0] &&
     shown(pickedScene[0]) &&
     !locked &&
-    !ed &&
+    (!ed || (interfaceVisible && !panel && canRepeat(pickedScene[0]))) &&
     !play &&
     !drawing &&
     !port &&
@@ -1404,8 +1429,12 @@ export function Foldot({
     canStartWire(only)
       ? pickedScene[0]
       : undefined;
+  // Keep text shortcuts and the formatting bar while the four ports remain usable.
+  const stepSource = ed ? undefined : portSource;
   const handleSource =
-    stepSource && Math.min(stepSource.width, stepSource.height) * z >= 22 ? stepSource : undefined;
+    portSource && !(shelfVisible && shelfOverlay) && Math.min(portSource.width, portSource.height) * z >= 22
+      ? portSource
+      : undefined;
   // Do not let a touch port take over a nearby step. Hairlines and
   // captions have no usable center target, so they do not push ports away.
   const touchCenters = useMemo(() => {
@@ -2224,23 +2253,23 @@ export function Foldot({
       if (min > max) return (start + end) / 2 - center;
       return Math.max(min, Math.min(max, center)) - center;
     };
-    const dx = inset((point.x + view.scrollX) * z, card.width, size.width <= 680 ? 12 : 84, size.width - 16);
+    // Reserve the port's offset and hit radius even when the label itself fits.
+    const clearance = touchTargets ? 72 : 40;
+    const narrow = size.width <= 680;
+    const dx = inset(
+      (point.x + view.scrollX) * z,
+      card.width,
+      (narrow ? 0 : 72) + clearance,
+      size.width - clearance,
+    );
     const dy = inset(
       (point.y + view.scrollY) * z,
       card.height,
-      92,
-      size.height - (size.width <= 680 ? 144 : 84),
+      72 + clearance,
+      size.height - (narrow ? 132 : 72) - clearance,
     );
     if (dx || dy) camera((v) => ({ ...v, scrollX: v.scrollX + dx / z, scrollY: v.scrollY + dy / z }));
   }
-  const canRepeat = (s: Shape) =>
-    (s.kind === 'note' || diagramShape(s.kind)) &&
-    !s.component &&
-    !s.instanceOf &&
-    !s.library &&
-    canStartWire(s) &&
-    shown(s) &&
-    !lockedBy(s);
   function repeatStep(origin: Shape, side = direction) {
     if (!canRepeat(origin)) return;
     const { kind, width, height } = origin;
@@ -2345,6 +2374,7 @@ export function Foldot({
   const branch =
     lastBranch &&
     previousOrigin &&
+    !(shelfVisible && shelfOverlay) &&
     !(previousOrigin.kind === 'note' && only?.kind === 'note') &&
     canRepeat(previousOrigin) &&
     !held &&
@@ -2363,6 +2393,25 @@ export function Foldot({
           port: connectionPort(previousOrigin, lastBranch.side),
         }
       : undefined;
+  // Keep the previous source's shortcut only when there is room between
+  // the two cards. Add sibling branch remains available in the toolbar.
+  const branchPoint = branch && {
+    x: branch.port.x + (branch.port.normal.x * (touchTargets ? 48 : 28)) / z,
+    y: branch.port.y + (branch.port.normal.y * (touchTargets ? 48 : 28)) / z,
+  };
+  const showBranch =
+    branchPoint &&
+    pickedScene[0] &&
+    (() => {
+      const b = rotatedBounds(pickedScene[0]);
+      const clearance = (touchTargets ? 92 : 52) / z;
+      return (
+        branchPoint.x <= b.x - clearance ||
+        branchPoint.x >= b.x + b.width + clearance ||
+        branchPoint.y <= b.y - clearance ||
+        branchPoint.y >= b.y + b.height + clearance
+      );
+    })();
   // The hover and drag previews are local. They never enter the board cache.
   const dragPoint =
     wireDrag?.side === 'new' && !wireDrag.hit && !armed && !menu && tool !== 'connect'
@@ -3095,6 +3144,12 @@ export function Foldot({
     presetTo(value);
     mode('frame');
   }
+  function finishLabel() {
+    const field = inputText.current;
+    if (field?.dataset.composing) return false;
+    root.current?.focus({ preventScroll: true });
+    return !field || !!field.dataset.saved;
+  }
   function begin(e: Pointer) {
     precise.current = e.altKey;
     showEdge(undefined);
@@ -3126,7 +3181,14 @@ export function Foldot({
     if (drag.current) return;
     if (tool === 'path' && e.pointerType === 'pen') penPointer.current = e.pointerId;
     e.preventDefault();
-    root.current!.focus({ preventScroll: true });
+    // A port press finishes the current label through the normal blur/merge path.
+    // Capture the revision after this local edit, before any subsequent peer edits.
+    const fromEditor = ed && target.dataset.port && e.button === 0 && !space.current;
+    if (fromEditor) {
+      if (!finishLabel()) return;
+      select([ed]);
+    } else root.current!.focus({ preventScroll: true });
+    if (shelfVisible && shelfOverlay) shelfTo(false);
     const orderTarget =
       target.dataset.reorder ??
       (sorting ? target.closest<HTMLElement>('[data-shape]')?.dataset.shape : undefined);
@@ -3385,6 +3447,7 @@ export function Foldot({
           : undefined;
     if (sourceHandle && e.button === 0 && !space.current) {
       const source = sourceHandle;
+      const base = fromEditor ? board.get() : all;
       e.currentTarget.setPointerCapture(e.pointerId);
       armPort(undefined);
       let draft: WireDrag | undefined;
@@ -3395,6 +3458,10 @@ export function Foldot({
           dragWire(draft);
         },
         () => {
+          if (fromEditor && board.get() !== base) {
+            tell('The board changed. Start the connection again.');
+            return;
+          }
           if (!draft) {
             if (
               startPort &&
@@ -3405,7 +3472,7 @@ export function Foldot({
               !e.shiftKey
             ) {
               // The source may have moved or been locked while the pointer was down.
-              if (board.get() === all) quickSide(handleSource, startPort);
+              if (board.get() === base) quickSide(handleSource, startPort);
               return;
             }
             armPort(source);
@@ -4346,6 +4413,11 @@ export function Foldot({
         return;
       }
       if (!menu && !mod && !drag.current && interfaceVisible && !play && !ed) {
+        if (e.altKey && !e.shiftKey && e.code === 'KeyB') {
+          e.preventDefault();
+          if (!e.repeat) openShapeShelf();
+          return;
+        }
         if (e.altKey && !e.shiftKey && e.code === 'KeyG' && canGrid) {
           e.preventDefault();
           if (!e.repeat) openLayoutGrids();
@@ -4638,8 +4710,7 @@ export function Foldot({
         !selected.length
       ) {
         e.preventDefault();
-        shelfTo(false);
-        root.current?.focus({ preventScroll: true });
+        closeShapeShelf();
         return;
       }
       if (key === 'escape') {
@@ -5342,7 +5413,6 @@ export function Foldot({
     />
   );
   const name = doc.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff -]/g, '').slice(0, 90) || 'Foldot';
-  const shapeShelfTerm = shapeShelfQuery.trim().toLowerCase();
   return (
     <div
       className="pr-root"
@@ -5646,7 +5716,14 @@ export function Foldot({
                           : (textSeed ?? s.text)
                       }
                       onPointerDown={(e) => e.stopPropagation()}
+                      onCompositionStart={(e) => {
+                        e.currentTarget.dataset.composing = 'true';
+                      }}
+                      onCompositionEnd={(e) => {
+                        delete e.currentTarget.dataset.composing;
+                      }}
                       onFocus={(e) => {
+                        delete e.currentTarget.dataset.saved;
                         originalText.current = s.text;
                         textSeed === undefined
                           ? e.target.select()
@@ -5725,6 +5802,7 @@ export function Foldot({
                               : {}),
                           });
                         if (s.kind === 'text' && !value && !s.text) board.edit([], [s.id]);
+                        e.currentTarget.dataset.saved = 'true';
                         // Continue only after a successful draft merge. A conflict stays with the original note.
                         if (e.target.dataset.repeat === 'sibling') addSibling();
                         else if (e.target.dataset.repeat === 'choose') chooseNext(s);
@@ -6147,9 +6225,9 @@ export function Foldot({
                   style={{ pointerEvents: 'all', cursor: 'crosshair' }}
                 />
               ))}
-            {branch && (
+            {branch && showBranch && (
               <g
-                transform={`translate(${branch.port.x + (branch.port.normal.x * 28) / z} ${branch.port.y + (branch.port.normal.y * 28) / z}) scale(${1 / z})`}
+                transform={`translate(${branchPoint.x} ${branchPoint.y}) scale(${1 / z})`}
                 className="pr-add-branch"
                 data-underlay={selectionSurface(branch.origin, scene, stageTone, z, shown)}
               >
@@ -6164,7 +6242,7 @@ export function Foldot({
                     if (e.button !== 0) return;
                     e.stopPropagation();
                     e.preventDefault();
-                    root.current?.focus({ preventScroll: true });
+                    if (!finishLabel()) return;
                     select([branch.origin.id]);
                     quickSide(branch.origin, branch.side);
                   }}
@@ -6176,6 +6254,7 @@ export function Foldot({
             {handleSource && !step?.side && (
               <ConnectionHandles
                 shape={handleSource}
+                editing={!!ed}
                 touch={touchTargets}
                 coversObject={(x, y) =>
                   touchCenters.some((center) => Math.hypot(center.x - x, center.y - y) * z < 36)
@@ -7083,6 +7162,7 @@ export function Foldot({
               .map(([id, label, , hint]) => ({ label, hint, run: choice(id) })),
             { label: 'Upload image', hint: 'I', run: () => file.current?.click() },
             { label: 'Shapes and lines', hint: 'S', run: toggle('shapes') },
+            { label: 'Search shape library', hint: 'Alt B', run: openShapeShelf },
             ...routeTypes.map((route) => ({
               label: 'Draw ' + route + ' connector',
               run: () => mode('connect', route),
@@ -7522,104 +7602,20 @@ export function Foldot({
           )}
         </Btn>
       </div>
-      {shapeShelf && !play && interfaceVisible && !menu && !panel && (
-        <aside className="pr-pop pr-shape-shelf" aria-label="Shape library">
-          <header>
-            <strong>Shapes</strong>
-            <Btn
-              label="Close shape library"
-              run={() => {
-                shelfTo(false);
-                setShapeShelfQuery('');
-                root.current?.focus({ preventScroll: true });
-              }}
-            >
-              <X />
-            </Btn>
-          </header>
-          <label className="pr-shape-search">
-            <Search aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Search shapes"
-              placeholder="Search shapes"
-              value={shapeShelfQuery}
-              onChange={(e) => setShapeShelfQuery(e.currentTarget.value)}
-            />
-            {shapeShelfQuery && (
-              <button
-                type="button"
-                aria-label="Clear shape search"
-                onClick={() => setShapeShelfQuery('')}
-              >
-                <X aria-hidden="true" />
-              </button>
-            )}
-          </label>
-          {recentShapes.filter((kind) => {
-            const [, label] = tools.find(([id]) => id === kind)!;
-            return label.toLowerCase().includes(shapeShelfTerm);
-          }).length > 0 && (
-            <>
-              <small>Recent</small>
-              <div className="pr-library-grid">
-                {recentShapes.filter((kind) => {
-                  const [, label] = tools.find(([id]) => id === kind)!;
-                  return label.toLowerCase().includes(shapeShelfTerm);
-                }).map((kind) => {
-                  const [, label, Icon] = tools.find(([id]) => id === kind)!;
-                  return (
-                    <Btn key={kind} label={'Recent ' + label} active={tool === kind} run={choice(kind)}>
-                      <Icon />
-                    </Btn>
-                  );
-                })}
-              </div>
-            </>
-          )}
-          <small>Shapes and lines</small>
-          <div className="pr-library-grid">
-            {tools
-              .filter(
-                ([t, label]) =>
-                  (t === 'line' || t === 'arrow' || diagramShape(t as Kind)) &&
-                  label.toLowerCase().includes(shapeShelfTerm),
-              )
-              .map(([t, name, Icon, key]) => (
-                <Btn key={t} label={name + ' (' + key + ')'} active={tool === t} run={choice(t)}>
-                  <Icon />
-                </Btn>
-              ))}
-          </div>
-          <small>Connectors</small>
-          <div className="pr-library-grid">
-            {routeTypes
-              .filter((route) => route.toLowerCase().includes(shapeShelfTerm))
-              .map((route) => (
-              <Btn
-                key={route}
-                label={'Draw ' + route + ' connector'}
-                active={tool === 'connect' && nextRouting === route}
-                run={() => mode('connect', route)}
-              >
-                <RouteIcon route={route} />
-              </Btn>
-              ))}
-          </div>
-          {shapeShelfTerm &&
-            !recentShapes.some((kind) => {
-              const [, label] = tools.find(([id]) => id === kind)!;
-              return label.toLowerCase().includes(shapeShelfTerm);
-            }) &&
-            !tools.some(
-              ([t, label]) =>
-                (t === 'line' || t === 'arrow' || diagramShape(t as Kind)) &&
-                label.toLowerCase().includes(shapeShelfTerm),
-            ) &&
-            !routeTypes.some((route) => route.toLowerCase().includes(shapeShelfTerm)) && (
-              <p className="pr-shape-search-empty">No matching shapes</p>
-            )}
-        </aside>
+      {shelfVisible && (
+        <ShapeShelf
+          search={shelfSearch}
+          shapes={shelfTools}
+          recent={recentShapes}
+          tool={tool}
+          routing={nextRouting}
+          choose={(kind, route) => {
+            if (shelfOverlay) shelfTo(false);
+            mode(kind, route);
+            root.current?.focus({ preventScroll: true });
+          }}
+          close={closeShapeShelf}
+        />
       )}
       {['formats', 'frame', 'note', 'shapes', 'path', 'more'].includes(panel) && (
         <div className={'pr-pop pr-fly pr-fly-' + panel}>
@@ -7713,6 +7709,7 @@ export function Foldot({
             })}
           {panel === 'shapes' && (
             <Action
+              hint={shapeShelf ? undefined : 'Alt B'}
               run={() => {
                 shelfTo(!shapeShelf);
                 panelTo('');
@@ -8109,6 +8106,7 @@ export function Foldot({
           </SelectionBar>
         ))}
       {picked.length > 0 &&
+        !(shelfVisible && shelfOverlay) &&
         !aligning &&
         !sorting &&
         !paletteOpen &&
