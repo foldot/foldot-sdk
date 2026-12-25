@@ -524,6 +524,7 @@ export function Foldot({
   const labelInput = useRef<HTMLInputElement>(null);
   const [recentShapes, recentTo] = useState<Kind[]>([]);
   const [shapeShelf, shelfTo] = useState(false);
+  const [shapeShelfQuery, setShapeShelfQuery] = useState('');
   function rememberKind(kind: Kind) {
     if (diagramShape(kind) || kind === 'line' || kind === 'arrow')
       recentTo((old) => [kind, ...old.filter((k) => k !== kind)].slice(0, 4));
@@ -5341,6 +5342,7 @@ export function Foldot({
     />
   );
   const name = doc.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff -]/g, '').slice(0, 90) || 'Foldot';
+  const shapeShelfTerm = shapeShelfQuery.trim().toLowerCase();
   return (
     <div
       className="pr-root"
@@ -7528,17 +7530,43 @@ export function Foldot({
               label="Close shape library"
               run={() => {
                 shelfTo(false);
+                setShapeShelfQuery('');
                 root.current?.focus({ preventScroll: true });
               }}
             >
               <X />
             </Btn>
           </header>
-          {recentShapes.length > 0 && (
+          <label className="pr-shape-search">
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search shapes"
+              placeholder="Search shapes"
+              value={shapeShelfQuery}
+              onChange={(e) => setShapeShelfQuery(e.currentTarget.value)}
+            />
+            {shapeShelfQuery && (
+              <button
+                type="button"
+                aria-label="Clear shape search"
+                onClick={() => setShapeShelfQuery('')}
+              >
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </label>
+          {recentShapes.filter((kind) => {
+            const [, label] = tools.find(([id]) => id === kind)!;
+            return label.toLowerCase().includes(shapeShelfTerm);
+          }).length > 0 && (
             <>
               <small>Recent</small>
               <div className="pr-library-grid">
-                {recentShapes.map((kind) => {
+                {recentShapes.filter((kind) => {
+                  const [, label] = tools.find(([id]) => id === kind)!;
+                  return label.toLowerCase().includes(shapeShelfTerm);
+                }).map((kind) => {
                   const [, label, Icon] = tools.find(([id]) => id === kind)!;
                   return (
                     <Btn key={kind} label={'Recent ' + label} active={tool === kind} run={choice(kind)}>
@@ -7552,7 +7580,11 @@ export function Foldot({
           <small>Shapes and lines</small>
           <div className="pr-library-grid">
             {tools
-              .filter(([t]) => t === 'line' || t === 'arrow' || diagramShape(t as Kind))
+              .filter(
+                ([t, label]) =>
+                  (t === 'line' || t === 'arrow' || diagramShape(t as Kind)) &&
+                  label.toLowerCase().includes(shapeShelfTerm),
+              )
               .map(([t, name, Icon, key]) => (
                 <Btn key={t} label={name + ' (' + key + ')'} active={tool === t} run={choice(t)}>
                   <Icon />
@@ -7561,7 +7593,9 @@ export function Foldot({
           </div>
           <small>Connectors</small>
           <div className="pr-library-grid">
-            {routeTypes.map((route) => (
+            {routeTypes
+              .filter((route) => route.toLowerCase().includes(shapeShelfTerm))
+              .map((route) => (
               <Btn
                 key={route}
                 label={'Draw ' + route + ' connector'}
@@ -7570,8 +7604,21 @@ export function Foldot({
               >
                 <RouteIcon route={route} />
               </Btn>
-            ))}
+              ))}
           </div>
+          {shapeShelfTerm &&
+            !recentShapes.some((kind) => {
+              const [, label] = tools.find(([id]) => id === kind)!;
+              return label.toLowerCase().includes(shapeShelfTerm);
+            }) &&
+            !tools.some(
+              ([t, label]) =>
+                (t === 'line' || t === 'arrow' || diagramShape(t as Kind)) &&
+                label.toLowerCase().includes(shapeShelfTerm),
+            ) &&
+            !routeTypes.some((route) => route.toLowerCase().includes(shapeShelfTerm)) && (
+              <p className="pr-shape-search-empty">No matching shapes</p>
+            )}
         </aside>
       )}
       {['formats', 'frame', 'note', 'shapes', 'path', 'more'].includes(panel) && (

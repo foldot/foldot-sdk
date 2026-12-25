@@ -5767,6 +5767,55 @@
 .pr-root .pr-shape-shelf header button {
   width: var(--fd-tool-size);
 }
+.pr-root .pr-shape-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--fd-tool-size);
+  padding: 0 8px;
+  border: 1px solid var(--fd-ui-divider);
+  border-radius: var(--fd-radius-control);
+  background: var(--fd-ui-surface-quiet);
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-shape-search:focus-within {
+  border-color: var(--fd-ui-active);
+  box-shadow: 0 0 0 2px var(--fd-ui-focus);
+}
+.pr-root .pr-shape-search > svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+.pr-root .pr-shape-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fd-ui-ink);
+  font: var(--fd-type-control);
+}
+.pr-root .pr-shape-search input::placeholder {
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-shape-search button {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
+  border-radius: var(--fd-radius-handle);
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-shape-search button svg {
+  width: 14px;
+  height: 14px;
+}
+.pr-root .pr-shape-search-empty {
+  margin: 2px 0 0;
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+}
 .pr-root .pr-shape-shelf small {
   font: var(--fd-type-label);
   color: var(--fd-ui-muted);
