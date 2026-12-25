@@ -7760,3 +7760,82 @@
 .pr-root[data-quick-dock] > :is(.pr-tools, .pr-zoom) {
   visibility: hidden;
 }
+
+.pr-root .pr-shape-commands {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: inherit;
+}
+.pr-root .pr-quick-label {
+  position: relative;
+  padding-bottom: var(--fd-space-2);
+}
+.pr-root .pr-quick-label input {
+  width: 100%;
+  height: var(--fd-field-size);
+  padding: 0 40px 0 var(--fd-field-inset);
+  font: var(--fd-type-control);
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+  border: 1px solid var(--fd-ui-control-edge);
+  border-radius: var(--fd-radius-control);
+}
+.pr-root .pr-quick-label input::placeholder {
+  color: var(--fd-ui-muted);
+  opacity: 1;
+}
+.pr-root .pr-quick-label input[aria-invalid='true'] {
+  border-color: var(--fd-ui-error);
+}
+.pr-root .pr-quick-label small {
+  display: block;
+  margin-top: var(--fd-space-1);
+  font: var(--fd-type-label);
+  color: var(--fd-ui-error);
+}
+.pr-root .pr-quick-label kbd {
+  position: absolute;
+  right: 12px;
+  top: calc(var(--fd-field-size) / 2);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.pr-root .pr-quick-label:focus-within kbd {
+  visibility: hidden;
+}
+.pr-root .pr-options select[aria-label='Font family'] {
+  min-width: 112px;
+  flex-shrink: 0;
+}
+@container (min-width: 681px) {
+  .pr-root .pr-pop.pr-context[data-direction-picker='short'] {
+    width: 372px;
+  }
+  .pr-root [data-direction-picker='short'] .pr-shape-commands {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--fd-space-1);
+  }
+  .pr-root [data-direction-picker='short'] .pr-quick-choices {
+    display: contents;
+  }
+  .pr-root [data-direction-picker='short'] .pr-quick-directions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin: 0;
+    padding-top: var(--fd-space-1);
+  }
+  .pr-root [data-direction-picker='short'] .pr-action {
+    grid-column: 5;
+    grid-row: 2;
+    height: 48px;
+    justify-content: center;
+    font: var(--fd-type-label);
+    padding: 0;
+    color: var(--fd-ui-muted);
+  }
+  .pr-root [data-direction-picker='short'] .pr-action kbd {
+    display: none;
+  }
+}

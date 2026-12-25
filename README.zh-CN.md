@@ -41,6 +41,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 具名分支
+
+构建本开发分支后运行 `node examples/named-branches.mjs --zh --linked > decision.foldot`。去掉 `--linked` 即可从单个菱形开始。[查看示例](examples/named-branches.mjs)
+
+新建连线时可以传入 `connectShapes(board, sourceId, target, { label: '通过', fromPort: 'right' })`。源和目标必须同页。标签去掉首尾空格后最多 25 个字符，连续空白会合并。传入新对象作为目标时，对象、连线和标签一次写入，一次撤销。连线规则可读取 `label` 并返回拒绝原因。请检查 `result.ok`，失败时显示 `result.reason`。重连和反转沿用原标签，不能同时传 `label` 和 `edgeId`。
+
+批量连线、增改目标、插入、换形和复制过程中调用的连线规则也能读取拟用的文字。该回调只检查连线提案，不会拦截所有导入或普通文字编辑。
+
 ## 连续选形
 
 本开发分支的 React 编辑器支持在图形或便签中输入时按 **Ctrl/⌘ + Shift + Enter**，用 **Shift + 方向键** 转向，按 **O** 接一个椭圆。继续按 **Ctrl/⌘ + Enter** 会沿用最新一步的方向。在选形菜单按 **Esc** 恢复之前的视野。用户确认后仍由已有连线规则校验。方向与预览缩放仅在当前编辑器生效，文档格式和宿主参数保持不变。

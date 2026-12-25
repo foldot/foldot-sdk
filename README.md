@@ -66,6 +66,28 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Named branches
+
+On this development branch, run `node examples/named-branches.mjs --linked > decision.foldot` after building. Omit `--linked` to start from the single diamond. [Open the example](examples/named-branches.mjs)
+
+```ts
+import { connectShapes, shape, type Board } from '@foldot/react'
+
+function addPrintStep(board: Board, decisionId: string) {
+  const step = shape('rect', 274, 0, { text: 'Print' })
+  return connectShapes(board, decisionId, step, {
+    label: 'Yes',
+    fromPort: 'right',
+    autoRoute: true,
+    rule: ({ label }) => (label ? undefined : 'Name this branch.')
+  })
+}
+```
+
+The source must be on the same page as the target. For a new connector, `label` accepts up to 25 characters after trimming. Spaces are normalized. The connection rule can inspect the proposed label before the new shape and connector enter history together. Check `result.ok` and show `result.reason` on rejection. An existing connector keeps its previous label on reversal or retargeting. Do not pass `label` with `edgeId`.
+
+Rules also receive the proposed caption when invoked for sequences, choice links, insertions, shape changes and copies. This hook checks connection proposals. It does not enforce a global text policy on imports or ordinary text edits.
+
 ## Choose next shape
 
 On this development branch the React editor accepts **Ctrl/⌘ + Shift + Enter** while typing in a diagram shape or note. Pick a direction with **Shift + an arrow** and press **O** for an ellipse. **Ctrl/⌘ + Enter** keeps the direction while the latest card is active. **Esc** in the picker restores the previous view. Existing connection rules still check the new wire when the user confirms a shape. Direction and preview zoom are local to the editor. The document format and host props are unchanged.

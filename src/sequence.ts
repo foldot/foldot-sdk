@@ -1,5 +1,5 @@
 import { ancestors, firstSheet, maxBoardShapes, wire, type Shape } from './contract';
-import { connectionProblem, type ConnectionRule } from './connections';
+import { connectionProblem, validBranchLabel, type ConnectionRule } from './connections';
 import { diagramPaths } from './connector';
 import { projectScene } from './projection';
 import { renderVector } from './scene';
@@ -9,7 +9,7 @@ import type { Board } from './model';
 
 export type SequenceOrder = 'rows' | 'columns' | 'snake' | 'selection';
 export type SequencePattern = 'chain' | 'branch' | 'merge' | 'split-join';
-export const validBranchLabel = (text: string) => Array.from(text.trim()).length <= 25;
+export { validBranchLabel };
 export type SequenceOptions = {
   /** The first step starts a branch. The last step ends a merge. */
   pattern?: SequencePattern;
@@ -154,6 +154,7 @@ export function planSequence(board: Board, selection: readonly string[], options
       if (rule) {
         for (const edge of added) {
           const reason = connectionProblem(rule, {
+            label: edge.text || undefined,
             source: source.get(edge.from!)!,
             target: source.get(edge.to!)!,
             wires: wires.concat(added.filter((w) => w !== edge)),

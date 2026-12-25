@@ -345,8 +345,21 @@ export function planConnectorStep(
       if (rule) {
         const others = page.filter((s) => s.kind === 'wire' && s !== edge);
         for (const context of [
-          { source: a, target: node, previous: edge, wires: [...others, last], fromPort: first.fromPort },
-          { source: node, target: b, wires: [...others, first], toPort: last.toPort },
+          {
+            source: a,
+            target: node,
+            label: first.text || undefined,
+            previous: edge,
+            wires: [...others, last],
+            fromPort: first.fromPort,
+          },
+          {
+            source: node,
+            target: b,
+            label: last.text || undefined,
+            wires: [...others, first],
+            toPort: last.toPort,
+          },
         ]) {
           const reason = connectionProblem(rule, context);
           if (reason) return reject(reason);

@@ -134,6 +134,7 @@ export function planFlowChoices(
       if (rule)
         for (const edge of newLinks) {
           const reason = connectionProblem(rule, {
+            label: edge.text || undefined,
             source,
             target: byId.get(edge.to!)!,
             previous: originals.get(edge.id),

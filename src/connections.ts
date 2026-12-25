@@ -1,4 +1,5 @@
 import {
+  maxBoardShapes,
   validate,
   checkRelations,
   validPort,
@@ -12,7 +13,11 @@ import {
 } from './contract';
 import type { Board } from './model';
 
+export const validBranchLabel = (text: string) => Array.from(text.trim()).length <= 25;
+
 export type ConnectionContext = {
+  /** Text on the proposed connector, omitted when blank. */
+  label?: string;
   source: Readonly<Shape>;
   target: Readonly<Shape>;
   /** Other diagram edges on this page, excluding the one being changed. */
@@ -44,6 +49,8 @@ export function connectShapes(
   destination: string | Shape,
   options: {
     edgeId?: string;
+    /** A new connection may carry a short caption in the same undo step. */
+    label?: string;
     rule?: ConnectionRule;
     routing?: Shape['routing'];
     autoRoute?: boolean;
@@ -69,6 +76,13 @@ export function connectShapes(
     return reject('Choose two different objects on the same page.');
   const to = target.id;
   const creating = typeof destination !== 'string';
+  if (options.label !== undefined && (typeof options.label !== 'string' || !validBranchLabel(options.label)))
+    return reject('Keep new choice labels to 25 characters or fewer.');
+  if (options.label !== undefined && options.edgeId !== undefined)
+    return reject('Edit the existing connector label separately.');
+  const label = options.label?.trim().replace(/\s+/gu, ' ');
+  if (options.edgeId === undefined && data.shapes.length + (creating ? 2 : 1) > maxBoardShapes)
+    return reject('The board has no room for this connection.');
   if (creating) {
     if (options.edgeId !== undefined || ids.has(to))
       return reject('Choose a new target and a new connection.');
@@ -117,11 +131,20 @@ export function connectShapes(
           : undefined;
   if (options.rule) {
     const wires = data.shapes.filter((s) => s.kind === 'wire' && s !== previous && page(s) === page(source));
-    const problem = connectionProblem(options.rule, { source, target, previous, wires, fromPort, toPort });
+    const problem = connectionProblem(options.rule, {
+      source,
+      target,
+      previous,
+      wires,
+      fromPort,
+      toPort,
+      label: previous?.text || label || undefined,
+    });
     if (problem) return reject(problem);
     if (board.get() !== data) return reject('Board changed. Try connecting again.');
   }
   const edge = previous ? { ...previous, from, to } : wire(source, target, options.routing);
+  if (label) edge.text = label;
   if (!previous && options.autoRoute) edge.autoRoute = true;
   if (fromPort) edge.fromPort = typeof fromPort === 'object' ? { ...fromPort } : fromPort;
   else delete edge.fromPort;

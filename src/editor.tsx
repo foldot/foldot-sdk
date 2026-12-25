@@ -19,7 +19,8 @@ import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
 import { StepButton } from './step-button';
 import type { StepKind } from './insert-step';
 import { BetweenHorizontalStart } from 'lucide-react';
-import { quickCard, quickPosition, quickCreateView, dropCard } from './quick-create';
+import { validBranchLabel } from './connections';
+import { quickCard, quickPosition, quickCreateView, dropCard, siblingBranch } from './quick-create';
 import type { CSSProperties } from 'react';
 import {
   useInterfaceTheme,
@@ -393,7 +394,13 @@ function labelEditorProps(s: Shape, surface: ReturnType<typeof selectionSurface>
 const shapeChoices = nextShapes.filter(([kind]) => diagramShape(kind));
 const diagramPaint = { outline: true, ink: '#1e1e1e', size: 20 };
 const stickyPaint = (fill: string) => ({ fill, ink: fill === '#171717' ? '#ffffff' : '#171717' });
-type NewStep = { source: Snap; point: Point; routing: Shape['routing']; side?: ConnectionSide };
+type NewStep = {
+  source: Snap;
+  point: Point;
+  routing: Shape['routing'];
+  side?: ConnectionSide;
+  sibling?: { id: string; child: string };
+};
 const chord = (event: KeyboardEvent) =>
   (event.shiftKey ? 'Shift ' : '') +
   (event.code === 'Digit0'
@@ -490,6 +497,8 @@ export function Foldot({
   const [quickHover, hoverPort] = useState<ConnectionSide>();
   const [lastBranch, branchFrom] = useState<{ origin: string; side: ConnectionSide; child: string }>();
   const [quickKind, previewKind] = useState<Kind>();
+  const [quickLabel, labelQuick] = useState('');
+  const labelInput = useRef<HTMLInputElement>(null);
   const [recentShapes, recentTo] = useState<Kind[]>([]);
   const [shapeShelf, shelfTo] = useState(false);
   function rememberKind(kind: Kind) {
@@ -1065,6 +1074,9 @@ export function Foldot({
   };
   const [pickerSize, measurePicker] = useState({ width: 0, height: 0 });
   const step = menu?.step;
+  const hasQuickLabel = !!step?.side;
+  const labelValid = validBranchLabel(quickLabel);
+  const caption = hasQuickLabel && labelValid ? quickLabel.trim().replace(/\s+/gu, ' ') : '';
   useLayoutEffect(() => {
     if (!step?.side) return;
     const el = root.current?.querySelector<HTMLElement>('[data-next-shape]');
@@ -1079,11 +1091,11 @@ export function Foldot({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [step?.side]);
+  }, [step?.side, labelValid]);
   const sidePoint = useMemo(() => {
     const origin = step?.side && ids.get(step.source.id);
-    return origin && step?.side ? quickPosition(origin, step.side, scene, shown) : undefined;
-  }, [step, ids, scene, folded]);
+    return origin && step?.side ? quickPosition(origin, step.side, scene, shown, caption) : undefined;
+  }, [step, ids, scene, folded, caption]);
   const pickerView = useMemo(
     () =>
       step && sidePoint
@@ -1759,7 +1771,7 @@ export function Foldot({
     from: string,
     to: string | Shape,
     edgeId?: string,
-    ports: { fromPort?: ConnectionPort | null; toPort?: ConnectionPort | null } = {},
+    ports: { fromPort?: ConnectionPort | null; toPort?: ConnectionPort | null; label?: string } = {},
     routing = nextRouting,
   ) {
     const result = connectShapes(board, from, to, {
@@ -1852,9 +1864,12 @@ export function Foldot({
     };
   }, [shapeMenu]);
   // The pending choice lives only in this editor. No object is created on drop.
-  function offerStep(source: Snap, point: Point, side?: ConnectionSide) {
+  function offerStep(source: Snap, point: Point, side?: ConnectionSide, sibling?: NewStep['sibling']) {
     hoverPort(undefined);
-    if (!side || !menu?.step) previewKind(undefined);
+    if (!side || !menu?.step) {
+      previewKind(undefined);
+      labelQuick('');
+    }
     const x = (point.x + cam.scrollX) * z,
       y = (point.y + cam.scrollY) * z;
     armPort(undefined);
@@ -1864,7 +1879,7 @@ export function Foldot({
       x,
       y,
       layers: [],
-      step: { source, point, side, routing: tool === 'connect' ? nextRouting : 'curve' },
+      step: { source, point, side, sibling, routing: tool === 'connect' ? nextRouting : 'curve' },
     });
   }
   function offerAtDrop(source: Snap, point: Point) {
@@ -1903,7 +1918,7 @@ export function Foldot({
     if (lastBranch && !direction) branchFrom(undefined);
   }, [lastBranch, direction]);
   function chooseNext(origin: Shape, side: ConnectionSide = direction ?? 'right') {
-    offerStep({ id: origin.id, port: side }, quickPosition(origin, side, scene, shown), side);
+    offerStep({ id: origin.id, port: side }, quickPosition(origin, side, scene, shown), side, step?.sibling);
   }
   function quickSide(origin: Shape, side: ConnectionSide) {
     if (origin.kind === 'note') repeatStep(origin, side);
@@ -1912,13 +1927,13 @@ export function Foldot({
   function nextStep() {
     if (stepSource) offerStep({ id: stepSource.id }, nextPosition(stepSource));
   }
-  function startWriting(card: Shape, point: Point, connection?: NewStep) {
+  function startWriting(card: Shape, point: Point, connection?: NewStep, label?: string) {
     const target = place({ ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 });
     const separateNote =
-      connection?.side && card.kind === 'note' && ids.get(connection.source.id)?.kind === 'note';
+      !label && connection?.side && card.kind === 'note' && ids.get(connection.source.id)?.kind === 'note';
     if (connection && !separateNote) {
       const { source, routing } = connection;
-      if (!changeConnection(source.id, target, undefined, { fromPort: source.port }, routing)) return;
+      if (!changeConnection(source.id, target, undefined, { fromPort: source.port, label }, routing)) return;
       mode('select');
       select([target.id]);
     } else insert([target]);
@@ -1975,9 +1990,47 @@ export function Foldot({
           },
     );
   }
+  function incomingBranch(child: Shape) {
+    if (!canRepeat(child)) return;
+    const prev = siblingBranch(child, wires, ids);
+    return prev && canRepeat(prev.origin) ? prev : undefined;
+  }
+  const sibling =
+    only &&
+    pickedScene[0] &&
+    !menu &&
+    !play &&
+    !port &&
+    !wireDrag &&
+    !drawing &&
+    !temp.length &&
+    !locked &&
+    (tool === 'select' || tool === 'pan')
+      ? incomingBranch(pickedScene[0])
+      : undefined;
+  function addSibling() {
+    if (!sibling || !only) return;
+    const { origin, side, edge } = sibling;
+    select([origin.id]);
+    offerStep({ id: origin.id, port: side }, quickPosition(origin, side, scene, shown), side, {
+      id: edge.id,
+      child: only.id,
+    });
+    previewKind(only.kind);
+  }
+  function cancelContext() {
+    const child = step?.sibling && ids.get(step.sibling.child);
+    if (child && shown(child)) select([child.id]);
+    context(undefined);
+    root.current?.focus({ preventScroll: true });
+  }
   function addStep(kind: Kind) {
     if (!menu?.step) return;
-    const { source, point } = menu.step;
+    if (hasQuickLabel && !labelValid) {
+      labelInput.current?.focus();
+      return;
+    }
+    const { source, point, sibling: previous } = menu.step;
     context(undefined);
     root.current?.focus({ preventScroll: true });
     const origin = ids.get(source.id);
@@ -1990,10 +2043,18 @@ export function Foldot({
       tell('This starting object is no longer available.');
       return;
     }
+    if (previous) {
+      const child = ids.get(previous.child);
+      const current = child && incomingBranch(child);
+      if (!current || current.edge.id !== previous.id || current.origin.id !== source.id) {
+        tell('The incoming connection changed. Choose the branch again.');
+        return;
+      }
+    }
     if (side) {
-      const destination = quickPosition(origin, side, scene, shown);
+      const destination = quickPosition(origin, side, scene, shown, caption);
       const card = quickCard(origin, kind);
-      startWriting(card, destination, menu.step);
+      startWriting(card, destination, menu.step, caption || undefined);
       return;
     }
     startWriting(cardAtDrop(origin, kind, menu.step), point, menu.step);
@@ -2060,7 +2121,7 @@ export function Foldot({
       : quickCard(quickOrigin, step ? quickKind : undefined);
     card.x = point.x - card.width / 2;
     card.y = point.y - card.height / 2;
-    if (!freeDrop && !dragPoint && quickOrigin.kind === 'note' && card.kind === 'note')
+    if (!caption && !freeDrop && !dragPoint && quickOrigin.kind === 'note' && card.kind === 'note')
       return { card, point };
     const edge: Shape = {
       ...card,
@@ -2096,6 +2157,7 @@ export function Foldot({
     };
   }, [
     quickOrigin,
+    caption,
     sidePreview,
     sidePoint,
     quickKind,
@@ -4089,6 +4151,11 @@ export function Foldot({
         }
         return;
       }
+      if (hasQuickLabel && !mod && !e.altKey && !e.shiftKey && e.code === 'KeyL') {
+        e.preventDefault();
+        if (!e.repeat) labelInput.current?.select();
+        return;
+      }
       if (shapeMenu && !mod && !e.altKey) {
         const option = choices.find((t) => t[3] === chord(e));
         if (option) {
@@ -4160,9 +4227,8 @@ export function Foldot({
         // The next printable key must see the cleared selection, even in a rapid key sequence.
         flushSync(() => {
           if (menu || panel) {
-            context(undefined);
             panelTo('');
-            root.current?.focus({ preventScroll: true });
+            cancelContext();
             return;
           }
           if (play) {
@@ -4178,6 +4244,11 @@ export function Foldot({
         return;
       }
       if (play || shapeMenu) return;
+      if (mod && e.altKey && !e.shiftKey && key === 'enter' && sibling && !drag.current && !panel) {
+        e.preventDefault();
+        if (!e.repeat) addSibling();
+        return;
+      }
       if (following && !mod && !e.altKey) follow(undefined);
       if (tool === 'vector' && nodes.length && ['enter', 'delete', 'backspace'].includes(key)) {
         e.preventDefault();
@@ -5170,6 +5241,15 @@ export function Foldot({
                           root.current?.focus();
                         }
                         if (e.key === 'Enter' && !s.table) {
+                          if ((e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey) {
+                            if (!sibling) return;
+                            e.preventDefault();
+                            if (!e.repeat) {
+                              e.currentTarget.dataset.repeat = 'sibling';
+                              root.current?.focus({ preventScroll: true });
+                            }
+                            return;
+                          }
                           const next = (e.metaKey || e.ctrlKey) && !e.altKey && canRepeat(s);
                           if (e.shiftKey && !next) return;
                           e.preventDefault();
@@ -5214,7 +5294,8 @@ export function Foldot({
                           });
                         if (s.kind === 'text' && !value && !s.text) board.edit([], [s.id]);
                         // Continue only after a successful draft merge. A conflict stays with the original note.
-                        if (e.target.dataset.repeat === 'choose') chooseNext(s);
+                        if (e.target.dataset.repeat === 'sibling') addSibling();
+                        else if (e.target.dataset.repeat === 'choose') chooseNext(s);
                         else if (e.target.dataset.repeat === 'same') repeatStep(s);
                       }}
                     />
@@ -5701,6 +5782,23 @@ export function Foldot({
                 strokeWidth={quickPreview.width}
                 pointerEvents="none"
               />
+            )}
+            {caption && quickPreview?.path && (
+              <text
+                data-quick-label=""
+                x={quickPreview.path.mx}
+                y={quickPreview.path.my}
+                dominantBaseline="middle"
+                textAnchor="middle"
+                fontSize={14}
+                fill="var(--fd-ui-ink)"
+                stroke="var(--fd-ui-surface)"
+                strokeWidth={6}
+                paintOrder="stroke"
+                pointerEvents="none"
+              >
+                {caption}
+              </text>
             )}
             {!quickPreview && !step && wireDrag?.side === 'new' && (
               <path
@@ -6449,6 +6547,7 @@ export function Foldot({
               label: 'Draw ' + route + ' connector',
               run: () => mode('connect', route),
             })),
+            ...(sibling ? [{ label: 'Add sibling branch', hint: 'Ctrl Alt Enter', run: addSibling }] : []),
             ...(stepSource && canRepeat(stepSource)
               ? [
                   {
@@ -7432,6 +7531,11 @@ export function Foldot({
                 <Plus />
               </Btn>
             )}
+            {sibling && !ed && (
+              <Btn label="Add sibling branch" run={addSibling}>
+                <GitFork />
+              </Btn>
+            )}
             {!locked && (
               <>
                 {only?.kind === 'topic' && !ed && (
@@ -7801,10 +7905,16 @@ export function Foldot({
       {(panel === 'order' || menu) && (
         <div
           className="pr-pop pr-context"
-          role="menu"
-          aria-label={changing ? 'Change shape' : menu?.step ? 'Connect to new shape' : 'Canvas actions'}
+          role={shapeMenu ? undefined : 'menu'}
+          aria-label={shapeMenu ? undefined : 'Canvas actions'}
           // WebKit focuses the canvas ancestor on mouse down, before the menu receives its click.
-          onMouseDown={shapeMenu ? (e) => e.preventDefault() : undefined}
+          onMouseDown={
+            shapeMenu
+              ? (e) => {
+                  if (e.target !== labelInput.current) e.preventDefault();
+                }
+              : undefined
+          }
           data-direction-picker={step?.side ? (size.height <= 620 ? 'short' : '') : undefined}
           data-next-shape={shapeMenu ? '' : undefined}
           data-drop-picker={
@@ -7934,17 +8044,56 @@ export function Foldot({
           }}
         >
           <ActionMenu.Provider value={true}>
+            {hasQuickLabel && (
+              <div className="pr-quick-label">
+                <input
+                  ref={labelInput}
+                  type="text"
+                  aria-label="New connector label"
+                  aria-keyshortcuts="L"
+                  aria-invalid={!labelValid}
+                  aria-describedby={labelValid ? undefined : arrow + '-quick-limit'}
+                  placeholder={quickOrigin?.kind === 'note' ? 'Label to link notes' : 'Connector label'}
+                  value={quickLabel}
+                  onChange={(e) => labelQuick(e.currentTarget.value)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      cancelContext();
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (labelValid && !e.repeat)
+                        root.current
+                          ?.querySelector<HTMLElement>('[data-kind-choice="' + quickKind + '"]')
+                          ?.focus({ preventScroll: true });
+                    }
+                  }}
+                />
+                <kbd aria-hidden="true">L</kbd>
+                {!labelValid && (
+                  <small id={arrow + '-quick-limit'} role="alert">
+                    Use 25 characters or fewer.
+                  </small>
+                )}
+              </div>
+            )}
             {shapeMenu && (
-              <>
-                <div className="pr-step-title" aria-hidden="true">
-                  {changing
-                    ? changing.ids.size === 1
-                      ? 'Change shape'
-                      : 'Change ' + changing.ids.size + ' shapes'
-                    : menu?.step?.side
-                      ? 'Quick create'
+              <div
+                className="pr-shape-commands"
+                role="menu"
+                aria-label={changing ? 'Change shape' : 'Connect to new shape'}
+              >
+                {!hasQuickLabel && (
+                  <div className="pr-step-title" aria-hidden="true">
+                    {changing
+                      ? changing.ids.size === 1
+                        ? 'Change shape'
+                        : 'Change ' + changing.ids.size + ' shapes'
                       : 'Connect to new shape'}
-                </div>
+                  </div>
+                )}
                 <div className="pr-quick-choices">
                   {choices.map(([kind, name, Icon, key]) => (
                     <button
@@ -7957,7 +8106,11 @@ export function Foldot({
                       aria-current={changing?.original === kind ? 'true' : undefined}
                       onPointerMove={(e) => {
                         // Only real pointer movement should take over from keyboard navigation.
-                        if (e.pointerType !== 'touch' && e.currentTarget !== document.activeElement)
+                        if (
+                          e.pointerType !== 'touch' &&
+                          e.currentTarget !== document.activeElement &&
+                          labelInput.current !== document.activeElement
+                        )
                           e.currentTarget.focus({ preventScroll: true });
                       }}
                       onFocus={() => previewKind(kind)}
@@ -7993,16 +8146,10 @@ export function Foldot({
                   </div>
                 )}
                 <hr />
-                <Action
-                  run={() => {
-                    context(undefined);
-                    root.current?.focus({ preventScroll: true });
-                  }}
-                  hint="Esc"
-                >
+                <Action run={cancelContext} hint="Esc">
                   Cancel
                 </Action>
-              </>
+              </div>
             )}
             {menu && !shapeMenu && !picked.length && (
               <>

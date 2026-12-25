@@ -1,3 +1,4 @@
+import { measureTextWidth } from './text-layout';
 import { connectionPort } from './connector';
 import { isDiagramKind, shape, type Shape, type ConnectionSide, type Kind } from './contract';
 import { applyAppearance } from './paint';
@@ -31,12 +32,20 @@ export function quickPosition(
   side: ConnectionSide,
   scene: readonly Shape[],
   visible: (s: Shape) => boolean,
+  label = '',
 ) {
   const box = rotatedBounds(origin);
   const { normal } = connectionPort(origin, side);
   const horizontal = Math.abs(normal.x) >= Math.abs(normal.y);
   const direction = Math.sign(horizontal ? normal.x : normal.y);
-  const gap = origin.kind === 'note' ? 24 : 80;
+  const gap = label
+    ? Math.max(
+        80,
+        horizontal ? Math.ceil(measureTextWidth(14, 'Helvetica, Arial, sans-serif', 400, 0)(label)) + 40 : 80,
+      )
+    : origin.kind === 'note'
+      ? 24
+      : 80;
   const x = box.x + box.width / 2 + (horizontal ? direction * (box.width / 2 + origin.width / 2 + gap) : 0);
   const y =
     box.y + box.height / 2 + (horizontal ? 0 : direction * (box.height / 2 + origin.height / 2 + gap));
@@ -125,7 +134,11 @@ export function quickCreateView(
   const camera = { scrollX: x / scale - box.x, scrollY: y / scale - box.y, zoom: { value: scale } };
   if (below) return { camera, left: (size.width - picker.width) / 2, top: maxY };
 
-  const pickerY = clamp(y + (box.height * scale - picker.height) / 2, maxY >= top ? top : gap, maxY);
+  // On a short landscape screen the document and view bars occupy opposite
+  // corners. Keep the compact picker in the strip between them whenever possible.
+  const freeHeight = size.height - picker.height;
+  const margin = compact ? gap : Math.max(gap, Math.min(76, freeHeight / 2));
+  const pickerY = clamp(y + (box.height * scale - picker.height) / 2, margin, freeHeight - margin);
   const near = leftSide ? x - picker.width - gap : x + box.width * scale + gap;
   // Slide to the same edge when the previous step would be covered.
   const far = leftSide ? minX : size.width - picker.width - gap;
@@ -142,4 +155,30 @@ export function quickCreateView(
       );
     });
   return { camera, left: overlaps(near) && !overlaps(far) ? far : near, top: pickerY };
+}
+
+// A sibling always starts at the single incoming step. Do not guess at
+// merges. Resolve the side in the source's local coordinates after rotation.
+export function siblingBranch(child: Shape, wires: readonly Shape[], ids: ReadonlyMap<string, Shape>) {
+  const incoming = wires.filter((w) => w.kind === 'wire' && !w.hidden && w.to === child.id);
+  if (incoming.length !== 1) return;
+  const edge = incoming[0],
+    origin = ids.get(edge.from!);
+  if (!origin || edge.locked || origin.hidden || origin.locked || child.hidden || child.locked) return;
+  let side: ConnectionSide;
+  if (typeof edge.fromPort === 'string') side = edge.fromPort;
+  else {
+    const delta = edge.fromPort
+      ? connectionPort(origin, edge.fromPort).normal
+      : {
+          x: child.x + child.width / 2 - origin.x - origin.width / 2,
+          y: child.y + child.height / 2 - origin.y - origin.height / 2,
+        };
+    const c = Math.cos(origin.angle),
+      t = Math.sin(origin.angle);
+    const x = delta.x * c + delta.y * t,
+      y = delta.y * c - delta.x * t;
+    side = Math.abs(x) >= Math.abs(y) ? (x >= 0 ? 'right' : 'left') : y >= 0 ? 'bottom' : 'top';
+  }
+  return { origin, side, edge };
 }

@@ -34,8 +34,9 @@ const guides = [
     icon: Spline,
     summary: 'Bend a line, change dashes or swap arrows.',
     keywords:
-      'go to source connector linked buttons trace jump edit choices rename reorder branch buttons destination retarget bezier wire link path insert step here insert existing step join insert connected flow drag drop split route dotted dashed arrowhead straight curve elbow diagram quick create change shape swap replace convert fit text label wrap overflow',
+      'sibling branches name connector line label yes no branch go to source connector linked buttons trace jump edit choices rename reorder branch buttons destination retarget bezier wire link path insert step here insert existing step join insert connected flow drag drop split route dotted dashed arrowhead straight curve elbow diagram quick create change shape swap replace convert fit text label wrap overflow',
     steps: [
+      'Press L in Quick create to label the new line. Enter returns to the shape picker. Press Ctrl Alt Enter on a step with one incoming connector to add another branch from its source. A label also connects two sticky notes.',
       'Select a shape and hover over an edge point. Click the plus or drag to empty space. Hover over a shape or use the arrow keys to preview it. Press Enter to add it and type, or Esc to cancel. While typing, press Ctrl Shift Enter to choose the next shape. Hold Shift and press an arrow to change direction. Press Ctrl Enter to keep going in that direction. Use Shapes and lines → More shapes to keep the library open. Press L to link existing objects. Select diagram shapes and press Alt Shift S to change them in place. Hover to preview, then press Enter or Esc. Alt Shift F fits labels to their outlines. Enlarge the shape if the label ends in an ellipsis.',
       'Press 1 for straight, 2 for a Bézier curve or 3 for an elbow. Drag the blue dot on a straight line to bend it. Use [ and ] for smaller adjustments.',
       'Select a generated button and press Alt Shift K to find its source connector. Press it again to return to linked buttons. On older prototypes use Shift F and check Link buttons to source connectors before editing.',
@@ -101,7 +102,8 @@ const guides = [
 ];
 
 export const normalizeHelp = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-const platform = (text: string) => text.replace(/Ctrl (?:Shift )?(?:Enter|G)/g, (key) => shortcutLabel(key));
+const platform = (text: string) =>
+  text.replace(/Ctrl (?:(?:Alt|Shift) )?(?:Enter|G)/g, (key) => shortcutLabel(key));
 
 export function HelpCenter({
   shortcuts,
