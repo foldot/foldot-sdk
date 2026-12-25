@@ -135,3 +135,4 @@ export { planSequence, type SequenceOrder, type SequencePattern, type SequenceOp
 export { planFlowLayout, type FlowLayoutPlan, type FlowLayoutOptions } from './flow-layout';
 export { planCopies, type CopyStep, type RepeatOptions } from './repeat-copies';
 export { planConnectorLabels, type ConnectorLabelOptions } from './connector-labels';
+export { planAlignment, type AlignmentOptions, type AlignmentReference } from './alignment';

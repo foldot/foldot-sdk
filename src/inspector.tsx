@@ -24,7 +24,8 @@ import { instantiate, componentLibrary, swapInstance } from './library';
 import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
 import { gridOrder } from './grid-order';
-import { alignSelection, clusterNotes, gridSelection, selectionSpacing, type Alignment } from './align';
+import type { AlignmentOptions } from './alignment';
+import { alignSelection, clusterNotes, gridSelection, selectionSpacing } from './align';
 import { isPolygon } from './geometry';
 import { projectScene } from './projection';
 import { frameLayout, frameInsets } from './frame-layout';
@@ -81,6 +82,8 @@ function CustomPanel({
   return <>{render(item, update)}</>;
 }
 export function Inspector({
+  align,
+  openAlignment,
   ctx,
   previewColors,
   onPaletteOpen,
@@ -101,6 +104,8 @@ export function Inspector({
   extensions,
 }: {
   ctx: EditorContext;
+  align?: (options: AlignmentOptions) => void;
+  openAlignment?: () => void;
   previewColors: PreviewColors;
   onPaletteOpen: (open: boolean) => void;
   showCluster: () => void;
@@ -505,14 +510,24 @@ export function Inspector({
             </>
           )}
           <b>Align</b>
-          {!free && <p>Select siblings in a free layout.</p>}
+          {openAlignment && (
+            <button onClick={openAlignment} title="Alignment tools · Alt Shift V">
+              Alignment tools
+            </button>
+          )}
+          {!align && <p>Select unlocked objects in a free layout.</p>}
           <div className="pr-inspect-grid">
-            {(['Left', 'Right', 'Center', 'Middle', 'Top', 'Bottom'] as const).map((title) => (
-              <button
-                key={title}
-                disabled={!free}
-                onClick={() => board.edit(alignSelection(selection, title.toLowerCase() as Alignment))}
-              >
+            {(
+              [
+                ['Left', { horizontal: 'left' }],
+                ['Right', { horizontal: 'right' }],
+                ['Center', { horizontal: 'center' }],
+                ['Middle', { vertical: 'middle' }],
+                ['Top', { vertical: 'top' }],
+                ['Bottom', { vertical: 'bottom' }],
+              ] as const
+            ).map(([title, options]) => (
+              <button key={title} disabled={!align} onClick={() => align?.(options)}>
                 {title}
               </button>
             ))}

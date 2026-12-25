@@ -1,3 +1,6 @@
+import { AlignHorizontalJustifyStart } from 'lucide-react';
+import { alignmentUnits, planAlignment, type AlignmentReference, type AlignmentOptions } from './alignment';
+import { alignActions, AlignmentTools, alignmentViewport } from './alignment-tools';
 import { Tags } from 'lucide-react';
 import { ConnectorLabelDialog } from './connector-label-dialog';
 import { CopyPlus } from 'lucide-react';
@@ -294,11 +297,13 @@ export interface EditorHandle extends EditorContext {
   startDrawing: (extension: string) => boolean;
   cancel: () => void;
 }
-function SelectionRing({ zoom }: { zoom: number }) {
-  const gap = 4 / zoom;
+function SelectionRing({ zoom, reference = false }: { zoom: number; reference?: boolean }) {
+  const gap = (reference ? 8 : 4) / zoom;
   return (
     <svg
       className="pr-selection-ring"
+      data-align-key={reference || undefined}
+      strokeDasharray={reference ? 6 / zoom + ' ' + 3 / zoom : undefined}
       aria-hidden="true"
       style={{
         left: -gap,
@@ -949,6 +954,63 @@ export function Foldot({
     const button = labelTrigger.current;
     (button?.isConnected ? button : root.current)?.focus({ preventScroll: true });
   }
+  const [anchor, markAnchor] = useState<AlignmentReference>('selection');
+  const alignable = useMemo(
+    () =>
+      !ed && !locked && picked.length > 0 && (picked.length > 1 || picked[0].parent)
+        ? alignmentUnits(doc.shapes, selected)
+        : undefined,
+    [doc, selected, picked, ed, locked],
+  );
+  const canAlign =
+    !!alignable?.ok &&
+    interfaceVisible &&
+    !play &&
+    !drawing &&
+    !port &&
+    !armed &&
+    !marquee &&
+    !temp.length &&
+    !wireDrag &&
+    (tool === 'select' || tool === 'pan');
+  const aligning = panel === 'align' && canAlign && alignable?.ok ? alignable : undefined;
+  const keyMembers = useMemo(() => {
+    if (!aligning || typeof anchor !== 'object') return;
+    return new Set(
+      aligning.units.find((group) => group.some((s) => s.id === anchor.keyId))?.map((s) => s.id),
+    );
+  }, [aligning, anchor]);
+  useLayoutEffect(() => {
+    if (
+      panel === 'align' &&
+      (!aligning ||
+        (typeof anchor === 'object' && !keyMembers?.size) ||
+        (anchor === 'parent' && !aligning.parent))
+    ) {
+      panelTo('');
+      root.current?.focus({ preventScroll: true });
+    }
+  }, [aligning, anchor, keyMembers, panel]);
+  function openAlignment() {
+    if (!canAlign || !alignable?.ok) return;
+    markAnchor(alignable.units.length === 1 ? 'parent' : 'selection');
+    context(undefined);
+    panelTo('align');
+  }
+  function closeAlignment() {
+    panelTo('');
+    root.current?.focus({ preventScroll: true });
+  }
+  function applyAlignment(options: AlignmentOptions) {
+    if (!canAlign || board.get() !== all) return;
+    const plan = planAlignment(board, selected, { ...options, reference: aligning ? anchor : undefined });
+    if (!plan.ok) {
+      tell(plan.reason);
+      return;
+    }
+    const result = plan.apply();
+    if (!result.ok) tell(result.reason);
+  }
   const [arranging, arrange] = useState<string[]>();
   const layoutTrigger = useRef<HTMLElement | null>(null);
   const canLayout =
@@ -1003,6 +1065,7 @@ export function Foldot({
   );
   const [orderId, setOrderId] = useState<string>();
   const canReorder =
+    !aligning &&
     !!run &&
     interfaceVisible &&
     (tool === 'select' || tool === 'pan') &&
@@ -1133,7 +1196,13 @@ export function Foldot({
         : undefined,
     [step, sidePoint, view, size, pickerSize, ids, scene, folded],
   );
-  const cam = pickerView?.camera ?? view;
+  const alignDock = aligning && (size.width <= 680 || size.height <= 520);
+  const alignSide = size.width > 680;
+  const alignArea =
+    aligning?.parent && anchor === 'parent'
+      ? canvasOverviewBounds([...pickedScene, ids.get(aligning.parent.id)!])
+      : limits;
+  const cam = pickerView?.camera ?? (alignDock ? alignmentViewport(view, alignArea, size, alignSide) : view);
   const z = cam.zoom.value;
   // A group can span different surfaces. Share one two-tone overlay rather than
   // scanning the whole scene for each selected item.
@@ -2958,6 +3027,26 @@ export function Foldot({
           item = undefined;
       } else if (Math.abs(distance - 1) * Math.min(item.width, item.height) * z > 18) item = undefined;
     }
+    if (
+      aligning &&
+      aligning.units.length > 1 &&
+      item &&
+      selection.has(item.id) &&
+      !space.current &&
+      e.button === 0 &&
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      target.closest('[data-shape]') &&
+      !target.closest('[data-resize],[data-turn],[data-multi]')
+    ) {
+      const keyId = item.id;
+      if (aligning.units.some((group) => group.some((n) => n.id === keyId))) {
+        markAnchor(keyMembers?.has(keyId) ? 'selection' : { keyId });
+        return;
+      }
+    }
     const hit = item;
     const currentTool: Tool = panel === 'note' ? 'note' : panel === 'frame' ? 'frame' : tool;
     panelTo('');
@@ -3999,6 +4088,19 @@ export function Foldot({
         if (!e.repeat) focusWorkspace();
         return;
       }
+      if (canAlign && !drag.current && !menu && !mod && e.altKey) {
+        if (e.shiftKey && e.code === 'KeyV') {
+          e.preventDefault();
+          if (!e.repeat) aligning ? closeAlignment() : openAlignment();
+          return;
+        }
+        const alignment = !e.shiftKey && alignActions.find(([, key]) => e.code === 'Key' + key);
+        if (alignment) {
+          e.preventDefault();
+          if (!e.repeat) applyAlignment(alignment[3]);
+          return;
+        }
+      }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyO' && canReorder) {
         e.preventDefault();
         if (!e.repeat) (sorting ? finishOrder : openOrder)();
@@ -4940,6 +5042,16 @@ export function Foldot({
     activeWire && wireDrag && wireDrag.side !== 'new'
       ? (dragPreview(wireDrag, activeWire) ?? activePath)
       : activePath;
+  const alignTools = aligning && (
+    <AlignmentTools
+      units={aligning.units}
+      parent={aligning.parent}
+      reference={anchor}
+      choose={markAnchor}
+      run={applyAlignment}
+      close={closeAlignment}
+    />
+  );
   const name = doc.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff -]/g, '').slice(0, 90) || 'Foldot';
   return (
     <div
@@ -5206,6 +5318,7 @@ export function Foldot({
                   }}
                 >
                   {selection.has(s.id) && <SelectionRing zoom={z} />}
+                  {keyMembers?.has(s.id) && <SelectionRing zoom={z} reference />}
                   {cell?.id === s.id &&
                     s.table &&
                     cell.row < s.table.rowCount &&
@@ -5891,7 +6004,7 @@ export function Foldot({
               data-underlay={selectionTone}
             >
               <SelectionRing zoom={z} />
-              {canTransform && !marquee && (
+              {canTransform && !marquee && !aligning && (
                 <>
                   {directions.map((dir) => (
                     <i
@@ -6743,6 +6856,14 @@ export function Foldot({
             },
             { label: 'Undo', hint: 'Ctrl Z', disabled: !board.canUndo(), run: () => historyStep(false) },
             { label: 'Redo', hint: 'Ctrl Shift Z', disabled: !board.canRedo(), run: () => historyStep(true) },
+            { label: 'Alignment tools', hint: 'Alt Shift V', disabled: !canAlign, run: openAlignment },
+            ...(canAlign
+              ? alignActions.map(([label, key, , options]) => ({
+                  label,
+                  hint: 'Alt ' + key,
+                  run: () => applyAlignment(options),
+                }))
+              : []),
             { label: 'Repeat copies', hint: 'Alt Shift M', disabled: !canRepeatCopies, run: openRepeat },
             { label: 'Duplicate', hint: 'Ctrl D', disabled: !picked.length || locked, run: duplicate },
             { label: 'Properties', disabled: !picked.length, run: toggle('properties') },
@@ -6810,6 +6931,8 @@ export function Foldot({
       )}
       {panel === 'properties' && picked.length > 0 && (
         <Inspector
+          align={canAlign ? applyAlignment : undefined}
+          openAlignment={canAlign ? openAlignment : undefined}
           previewColors={previewColors}
           onPaletteOpen={setPaletteOpen}
           displayed={pickedScene[0]}
@@ -7507,7 +7630,25 @@ export function Foldot({
           />
         </SelectionBar>
       )}
+      {aligning &&
+        !menu &&
+        !movingView &&
+        (alignDock ? (
+          <div
+            className="pr-bar pr-options pr-align-dock"
+            data-side={alignSide || undefined}
+            role="toolbar"
+            aria-label="Selection"
+          >
+            {alignTools}
+          </div>
+        ) : (
+          <SelectionBar items={selectionBarItems} cam={cam} size={size}>
+            {alignTools}
+          </SelectionBar>
+        ))}
       {picked.length > 0 &&
+        !aligning &&
         !sorting &&
         !paletteOpen &&
         !designFocus &&
@@ -7529,6 +7670,11 @@ export function Foldot({
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
               <Settings2 />
             </Btn>
+            {canAlign && panel !== 'properties' && (
+              <Btn label="Alignment tools" run={openAlignment}>
+                <AlignHorizontalJustifyStart />
+              </Btn>
+            )}
             {jumpLabel && wireSource && (
               <Btn label={jumpLabel} run={jumpChoice}>
                 <Cable />
@@ -8348,6 +8494,11 @@ export function Foldot({
                     <Action disabled={locked} run={duplicate} hint="Ctrl D">
                       Duplicate
                     </Action>
+                    {canAlign && (
+                      <Action run={openAlignment} hint="Alt Shift V">
+                        Alignment tools
+                      </Action>
+                    )}
                     {canRepeatCopies && (
                       <Action run={openRepeat} hint="Alt Shift M">
                         Repeat copies

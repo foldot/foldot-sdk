@@ -66,6 +66,27 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Align to a key object
+
+On this development branch, build the SDK and run `node examples/align-key.mjs --aligned > handoff.foldot`. Omit `--aligned` for the original diagram. [See the example](examples/align-key.mjs).
+
+```ts
+import { planAlignment, type Board } from '@foldot/react'
+
+function alignReview(board: Board) {
+  const plan = planAlignment(board, ['a', 'b', 'c'], {
+    reference: { keyId: 'b' },
+    vertical: 'middle'
+  })
+  if (!plan.ok) throw Error(plan.reason)
+  return { moves: plan.moves, confirm: plan.apply }
+}
+```
+
+Use `horizontal` for `left`, `center` or `right` and `vertical` for `top`, `middle` or `bottom`. Pass both to align both axes in one undo step. The default reference is the selection bounds, or the parent for a single unit. A key object must be in the selection. Use `reference: 'parent'` to move all selected units by the same delta.
+
+Pass complete groups in one free layout. The plan uses projected bounds and returns the local translations as `{ id, dx, dy }`. Review the moves, call `confirm()` and check the result. Recompute after any board revision. The existing `alignSelection` helper remains available for callers working with independent boxes.
+
 ## Arrange labels
 
 On this development branch, build the SDK and run `node examples/museum-arrivals.mjs --arranged > museum.foldot`. Omit `--arranged` to see the original crossing. [See the example](examples/museum-arrivals.mjs).

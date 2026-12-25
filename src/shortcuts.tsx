@@ -56,6 +56,13 @@ const groups: Record<string, readonly Entry[]> = {
     ['Nudge ten units', 'Shift ←↑↓→'],
   ],
   Arrange: [
+    ['Alignment tools', 'Alt Shift V'],
+    ['Align left', 'Alt A'],
+    ['Align horizontal centers', 'Alt H'],
+    ['Align right', 'Alt D'],
+    ['Align top', 'Alt W'],
+    ['Align vertical centers', 'Alt V'],
+    ['Align bottom', 'Alt S'],
     ['Group', 'Ctrl G'],
     ['Ungroup', 'Ctrl Shift G'],
     ['Lock or unlock', 'Ctrl Shift L'],

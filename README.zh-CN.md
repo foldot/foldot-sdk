@@ -41,6 +41,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 对齐到基准对象
+
+在本开发分支构建 SDK，运行 `node examples/align-key.mjs --zh --aligned > handoff.foldot`。去掉 `--aligned` 可得到对齐前的画板。[查看示例](examples/align-key.mjs)
+
+调用 `planAlignment(board, ['a', 'b', 'c'], { reference: { keyId: 'b' }, vertical: 'middle' })`，以选区内的 b 为基准垂直居中。水平可选 `left`、`center`、`right`，垂直可选 `top`、`middle`、`bottom`。同时传入两轴时一次撤销即可恢复。
+
+默认参考选区边界。单个对象默认参考父画框，多个对象指定 `reference: 'parent'` 后会整体平移。对象应在同一个自由布局中，编组需要完整选中。计划按投影后的可见边界计算，把每个图层的位移保存在 `moves`。检查 `ok` 后调用 `apply()`，再检查提交结果。画板有新修改时重新规划。原有 `alignSelection` 接口保留。
+
 ## 整理连线标签
 
 构建本开发分支后运行 `node examples/museum-arrivals.mjs --zh --arranged > museum.foldot`。去掉 `--arranged` 即可对比整理前的交叉点。[查看示例](examples/museum-arrivals.mjs)
