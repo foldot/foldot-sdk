@@ -54,6 +54,7 @@ import {
   type WorkspaceColor,
   type InterfaceTheme,
 } from './theme';
+import { StyleReview } from './style-review';
 import { DesignReview } from './design-review';
 import {
   appearanceOverrides,
@@ -2557,6 +2558,13 @@ export function Foldot({
       },
     }));
   }
+  const [styleFrame, setStyleFrame] = useState<string>();
+  function compareStyles() {
+    if (!designRoot || ed || play || drag.current) return;
+    context(undefined);
+    if (panel !== 'properties') panelTo('');
+    setStyleFrame(designRoot);
+  }
   function reviewLayers() {
     if (!designRoot) return;
     panelTo('');
@@ -4692,6 +4700,11 @@ export function Foldot({
       if (!play && !drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyN' && activeWire) {
         e.preventDefault();
         if (!e.repeat) openInsertStep();
+        return;
+      }
+      if (!menu && !play && !ed && !drag.current && mod && e.altKey && !e.shiftKey && e.code === 'KeyL' && designRoot) {
+        e.preventDefault();
+        if (!e.repeat) compareStyles();
         return;
       }
       if (!play && !drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyL' && designRoot) {
@@ -7392,6 +7405,7 @@ export function Foldot({
                     : []),
                 ]
               : []),
+            { label: 'Compare screen styles', hint: 'Ctrl Alt L', disabled: !designRoot, run: compareStyles },
             { label: 'Review design layers', hint: 'Alt Shift L', disabled: !designRoot, run: reviewLayers },
             { label: reviewLabel, hint: 'Shift F', disabled: !storyFrame, run: reviewFromNotes },
             { label: sourceLabel, disabled: !storyFrame, run: selectSourceNotes },
@@ -7512,6 +7526,18 @@ export function Foldot({
           }}
         />
       )}
+      {styleFrame && (
+        <StyleReview
+          board={board}
+          frameId={styleFrame}
+          done={(count) => {
+            flushSync(() => setStyleFrame(undefined));
+            const trigger = root.current?.querySelector<HTMLButtonElement>('.pr-inspector button[title^="Compare screen styles"]');
+            (trigger ?? root.current)?.focus({ preventScroll: true });
+            if (count) tell(count === 1 ? 'Updated 1 linked layer.' : 'Updated ' + count + ' linked layers.');
+          }}
+        />
+      )}
       {reviewFrame && (
         <DesignReview
           board={board}
@@ -7558,6 +7584,7 @@ export function Foldot({
           previewFlow={flowStart ? previewFlow : undefined}
           reviewLabel={reviewLabel}
           sourceLabel={sourceLabel}
+          compareStyles={designRoot ? compareStyles : undefined}
           reviewLayers={designRoot ? reviewLayers : undefined}
           reviewStory={storyFrame ? reviewFromNotes : undefined}
           selectSources={selectSourceNotes}
@@ -9180,6 +9207,11 @@ export function Foldot({
                     {canDesign && (
                       <Action run={openDesign} hint="Shift H">
                         Use frame design
+                      </Action>
+                    )}
+                    {designRoot && (
+                      <Action run={compareStyles} hint="Ctrl Alt L">
+                        Compare screen styles
                       </Action>
                     )}
                     {designRoot && (

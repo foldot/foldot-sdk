@@ -279,6 +279,12 @@ export function Editors() {
 
 [代码示例](README.md#link-screen-appearance) · [下载画板](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot)
 
+## 跨屏对比样式
+
+在本开发分支使用 `reviewScreenStyles(board, frameId)`，传入顶层原稿或关联屏幕的 ID。`changes` 列出各屏的本地样式、当前值与恢复后的值，包含其他页面的关联屏幕。隐藏图层会跳过，锁定项带有 `blocked` 原因。
+
+用 `review.preview(screenId, ids)` 对比该屏前后图层，确认后调用 `review.apply(ids)`。只传入勾选的变更 ID。返回值是修改的图层数量，整批一次撤销。画板变化、条目无效或包含锁定项时整批拒绝，需重新读取并确认。文字、便签配色、排版和跳转保留。
+
 ## 跟随屏幕布局
 
 在 main 版为 `ScreenDesign` 同时设置 `linked: true` 和 `followLayout: true`。生成后，画框保留自己在画布上的位置，宽高跟随样板。已有图层按字段跟随相对位置、宽高和旋转。自定义路径的顶点和尺寸保留本地值。样板的自动布局会先算出实际排版，再同步到屏幕。图层结构变动不会重建已有屏幕。

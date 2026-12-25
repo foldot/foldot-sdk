@@ -141,6 +141,7 @@ const groups: Record<string, readonly Entry[]> = {
   Playback: [
     ['Prototype from flow', 'Alt Shift P'],
     ['Use frame design', 'Shift H'],
+    ['Compare screen styles', 'Ctrl Alt L'],
     ['Review design layers', 'Alt Shift L'],
     ['Update from notes', 'Shift F'],
     ['Update from flow', 'Shift F'],

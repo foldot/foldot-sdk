@@ -1,3 +1,4 @@
+import { reviewScreenStyles } from '../src/screen-styles';
 import { reviewDesignLayers } from '../src/design-changes';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -946,4 +947,140 @@ test('concurrent field reset merges with a remote design edit and a different lo
   assert.equal(find(title.id).size, 24);
   board.destroy();
   peer.destroy();
+});
+
+test('screen style review compares across the design and commits only checked overrides in one undo', () => {
+  const { board, frames, frame, title, button, layer, find } = linkedSample(true);
+  const a = layer(0, title).id,
+    b = layer(1, title).id,
+    c = layer(2, button).id;
+  board.update(a, { size: 21, opacity: 0.8, text: 'Local text', x: 85 });
+  board.update(b, { size: 24, ink: '#613456' });
+  board.update(c, { radius: 8 });
+  const before = board.graph();
+  const plan = reviewScreenStyles(board, frames[1].id);
+  assert.deepEqual(plan.changes, reviewScreenStyles(board, frame.id).changes);
+  assert.equal(plan.changes.length, 5);
+  const chosen = plan.changes.filter((r) => r.field === 'size' || r.field === 'opacity').map((r) => r.id);
+  const preview = plan.preview(frames[0].id, chosen);
+  assert.equal(preview.before.find((s) => s.id === a)!.size, 21);
+  assert.equal(preview.after.find((s) => s.id === a)!.size, 32);
+  assert.equal(preview.after.find((s) => s.id === a)!.opacity, undefined);
+  assert.equal(
+    preview.after.some((s) => s.id === b),
+    false,
+  );
+  assert.deepEqual(board.graph(), before);
+  assert.equal(plan.apply([]), 0);
+  assert.equal(plan.apply([...chosen, ...chosen]), 2);
+  assert.equal(find(a).text, 'Local text');
+  assert.equal(find(a).x, 85);
+  assert.equal(find(a).size, 32);
+  assert.equal(find(a).opacity, undefined);
+  assert.equal(find(b).size, 32);
+  assert.equal(find(b).ink, '#613456');
+  assert.equal(find(c).radius, 8);
+  const after = board.graph();
+  assert.deepEqual(before.relations, after.relations);
+  assert.throws(() => plan.apply(chosen), /changed/);
+  assert.deepEqual(new Board(after).graph(), after);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.deepEqual(board.graph(), after);
+  board.update(title.id, { size: 34 });
+  assert.equal(find(a).size, 34);
+  assert.equal(find(b).size, 34);
+  board.destroy();
+});
+
+test('style review rejects blocked and forged rows atomically, hides hidden copies and preserves generated colors', () => {
+  const { board, frames, frame, title, band, count, layer, find } = linkedSample();
+  const a = layer(0, title).id,
+    b = layer(1, title).id,
+    c = layer(2, title).id;
+  board.update(a, { size: 26 });
+  board.update(b, { size: 20 });
+  board.update(c, { size: 16 });
+  board.update(frames[1].id, { locked: true });
+  board.update(frames[2].id, { hidden: true });
+  const before = board.graph();
+  const plan = reviewScreenStyles(board, frame.id);
+  assert.equal(plan.screens.length, 2);
+  assert.equal(plan.changes.length, 2);
+  assert.deepEqual(
+    plan.changes.map((c) => c.field),
+    ['size', 'size'],
+  );
+  const blocked = plan.changes.find((r) => r.layer === b)!;
+  const open = plan.changes.find((r) => r.layer === a)!;
+  assert.equal(blocked.blocked, 'Locked');
+  for (const invalid of [
+    blocked.id,
+    c + ':size',
+    a + ':text',
+    layer(0, band).id + ':fill',
+    layer(0, count).id + ':ink',
+  ]) {
+    assert.throws(() => plan.apply([open.id, invalid]), /available/);
+  }
+  assert.throws(() => plan.preview(frame.id, []), /linked screen/);
+  assert.throws(() => reviewScreenStyles(board, frames[2].id));
+  assert.deepEqual(board.graph(), before);
+  assert.equal(plan.apply([open.id]), 1);
+  assert.equal(find(b).size, 20);
+  assert.equal(find(c).size, 16);
+  board.destroy();
+});
+
+test('style review resolves named paint in each screen and resets nested copies without changing other fields', () => {
+  const { board, frames, frame, title, sun, layer, find } = linkedSample();
+  board.saveColor('Text', '#152e35', [title.id], 'headline');
+  const mode = board.createColorMode('Gold', [frames[1].id]);
+  board.setModeColor(mode, 'headline', '#DE9821');
+  const a = layer(0, title).id,
+    b = layer(1, title).id;
+  board.update(a, { ink: '#555555' });
+  board.update(b, { ink: '#555555' });
+  const nested = board.get().shapes.find((s) => s.instanceOf === sun.id)!;
+  board.update(nested.id, { opacity: 0.4 });
+  const plan = reviewScreenStyles(board, frame.id);
+  assert.equal(plan.changes.length, 3);
+  assert.equal(plan.changes.find((c) => c.layer === b)!.design, '#DE9821');
+  const ids = plan.changes.map((c) => c.id);
+  assert.equal(plan.preview(frames[1].id, ids).after.find((s) => s.id === b)!.ink, '#DE9821');
+  assert.equal(plan.apply(ids), 3);
+  assert.equal(find(b).ink, '#DE9821');
+  assert.equal(find(a).ink, '#152e35');
+  assert.equal(find(nested.id).opacity, undefined);
+  assert.deepEqual(reviewScreenStyles(board, frame.id).changes, []);
+  board.destroy();
+});
+
+test('a peer edit invalidates the style plan and a refreshed reset merges with a separate local field', () => {
+  const { board, frames, title, layer, find } = linkedSample();
+  const a = layer(0, title).id,
+    b = layer(1, title).id;
+  board.update(a, { size: 25 });
+  board.update(b, { size: 21 });
+  const peer = new Board(board.snapshot());
+  const stale = reviewScreenStyles(board, frames[0].id);
+  peer.update(b, { locked: true });
+  peer.update(title.id, { size: 36 });
+  board.merge(peer.snapshot());
+  assert.throws(() => stale.apply(stale.changes.map((c) => c.id)), /changed/);
+  const current = reviewScreenStyles(board, frames[0].id);
+  peer.update(a, { opacity: 0.7 });
+  assert.equal(current.apply(current.changes.filter((c) => !c.blocked).map((c) => c.id)), 1);
+  board.merge(peer.snapshot());
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  assert.equal(find(a).size, 36);
+  assert.equal(find(a).opacity, 0.7);
+  assert.equal(find(b).size, 21);
+  board.undo();
+  assert.equal(find(a).size, 25);
+  assert.equal(find(a).opacity, 0.7);
+  peer.destroy();
+  board.destroy();
 });

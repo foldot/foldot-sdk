@@ -12,7 +12,6 @@ import { Colors, ColorModes } from './colors';
 import { constraints, type Constraint } from './contract';
 import {
   ancestors,
-  frameColorMode,
   firstSheet,
   overlayPositions,
   usesDestination,
@@ -38,23 +37,13 @@ import {
   appearanceLabels,
   appearanceOverrides,
   appearanceResetLabel,
-  type AppearanceField,
   designLayers,
   screenOverrides,
   editScreenAppearance,
   editScreenLayout,
   layoutOverrides,
 } from './screen-design';
-function appearanceValue(item: Shape, field: AppearanceField) {
-  const value = item[field];
-  if (field === 'opacity') return +(100 * (item.opacity ?? 1)).toFixed(2) + '%';
-  if (field === 'bold' || field === 'fitText' || field === 'outline') return value ? 'On' : 'Off';
-  if (typeof value === 'object')
-    return (value.type === 'radial' ? 'Radial' : value.angle + '°') + ' ' + value.color;
-  if (value === undefined) return 'Default';
-  if (field === 'letterSpacing' || field === 'lineHeight') return +(Number(value) * 100).toFixed(2) + '%';
-  return String(value);
-}
+import { appearanceValue, designValue } from './screen-styles';
 
 export type Extension = {
   picture?: (item: Shape) => Shape[];
@@ -114,6 +103,7 @@ export function Inspector({
   reviewLabel,
   sourceLabel,
   reviewLayers,
+  compareStyles,
   reviewStory,
   selectSources,
   linkCopy,
@@ -136,6 +126,7 @@ export function Inspector({
   reviewLabel: string;
   sourceLabel: string;
   reviewLayers?: () => void;
+  compareStyles?: () => void;
   reviewStory?: () => void;
   selectSources: () => void;
   linkCopy: (id: string) => void;
@@ -279,18 +270,6 @@ export function Inspector({
   const source = s.instanceOf ? index.get(s.instanceOf) : undefined;
   const appearance =
     linked && !s.hidden && !ancestors(s, index).some((a) => a.hidden) ? appearanceOverrides(s) : [];
-  const targetValue = (source: Shape, field: AppearanceField) => {
-    if (source.style && data.colorModes?.length && field === (s.kind === 'text' ? 'ink' : 'fill')) {
-      const mode = frameColorMode(s, index);
-      const values = data.colorModes.find((m) => m.id === mode)?.values;
-      const fill =
-        values && Object.hasOwn(values, source.style)
-          ? values[source.style]
-          : data.styles?.find((style) => style.id === source.style)?.fill;
-      if (fill) return fill;
-    }
-    return appearanceValue(source, field);
-  };
   const alternatives = s.instanceOf
     ? componentLibrary(board).filter(
         (item) =>
@@ -338,7 +317,10 @@ export function Inspector({
             <div className="pr-appearance-fields" role="group" aria-label="Local appearance changes">
               <small>Local styles → Design</small>
               {appearance.map((field, i) => {
-                const values = appearanceValue(s, field) + ' → ' + targetValue(source, field);
+                const values =
+                  appearanceValue(field, s[field]) +
+                  ' → ' +
+                  appearanceValue(field, designValue(data, index, s, source, field));
                 return (
                   <button
                     key={field}
@@ -448,6 +430,13 @@ export function Inspector({
               </option>
             ))}
           </select>
+        </div>
+      )}
+      {compareStyles && (
+        <div className="pr-story-actions">
+          <button title="Compare screen styles · Ctrl Alt L" onClick={compareStyles}>
+            Compare screen styles
+          </button>
         </div>
       )}
       {reviewLayers && (

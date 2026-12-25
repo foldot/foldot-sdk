@@ -1676,6 +1676,27 @@ Changing the original font size updates the first screen. The second keeps 26 un
 
 [Linked board](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot) · [Generator](examples/ridge-club.mjs) · [Workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#link-screen-appearance)
 
+### Compare screen styles
+
+On this development branch, `reviewScreenStyles` lists local style overrides across the visible screens linked to one design, including screens on other pages. Pass the top-level design frame ID or a linked screen ID. Review the current and target values, then pass only approved row IDs to `apply`.
+
+~~~tsx
+import { reviewScreenStyles, type Board } from '@foldot/react'
+
+export function compareHeadlines(board: Board, frameId: string) {
+  const review = reviewScreenStyles(board, frameId)
+  const rows = review.changes.filter(row => row.field === 'size' && !row.blocked)
+  const ids = rows.map(row => row.id)
+  return {
+    rows,
+    preview: (screen: string) => review.preview(screen, ids),
+    reset: () => review.apply(ids),
+  }
+}
+~~~
+
+`preview` returns the screen’s current and proposed layers in document coordinates. `apply` returns the number of changed layers and creates one undo step for the batch. Hidden layers are omitted. Locked layers appear with a reason. Invalid or blocked row IDs reject the entire batch. If the board changes, rebuild the review and ask the editor to confirm again. Content, note colors, layout and navigation stay local. Named paints follow the receiving screen’s color mode.
+
 ### Follow screen layout
 
 On main, set both `linked` and `followLayout` when generating screens. Position, dimensions and rotation follow the original layers across pages. Screen frames keep their own canvas coordinates. Their width and height follow the original. Each changed field becomes local until reset.

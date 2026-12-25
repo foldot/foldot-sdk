@@ -16,7 +16,7 @@ function overlay({ outline, regions, x, y, placed }: Highlight) {
   </g>`;
 }
 
-function Preview({
+export function ScreenPreview({
   label,
   items,
   screen,
@@ -148,8 +148,8 @@ function Decisions({
         </div>
         <div className="pr-structure-columns">
           <div ref={pair} className="pr-structure-pair">
-            <Preview label="Before" items={view.before} screen={current} />
-            <Preview label="After" items={view.after} screen={current} highlight={highlight} />
+            <ScreenPreview label="Before" items={view.before} screen={current} />
+            <ScreenPreview label="After" items={view.after} screen={current} highlight={highlight} />
           </div>
           <div>
             <h3>Layers on {current.text || 'this screen'}</h3>

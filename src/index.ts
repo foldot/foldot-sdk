@@ -123,6 +123,7 @@ export {
   type ScreenDesign,
 } from './screen-design';
 
+export { reviewScreenStyles, type ScreenStyleChange } from './screen-styles';
 export { reviewDesignLayers, type DesignChange } from './design-changes';
 
 export { layerOverlap, type DesignOverlap } from './design-overlap';
