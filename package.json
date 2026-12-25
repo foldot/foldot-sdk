@@ -1,6 +1,6 @@
 {
   "name": "@foldot/react",
-  "version": "0.1.0-alpha.80",
+  "version": "0.1.0",
   "type": "module",
   "license": "MIT",
   "sideEffects": ["**/*.css"],

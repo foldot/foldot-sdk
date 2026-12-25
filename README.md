@@ -1,18 +1,18 @@
-# <img src="https://raw.githubusercontent.com/foldot/foldot-sdk/main/examples/foldot.svg" width="40" height="40" alt=""> Foldot SDK
+# <img src="https://raw.githubusercontent.com/foldot/foldot-sdk/v0.1.0/examples/foldot.svg" width="40" height="40" alt=""> Foldot SDK
 
 **Unfold your ideas.** The open-source canvas you can build on.
 
 For an earlier clone, update the remote. `git remote set-url origin https://github.com/foldot/foldot-sdk.git`
 
-[简体中文](https://github.com/foldot/foldot-sdk/blob/main/README.zh-CN.md) · [Canvas](https://github.com/foldot/foldot) · [Roadmap and licensing](https://github.com/foldot/foldot/blob/main/docs/roadmap.md) · MIT · Alpha
+[简体中文](https://github.com/foldot/foldot-sdk/blob/v0.1.0/README.zh-CN.md) · [Canvas](https://github.com/foldot/foldot) · [Roadmap and licensing](https://github.com/foldot/foldot/blob/v0.1.0/docs/roadmap.md) · MIT · 0.1.0
 
 Embed an infinite canvas in a React application. Use local documents, bring your own persistence, or connect to a [Foldot server](https://github.com/foldot/foldot-server).
 
-Download `foldot-react-0.1.0-alpha.80.tgz` from the [Foldot SDK prerelease](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0-alpha.80). Run `npm install ./foldot-react-0.1.0-alpha.80.tgz` in your React 18.3.1 or 19 app. Use a bundler that handles CSS imports.
+Download `foldot-react-0.1.0.tgz` from the [Foldot SDK 0.1.0 release](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0). Run `npm install ./foldot-react-0.1.0.tgz` in your React 18.3.1 or 19 app. Use a bundler that handles CSS imports.
 
-[Typed widget example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx) · [Host controls](#host-controls) · [Document model](#document-contract) · [Collaboration](#live-guest-cursors) · [Playback](#standalone-prototype-playback)
+[Typed widget example](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/extension.tsx) · [Host controls](#host-controls) · [Document model](#document-contract) · [Collaboration](#live-guest-cursors) · [Playback](#standalone-prototype-playback)
 
-**Alpha.** The TypeScript source works with modern bundlers. To build a JavaScript package with declarations, run the following in a checkout with Node 22.18+.
+**Build from source.** The TypeScript source works with modern bundlers. To build a JavaScript package with declarations, run the following in a checkout with Node 22.18+.
 
 ~~~sh
 npm ci
@@ -36,11 +36,11 @@ export default function App() {
 
 ## Try the release planner
 
-Download the standalone HTML from [the SDK example release](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0-alpha.80) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
+Download the standalone HTML from [the SDK example release](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.
 
-![Release planner built with the React SDK](https://raw.githubusercontent.com/foldot/foldot-sdk/main/docs/workspace.png)
+![Release planner built with the React SDK](https://raw.githubusercontent.com/foldot/foldot-sdk/v0.1.0/docs/workspace.png)
 
-Build it from this repository with `npm ci` and `npm run demo`. Open demo/index.html. See [workspace.tsx](https://github.com/foldot/foldot-sdk/blob/main/examples/workspace.tsx) and [workspace.css](https://github.com/foldot/foldot-sdk/blob/main/examples/workspace.css) for the complete host.
+Build it from this repository with `npm ci` and `npm run demo`. Open demo/index.html. See [workspace.tsx](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/workspace.tsx) and [workspace.css](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/workspace.css) for the complete host.
 
 ## Bring a document
 
@@ -68,7 +68,7 @@ The editor includes tools, selection, history, layout, presentation and export. 
 
 ## Bulk create
 
-On this development branch, build the SDK and run `node examples/bulk-create.mjs --text` to get the four input lines. Use `--flow` to print the editable graph or `--screens` for the linked prototype. [Read the example](examples/bulk-create.mjs).
+In 0.1.0, build the SDK and run `node examples/bulk-create.mjs --text` to get the four input lines. Use `--flow` to print the editable graph or `--screens` for the linked prototype. [Read the example](examples/bulk-create.mjs).
 
 ```ts
 import { planBulkCreate, type Board, type BulkCreateOptions } from '@foldot/react'
@@ -96,7 +96,7 @@ Use `grid`, `row` or `column` for independent cards. Use `chain`, `branch`, `mer
 
 ## Turn a sticky note into a decision
 
-On this development branch, build the SDK and run `node examples/gallery-check.mjs --decision > gallery.foldot`. Omit `--decision` for the original notes. [See the example](examples/gallery-check.mjs).
+In 0.1.0, build the SDK and run `node examples/gallery-check.mjs --decision > gallery.foldot`. Omit `--decision` for the original notes. [See the example](examples/gallery-check.mjs).
 
 ```ts
 import { changeShapes, type Board, type StepKind } from '@foldot/react'
@@ -112,7 +112,7 @@ Call `convert(board, ['check'], 'diamond')` on the original notes and pass `'not
 
 ## Rename layers
 
-On this development branch, build the SDK and run `node examples/harbor-signals.mjs --named > harbor.foldot`. Omit `--named` to start with six unnamed dots. [See the complete example](examples/harbor-signals.mjs).
+In 0.1.0, build the SDK and run `node examples/harbor-signals.mjs --named > harbor.foldot`. Omit `--named` to start with six unnamed dots. [See the complete example](examples/harbor-signals.mjs).
 
 ```ts
 import { planLayerNames, type Board, type LayerNameOptions } from '@foldot/react'
@@ -133,7 +133,7 @@ Choose `rows`, `columns`, `layers` (front to back) or `selection` order. The opt
 
 ## Match size
 
-On this development branch, build the SDK and run `node examples/match-size.mjs --matched > print.foldot`. Omit `--matched` to open the original cards. [View the example](examples/match-size.mjs).
+In 0.1.0, build the SDK and run `node examples/match-size.mjs --matched > print.foldot`. Omit `--matched` to open the original cards. [View the example](examples/match-size.mjs).
 
 ```ts
 import { planMatchSize, type Board } from '@foldot/react'
@@ -162,7 +162,7 @@ Omit `keepGaps` to detect rows, columns and regular grids. Set it to false to ke
 
 ## Align to a key object
 
-On this development branch, build the SDK and run `node examples/align-key.mjs --aligned > handoff.foldot`. Omit `--aligned` for the original diagram. [See the example](examples/align-key.mjs).
+In 0.1.0, build the SDK and run `node examples/align-key.mjs --aligned > handoff.foldot`. Omit `--aligned` for the original diagram. [See the example](examples/align-key.mjs).
 
 ```ts
 import { planAlignment, type Board } from '@foldot/react'
@@ -183,7 +183,7 @@ Pass complete groups in one free layout. The plan uses projected bounds and retu
 
 ## Arrange labels
 
-On this development branch, build the SDK and run `node examples/museum-arrivals.mjs --arranged > museum.foldot`. Omit `--arranged` to see the original crossing. [See the example](examples/museum-arrivals.mjs).
+In 0.1.0, build the SDK and run `node examples/museum-arrivals.mjs --arranged > museum.foldot`. Omit `--arranged` to see the original crossing. [See the example](examples/museum-arrivals.mjs).
 
 ```ts
 import { planConnectorLabels, type Board } from '@foldot/react'
@@ -207,7 +207,7 @@ Call `apply()` on confirmation and check `ok`. If the board changed, create a fr
 
 ## Named branches
 
-On this development branch, run `node examples/named-branches.mjs --linked > decision.foldot` after building. Omit `--linked` to start from the single diamond. [Open the example](examples/named-branches.mjs)
+In 0.1.0, run `node examples/named-branches.mjs --linked > decision.foldot` after building. Omit `--linked` to start from the single diamond. [Open the example](examples/named-branches.mjs)
 
 ```ts
 import { connectShapes, shape, type Board } from '@foldot/react'
@@ -229,11 +229,11 @@ Rules also receive the proposed caption when invoked for sequences, choice links
 
 ## Choose next shape
 
-On this development branch the React editor accepts **Ctrl/⌘ + Shift + Enter** while typing in a diagram shape or note. Pick a direction with **Shift + an arrow** and press **O** for an ellipse. **Ctrl/⌘ + Enter** keeps the direction while the latest card is active. **Esc** in the picker restores the previous view. Existing connection rules still check the new wire when the user confirms a shape. Direction and preview zoom are local to the editor. The document format and host props are unchanged.
+In 0.1.0, the React editor accepts **Ctrl/⌘ + Shift + Enter** while typing in a diagram shape or note. Pick a direction with **Shift + an arrow** and press **O** for an ellipse. **Ctrl/⌘ + Enter** keeps the direction while the latest card is active. **Esc** in the picker restores the previous view. Existing connection rules still check the new wire when the user confirms a shape. Direction and preview zoom are local to the editor. The document format and host props are unchanged.
 
 ## Repeat copies
 
-On this development branch, build the SDK and run [the label sheet example](examples/label-sheet.mjs). Run `node examples/label-sheet.mjs --sheet > sheet.foldot` for six independent groups or omit `--sheet` for the original.
+In 0.1.0, build the SDK and run [the label sheet example](examples/label-sheet.mjs). Run `node examples/label-sheet.mjs --sheet > sheet.foldot` for six independent groups or omit `--sheet` for the original.
 
 ```ts
 import { planCopies, type Board, type RepeatOptions } from '@foldot/react'
@@ -252,7 +252,7 @@ Pass every selected layer ID, including all members of a group. On success, use 
 
 ## Trace a prototype button
 
-On this development branch, `planFlowPrototype` and `prototypeFromNotes` record which diagram wire generated an action. `button.sourceWire` contains its shape ID. The graph stores this as a relation from the button to a wire on the same page. Copies remap the relation when both sides travel together. Presentation and live review omit it.
+In 0.1.0, `planFlowPrototype` and `prototypeFromNotes` record which diagram wire generated an action. `button.sourceWire` contains its shape ID. The graph stores this as a relation from the button to a wire on the same page. Copies remap the relation when both sides travel together. Presentation and live review omit it.
 
 ~~~ts
 import { reviewPrototype, type Board } from '@foldot/react'
@@ -322,7 +322,7 @@ Call `planFlowPrototype` with the start ID after connecting. Only reachable step
 
 ## Connect in order
 
-On this development branch, run `npm run build` then `node examples/connect-in-order.mjs > sequence.foldot`. Add `--connected` to generate the [linked example](examples/connect-in-order.mjs). Both files use the existing board format.
+In 0.1.0, run `npm run build` then `node examples/connect-in-order.mjs > sequence.foldot`. Add `--connected` to generate the [linked example](examples/connect-in-order.mjs). Both files use the existing board format.
 
 ~~~ts
 import { planSequence, type Board, type ConnectionRule } from '@foldot/react'
@@ -343,7 +343,7 @@ The connection rule sees all other proposed and existing page wires at apply tim
 
 ## Workspace color
 
-On this development branch, the editor chooses a light or dark workspace from visible top-level labels and strokes on the active page. Empty pages and ties follow the interface. The board’s own paper takes precedence. The control is in **Zoom and navigation**, with **Alt/Option + Shift + W** for keyboard access.
+In 0.1.0, the editor chooses a light or dark workspace from visible top-level labels and strokes on the active page. Empty pages and ties follow the interface. The board’s own paper takes precedence. The control is in **Zoom and navigation**, with **Alt/Option + Shift + W** for keyboard access.
 
 ~~~tsx
 import { useState } from 'react'
@@ -373,7 +373,7 @@ export function Review({ data }: { data: DocumentData }) {
 
 ## Interface themes on main
 
-Build from main to use this API. Import the usual `@foldot/react/styles.css` once. The editor follows the system by default. Give one instance a fixed preference or share one across a subtree.
+Import the usual `@foldot/react/styles.css` once. The editor follows the system by default. Give one instance a fixed preference or share one across a subtree.
 
 ~~~tsx
 import { Foldot, FoldotTheme } from '@foldot/react'
@@ -391,7 +391,7 @@ export function Editors() {
 
 `Foldot`, `BoardViewer` and `Player` accept `theme="light"`, `"dark"` or `"system"`. A prop overrides the provider. Use `useInterfaceTheme()` inside the provider to read the resolved mode for your own controls. An explicit editor prop also sets the instance's `data-foldot-theme` attribute. Custom UI inside that element can use the scoped `--fd-ui-*` variables. Keep document colors and image data independent of these variables.
 
-The SDK does not save the choice. The host can remember it locally. Explicit paper colors, board history and the exported graph stay unchanged. Existing `--pr-main`, `--pr-ink` and `--pr-line` hooks remain available. The stylesheet includes DM Sans Latin from `@fontsource-variable/dm-sans` 5.3.1 under the SIL Open Font License 1.1. The source and full notice are in [ui-font.css](https://github.com/foldot/foldot-sdk/blob/main/src/ui-font.css). No font request is required.
+The SDK does not save the choice. The host can remember it locally. Explicit paper colors, board history and the exported graph stay unchanged. Existing `--pr-main`, `--pr-ink` and `--pr-line` hooks remain available. The stylesheet includes DM Sans Latin from `@fontsource-variable/dm-sans` 5.3.1 under the SIL Open Font License 1.1. The source and full notice are in [ui-font.css](https://github.com/foldot/foldot-sdk/blob/v0.1.0/src/ui-font.css). No font request is required.
 
 ## Canvas controls
 
@@ -405,7 +405,7 @@ The layout, placement, palette and toolbar positioning adaptations are covered b
 
 ## Extending the editor
 
-[Run this extension](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx) in a TypeScript React host. It inserts a custom metric from More tools, renders it, exposes an inspector action and adds a selection command. The host owns the React implementations. A document carries only a component key, serializable string properties and fallback text. Hosts should treat document values as untrusted.
+[Run this extension](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/extension.tsx) in a TypeScript React host. It inserts a custom metric from More tools, renders it, exposes an inspector action and adds a selection command. The host owns the React implementations. A document carries only a component key, serializable string properties and fallback text. Hosts should treat document values as untrusted.
 
 Use board.query({kind:'button'}) to select records, board.update(id, patch) for a single edit, or board.transaction(draft => { ... }) for an atomic synchronous edit of the shape map. A transaction is one undo step. Use onSelectionChange for selection IDs and renderToolbar for host controls. Command callbacks receive the board, current page, local selection, visible center and insert, select and fit functions.
 
@@ -415,7 +415,7 @@ A widget renderer receives an optional `set` function when it is the only select
 
 See [the workspace example](examples/workspace.tsx) for a task card whose Done button updates both the canvas and the host sidebar.
 
-Use [the tested example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
+Use [the tested example](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/extension.tsx) as a starting point. defineWidget takes an ID, a label, an initial data factory, a runtime parser, a fallback and a React renderer. Add an inspector to expose editing controls. Supply drawLabel for drag placement. Spread the returned components and extensions into their respective editor props. Use create(x, y), read(shape) and update(board, id, patch) outside React.
 
 The parser receives unknown data both during creation and when opening a document. Return a plain object with JSON-compatible values. Each top-level field is encoded as one JSON string in props. New widgets merge separate fields independently. Nested values are atomic. Older binary snapshots may keep atomic props. Choose a stable fallback label at creation for hosts without the renderer and for review links. A renderer or inspector that fails during rendering shows a local fallback. Extensions run with host privileges. Only load trusted implementations.
 
@@ -437,7 +437,7 @@ export const labelAnchor = paths.get(edge.id)
 board.destroy()
 ~~~
 
-A wire with no waypoints can store a `bend` offset in board units, from −10000 to 10000. Positive moves the midpoint down on horizontal routes or right on vertical routes. Set it to zero to center the midpoint or `undefined` to restore automatic routing. The renderer computes ports and control points as nodes move. Straight and elbow routes ignore the offset. Use matching main builds when exchanging files or collaborating with manual bends.
+A wire with no waypoints can store a `bend` offset in board units, from −10000 to 10000. Positive moves the midpoint down on horizontal routes or right on vertical routes. Set it to zero to center the midpoint or `undefined` to restore automatic routing. The renderer computes ports and control points as nodes move. Straight and elbow routes ignore the offset. Use matching 0.1.0 builds when exchanging files or collaborating with manual bends.
 
 ### Wire styling and keyboard access
 
@@ -445,7 +445,7 @@ On main, the **Line style** panel keeps a live sample visible as you scroll. It 
 
 On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dotted`, `short-dash`, `dashed`, `long-dash` or `dash-dot` for `dash`. The `arrowheads` property accepts `none`, `end` (default) or `both`. Use a six-digit hex `stroke` and numeric `weight`. For example, `board.update(edge.id, { dash: 'dash-dot', weight: 3, stroke: '#008575', arrowheads: 'both' })` is one undo step. The stroke pattern applies only to the shaft. Serialized data retains the bend when switching routes.
 
-Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. On main, the question mark opens the offline Help Center and F1 goes directly to shortcuts. Help search runs inside the editor. It sends no search terms or board content to a service. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/main/docs/guide.md#keyboard-menus)
+Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. On main, the question mark opens the offline Help Center and F1 goes directly to shortcuts. Help search runs inside the editor. It sends no search terms or board content to a service. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#keyboard-menus)
 
 ### Select matching connectors
 
@@ -462,7 +462,7 @@ export function selectSameColor(editor: EditorHandle) {
 }
 ~~~
 
-The comparison is independent of page, visibility or locks. The editor filters the requested IDs for its own editable selection. For a direct update, call `styleConnectors(board, ids, {weight: 3.25})`. [Canvas guide](https://github.com/foldot/foldot/blob/main/docs/guide.md#select-matching-connectors)
+The comparison is independent of page, visibility or locks. The editor filters the requested IDs for its own editable selection. For a direct update, call `styleConnectors(board, ids, {weight: 3.25})`. [Canvas guide](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#select-matching-connectors)
 
 ### Edit multiple connectors
 
@@ -490,7 +490,7 @@ export function Diagram() {
 
 Use `editor.selectWires(ids)` to replace the connector selection, or pass an empty list to clear it. `editor.focusSelection()` fits the lines and their attached shapes. Wire selection is separate from the existing shape selection and its callback.
 
-`connectorStyle(wires)` returns shared displayed values for `routing`, `stroke`, `weight`, `dash`, `startTip` and `endTip`. A mixed or empty value is `undefined`. Send only the fields you intend to change. Assigning `undefined` removes an explicit property. Patches also support `autoRoute` and the `arrowheads` preset. A preset clears individual tips unless included in the same patch. Use `styleConnectors(board, ids, 'swapTips')` to exchange the two markers on each wire, preserving its direction. [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#edit-multiple-connectors)
+`connectorStyle(wires)` returns shared displayed values for `routing`, `stroke`, `weight`, `dash`, `startTip` and `endTip`. A mixed or empty value is `undefined`. Send only the fields you intend to change. Assigning `undefined` removes an explicit property. Patches also support `autoRoute` and the `arrowheads` preset. A preset clears individual tips unless included in the same patch. Use `styleConnectors(board, ids, 'swapTips')` to exchange the two markers on each wire, preserving its direction. [Editor controls](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#edit-multiple-connectors)
 
 ### Style each end of a connector
 
@@ -512,7 +512,7 @@ board.destroy()
 
 A missing tip falls back to the corresponding end of the `arrowheads` preset. The default is an open arrow at the destination. Use `none` to hide one marker explicitly. Restore a preset with `board.update(link.id, {startTip: undefined, endTip: undefined, arrowheads: 'both'})`. Changing one property leaves the other available for independent collaboration and undo.
 
-Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
+Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching 0.1.0 builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#style-each-end-of-a-connector)
 
 ### Adjust grid gaps
 
@@ -753,7 +753,7 @@ export function previewApproval(board: Board, edgeId: string, rule?: ConnectionR
 
 Inspect `plan.layout` for `mode`, `frameId`, `slot`, `slots`, `before`, `after` and `requiresExpansion`. The two sizes describe the projected frame in board units. Hug sizing remeasures derived bounds. Fill sizing redistributes available space. The default planner rejects a required fixed resize and returns the proposed layout with its reason. Pass `expandFrame: true` to preview the expanded frame, then ask for confirmation before `plan.apply()`. Only that final call writes the changes. If the result also needs a larger enclosing frame, use the separate ancestor option below.
 
-Run `node examples/studio-lane.mjs` after building the SDK to print a complete [sample board](https://github.com/foldot/foldot/blob/main/examples/studio-lane.foldot). Add `--zh` for the Chinese version.
+Run `node examples/studio-lane.mjs` after building the SDK to print a complete [sample board](https://github.com/foldot/foldot/blob/v0.1.0/examples/studio-lane.foldot). Add `--zh` for the Chinese version.
 
 ### Fit text to shape
 
@@ -817,11 +817,11 @@ When expanding the outer frame would introduce new page-level overlaps, `layout.
 
 The planner compares visible top-level bounding boxes, ignoring existing overlaps, wires and comments. It can reverse growth on either or both axes. It does not search the whole page or check protruding descendants. Add `--neighbor` to the command below to try it.
 
-Build the SDK, then run `node examples/release-stack.mjs` to print the [nested board](https://github.com/foldot/foldot/blob/main/examples/release-stack.foldot). Add `--zh` for Chinese. This uses the current board format and needs no server migration.
+Build the SDK, then run `node examples/release-stack.mjs` to print the [nested board](https://github.com/foldot/foldot/blob/v0.1.0/examples/release-stack.foldot). Add `--zh` for Chinese. This uses the current board format and needs no server migration.
 
 ### Preview a connected shape
 
-On this development branch, the React editor previews the selected shape at a free drop point. Dragging a port between ordinary diagram shapes keeps the source dimensions and paint. Switching between diagrams and notes uses the new tool’s defaults. Hover and keyboard navigation stay local. Confirmation sends one proposal through the host’s existing `connectionRule` and commits the object and wire together. Layout frames may reposition the new child. No host changes or new document fields are required.
+In 0.1.0, the React editor previews the selected shape at a free drop point. Dragging a port between ordinary diagram shapes keeps the source dimensions and paint. Switching between diagrams and notes uses the new tool’s defaults. Hover and keyboard navigation stay local. Confirmation sends one proposal through the host’s existing `connectionRule` and commits the object and wire together. Layout frames may reposition the new child. No host changes or new document fields are required.
 
 ### Quick create on four sides
 
@@ -831,7 +831,7 @@ Previews and the four most recently used shapes live in the editor instance. Cre
 
 ### Keep typing
 
-On main the React editor handles **⌘ Enter** on Mac and **Ctrl Enter** on Windows and Linux. It repeats a selected or edited sticky note without a wire. For an ordinary rectangle, ellipse or polygon, the editor submits the fresh target and its connector to the host's `connectionRule` in one proposal. A rejected connection keeps the text already committed to the source. [Keyboard guide](https://github.com/foldot/foldot/blob/main/docs/guide.md#keep-typing)
+On main the React editor handles **⌘ Enter** on Mac and **Ctrl Enter** on Windows and Linux. It repeats a selected or edited sticky note without a wire. For an ordinary rectangle, ellipse or polygon, the editor submits the fresh target and its connector to the host's `connectionRule` in one proposal. A rejected connection keeps the text already committed to the source. [Keyboard guide](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#keep-typing)
 
 ### Connect to a new shape
 
@@ -851,7 +851,7 @@ if (result.ok) board.undo()
 board.destroy()
 ~~~
 
-The new shape needs an unused ID on the source page. Specify its parent frame and local coordinates when needed. Use a target ID when changing an existing edge with `edgeId`. A successful call returns the wire in `result.edge`. The shape and wire use the existing `foldot.board/1` contract. [Canvas workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#connect-to-a-new-shape)
+The new shape needs an unused ID on the source page. Specify its parent frame and local coordinates when needed. Use a target ID when changing an existing edge with `edgeId`. A successful call returns the wire in `result.edge`. The shape and wire use the existing `foldot.board/1` contract. [Canvas workflow](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#connect-to-a-new-shape)
 
 ### Connect anywhere on a shape
 
@@ -872,7 +872,7 @@ export const result = connectShapes(board, input.id, mixer.id, {
 board.destroy()
 ~~~
 
-Pass board coordinates to `nearestConnectionPoint` and a projected shape, including its current rotation. A host receiving a connection rule should check whether a port is a string or an object before using it. Use `null` to detach a fixed point while keeping the relationship. See [Signal flow](examples/signal-flow.mjs) and the [editing guide](https://github.com/foldot/foldot/blob/main/docs/guide.md#connect-anywhere-on-a-shape). Alpha.80 predates these fields.
+Pass board coordinates to `nearestConnectionPoint` and a projected shape, including its current rotation. A host receiving a connection rule should check whether a port is a string or an object before using it. Use `null` to detach a fixed point while keeping the relationship. See [Signal flow](examples/signal-flow.mjs) and the [editing guide](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#connect-anywhere-on-a-shape). Alpha.80 predates these fields.
 
 ### Connect from a side
 
@@ -915,7 +915,7 @@ board.destroy()
 
 Pass the visible projected scene, including possible obstacles, for a single page. Provide a visibility predicate when your map contains hidden groups. `route.detour` is undefined for the ordinary path, an array of generated corners for a detour, or null when the limited search could not route around a blockage. Use `route.d` for the actual rounded or orthogonal SVG path. Generated corners are transient. Keep only the Boolean preference in the graph.
 
-To restore the previous manual settings, clear `autoRoute` with `undefined`. A host taking control with new waypoints should clear it in the same update. The [Dispatch example](examples/dispatch.mjs) generates a portable graph. [Routing limits](https://github.com/foldot/foldot/blob/main/docs/guide.md#automatic-connector-routing) apply. This requires matching main builds.
+To restore the previous manual settings, clear `autoRoute` with `undefined`. A host taking control with new waypoints should clear it in the same update. The [Dispatch example](examples/dispatch.mjs) generates a portable graph. [Routing limits](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#automatic-connector-routing) apply. This requires matching 0.1.0 builds.
 
 ### Waypoints and labels
 
@@ -941,11 +941,11 @@ export const graph = board.graph()
 board.destroy()
 ~~~
 
-Clear the list with `waypoints: undefined` to resume the existing single-bend route. Pass an existing `edgeId` to `connectShapes` to reverse a wire. Its waypoint order and label percentage are mirrored in the same edit. The routing option applies to new wires only. Waypoints merge as a single list, independently of label text and style. Use matching main builds. Alpha.80 SDK packages do not contain this API. See [Release routes](examples/route-map.mjs).
+Clear the list with `waypoints: undefined` to resume the existing single-bend route. Pass an existing `edgeId` to `connectShapes` to reverse a wire. Its waypoint order and label percentage are mirrored in the same edit. The routing option applies to new wires only. Waypoints merge as a single list, independently of label text and style. Use matching 0.1.0 builds. Alpha.80 SDK packages do not contain this API. See [Release routes](examples/route-map.mjs).
 
 ### Diagram connection rules
 
-On main, pass a synchronous `connectionRule` to Foldot to check the Connect tool, dragging either endpoint, and Reverse connector. The [release planner](https://github.com/foldot/foldot-sdk/blob/main/examples/workspace.tsx) allows dependencies between task cards and rejects cycles. Press L, click Beta rollout, then click User interviews to see the rule in action.
+On main, pass a synchronous `connectionRule` to Foldot to check the Connect tool, dragging either endpoint, and Reverse connector. The [release planner](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/workspace.tsx) allows dependencies between task cards and rejects cycles. Press L, click Beta rollout, then click User interviews to see the rule in action.
 
 ~~~tsx
 import { Board, Foldot, connectShapes, createsCycle, shape, type ConnectionRule } from '@foldot/react'
@@ -967,7 +967,7 @@ These checks guide local diagram edits. They do not run on prototype links, raw 
 
 ### Custom drawing and quick actions
 
-Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an instance onto the canvas. The default tool uses the drag rectangle. Supply a pure `draw.resize(initial, start, end)` to return a custom shape patch in board units. The editor controls identity, placement and one-step history. Escape cancels an in-progress gesture. Ctrl+K or Cmd+K searches enabled commands, tools and extensions. See [the React host example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx). Run `npm run build`, `npx playwright install chromium` and `npm run test:consumer` to test an isolated install of the compiled package.
+Set `draw: { label: 'Draw metric' }` on an extension to enable dragging an instance onto the canvas. The default tool uses the drag rectangle. Supply a pure `draw.resize(initial, start, end)` to return a custom shape patch in board units. The editor controls identity, placement and one-step history. Escape cancels an in-progress gesture. Ctrl+K or Cmd+K searches enabled commands, tools and extensions. See [the React host example](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/extension.tsx). Run `npm run build`, `npx playwright install chromium` and `npm run test:consumer` to test an isolated install of the compiled package.
 
 ## Host controls
 
@@ -987,7 +987,7 @@ export default function Canvas() {
 }
 ~~~
 
-The handle exposes the command context, viewport, setViewport, clientToBoard, boardToClient, setPage, reveal, focusSelection, runCommand, startDrawing and cancel. Pass onViewportChange for an external zoom display. Coordinates use CSS client pixels and board units. reveal selects an object across pages. It returns false for missing or hidden objects. Commands can opt into the object menu with contextMenu. See the [working example](https://github.com/foldot/foldot-sdk/blob/main/examples/extension.tsx). The compiled package is tested in isolated React 18.3 and 19 hosts.
+The handle exposes the command context, viewport, setViewport, clientToBoard, boardToClient, setPage, reveal, focusSelection, runCommand, startDrawing and cancel. Pass onViewportChange for an external zoom display. Coordinates use CSS client pixels and board units. reveal selects an object across pages. It returns false for missing or hidden objects. Commands can opt into the object menu with contextMenu. See the [working example](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/extension.tsx). The compiled package is tested in isolated React 18.3 and 19 hosts.
 
 Use `measureGaps(a, b)` with two axis-aligned board bounds (x, y, width and height). It returns horizontal and vertical segments with x, y, dx and dy in board units. For nested or rotated objects, pass projected shapes through canvasOverviewBounds first. The editor shows these distances while Alt or Option is held over a second object.
 
@@ -1022,7 +1022,7 @@ export const player = <Player scene={projectScene(cut.data.shapes)} initial={cut
 
 `prototypeFlow(shapes, start)` returns the reachable frames and the subset of screens used by keyboard navigation, or undefined for a missing, hidden or nested start. It follows prototype links, including links inside overlays. Diagram wires cannot expand the flow. `presentationDocument` defaults to the whole page for existing callers. Its fourth argument `'flow'` requires a visible starting frame on the requested page. The projection strips flow names and remaps identifiers. Pass the remapped initial ID and flowOnly flag to Player. For a live review, `<BoardViewer initialFlow={frameId} data={document} />` opens at a named starting frame. A starting point does not narrow review access.
 
-Build [Night ferry](https://github.com/foldot/foldot-sdk/blob/main/examples/night-ferry.mjs) with `npm run build` and `node examples/night-ferry.mjs > night-ferry.foldot`. It includes two independent journeys and a gate overlay. Upgrade the editor and server together before sharing named flows.
+Build [Night ferry](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/night-ferry.mjs) with `npm run build` and `node examples/night-ferry.mjs > night-ferry.foldot`. It includes two independent journeys and a gate overlay. Upgrade the editor and server together before sharing named flows.
 
 ### Prototype variables
 
@@ -1134,7 +1134,7 @@ board.update(match.to.id, { x: 138, fill: '#f18538' })
 export const demo = presentationDocument(board.get(), 'first', screen.id, 'flow')
 ~~~
 
-`linkedFrame` prepares a copy of the visible screen and a pair of reversible links. It requires an unlocked trigger without an existing action. Apply its edits once for a single undo step. A standalone presentation uses `layerKeys` keyed by remapped shape IDs to match layers without including their original names. Pass this map to Player along with the projected scene, initial and flowOnly. Full editable boards match on the name field directly. See the [Solstice generator](https://github.com/foldot/foldot-sdk/blob/main/examples/observatory.mjs).
+`linkedFrame` prepares a copy of the visible screen and a pair of reversible links. It requires an unlocked trigger without an existing action. Apply its edits once for a single undo step. A standalone presentation uses `layerKeys` keyed by remapped shape IDs to match layers without including their original names. Pass this map to Player along with the projected scene, initial and flowOnly. Full editable boards match on the name field directly. See the [Solstice generator](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/observatory.mjs).
 
 ### Standalone prototype playback
 
@@ -1152,7 +1152,7 @@ Run `npm run build` then `node examples/weekend-guide.mjs > weekend-guide.foldot
 
 ## Document contract
 
-The SDK owns [foldot.board/1](https://github.com/foldot/foldot-sdk/blob/main/src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
+The SDK owns [foldot.board/1](https://github.com/foldot/foldot-sdk/blob/v0.1.0/src/contract.ts). board.graph() exports entities and directed relations. new Board(graph) imports them. parseBoard accepts legacy version 1 documents too. The in-memory shape view from board.get() is compatible with previous editors. The collaboration binary includes history and should only be exchanged with trusted peers. JSON and standalone HTML contain the current graph without sync history.
 
 Each board owns pages, shapes, groups and style identifiers. Stable IDs are namespaced by resource. Each shape has one page and at most one relation of each other kind (parent, from, to, replyTo, style, group, instanceOf). Frame parents and links must exist within the same page. Instances refer to a non-instance master of the same kind. Assets stay inline. Server and client use the same contract implementation. No additional service is required.
 
@@ -1325,7 +1325,7 @@ export function Workshop() {
 
 Try dropping a file named ideas.notes with one line per note. The editor checks the graph, remaps IDs, offers the page picker for multiple pages and inserts the chosen page in one undo step. Only visible artwork is inserted. A page switch during reading cancels insertion. The native .foldot format stays reserved. Files over 32 MiB are rejected before invoking a reader. Set `maxImportSnapshotBytes` for the resulting shared document limit. Readers must bound their own expansion and validate their input. Throw `FileImportError` only with guidance suitable for display. Other errors show a generic message.
 
-Use `readBoardFile(file, importers)` to read separately without editing. The [widget host](examples/extension.tsx) accepts a .metric file containing JSON such as `{"label":"Backlog","count":18}`. The [Canvas CSV and TSV reader](https://github.com/foldot/foldot/blob/main/src/spreadsheet.ts) returns editable tables.
+Use `readBoardFile(file, importers)` to read separately without editing. The [widget host](examples/extension.tsx) accepts a .metric file containing JSON such as `{"label":"Backlog","count":18}`. The [Canvas CSV and TSV reader](https://github.com/foldot/foldot/blob/v0.1.0/src/spreadsheet.ts) returns editable tables.
 
 ### Clipboard and batch imports
 
@@ -1571,7 +1571,7 @@ board.destroy()
 
 The fourth argument of `reviewPrototype` affects only new screens. `additions` is an independent preview of the new frames and layers. Rebuild a stale plan before applying. By default, each screen gets a snapshot of the visible artwork with independent IDs. Layout positions are resolved, links follow the notes and secondary buttons, widgets, source interactions and component bindings are omitted. Branching needs room above the button. Invalid bindings or a blocked stack throw before editing.
 
-[Generate Ridge Club](examples/ridge-club.mjs) · [Try it in Canvas](https://github.com/foldot/foldot/blob/main/docs/guide.md#use-a-frame-design)
+[Generate Ridge Club](examples/ridge-club.mjs) · [Try it in Canvas](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#use-a-frame-design)
 
 ### Link screen appearance
 
@@ -1607,7 +1607,7 @@ Changing the original font size updates the first screen. The second keeps 26 un
 
 `editScreenAppearance` returns the number of changed layers. Each call that changes a screen is one undo step. Reset removes local style overrides. Detach freezes the displayed styles. Both preserve text, note colors, placement and navigation. Locked or hidden linked layers prevent the batch. Text and image content, new or deleted layers and internal connectors stay independent. Geometry can follow the design with [Follow screen layout](#follow-screen-layout). Use original layers for the title, button and optional bindings. Other existing instances are copied without new links.
 
-[Linked board](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot) · [Generator](examples/ridge-club.mjs) · [Workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#link-screen-appearance)
+[Linked board](https://github.com/foldot/foldot/blob/v0.1.0/examples/ridge-linked.foldot) · [Generator](examples/ridge-club.mjs) · [Workflow](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#link-screen-appearance)
 
 ### Follow screen layout
 
@@ -1638,9 +1638,9 @@ board.destroy()
 
 Call `editScreenLayout(board, screenId, 'link')` on an existing appearance-linked screen to keep differences as local overrides. Use `'freeze'` to retain the current geometry and continue following styles. Use `'reset'` without a target for the entire screen, with `{ layer }` for one layer or with `{ layer, field }` for one coordinate. A changed batch returns the number of layers affected and takes one undo step. Show and unlock affected layers first.
 
-The optional `layoutLink` property stores local values for `x`, `y`, `width`, `height` and `angle` on instances. An empty object follows all eligible fields. A branch button can carry `above`, the number of sibling buttons below it. The original frame’s auto layout is resolved before copying relative coordinates. Custom path vertices and dimensions remain local. Adding, removing and reparenting layers does not rebuild existing screens. Use matching main builds of Canvas, SDK and Server when sharing boards with this field.
+The optional `layoutLink` property stores local values for `x`, `y`, `width`, `height` and `angle` on instances. An empty object follows all eligible fields. A branch button can carry `above`, the number of sibling buttons below it. The original frame’s auto layout is resolved before copying relative coordinates. Custom path vertices and dimensions remain local. Adding, removing and reparenting layers does not rebuild existing screens. Use matching 0.1.0 builds of Canvas, SDK and Server when sharing boards with this field.
 
-[Try the example](https://github.com/foldot/foldot/blob/main/examples/ridge-layout.foldot) · [Server projection](https://github.com/foldot/foldot-server#follow-screen-layout)
+[Try the example](https://github.com/foldot/foldot/blob/v0.1.0/examples/ridge-layout.foldot) · [Server projection](https://github.com/foldot/foldot-server#follow-screen-layout)
 
 ### Review design layers
 
@@ -1663,7 +1663,7 @@ The returned `changes` use review-local IDs. Each row has a screen, kind, label 
 
 The planner compares linked IDs, never layer names. It copies visible original artwork without behavior. It does not import wires, buttons, embeds or existing instances. Layer moves with local placement overrides stay put. Geometry warnings use the [layer footprint](#find-space-for-a-layer) and can include intentional overlaps. Check the preview before applying.
 
-[Download the review sample](https://github.com/foldot/foldot/blob/main/examples/ridge-review.foldot) · [Editor walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#review-design-layers) · [Storage](https://github.com/foldot/foldot-server#review-design-layers)
+[Download the review sample](https://github.com/foldot/foldot/blob/v0.1.0/examples/ridge-review.foldot) · [Editor walkthrough](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#review-design-layers) · [Storage](https://github.com/foldot/foldot-server#review-design-layers)
 
 ### Find space for a layer
 
@@ -1693,7 +1693,7 @@ Pass the same repositioned change IDs in the third argument of `preview` and `ap
 
 For each conflict, `highlights` supplies the candidate outline, the intersection with the first conflicting sibling and the parent origin in board coordinates. Shapes passed to `layerOverlap` must use the same coordinate system. It returns intersection polygons, including holes, or `undefined` for no area in common. Its `approximate` flag indicates a sampled contour or simplified footprint. Curves are sampled. Strokes, image transparency and text glyphs are not checked pixel by pixel. Large or open paths and unsupported artwork can use bounds. Inspect the result before committing.
 
-[Orbits generator](examples/orbits.mjs) · [Try the walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#find-space-for-a-layer)
+[Orbits generator](examples/orbits.mjs) · [Try the walkthrough](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#find-space-for-a-layer)
 
 ### Prototype from flow
 
@@ -1715,7 +1715,7 @@ Build first. Run `node examples/flow-prototype.mjs` to print the sample graph or
 
 The planner follows outgoing direct links and visible connectors from the chosen start, visiting each eligible step once. Branches follow connection order. A cycle does not duplicate its starting step. Multiple captions can lead to one destination. See [parallel choices](#parallel-choices). Only unlocked, visible notes and diagram shapes outside groups on this page are eligible. Their containing frames must also be visible, unlocked and ungrouped. The planner requires at least two reachable sources and checks space for the generated objects. The `excluded` count reports distinct links from reachable sources to ineligible destinations. Hidden connectors are ignored.
 
-The returned preview is separate from the pending edit. Call `apply()` only after review. It rejects a stale board and otherwise writes all screens in one undo step and returns the screen IDs. Pass a `ScreenDesign` as the third argument to use an existing frame. For explicit selections use `prototypeFromNotes`, which also accepts diagram shapes. The existing `sourceNote` relation now points to either kind of source. Use matching SDK, Canvas and Server builds. [Editor example](https://github.com/foldot/foldot/blob/main/docs/guide.md#prototype-from-flow)
+The returned preview is separate from the pending edit. Call `apply()` only after review. It rejects a stale board and otherwise writes all screens in one undo step and returns the screen IDs. Pass a `ScreenDesign` as the third argument to use an existing frame. For explicit selections use `prototypeFromNotes`, which also accepts diagram shapes. The existing `sourceNote` relation now points to either kind of source. Use matching SDK, Canvas and Server builds. [Editor example](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#prototype-from-flow)
 
 ### Parallel choices
 
@@ -1727,7 +1727,7 @@ Run `node examples/flow-prototype.mjs --parallel > press-options.foldot` after b
 
 ### Long prototypes
 
-Build and run `node examples/press-run.mjs` to print the 16-step [sample](https://github.com/foldot/foldot/blob/main/examples/press-run.foldot). Add `--screens` for the generated screens or `--zh` for Chinese. Call `planFlowPrototype(board, 'step-1')` and inspect the preview before applying.
+Build and run `node examples/press-run.mjs` to print the 16-step [sample](https://github.com/foldot/foldot/blob/v0.1.0/examples/press-run.foldot). Add `--screens` for the generated screens or `--zh` for Chinese. Call `planFlowPrototype(board, 'step-1')` and inspect the preview before applying.
 
 The fixed twelve-step cap has been removed. Creation accounts for the complete board, generated screens and copied template layers against `maxBoardShapes` (50,000). Appending a batch wraps additional rows. Catch planning and apply errors in the host, including capacity and stale previews.
 
@@ -1756,7 +1756,7 @@ export function previewAdditions(board: Board, screen: string) {
 
 Show the preview before calling `apply()`. The `containers` array lists distinct outer source frame IDs. The `connected` array on a review contains reachable steps without a screen. Replan with the chosen IDs to add them. An edit by a collaborator invalidates the plan.
 
-For explicit selections, pass the full ID map to `canPrototype(selection, ids)` or `prototypeSource(item, ids)` when steps have parents. Pass the original board shapes to `prototypeFromNotes`. The planner projects the layout before ordering and positioning screens. Stored child coordinates stay local. Hidden, locked and grouped ancestors or generated screens block traversal. Only linked screens are exported with flow scope unless a link leads back into the drawing. Page scope can include the source frames. [Walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#prototype-across-frames)
+For explicit selections, pass the full ID map to `canPrototype(selection, ids)` or `prototypeSource(item, ids)` when steps have parents. Pass the original board shapes to `prototypeFromNotes`. The planner projects the layout before ordering and positioning screens. Stored child coordinates stay local. Hidden, locked and grouped ancestors or generated screens block traversal. Only linked screens are exported with flow scope unless a link leads back into the drawing. Page scope can include the source frames. [Walkthrough](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#prototype-across-frames)
 
 ### Update from notes
 
@@ -1781,7 +1781,7 @@ board.destroy()
 
 Pass source notes or diagram shapes already present in the board to `prototypeFromNotes`. Use `prototypeSources(items, frameId)` to find the screens in the set and read their `sourceNote` IDs. The first screen owns the group. Existing screens keep their IDs and geometry, except when an untouched stack needs more room for buttons. A stale plan throws if the board changed. Build a fresh plan and let the user review it. Each successful update is one undo step.
 
-[Island pass generator](examples/island-pass.mjs) · [Editor workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#update-from-notes) · [Server fields](https://github.com/foldot/foldot-server#update-from-notes)
+[Island pass generator](examples/island-pass.mjs) · [Editor workflow](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#update-from-notes) · [Server fields](https://github.com/foldot/foldot-server#update-from-notes)
 
 ### From workshop notes to an offline prototype
 
@@ -1800,4 +1800,4 @@ const playback = presentationDocument(board.get(), 'first', screens[0].id, 'flow
 export const payload = { graph: toGraph(playback.data), initial: playback.initial, flowOnly: playback.flowOnly, layerKeys: playback.layerKeys }
 ~~~
 
-One undo removes the generated screens. Pass the current page’s shapes and wires in the second argument. With a custom host, provide `onExportHTML` for the whole editable document and `onExportPresentation` for the chosen flow or visible frames. The latter receives a filtered snapshot and a remapped starting frame. See the [standalone player](https://github.com/foldot/foldot/blob/main/src/presentation.tsx). Original image pixels and playback data remain readable in the file. The projection omits off-frame notes, comments, other pages, hidden layers, palette definitions and custom widget properties. Unknown widgets show fallback text.
+One undo removes the generated screens. Pass the current page’s shapes and wires in the second argument. With a custom host, provide `onExportHTML` for the whole editable document and `onExportPresentation` for the chosen flow or visible frames. The latter receives a filtered snapshot and a remapped starting frame. See the [standalone player](https://github.com/foldot/foldot/blob/v0.1.0/src/presentation.tsx). Original image pixels and playback data remain readable in the file. The projection omits off-frame notes, comments, other pages, hidden layers, palette definitions and custom widget properties. Unknown widgets show fallback text.
