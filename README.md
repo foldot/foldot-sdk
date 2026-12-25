@@ -66,6 +66,27 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Rename layers
+
+On this development branch, build the SDK and run `node examples/harbor-signals.mjs --named > harbor.foldot`. Omit `--named` to start with six unnamed dots. [See the complete example](examples/harbor-signals.mjs).
+
+```ts
+import { planLayerNames, type Board, type LayerNameOptions } from '@foldot/react'
+
+function previewNames(board: Board, ids: string[]) {
+  const options: LayerNameOptions = {
+    pattern: 'Signal {nn}', order: 'rows', restartPerParent: true
+  }
+  const plan = planLayerNames(board, ids, options)
+  if (!plan.ok) throw Error(plan.reason)
+  return { rows: plan.rows, motion: plan.motion, duplicates: plan.duplicates, confirm: plan.apply }
+}
+```
+
+Pass the six dot IDs to preview three matches between Morning and Evening. Show the proposed rows and check each pair’s `lost` and `gained` counts. Call `confirm()` after review. If it returns `ok: false`, show the reason and rebuild the preview from the current board. A successful batch updates only layer names and takes one undo.
+
+Choose `rows`, `columns`, `layers` (front to back) or `selection` order. The optional `start` and `reverse` control numbering. For a literal, case-sensitive replacement, pass `{ find: 'Signal', replacement: 'Beacon' }` instead of a pattern. Use editable layers from one page. The existing board format and visible labels stay unchanged.
+
 ## Match size
 
 On this development branch, build the SDK and run `node examples/match-size.mjs --matched > print.foldot`. Omit `--matched` to open the original cards. [View the example](examples/match-size.mjs).

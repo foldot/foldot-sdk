@@ -273,8 +273,9 @@ function Playback({
     const { effect, duration, easing } = motion.transition;
     const timing = { duration, easing: easing === 'ease-out' ? 'cubic-bezier(0.25, 1, 0.5, 1)' : easing };
     const animations: Animation[] = [];
+    const outgoing = screen.current?.querySelector<HTMLElement>('[data-leaving]');
     if (effect === 'smart' && motion.smart) {
-      animations.push(...animateLayers(element, motion.smart, motion.scale, timing));
+      animations.push(...animateLayers(element, motion.smart, motion.scale, timing, outgoing));
     } else {
       const [enter, exit] = {
         smart: ['none', 'none'],
@@ -292,7 +293,6 @@ function Playback({
         ],
         timing,
       );
-      const outgoing = screen.current?.querySelector<HTMLElement>('[data-leaving]');
       const previous =
         outgoing && exit !== 'none'
           ? outgoing.animate([{ transform: 'none' }, { transform: exit }], { ...timing, fill: 'forwards' })

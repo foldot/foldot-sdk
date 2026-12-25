@@ -23,7 +23,7 @@ type Failure = { ok: false; reason: string };
 const reject = (reason: string): Failure => ({ ok: false, reason });
 const page = (s: Shape) => s.page ?? firstSheet.id;
 
-function visualOrder(nodes: Shape[], order: SequenceOrder) {
+export function visualOrder(nodes: Shape[], order: SequenceOrder) {
   if (order === 'selection') return nodes;
   const vertical = order === 'columns';
   const main = vertical ? 'y' : 'x',

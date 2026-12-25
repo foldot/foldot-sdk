@@ -148,6 +148,7 @@ export function animateLayers(
   capture: LayerCapture,
   scale: number,
   timing: KeyframeAnimationOptions,
+  outgoing?: HTMLElement | null,
 ) {
   const nodes = elements(screen),
     bounds = screen.getBoundingClientRect();
@@ -205,8 +206,21 @@ export function animateLayers(
     if (dest.vector && dest.paint && source.paint)
       animations.push(dest.vector.animate([source.paint, dest.paint], timing));
   }
+  // Crossfading unrelated titles at the same position shows two strings
+  // on top of each other. Hand text over at the midpoint instead.
+  const labels = '.pr-text, .pr-button';
+  if (outgoing) {
+    for (const el of elements(outgoing).values()) {
+      if (el.matches(labels))
+        animations.push(el.animate([{}, { opacity: 0, offset: 0.5 }, { opacity: 0 }], timing));
+    }
+  }
   for (const el of [...nodes.values(), ...screen.querySelectorAll<SVGElement>('svg[data-slide-wires]')]) {
-    animations.push(el.animate([{ opacity: 0 }, {}], timing));
+    const fade =
+      outgoing && el.matches(labels)
+        ? [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, {}]
+        : [{ opacity: 0 }, {}];
+    animations.push(el.animate(fade, timing));
   }
   return animations;
 }

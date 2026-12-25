@@ -1,4 +1,4 @@
-import { ancestors } from './contract';
+import { ancestors, foldedTopics } from './contract';
 import { useState, useLayoutEffect, useRef } from 'react';
 import {
   ChevronDown,
@@ -10,6 +10,9 @@ import {
   Lock,
   LockOpen,
   Pencil,
+  ListChecks,
+  Ellipsis,
+  Check,
   Search,
   X,
 } from 'lucide-react';
@@ -24,6 +27,8 @@ export function Layers({
   close,
   focus,
   clear,
+  select,
+  renameLayers,
 }: {
   frames: boolean;
   selected: ReadonlySet<string>;
@@ -32,9 +37,16 @@ export function Layers({
   close: () => void;
   focus: (s: Shape) => void;
   clear: () => void;
+  select: (ids: string[]) => void;
+  renameLayers: (ids: string[]) => void;
 }) {
   const [query, search] = useState('');
   const [renaming, rename] = useState<string>();
+  const [selecting, multiple] = useState(false);
+  const [expanded, options] = useState<string>();
+  const rangeStart = useRef<{ id: string; before: string[] } | undefined>(undefined);
+  const original = useRef<string | undefined>(undefined);
+  const [conflict, warn] = useState('');
   const [collapsed, fold] = useState<Set<string>>(new Set());
   const [start, begin] = useState(0);
   const [limit, more] = useState(100);
@@ -106,7 +118,34 @@ export function Layers({
     pending.current = undefined;
     panel.current?.querySelector<HTMLButtonElement>('[data-layer-key="' + id + '"]')?.focus();
   }, [first, limit]);
+  const folded = foldedTopics(items);
   const navigable = (s: Shape) => !s.hidden && !ancestors(s, names).some((parent) => parent.hidden);
+  const editable = (s: Shape) =>
+    !s.locked && !s.hidden && !folded.has(s.id) && !ancestors(s, names).some((p) => p.locked || p.hidden);
+  const available = rows.filter((s) => editable(s) && (!term || matches(s)));
+  const matched = available.map((s) => s.id);
+  const chosen = [...selected].filter((id) => {
+    const s = names.get(id);
+    return s && editable(s);
+  });
+  const searchOnly = !!term && !selecting;
+  const targets = searchOnly ? matched : chosen;
+  const toggle = (s: Shape, range: boolean) => {
+    if (!editable(s) || (term && !matches(s))) return;
+    const anchor = rangeStart.current;
+    const start = anchor ? matched.indexOf(anchor.id) : -1;
+    const end = matched.indexOf(s.id);
+    const extend = range && start >= 0 && end >= 0;
+    const next = new Set(extend ? anchor!.before.filter((id) => selected.has(id)) : chosen);
+    if (extend) {
+      for (const id of matched.slice(Math.min(start, end), Math.max(start, end) + 1)) next.add(id);
+    } else {
+      if (!next.delete(s.id)) next.add(s.id);
+      rangeStart.current = { id: s.id, before: [...next] };
+    }
+    multiple(true);
+    select([...next]);
+  };
   return (
     <div
       ref={panel}
@@ -114,7 +153,28 @@ export function Layers({
       role="region"
       aria-label={frames ? 'Board frames' : 'Board layers'}
       onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.nativeEvent.isComposing || renaming) return;
+        if (e.altKey && e.shiftKey && e.code === 'KeyX' && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (targets.length && !e.repeat) renameLayers(targets);
+          return;
+        }
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          !e.altKey &&
+          !e.shiftKey &&
+          e.code === 'KeyA' &&
+          (e.target as HTMLElement).dataset.layerKey
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          rangeStart.current = undefined;
+          multiple(true);
+          select([...new Set([...chosen, ...matched])]);
+          return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const target = e.target as HTMLElement;
         const fromSearch = target.matches('[aria-label="Search layers"]');
         const id = target.dataset.layerKey;
@@ -131,18 +191,21 @@ export function Layers({
           return;
         e.preventDefault();
         e.stopPropagation();
-        const list = rows.filter(navigable);
+        const list = selecting || e.shiftKey ? available : rows.filter(navigable);
         if (!current) {
           const matchesOnly = term ? list.filter(matches) : list;
           const match = e.key === 'ArrowUp' ? matchesOnly.at(-1) : matchesOnly[0];
           if (match) {
-            if (e.key === 'Enter') focus(match);
-            else jump(match);
+            if (e.key === 'Enter') {
+              if (selecting) toggle(match, false);
+              else focus(match);
+            } else jump(match);
           }
           return;
         }
         if (e.key === 'Enter') {
-          focus(current);
+          if (selecting || e.shiftKey) toggle(current, e.shiftKey);
+          else focus(current);
           return;
         }
         const i = list.indexOf(current);
@@ -165,16 +228,32 @@ export function Layers({
           list[
             e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1)
           ];
-        if (next) jump(next);
+        if (next) {
+          if (e.shiftKey) {
+            rangeStart.current ??= { id: current.id, before: chosen };
+            toggle(next, true);
+          }
+          jump(next);
+        }
       }}
     >
       <header>
         <b>{frames ? 'Frames' : 'Layers'}</b>
+        <Btn
+          label="Select layers"
+          active={selecting}
+          run={() => {
+            multiple(!selecting);
+            rangeStart.current = undefined;
+          }}
+        >
+          <ListChecks />
+        </Btn>
         <Btn label="Close panel" run={close}>
           <X />
         </Btn>
       </header>
-      <label>
+      <label className="pr-layer-search">
         <Search />
         <input
           autoFocus
@@ -182,12 +261,43 @@ export function Layers({
           aria-label="Search layers"
           value={query}
           onChange={(e) => {
+            rangeStart.current = undefined;
+            options(undefined);
             search(e.target.value);
             begin(0);
             more(100);
           }}
         />
       </label>
+      {(selecting || term || chosen.length > 0) && (
+        <div className="pr-layer-actions">
+          {selecting && (
+            <button
+              type="button"
+              disabled={!matched.length}
+              onClick={() => {
+                const all = matched.every((id) => selected.has(id));
+                const results = new Set(chosen);
+                for (const id of matched) all ? results.delete(id) : results.add(id);
+                select([...results]);
+                rangeStart.current = undefined;
+              }}
+            >
+              {matched.length && matched.every((id) => selected.has(id)) ? 'Deselect all' : 'Select all'}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!targets.length}
+            data-rename-layers=""
+            title="Rename layers · Alt Shift X"
+            onClick={() => renameLayers(targets)}
+          >
+            {searchOnly ? 'Rename matches' : 'Rename selected'} ({targets.length})
+          </button>
+        </div>
+      )}
+      {conflict && <p role="alert">{conflict}</p>}
       {!rows.length && <p>No matches</p>}
       {first > 0 && (
         <button
@@ -226,7 +336,7 @@ export function Layers({
             {renaming === s.id ? (
               <input
                 aria-label="Layer name"
-                defaultValue={title}
+                defaultValue={s.name || s.text || s.kind}
                 autoFocus
                 maxLength={160}
                 onFocus={(e) => e.target.select()}
@@ -240,8 +350,12 @@ export function Layers({
                   if (e.key === 'Enter') e.currentTarget.blur();
                 }}
                 onBlur={(e) => {
-                  if (!e.target.dataset.cancel && !disabled)
-                    board.update(s.id, { name: e.target.value.trim() || undefined });
+                  if (!e.target.dataset.cancel && !disabled) {
+                    const latest = board.get().shapes.find((item) => item.id === s.id);
+                    if (!latest || latest.name !== original.current)
+                      warn('The layer changed. Check the current name before renaming.');
+                    else board.update(s.id, { name: e.target.value.trim() || undefined });
+                  }
                   rename(undefined);
                 }}
               />
@@ -259,52 +373,82 @@ export function Layers({
                   .filter(Boolean)
                   .join(', ')}
                 className="pr-layer-name"
-                disabled={hidden}
-                onClick={() => focus(s)}
+                disabled={hidden || (selecting && (!editable(s) || (!!term && !matches(s))))}
+                aria-pressed={selecting ? selected.has(s.id) : undefined}
+                onClick={(e) =>
+                  selecting || e.shiftKey || e.ctrlKey || e.metaKey ? toggle(s, e.shiftKey) : focus(s)
+                }
               >
+                {selecting && selected.has(s.id) && <Check aria-hidden="true" />}
                 {title}
               </button>
             )}
-            <Btn label={'Rename layer ' + title} disabled={disabled} run={() => rename(s.id)}>
-              <Pencil />
-            </Btn>
-            {!frames && (
+            {!selecting && (
               <>
-                <Btn
-                  label={'Raise ' + title}
-                  disabled={disabled || !neighbors.get(s.id)?.up || !!neighbors.get(s.id)?.up?.locked}
-                  run={() => move(s, true)}
+                <button
+                  type="button"
+                  className="pr-layer-more"
+                  aria-expanded={expanded === s.id}
+                  title={'Layer actions · ' + title}
+                  aria-label={'Layer actions for ' + title}
+                  onClick={() => options(expanded === s.id ? undefined : s.id)}
                 >
-                  <ArrowUp />
-                </Btn>
-                <Btn
-                  label={'Lower ' + title}
-                  disabled={disabled || !neighbors.get(s.id)?.down || !!neighbors.get(s.id)?.down?.locked}
-                  run={() => move(s, false)}
-                >
-                  <ArrowDown />
-                </Btn>
+                  <Ellipsis />
+                </button>
+                <div className="pr-layer-controls" data-open={expanded === s.id || undefined}>
+                  <Btn
+                    label={'Rename layer ' + title}
+                    disabled={disabled}
+                    run={() => {
+                      original.current = s.name;
+                      warn('');
+                      rename(s.id);
+                    }}
+                  >
+                    <Pencil />
+                  </Btn>
+                  {!frames && (
+                    <>
+                      <Btn
+                        label={'Raise ' + title}
+                        disabled={disabled || !neighbors.get(s.id)?.up || !!neighbors.get(s.id)?.up?.locked}
+                        run={() => move(s, true)}
+                      >
+                        <ArrowUp />
+                      </Btn>
+                      <Btn
+                        label={'Lower ' + title}
+                        disabled={
+                          disabled || !neighbors.get(s.id)?.down || !!neighbors.get(s.id)?.down?.locked
+                        }
+                        run={() => move(s, false)}
+                      >
+                        <ArrowDown />
+                      </Btn>
+                    </>
+                  )}
+                  <Btn
+                    label={(disabled ? 'Unlock ' : 'Lock ') + title}
+                    disabled={parentLocked}
+                    run={() => {
+                      board.update(s.id, { locked: !s.locked });
+                      clear();
+                    }}
+                  >
+                    {disabled ? <Lock /> : <LockOpen />}
+                  </Btn>
+                  <Btn
+                    label={(s.hidden ? 'Show ' : 'Hide ') + title}
+                    run={() => {
+                      board.update(s.id, { hidden: !s.hidden });
+                      clear();
+                    }}
+                  >
+                    {s.hidden ? <EyeOff /> : <Eye />}
+                  </Btn>
+                </div>
               </>
             )}
-            <Btn
-              label={(disabled ? 'Unlock ' : 'Lock ') + title}
-              disabled={parentLocked}
-              run={() => {
-                board.update(s.id, { locked: !s.locked });
-                clear();
-              }}
-            >
-              {disabled ? <Lock /> : <LockOpen />}
-            </Btn>
-            <Btn
-              label={(s.hidden ? 'Show ' : 'Hide ') + title}
-              run={() => {
-                board.update(s.id, { hidden: !s.hidden });
-                clear();
-              }}
-            >
-              {s.hidden ? <EyeOff /> : <Eye />}
-            </Btn>
           </div>
         );
       })}

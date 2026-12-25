@@ -41,6 +41,27 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 批量重命名图层
+
+在本开发分支构建 SDK，运行 `node examples/harbor-signals.mjs --zh --named > harbor.foldot`。去掉 `--named` 可以得到六个圆点尚未命名的画板。[查看完整示例](examples/harbor-signals.mjs)。
+
+```ts
+import { planLayerNames, type Board, type LayerNameOptions } from '@foldot/react'
+
+function previewNames(board: Board, ids: string[]) {
+  const options: LayerNameOptions = {
+    pattern: '信号 {nn}', order: 'rows', restartPerParent: true
+  }
+  const plan = planLayerNames(board, ids, options)
+  if (!plan.ok) throw Error(plan.reason)
+  return { rows: plan.rows, motion: plan.motion, duplicates: plan.duplicates, confirm: plan.apply }
+}
+```
+
+传入六个圆点的 ID，就能预览早晨与傍晚之间的三对匹配。展示改名前后的名称，检查各组匹配的 `lost` 和 `gained`。用户确认后调用 `confirm()`。如果返回 `ok: false`，显示原因并用当前画板重新预览。整批操作只更新图层名，可以一次撤销。
+
+`order` 可选 `rows`、`columns`、`layers`（从前到后）或 `selection`。用 `start` 指定起始编号，用 `reverse` 反转顺序。也可以传入 `{ find: '信号', replacement: '潮汐' }` 做区分大小写的纯文本替换。一次处理同一页上的可编辑图层，作品中的文字和画板格式保持不变。
+
 ## 统一尺寸
 
 在本开发分支构建 SDK，运行 `node examples/match-size.mjs --zh --matched > print.foldot`。去掉 `--matched` 可以得到调整前的画板。[查看示例](examples/match-size.mjs)

@@ -1,3 +1,5 @@
+import { RenameDialog } from './rename-dialog';
+import { TextCursorInput } from 'lucide-react';
 import { Scaling } from 'lucide-react';
 import { MatchSizeDialog } from './match-size-dialog';
 import { AlignHorizontalJustifyStart } from 'lucide-react';
@@ -1012,6 +1014,39 @@ export function Foldot({
     }
     const result = plan.apply();
     if (!result.ok) tell(result.reason);
+  }
+  const [naming, setNaming] = useState<string[]>();
+  const renameTrigger = useRef<HTMLElement | null>(null);
+  const canName =
+    !!picked.length &&
+    !ed &&
+    !locked &&
+    !play &&
+    !drawing &&
+    !port &&
+    !wireDrag &&
+    !temp.length &&
+    !marquee &&
+    pickedScene.every(shown);
+  function openNames(seeds = selected) {
+    if (!seeds.length || play || ed || drag.current) return;
+    const fromLayers = panel === 'layers' || panel === 'frames';
+    renameTrigger.current =
+      root.current?.querySelector<HTMLElement>(
+        fromLayers ? '[data-rename-layers]' : 'button[aria-label="Rename layers"]',
+      ) ?? null;
+    context(undefined);
+    if (!fromLayers) panelTo('');
+    setNaming([...seeds]);
+  }
+  function closeNames(changed?: number) {
+    flushSync(() => setNaming(undefined));
+    if (changed) tell(changed === 1 ? 'Renamed 1 layer.' : 'Renamed ' + changed + ' layers.');
+    const trigger = renameTrigger.current;
+    (trigger?.isConnected && !trigger.matches(':disabled')
+      ? trigger
+      : (root.current?.querySelector<HTMLInputElement>('[aria-label="Search layers"]') ?? root.current)
+    )?.focus({ preventScroll: true });
   }
   const [sizePlan, setSizePlan] = useState<{ seeds: string[]; keyId?: string }>();
   const sizeTrigger = useRef<HTMLElement | null>(null);
@@ -4124,6 +4159,11 @@ export function Foldot({
         if (!e.repeat) focusWorkspace();
         return;
       }
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyX' && canName) {
+        e.preventDefault();
+        if (!e.repeat) openNames();
+        return;
+      }
       if (canAlign && !drag.current && !menu && !mod && e.altKey) {
         if (e.shiftKey && e.code === 'KeyQ' && canMatchSize) {
           e.preventDefault();
@@ -6325,6 +6365,7 @@ export function Foldot({
           }}
         />
       )}
+      {naming && <RenameDialog board={board} seeds={naming} close={closeNames} />}
       {sizePlan && (
         <MatchSizeDialog
           board={board}
@@ -6906,6 +6947,7 @@ export function Foldot({
             },
             { label: 'Undo', hint: 'Ctrl Z', disabled: !board.canUndo(), run: () => historyStep(false) },
             { label: 'Redo', hint: 'Ctrl Shift Z', disabled: !board.canRedo(), run: () => historyStep(true) },
+            { label: 'Rename layers', hint: 'Alt Shift X', disabled: !canName, run: () => openNames() },
             { label: 'Match size', hint: 'Alt Shift Q', disabled: !canMatchSize, run: openMatchSize },
             { label: 'Alignment tools', hint: 'Alt Shift V', disabled: !canAlign, run: openAlignment },
             ...(canAlign
@@ -7730,6 +7772,11 @@ export function Foldot({
             {canMatchSize && panel !== 'properties' && (
               <Btn label="Match size" run={openMatchSize}>
                 <Scaling />
+              </Btn>
+            )}
+            {canName && picked.length > 1 && (
+              <Btn label="Rename layers" run={() => openNames()}>
+                <TextCursorInput />
               </Btn>
             )}
             {jumpLabel && wireSource && (
@@ -8561,6 +8608,11 @@ export function Foldot({
                         Match size
                       </Action>
                     )}
+                    {canName && (
+                      <Action run={() => openNames()} hint="Alt Shift X">
+                        Rename layers
+                      </Action>
+                    )}
                     {canRepeatCopies && (
                       <Action run={openRepeat} hint="Alt Shift M">
                         Repeat copies
@@ -8851,6 +8903,11 @@ export function Foldot({
       )}
       {(panel === 'layers' || panel === 'frames') && (
         <LayerPanel
+          select={(ids) => {
+            chooseWire(undefined);
+            select(ids);
+          }}
+          renameLayers={openNames}
           selected={selection}
           frames={panel === 'frames'}
           items={panel === 'frames' ? frames : scene}
