@@ -271,7 +271,7 @@ Show the change list and number of eligible buttons before confirmation. Calling
 
 ## Edit choices
 
-Build this development branch. Run `node examples/print-branches.mjs --connected | node examples/edit-choices.mjs > updated.foldot`. Use `--initial` on the second command to stop before the revision. The [example](examples/edit-choices.mjs) keeps source and screen changes in separate transactions.
+Build the 0.1.0 checkout. Run `node examples/print-branches.mjs --connected | node examples/edit-choices.mjs > updated.foldot`. Use `--initial` on the second command to stop before the revision. The [example](examples/edit-choices.mjs) keeps source and screen changes in separate transactions.
 
 ~~~ts
 import { planFlowChoices, reviewPrototype, type Board, type ConnectionRule } from '@foldot/react'
@@ -299,7 +299,7 @@ The returned screen review has its own `changes` and `apply()`. Pass `result.ren
 
 ## Branch and rejoin
 
-Build this development branch and run `node examples/print-branches.mjs > print-branches.foldot`. Add `--connected` for the [result](examples/print-branches.mjs). Use the four IDs from this board to preview a decision with a common destination.
+Build the 0.1.0 checkout and run `node examples/print-branches.mjs > print-branches.foldot`. Add `--connected` for the [result](examples/print-branches.mjs). Use the four IDs from this board to preview a decision with a common destination.
 
 ~~~ts
 import { planSequence, type Board, type ConnectionRule } from '@foldot/react'
@@ -371,7 +371,7 @@ export function Review({ data }: { data: DocumentData }) {
 }
 ~~~
 
-## Interface themes on main
+## Interface themes
 
 Import the usual `@foldot/react/styles.css` once. The editor follows the system by default. Give one instance a fixed preference or share one across a subtree.
 
@@ -441,15 +441,15 @@ A wire with no waypoints can store a `bend` offset in board units, from −10000
 
 ### Wire styling and keyboard access
 
-On main, the **Line style** panel keeps a live sample visible as you scroll. It uses the wire's color, dash pattern and tip geometry. The sample caps its stroke at 4 px so both tips fit. The weight field and the exported line retain the actual value. A selection with mixed values has no single sample. Hosts need no additional CSS or data fields.
+In 0.1.0, the **Line style** panel keeps a live sample visible as you scroll. It uses the wire's color, dash pattern and tip geometry. The sample caps its stroke at 4 px so both tips fit. The weight field and the exported line retain the actual value. A selection with mixed values has no single sample. Hosts need no additional CSS or data fields.
 
 On a wire, set `routing` to `straight`, `curve` or `elbow`. Choose `solid`, `dotted`, `short-dash`, `dashed`, `long-dash` or `dash-dot` for `dash`. The `arrowheads` property accepts `none`, `end` (default) or `both`. Use a six-digit hex `stroke` and numeric `weight`. For example, `board.update(edge.id, { dash: 'dash-dot', weight: 3, stroke: '#008575', arrowheads: 'both' })` is one undo step. The stroke pattern applies only to the shaft. Serialized data retains the bend when switching routes.
 
-Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. On main, the question mark opens the offline Help Center and F1 goes directly to shortcuts. Help search runs inside the editor. It sends no search terms or board content to a service. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#keyboard-menus)
+Set `paletteOnly: true` on a host command to keep it in Quick actions without adding a More tools entry. In 0.1.0, the question mark opens the offline Help Center and F1 goes directly to shortcuts. Help search runs inside the editor. It sends no search terms or board content to a service. F2 generates key hints for visible controls inside the editor, including host buttons. It leaves text inputs and open dialogs alone. [Keyboard reference](https://github.com/foldot/foldot/blob/v0.1.0/docs/guide.md#keyboard-menus)
 
 ### Select matching connectors
 
-On main, `matchesConnector(source, other, by)` compares two diagram wires. Omit `by` to match their appearance, or pass a `ConnectorMatch` value of `appearance`, `stroke`, `weight`, `dash`, `tips` or `routing`. Appearance resolves default colors, stroke widths, dash patterns and both tips. It ignores path type, text and geometry. Use `routing` to compare path types separately.
+In 0.1.0, `matchesConnector(source, other, by)` compares two diagram wires. Omit `by` to match their appearance, or pass a `ConnectorMatch` value of `appearance`, `stroke`, `weight`, `dash`, `tips` or `routing`. Appearance resolves default colors, stroke widths, dash patterns and both tips. It ignores path type, text and geometry. Use `routing` to compare path types separately.
 
 ~~~tsx
 import { matchesConnector, type EditorHandle } from '@foldot/react'
@@ -466,7 +466,7 @@ The comparison is independent of page, visibility or locks. The editor filters t
 
 ### Edit multiple connectors
 
-On main, call `styleConnectors(board, ids, patch)` to update a set of wires in one undo step. It returns the changed IDs. Repeated IDs, missing objects, non-wires, hidden and locked wires and links to hidden objects are skipped. The function applies to the IDs you pass, even across pages. The editor limits its selection to the current page.
+In 0.1.0, call `styleConnectors(board, ids, patch)` to update a set of wires in one undo step. It returns the changed IDs. Repeated IDs, missing objects, non-wires, hidden and locked wires and links to hidden objects are skipped. The function applies to the IDs you pass, even across pages. The editor limits its selection to the current page.
 
 ~~~tsx
 import { useRef, useState } from 'react'
@@ -494,7 +494,7 @@ Use `editor.selectWires(ids)` to replace the connector selection, or pass an emp
 
 ### Style each end of a connector
 
-On main, use `startTip` and `endTip` to style a wire independently at either end. The `wireTips` list contains `none`, `open`, `arrow`, `triangle`, `diamond`, `circle` and `bar`. The two triangles point in opposite directions. A solid `arrow` points outward and `triangle` points back along the shaft.
+In 0.1.0, use `startTip` and `endTip` to style a wire independently at either end. The `wireTips` list contains `none`, `open`, `arrow`, `triangle`, `diamond`, `circle` and `bar`. The two triangles point in opposite directions. A solid `arrow` points outward and `triangle` points back along the shaft.
 
 ~~~tsx
 import { Board, shape, wire, wireEnds, type WireTip } from '@foldot/react'
@@ -516,7 +516,7 @@ Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps 
 
 ### Adjust grid gaps
 
-Use this development branch with the [studio example](examples/grid-order.mjs). Build and run `node examples/grid-order.mjs --spaced > spaced.foldot` to swap the cards and set horizontal spacing to 72 and vertical spacing to 48.
+Use the 0.1.0 checkout with the [studio example](examples/grid-order.mjs). Build and run `node examples/grid-order.mjs --spaced > spaced.foldot` to swap the cards and set horizontal spacing to 72 and vertical spacing to 48.
 
 ~~~ts
 import { gridOrder, type Board } from '@foldot/react'
@@ -533,7 +533,7 @@ Check permissions and the free parent first. Each axis exposes `gap` (rounded to
 
 ### Swap cards in a grid
 
-Build this development branch, then run `node examples/grid-order.mjs > grid-order.foldot`. Add `--ordered` for the result. The [Open studio example](examples/grid-order.mjs) exchanges Bind and Ink.
+Build the 0.1.0 checkout, then run `node examples/grid-order.mjs > grid-order.foldot`. Add `--ordered` for the result. The [Open studio example](examples/grid-order.mjs) exchanges Bind and Ink.
 
 ~~~ts
 import { gridOrder, type Board } from '@foldot/react'
@@ -553,7 +553,7 @@ Use zero-based indices. `destination(x, y)` reads the pointer in parent coordina
 
 ### Reorder a selection
 
-Build this development branch and run `node examples/reorder.mjs > reorder.foldot`. Try the [print workflow](examples/reorder.mjs) with `--vertical` for a column or `--ordered` for the corrected order.
+Build the 0.1.0 checkout and run `node examples/reorder.mjs > reorder.foldot`. Try the [print workflow](examples/reorder.mjs) with `--vertical` for a column or `--ordered` for the corrected order.
 
 ~~~ts
 import { connectedSelection, linearOrder, type Board } from '@foldot/react'
@@ -577,7 +577,7 @@ For pointer interaction, call `destination(id, delta)` with the signed travel in
 
 ### Adjust spacing on the canvas
 
-Build this development branch and run `node examples/spacing.mjs > spacing.foldot`. The [example](examples/spacing.mjs) supports `--vertical` for a column and `--compact` for 36 px gaps.
+Build the 0.1.0 checkout and run `node examples/spacing.mjs > spacing.foldot`. The [example](examples/spacing.mjs) supports `--vertical` for a column and `--compact` for 36 px gaps.
 
 ~~~ts
 import { connectedSelection, linearSpacing, type Board } from '@foldot/react'
@@ -597,7 +597,7 @@ export function compactSteps(board: Board) {
 
 ### Arrange a flow
 
-Build this development branch and run `node examples/press-layout.mjs > press-layout.foldot`. The [example](examples/press-layout.mjs) has two branches, a merge and an anchored comment. Pass `--arranged` to generate the result with default gaps.
+Build the 0.1.0 checkout and run `node examples/press-layout.mjs > press-layout.foldot`. The [example](examples/press-layout.mjs) has two branches, a merge and an anchored comment. Pass `--arranged` to generate the result with default gaps.
 
 ~~~ts
 import { connectedSelection, planFlowLayout, type Board } from '@foldot/react'
@@ -660,7 +660,7 @@ export function previewDelivery(board: Board, rule?: ConnectionRule) {
 
 Check `plan.ok`, display `plan.previewSVG()` and ask the user to confirm before calling `plan.apply()`. Omit `exitId` to return all terminal steps or choose one terminal step. For a closed loop, supply an explicit exit. With `keepPosition: true`, only the new and retargeted wires are edited. A layout that cannot move as a unit defaults to that option. Otherwise `percent` chooses a point from 5 to 95. The planner preserves relative positions, internal wire IDs, labels and comment anchors. Inspect `shifted` for nearby placement.
 
-A host rule sees each proposed connection and all its peers before the single edit. A rejected rule or stale preview leaves the document intact. Existing connectors and the board format are unchanged outside the proposal. This feature is available on the development branch.
+A host rule sees each proposed connection and all its peers before the single edit. A rejected rule or stale preview leaves the document intact. Existing connectors and the board format are unchanged outside the proposal. This feature is available in 0.1.0.
 
 ### Reuse an existing step
 
@@ -692,7 +692,7 @@ Candidates are visible, unlocked, ungrouped cards on the same page with no attac
 
 ### Insert a step on a connector
 
-On main, use `planConnectorStep` to preview a new step on one diagram connector. Pass the same connection rule you use in the editor.
+In 0.1.0, use `planConnectorStep` to preview a new step on one diagram connector. Pass the same connection rule you use in the editor.
 
 ~~~ts
 import { planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
@@ -739,7 +739,7 @@ Present the preview before calling `apply()` on a successful plan. Manual waypoi
 
 ### Insert into auto layout
 
-On main, the same planner can insert a step into a horizontal, vertical or wrapping grid frame. A shared frame orders its visible children by layer. For nested endpoints the planner uses their branches directly inside the nearest shared frame. Use a one-based `slot` measured from the source. When there are two gaps, slot 1 is the one nearer the source even on a reversed connection. Without `slot`, the planner maps `percent` to a gap.
+In 0.1.0, the same planner can insert a step into a horizontal, vertical or wrapping grid frame. A shared frame orders its visible children by layer. For nested endpoints the planner uses their branches directly inside the nearest shared frame. Use a one-based `slot` measured from the source. When there are two gaps, slot 1 is the one nearer the source even on a reversed connection. Without `slot`, the planner maps `percent` to a gap.
 
 ~~~ts
 import { planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
@@ -793,7 +793,7 @@ The object ID, local bounds, text, comments and links stay intact. Sides transfe
 
 ### Preview nested frame changes
 
-On main, the planner can expand several fixed frames in one transaction. `expandFrame` still covers only the shared auto-layout frame. Pass `expandAncestors: true` separately to propose a stored resize higher up. The board remains untouched until you call `apply`.
+In 0.1.0, the planner can expand several fixed frames in one transaction. `expandFrame` still covers only the shared auto-layout frame. Pass `expandAncestors: true` separately to propose a stored resize higher up. The board remains untouched until you call `apply`.
 
 ~~~ts
 import { planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
@@ -825,7 +825,7 @@ In 0.1.0, the React editor previews the selected shape at a free drop point. Dra
 
 ### Quick create on four sides
 
-On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for a library that stays open while drawing.
+In 0.1.0, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for a library that stays open while drawing.
 
 Previews and the four most recently used shapes live in the editor instance. Creating a connected shape calls the host's `connectionRule` with the proposed target and source port, then writes the shape and wire in one undo step. The next card inherits dimensions and appearance. It gets a new identity and an empty label. Repeating on a side searches nearby open positions. Independent sticky notes require no connection rule. The document contract and CSS import stay the same.
 
@@ -835,7 +835,7 @@ On main the React editor handles **⌘ Enter** on Mac and **Ctrl Enter** on Wind
 
 ### Connect to a new shape
 
-On main, pass a fresh shape to `connectShapes` to create the target and the wire in one edit. Use an ID for an existing target. A host can reject the proposed pair before either object enters history or sync.
+In 0.1.0, pass a fresh shape to `connectShapes` to create the target and the wire in one edit. Use an ID for an existing target. A host can reject the proposed pair before either object enters history or sync.
 
 ~~~tsx
 import { Board, connectShapes, shape } from '@foldot/react'
@@ -855,7 +855,7 @@ The new shape needs an unused ID on the source page. Specify its parent frame an
 
 ### Connect anywhere on a shape
 
-On main, `ConnectionPort` accepts a named side or an `EdgePosition` object with `u` and `v` fields. Each coordinate is a fraction in [0, 1] measured from the top-left of the unrotated shape. Keep both values in a single endpoint property. The renderer projects this reference onto the current outline.
+In 0.1.0, `ConnectionPort` accepts a named side or an `EdgePosition` object with `u` and `v` fields. Each coordinate is a fraction in [0, 1] measured from the top-left of the unrotated shape. Keep both values in a single endpoint property. The renderer projects this reference onto the current outline.
 
 ~~~tsx
 import { Board, connectShapes, nearestConnectionPoint, connectionPort, projectScene, shape } from '@foldot/react'
@@ -897,7 +897,7 @@ A connection rule receives the proposed sides and the previous wire when editing
 
 ### Automatic connector routing
 
-On main, use `connectShapes(board, sourceId, targetId, { routing: 'curve', autoRoute: true })`. Set autoRoute on a new wire or use `board.update(edgeId, { autoRoute: true })` on an existing one. The editor enables it on new links. SDK helpers keep the earlier default unless the caller opts in. Straight links ignore this setting.
+In 0.1.0, use `connectShapes(board, sourceId, targetId, { routing: 'curve', autoRoute: true })`. Set autoRoute on a new wire or use `board.update(edgeId, { autoRoute: true })` on an existing one. The editor enables it on new links. SDK helpers keep the earlier default unless the caller opts in. Straight links ignore this setting.
 
 ~~~tsx
 import { Board, connectShapes, diagramPaths, projectScene, shape } from '@foldot/react'
@@ -919,7 +919,7 @@ To restore the previous manual settings, clear `autoRoute` with `undefined`. A h
 
 ### Waypoints and labels
 
-On main, a wire can store up to 32 ordered `waypoints`. Each pair is an offset in board units from the midpoint of the two attachment points. This lets a translated copy keep its shape. `diagramPaths` returns the absolute point coordinates in `points` and insertion positions in `grips`. Use `wireOffset` to turn a board position into a stored pair. `wireLabelPercent` projects a board position onto the route. Store the result as an integer `labelPercent` from 5 to 95.
+In 0.1.0, a wire can store up to 32 ordered `waypoints`. Each pair is an offset in board units from the midpoint of the two attachment points. This lets a translated copy keep its shape. `diagramPaths` returns the absolute point coordinates in `points` and insertion positions in `grips`. Use `wireOffset` to turn a board position into a stored pair. `wireLabelPercent` projects a board position onto the route. Store the result as an integer `labelPercent` from 5 to 95.
 
 ~~~tsx
 import { Board, connectShapes, diagramPaths, shape, wireOffset, wireLabelPercent } from '@foldot/react'
@@ -945,7 +945,7 @@ Clear the list with `waypoints: undefined` to resume the existing single-bend ro
 
 ### Diagram connection rules
 
-On main, pass a synchronous `connectionRule` to Foldot to check the Connect tool, dragging either endpoint, and Reverse connector. The [release planner](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/workspace.tsx) allows dependencies between task cards and rejects cycles. Press L, click Beta rollout, then click User interviews to see the rule in action.
+In 0.1.0, pass a synchronous `connectionRule` to Foldot to check the Connect tool, dragging either endpoint, and Reverse connector. The [release planner](https://github.com/foldot/foldot-sdk/blob/v0.1.0/examples/workspace.tsx) allows dependencies between task cards and rejects cycles. Press L, click Beta rollout, then click User interviews to see the rule in action.
 
 ~~~tsx
 import { Board, Foldot, connectShapes, createsCycle, shape, type ConnectionRule } from '@foldot/react'
@@ -991,7 +991,7 @@ The handle exposes the command context, viewport, setViewport, clientToBoard, bo
 
 Use `measureGaps(a, b)` with two axis-aligned board bounds (x, y, width and height). It returns horizontal and vertical segments with x, y, dx and dy in board units. For nested or rotated objects, pass projected shapes through canvasOverviewBounds first. The editor shows these distances while Alt or Option is held over a second object.
 
-For embedded workspaces set `density="compact"` on Foldot to use a smaller desktop tool rail. The standard desktop rail is 48px wide with 40px creation buttons. On main, compact mode uses 32px desktop creation and navigation buttons. Touch and narrow-screen creation targets stay at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
+For embedded workspaces set `density="compact"` on Foldot to use a smaller desktop tool rail. The standard desktop rail is 48px wide with 40px creation buttons. In 0.1.0, compact mode uses 32px desktop creation and navigation buttons. Touch and narrow-screen creation targets stay at 44px. On resize the editor refits the initial view or retains the world center of a manually positioned camera.
 
 ### Export extensions
 
@@ -1005,7 +1005,7 @@ Render `<BoardViewer data={document} />` for a zoomable scene with page navigati
 
 ### Named prototype flows
 
-On main, set a frame's optional `flowName` to a trimmed, single-line name of 1–80 UTF-16 code units. Only visible top-level frames start a flow. New note prototypes name the first frame automatically. To clear a start, update the frame with `{ flowName: undefined }`. The property travels through the same graph, undo history and collaboration path as other frame settings.
+In 0.1.0, set a frame's optional `flowName` to a trimmed, single-line name of 1–80 UTF-16 code units. Only visible top-level frames start a flow. New note prototypes name the first frame automatically. To clear a start, update the frame with `{ flowName: undefined }`. The property travels through the same graph, undo history and collaboration path as other frame settings.
 
 ~~~tsx
 import { Board, Player, shape, prototypeFlow, presentationDocument, projectScene } from '@foldot/react'
@@ -1060,7 +1060,7 @@ Each player owns its choices. `onValuesChange` receives a separate map on mount 
 
 ### Ordered actions and compound conditions
 
-On main, generate [Side A records](examples/side-a.mjs) with `npm run build` and `node examples/side-a.mjs > side-a.foldot`. The two account buttons initialize a basket. One click adds a record and updates the subtotal. Shipping is free when the customer is a member and has at least two records.
+In 0.1.0, generate [Side A records](examples/side-a.mjs) with `npm run build` and `node examples/side-a.mjs > side-a.foldot`. The two account buttons initialize a basket. One click adds a record and updates the subtotal. Shipping is free when the customer is a member and has at least two records.
 
 ~~~tsx
 import {
@@ -1099,7 +1099,7 @@ Enable `inspectVariables` in an author-facing Player to try values without chang
 
 ### Prototype transitions
 
-On main, an interaction may carry a transition for a pointer-triggered screen change, overlay or swap. Instant navigation uses the existing `to` relation alone. Return to it by setting `interaction` to undefined. Use `isOverlay` for overlay-specific fields. The `usesDestination` predicate also accepts the new navigate action.
+In 0.1.0, an interaction may carry a transition for a pointer-triggered screen change, overlay or swap. Instant navigation uses the existing `to` relation alone. Return to it by setting `interaction` to undefined. Use `isOverlay` for overlay-specific fields. The `usesDestination` predicate also accepts the new navigate action.
 
 ~~~tsx
 import { Board, shape, type PrototypeTransition } from '@foldot/react'
@@ -1209,7 +1209,7 @@ Set a free-layout child’s horizontal and vertical fields to start, center, end
 
 Run `npm run build` then `node examples/seed-swap.mjs > seed-swap.foldot` to generate the [Seed swap posters](examples/seed-swap.mjs) using the same API as the editor.
 
-On main, use `selectionColors` to populate a host palette and `recolorSelection` to apply replacements together. Both read the board's resolved colors, including nested frames and color modes.
+In 0.1.0, use `selectionColors` to populate a host palette and `recolorSelection` to apply replacements together. Both read the board's resolved colors, including nested frames and color modes.
 
 ~~~tsx
 import { Board, selectionColors, recolorSelection, shape } from '@foldot/react'
@@ -1294,7 +1294,7 @@ Use `parsePathData(d, transform)` for a single SVG contour or `importSVG(text, {
 
 ### Custom file importers
 
-On main, register a trusted reader by lowercase extension without the dot. It receives a browser File and returns a DocumentData or a `foldot.board/1` graph, directly or through a Promise. The host can offer a file picker, and the same reader handles a drop on the canvas.
+In 0.1.0, register a trusted reader by lowercase extension without the dot. It receives a browser File and returns a DocumentData or a `foldot.board/1` graph, directly or through a Promise. The host can offer a file picker, and the same reader handles a drop on the canvas.
 
 ~~~tsx
 import { useRef } from 'react'
@@ -1541,11 +1541,11 @@ export const displayed = board.query({kind: 'text'})[0].ink;
 
 Use `createColorMode(name, frameIds, copyFromId)` to duplicate values under a fresh ID. Use `applyColorMode(modeId, frameIds)` to assign a mode or pass undefined to inherit. Reset a single color with `setModeColor(modeId, colorId, undefined)`. Rename with `renameColorMode`, remove with `removeColorMode`, and query directly assigned frames with `board.query({colorMode: modeId})`. A board can hold up to 100 modes. Run `node examples/observatory.mjs > observatory.foldot` after building to generate the [Solstice example](examples/observatory.mjs).
 
-This feature is on main. Use matching main commits of the editor and server. Older packages cannot read documents that contain the new mode entities.
+This feature is in 0.1.0. Use matching main commits of the editor and server. Older packages cannot read documents that contain the new mode entities.
 
 ### Use a frame design
 
-On main, call `screenDesign(items, frameId)` to suggest a title and an action from a visible top-level frame. Pass the original board shapes, including all pages. The suggestion prefers previously bound layers and otherwise picks the largest text and first button. Override the suggested IDs to choose other direct children. Optional `index` and `accent` bind a second text layer and a rectangle.
+In 0.1.0, call `screenDesign(items, frameId)` to suggest a title and an action from a visible top-level frame. Pass the original board shapes, including all pages. The suggestion prefers previously bound layers and otherwise picks the largest text and first button. Override the suggested IDs to choose other direct children. Optional `index` and `accent` bind a second text layer and a rectangle.
 
 ~~~tsx
 import { Board, shape, screenDesign, prototypeFromNotes, reviewPrototype } from '@foldot/react'
@@ -1611,7 +1611,7 @@ Changing the original font size updates the first screen. The second keeps 26 un
 
 ### Follow screen layout
 
-On main, set both `linked` and `followLayout` when generating screens. Position, dimensions and rotation follow the original layers across pages. Screen frames keep their own canvas coordinates. Their width and height follow the original. Each changed field becomes local until reset.
+In 0.1.0, set both `linked` and `followLayout` when generating screens. Position, dimensions and rotation follow the original layers across pages. Screen frames keep their own canvas coordinates. Their width and height follow the original. Each changed field becomes local until reset.
 
 ~~~tsx
 import { Board, shape, prototypeFromNotes, editScreenLayout, layoutOverrides } from '@foldot/react'
@@ -1644,7 +1644,7 @@ The optional `layoutLink` property stores local values for `x`, `y`, `width`, `h
 
 ### Review design layers
 
-On main, pass one or more screen IDs linked to the same original. Show changes and compare previews before calling `apply`. A stale review rejects the write. Rebuild it and ask the editor to review the latest board. All accepted changes apply in one undo step.
+In 0.1.0, pass one or more screen IDs linked to the same original. Show changes and compare previews before calling `apply`. A stale review rejects the write. Rebuild it and ask the editor to review the latest board. All accepted changes apply in one undo step.
 
 ~~~tsx
 import { Board, reviewDesignLayers } from '@foldot/react'
@@ -1667,7 +1667,7 @@ The planner compares linked IDs, never layer names. It copies visible original a
 
 ### Find space for a layer
 
-On main, an editor can suggest a different position for a change that overlaps artwork or extends outside its parent. The suggestion moves only the incoming layer. Earlier suggestions reserve space so they remain stable while you compare changes.
+In 0.1.0, an editor can suggest a different position for a change that overlaps artwork or extends outside its parent. The suggestion moves only the incoming layer. Earlier suggestions reserve space so they remain stable while you compare changes.
 
 ~~~tsx
 import { Board, reviewDesignLayers, layerOverlap, type Shape } from '@foldot/react'
@@ -1760,7 +1760,7 @@ For explicit selections, pass the full ID map to `canPrototype(selection, ids)` 
 
 ### Update from notes
 
-Use `reviewPrototype(board, frameId, additionalNoteIds)` on a screen generated on main. The review is read-only until you call `apply()`. The returned `changes` list names each field and its proposed change or the reason for keeping it. `count` excludes preserved fields. `frames` contains the resulting screen IDs in order, starting with the original entry point.
+Use `reviewPrototype(board, frameId, additionalNoteIds)` on a screen generated in 0.1.0. The review is read-only until you call `apply()`. The returned `changes` list names each field and its proposed change or the reason for keeping it. `count` excludes preserved fields. `frames` contains the resulting screen IDs in order, starting with the original entry point.
 
 ~~~tsx
 import { Board, shape, prototypeFromNotes, reviewPrototype } from '@foldot/react'
@@ -1785,7 +1785,7 @@ Pass source notes or diagram shapes already present in the board to `prototypeFr
 
 ### From workshop notes to an offline prototype
 
-On main, select at least two unlocked, ungrouped notes and choose **Properties → Create prototype**. Direct links and labeled connectors between selected notes become buttons. Without links, the screens follow reading order. Frames are ordinary editable objects. The source notes remain independent.
+In 0.1.0, select at least two unlocked, ungrouped notes and choose **Properties → Create prototype**. Direct links and labeled connectors between selected notes become buttons. Without links, the screens follow reading order. Frames are ordinary editable objects. The source notes remain independent.
 
 ~~~tsx
 import { Board, shape, wire, prototypeFromNotes, presentationDocument, toGraph } from '@foldot/react'

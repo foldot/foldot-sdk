@@ -43,7 +43,7 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 ## 批量创建
 
-构建0.1.0 版后，运行 `node examples/bulk-create.mjs --zh --text` 查看四行示例。把 `--text` 换成 `--flow` 可输出带连线的画板，换成 `--screens` 可生成四屏原型。[查看完整示例](examples/bulk-create.mjs)。
+构建 0.1.0 版后，运行 `node examples/bulk-create.mjs --zh --text` 查看四行示例。把 `--text` 换成 `--flow` 可输出带连线的画板，换成 `--screens` 可生成四屏原型。[查看完整示例](examples/bulk-create.mjs)。
 
 ```ts
 import { planBulkCreate, type Board, type BulkCreateOptions } from '@foldot/react'
@@ -71,7 +71,7 @@ function preview(board: Board, text: string) {
 
 ## 把便签变成判断节点
 
-构建0.1.0 版，运行 `node examples/gallery-check.mjs --zh --decision > gallery.foldot`。去掉 `--decision` 可生成原来的四张便签。[查看示例](examples/gallery-check.mjs)。
+构建 0.1.0 版，运行 `node examples/gallery-check.mjs --zh --decision > gallery.foldot`。去掉 `--decision` 可生成原来的四张便签。[查看示例](examples/gallery-check.mjs)。
 
 ```ts
 import { changeShapes, type Board, type StepKind } from '@foldot/react'
@@ -87,7 +87,7 @@ function convert(board: Board, ids: string[], kind: StepKind) {
 
 ## 批量重命名图层
 
-在0.1.0 版构建 SDK，运行 `node examples/harbor-signals.mjs --zh --named > harbor.foldot`。去掉 `--named` 可以得到六个圆点尚未命名的画板。[查看完整示例](examples/harbor-signals.mjs)。
+在 0.1.0 版构建 SDK，运行 `node examples/harbor-signals.mjs --zh --named > harbor.foldot`。去掉 `--named` 可以得到六个圆点尚未命名的画板。[查看完整示例](examples/harbor-signals.mjs)。
 
 ```ts
 import { planLayerNames, type Board, type LayerNameOptions } from '@foldot/react'
@@ -108,7 +108,7 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 统一尺寸
 
-在0.1.0 版构建 SDK，运行 `node examples/match-size.mjs --zh --matched > print.foldot`。去掉 `--matched` 可以得到调整前的画板。[查看示例](examples/match-size.mjs)
+在 0.1.0 版构建 SDK，运行 `node examples/match-size.mjs --zh --matched > print.foldot`。去掉 `--matched` 可以得到调整前的画板。[查看示例](examples/match-size.mjs)
 
 调用 `planMatchSize(board, ['draft', 'proof', 'press'], { reference: { keyId: 'proof' }, axis: 'both', keepGaps: true })` 以校样为基准统一宽高。也可以分别取最大值、最小值或设置精确尺寸。只改宽或高时，`proportional: true` 让另一轴等比缩放。
 
@@ -116,7 +116,7 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 对齐到基准对象
 
-在0.1.0 版构建 SDK，运行 `node examples/align-key.mjs --zh --aligned > handoff.foldot`。去掉 `--aligned` 可得到对齐前的画板。[查看示例](examples/align-key.mjs)
+在 0.1.0 版构建 SDK，运行 `node examples/align-key.mjs --zh --aligned > handoff.foldot`。去掉 `--aligned` 可得到对齐前的画板。[查看示例](examples/align-key.mjs)
 
 调用 `planAlignment(board, ['a', 'b', 'c'], { reference: { keyId: 'b' }, vertical: 'middle' })`，以选区内的 b 为基准垂直居中。水平可选 `left`、`center`、`right`，垂直可选 `top`、`middle`、`bottom`。同时传入两轴时一次撤销即可恢复。
 
@@ -124,7 +124,7 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 整理连线标签
 
-构建0.1.0 版后运行 `node examples/museum-arrivals.mjs --zh --arranged > museum.foldot`。去掉 `--arranged` 即可对比整理前的交叉点。[查看示例](examples/museum-arrivals.mjs)
+构建 0.1.0 版后运行 `node examples/museum-arrivals.mjs --zh --arranged > museum.foldot`。去掉 `--arranged` 即可对比整理前的交叉点。[查看示例](examples/museum-arrivals.mjs)
 
 使用 `planConnectorLabels(board, { ids, position: 'auto' })` 规划同页连线，也可以省略 `ids`，用 `page` 指定整页。两者均省略时处理第一页。成功后用 `previewSVG({ before: true, zoom: true })` 和 `previewSVG({ zoom: true })` 对比前后。通过 `moves` 和 `unresolved` 核对变化及仍有遮挡的文字。
 
@@ -132,7 +132,7 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 具名分支
 
-构建0.1.0 版后运行 `node examples/named-branches.mjs --zh --linked > decision.foldot`。去掉 `--linked` 即可从单个菱形开始。[查看示例](examples/named-branches.mjs)
+构建 0.1.0 版后运行 `node examples/named-branches.mjs --zh --linked > decision.foldot`。去掉 `--linked` 即可从单个菱形开始。[查看示例](examples/named-branches.mjs)
 
 新建连线时可以传入 `connectShapes(board, sourceId, target, { label: '通过', fromPort: 'right' })`。源和目标必须同页。标签去掉首尾空格后最多 25 个字符，连续空白会合并。传入新对象作为目标时，对象、连线和标签一次写入，一次撤销。连线规则可读取 `label` 并返回拒绝原因。请检查 `result.ok`，失败时显示 `result.reason`。重连和反转沿用原标签，不能同时传 `label` 和 `edgeId`。
 
@@ -144,7 +144,7 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 批量复制与预览
 
-在0.1.0 版构建 SDK 后，运行 [贴纸样例](examples/label-sheet.mjs) 的命令 `node examples/label-sheet.mjs --zh --sheet > sheet.foldot`。去掉 `--sheet` 即可得到单张贴纸。
+在 0.1.0 版构建 SDK 后，运行 [贴纸样例](examples/label-sheet.mjs) 的命令 `node examples/label-sheet.mjs --zh --sheet > sheet.foldot`。去掉 `--sheet` 即可得到单张贴纸。
 
 调用 `planCopies(board, ids, {mode: 'grid', count: 5, columns: 3, columnGap: 24, rowGap: 24})`。传入选中的所有图层 ID，包含整组成员。原件占第一个格子，`count` 只计算新增份数。也可选中单个矩形，传入 `{count: 3, dx: 150, dy: 0, degrees: 10}` 逐次移动和旋转。
 
@@ -158,7 +158,7 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 编辑已有分支
 
-在0.1.0 版构建后运行 `node examples/print-branches.mjs --zh --connected | node examples/edit-choices.mjs --zh > updated.foldot`。[查看示例](examples/edit-choices.mjs)。
+在 0.1.0 版构建后运行 `node examples/print-branches.mjs --zh --connected | node examples/edit-choices.mjs --zh > updated.foldot`。[查看示例](examples/edit-choices.mjs)。
 
 先用 `planFlowChoices(board, sourceId)` 读取可编辑的出线与可选目标。按需要调整完整的 `choices` 列表，保留 `wireId` 修改旧线，省略 ID 新建曲线。把列表和连接规则传给下一次规划，检查 `ok` 和 `previewSVG()`。旧线若从列表中省略，请先核对 `removed`，再用 `apply({ allowRemoval: true })` 确认移除。画板改变会让草稿失效。
 
@@ -166,7 +166,7 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 分支与汇合
 
-在0.1.0 版构建后执行 `node examples/print-branches.mjs --zh > print-branches.foldot`。加 `--connected` 输出已连线的示例。[查看完整代码](examples/print-branches.mjs)。
+在 0.1.0 版构建后执行 `node examples/print-branches.mjs --zh > print-branches.foldot`。加 `--connected` 输出已连线的示例。[查看完整代码](examples/print-branches.mjs)。
 
 `planSequence` 的 `pattern` 默认是 `chain`，还支持 `branch`、`merge` 和 `split-join`。分支从排序后的第一步出发，汇合指向最后一步。分支后汇合时，每个中间步骤都接收一条起点连线，再连接到终点。
 
@@ -174,7 +174,7 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 按顺序连接
 
-在0.1.0 版构建后运行 `node examples/connect-in-order.mjs --zh > sequence.foldot`，加 `--connected` 生成已连线的版本。[查看示例](examples/connect-in-order.mjs)。
+在 0.1.0 版构建后运行 `node examples/connect-in-order.mjs --zh > sequence.foldot`，加 `--connected` 生成已连线的版本。[查看示例](examples/connect-in-order.mjs)。
 
 先调用 `planSequence(board, ids, { order: 'snake', routing: 'curve', rule })`，检查 `ok`，用 `previewSVG()` 预览。确认后调用 `apply()`，检查返回结果。成功后用 `planFlowPrototype(board, plan.ids[0])` 从起点预览原型。其他分支和回路会保留。
 
@@ -182,7 +182,7 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 工作台底色
 
-在0.1.0 版，`<Foldot theme="dark" workspaceColor="light" />` 可以在深色工具栏下使用固定浅色工作台。需要用户自行选择时，通过 `onWorkspaceColorChange` 更新状态。两个属性都省略时，各实例独立管理。按 **Alt/Option + Shift + W** 或从 **Zoom and navigation** 进入。
+在 0.1.0 版，`<Foldot theme="dark" workspaceColor="light" />` 可以在深色工具栏下使用固定浅色工作台。需要用户自行选择时，通过 `onWorkspaceColorChange` 更新状态。两个属性都省略时，各实例独立管理。按 **Alt/Option + Shift + W** 或从 **Zoom and navigation** 进入。
 
 `WorkspaceColor` 支持 `'auto'`、`'theme'`、`'light'`、`'dark'`。默认根据当前页顶层文字和线条与标准工作台底色的对比度选择。没有明显倾向时跟随界面。已有画纸色优先。SDK 不向文档、协作记录或导出内容写入偏好。
 
@@ -360,7 +360,7 @@ main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `
 
 ## 分别调整行距和列距
 
-在0.1.0 版构建后运行 `node examples/grid-order.mjs --zh --spaced > spaced.foldot`。[示例](examples/grid-order.mjs)先交换「装订」和「上墨」，然后把列距设为 72，行距设为 48。
+在 0.1.0 版构建后运行 `node examples/grid-order.mjs --zh --spaced > spaced.foldot`。[示例](examples/grid-order.mjs)先交换「装订」和「上墨」，然后把列距设为 72，行距设为 48。
 
 ~~~ts
 import { gridOrder, type Board } from '@foldot/react'
@@ -377,7 +377,7 @@ export function setGap(board: Board, ids: ReadonlySet<string>, axis: 'horizontal
 
 ## 网格换位
 
-在0.1.0 版构建后运行 `node examples/grid-order.mjs --zh > studio.foldot`。加入 `--ordered` 可输出换位结果。[印刷工作室示例](examples/grid-order.mjs)交换「装订」和「上墨」。
+在 0.1.0 版构建后运行 `node examples/grid-order.mjs --zh > studio.foldot`。加入 `--ordered` 可输出换位结果。[印刷工作室示例](examples/grid-order.mjs)交换「装订」和「上墨」。
 
 ~~~ts
 import { gridOrder, type Board } from '@foldot/react'
@@ -397,7 +397,7 @@ export function swapStudioSteps(board: Board) {
 
 ## 拖动换位
 
-构建0.1.0 版后，运行 `node examples/reorder.mjs --zh > reorder.foldot` 生成[小刊物示例](examples/reorder.mjs)。加上 `--vertical` 可生成竖排，加上 `--ordered` 可直接查看整理结果。
+构建 0.1.0 版后，运行 `node examples/reorder.mjs --zh > reorder.foldot` 生成[小刊物示例](examples/reorder.mjs)。加上 `--vertical` 可生成竖排，加上 `--ordered` 可直接查看整理结果。
 
 ~~~ts
 import { connectedSelection, linearOrder, type Board } from '@foldot/react'
@@ -421,7 +421,7 @@ export function movePrintAfterReview(board: Board) {
 
 ## 在画布上调整间距
 
-构建0.1.0 版后，运行 `node examples/spacing.mjs --zh > spacing.foldot` 生成[三步示例](examples/spacing.mjs)。加上 `--vertical` 可生成竖排，加上 `--compact` 可生成间距为 36 的版本。
+构建 0.1.0 版后，运行 `node examples/spacing.mjs --zh > spacing.foldot` 生成[三步示例](examples/spacing.mjs)。加上 `--vertical` 可生成竖排，加上 `--compact` 可生成间距为 36 的版本。
 
 ~~~ts
 import { connectedSelection, linearSpacing, type Board } from '@foldot/react'
@@ -441,7 +441,7 @@ export function compactSteps(board: Board) {
 
 ## 整理流程
 
-构建0.1.0 版后运行 `node examples/press-layout.mjs --zh > press-layout.foldot`，可生成包含两条分支、汇合点和锚定评论的[印制间示例](examples/press-layout.mjs)。加上 `--arranged` 可直接生成按默认间距整理后的版本。
+构建 0.1.0 版后运行 `node examples/press-layout.mjs --zh > press-layout.foldot`，可生成包含两条分支、汇合点和锚定评论的[印制间示例](examples/press-layout.mjs)。加上 `--arranged` 可直接生成按默认间距整理后的版本。
 
 ~~~ts
 import { connectedSelection, planFlowLayout, type Board } from '@foldot/react'
@@ -554,7 +554,7 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 
 ## 预览连接目标
 
-在0.1.0 版中，从普通流程图形的连接点拖到空白处，可以在落点预览下一步。换成其他流程图形时沿用起点尺寸和外观，便签与流程图形之间切换时使用目标工具的默认值。悬停和键盘预览只在本地显示，确认时才调用宿主的 `connectionRule`，把新对象和连线一起提交。自动布局容器可能重新排列子项。宿主接口和文档结构保持不变。
+在 0.1.0 版中，从普通流程图形的连接点拖到空白处，可以在落点预览下一步。换成其他流程图形时沿用起点尺寸和外观，便签与流程图形之间切换时使用目标工具的默认值。悬停和键盘预览只在本地显示，确认时才调用宿主的 `connectionRule`，把新对象和连线一起提交。自动布局容器可能重新排列子项。宿主接口和文档结构保持不变。
 
 ## 四向快速创建
 
