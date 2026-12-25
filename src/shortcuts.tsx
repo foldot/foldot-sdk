@@ -23,6 +23,8 @@ const groups: Record<string, readonly Entry[]> = {
     ['Zoom out', '−'],
     ['Zoom to 2000%', 'Alt 3'],
     ['Minimap', 'M'],
+    ['Rulers (without a connector selected)', 'Shift R'],
+    ['Manage guides', 'Shift ;'],
     ['Cycle grid', 'G'],
     ['Workspace color', 'Alt Shift W'],
     ['Layers', 'Alt O'],

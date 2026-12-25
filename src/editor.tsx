@@ -1,3 +1,5 @@
+import { Rulers, GuideDialog } from './rulers';
+import { snapGuide } from './guides';
 import { BulkDialog } from './bulk-dialog';
 import { RenameDialog } from './rename-dialog';
 import { TextCursorInput } from 'lucide-react';
@@ -609,6 +611,9 @@ export function Foldot({
   );
   const grid = all.grid ?? 'grid';
   const changeGrid = (value: Grid) => board.setPaper({ grid: value });
+  const [rulers, showRulers] = useState(false);
+  const [guidePanel, manageGuides] = useState<{ page: string; id?: string }>();
+  const [guideSnap, snapGuides] = useState(true);
   const [snap, changeSnap] = useState<'grid' | 'off' | 'objects'>('objects');
   const [overview, toggleMap] = useState(false),
     [dimensions, showSize] = useState(false);
@@ -620,6 +625,18 @@ export function Foldot({
   const [guides, guide] = useState<ReturnType<typeof alignMove>['guides']>({}),
     [pointer, point] = useState<Point>();
   const [interfaceVisible, setVisible] = useState(true);
+  function toggleRulers() {
+    context(undefined);
+    panelTo('');
+    showRulers((v) => !v);
+    root.current?.focus({ preventScroll: true });
+  }
+  function openGuides(id?: string) {
+    context(undefined);
+    panelTo('');
+    showRulers(true);
+    manageGuides({ page: current.id, id });
+  }
   const [underPointer, setUnderPointer] = useState<string[]>([]);
   const [menu, context] = useState<
       Point & {
@@ -676,6 +693,8 @@ export function Foldot({
   const [marquee, mark] = useState<ReturnType<typeof bounds>>(),
     [message, tell] = useState('');
   const arrow = useId().replaceAll(':', '');
+  const visibleRulers = rulers && interfaceVisible && !play;
+  const pageLines = visibleRulers && guideSnap ? (current.guides ?? []) : [];
   const changing = menu?.change;
   const shapeMenu = changing || menu?.step;
   const choices = changing?.variable ? variableShapes : nextShapes;
@@ -1531,6 +1550,12 @@ export function Foldot({
   }
   const visible = canvasNodeWindow({ ...size, x: cam.scrollX, y: cam.scrollY, zoom: z });
   const autoCamera = useRef<typeof center | undefined>(undefined);
+  const lastFit = useRef<{
+    camera: typeof center;
+    ids?: Set<string>;
+    auto: boolean;
+    extra: ReturnType<typeof diagramBounds>;
+  }>(undefined);
   const measured = useRef({ width: 0, height: 0 });
   // A fit command can arrive between a host resize and the observer's next
   // render. Consume the new dimensions now so it won't recenter twice.
@@ -1568,24 +1593,39 @@ export function Foldot({
     // On small canvases the zoom and creation bars stack below the art.
     // Keep the familiar center whenever the last row already clears them.
     const bottomTools = area.width <= 680 && interfaceVisible;
+    const inset = visibleRulers ? (touchTargets ? 44 : 24) : 0;
     const v = Math.max(
       0.01,
       Math.min(
         1.25,
-        (area.width - (area.width <= 680 ? 56 : 190)) / b.width,
-        (area.height - (bottomTools ? 212 : 186)) / b.height,
+        (area.width - inset - (area.width <= 680 ? 56 : 190)) / b.width,
+        (area.height - inset - (bottomTools ? 212 : 186)) / b.height,
       ),
     );
-    const middle = area.height / 2 + 5;
+    const middle = (area.height + inset) / 2 + 5;
     const centerY = bottomTools ? Math.min(middle, area.height - 136 - (b.height * v) / 2) : middle;
     const next = {
-      scrollX: area.width / (2 * v) - b.x - b.width / 2,
+      scrollX: (area.width + inset) / (2 * v) - b.x - b.width / 2,
       scrollY: centerY / v - b.y - b.height / 2,
       zoom: { value: v },
+    };
+    lastFit.current = {
+      camera: next,
+      ids: wholePage ? undefined : new Set(shapes.map((s) => s.id)),
+      auto,
+      extra,
     };
     autoCamera.current = auto ? next : undefined;
     camera(next);
   };
+  // Refit only when the user was still looking at a fitted view. A manually
+  // positioned camera must not move when toggling rulers.
+  useLayoutEffect(() => {
+    const previous = lastFit.current;
+    if (!previous || previous.camera !== view || play) return;
+    const subset = previous.ids ? scene.filter((s) => previous.ids!.has(s.id)) : scene;
+    if (subset.length) fit(subset, viewportSize(), previous.auto, previous.extra);
+  }, [visibleRulers]);
   function focusSelection() {
     if (wireSelection.length) {
       const endpoints = new Set(wireSelection.flatMap((w) => [w.from!, w.to!]));
@@ -3961,10 +4001,25 @@ export function Foldot({
         } else if (grip) {
           const original = moving[0],
             projected = originals[0];
+          const resizeDelta = { ...d };
+          if (pageLines.length && !e.shiftKey && !e.altKey && !item.angle && item.kind !== 'image') {
+            const marks: { x?: number; y?: number } = {};
+            for (const axis of ['x', 'y'] as const) {
+              const high = grip.includes(axis === 'x' ? 'e' : 's');
+              if (!high && !grip.includes(axis === 'x' ? 'w' : 'n')) continue;
+              const edge = projected[axis] + (high ? (axis === 'x' ? projected.width : projected.height) : 0);
+              const line = snapGuide(axis, [edge + d[axis]], pageLines, z);
+              if (line) {
+                resizeDelta[axis] = line.position - edge;
+                marks[axis] = line.position;
+              }
+            }
+            guide(marks);
+          }
           const resized = resizeFrom(
             { ...original, width: projected.width, height: projected.height },
             grip,
-            d,
+            resizeDelta,
             e.shiftKey || item.kind === 'image',
           );
           for (const [key, axis] of [
@@ -3976,7 +4031,15 @@ export function Foldot({
           }
           changes = [resized];
         } else {
-          const aligned = alignMove(originals, peers, d, z, snap === 'grid', snap === 'objects' && !e.altKey);
+          const aligned = alignMove(
+            originals,
+            peers,
+            d,
+            z,
+            snap === 'grid',
+            snap === 'objects' && !e.altKey,
+            e.altKey ? [] : pageLines,
+          );
           guide(aligned.guides);
           changes = moving.map((s) => ({ ...s, x: s.x + aligned.d.x, y: s.y + aligned.d.y }));
         }
@@ -4223,6 +4286,24 @@ export function Foldot({
           guide({});
         }
         e.preventDefault();
+        return;
+      }
+      if (
+        !menu &&
+        !mod &&
+        !e.altKey &&
+        e.shiftKey &&
+        !play &&
+        !ed &&
+        !drag.current &&
+        interfaceVisible &&
+        ((!wireSelection.length && e.code === 'KeyR') || e.code === 'Semicolon')
+      ) {
+        e.preventDefault();
+        if (!e.repeat) {
+          if (e.code === 'KeyR') toggleRulers();
+          else openGuides();
+        }
         return;
       }
       if (!menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyZ') {
@@ -5214,6 +5295,7 @@ export function Foldot({
     <div
       className="pr-root"
       data-density={density}
+      data-rulers={visibleRulers || undefined}
       data-foldot-theme={theme}
       data-underlay={stageTone}
       data-palette-dock={(docked && paletteOpen) || undefined}
@@ -6312,6 +6394,46 @@ export function Foldot({
             />
           ))}
       </div>
+      {visibleRulers && (
+        <Rulers
+          key={current.id}
+          board={board}
+          sheet={current}
+          camera={cam}
+          size={size}
+          touch={touchTargets}
+          selection={pickedScene.length ? limits : undefined}
+          scene={scene.filter(shown)}
+          direct={
+            tool === 'select' &&
+            !held &&
+            !panel &&
+            !menu &&
+            !ed &&
+            !port &&
+            !wireDrag &&
+            !drawing &&
+            !drag.current
+          }
+          open={openGuides}
+          notify={tell}
+        />
+      )}
+      {guidePanel && guidePanel.page === current.id && !play && (
+        <GuideDialog
+          board={board}
+          sheet={current}
+          id={guidePanel.id}
+          point={ctx.center}
+          selection={pickedScene.length ? limits : undefined}
+          snap={guideSnap}
+          snapGuides={snapGuides}
+          close={() => {
+            flushSync(() => manageGuides(undefined));
+            root.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       <div className="pr-bar pr-top" role="toolbar" aria-label="Board">
         {start}
         <input
@@ -6918,6 +7040,8 @@ export function Foldot({
             { label: 'Keyboard shortcuts', hint: 'F1', run: toggle('help') },
             { label: 'Cycle grid', hint: 'G', run: cycleGrid },
             { label: 'Minimap', hint: 'M', run: () => toggleMap(!overview) },
+            { label: rulers ? 'Hide rulers' : 'Show rulers', hint: 'Shift R', run: toggleRulers },
+            { label: 'Manage guides', hint: 'Shift ;', run: () => openGuides() },
             { label: 'Zoom and navigation', run: toggle('navigation') },
             ...(changeWorkspace
               ? [{ label: 'Workspace color', hint: 'Alt Shift W', run: focusWorkspace }]
@@ -7780,6 +7904,9 @@ export function Foldot({
       )}
       {panel === 'navigation' && (
         <NavigationMenu
+          rulers={rulers}
+          toggleRulers={toggleRulers}
+          openGuides={() => openGuides()}
           {...{ grid, changeGrid, snap, changeSnap, dimensions, overview }}
           workspace={all.paper ? undefined : workspace}
           changeWorkspace={changeWorkspace}

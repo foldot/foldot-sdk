@@ -8711,3 +8711,340 @@
   color: var(--fd-ui-active);
   background: var(--fd-ui-tint);
 }
+
+/* Page rulers are a view layer. Coordinates stay in the stage's original space. */
+.pr-root[data-rulers] {
+  --fd-ruler-size: 24px;
+  --fd-edge-top: calc(var(--fd-ruler-size) + var(--fd-page-edge) + env(safe-area-inset-top, 0px));
+  --fd-edge-left: calc(var(--fd-ruler-size) + var(--fd-page-edge) + env(safe-area-inset-left, 0px));
+}
+@media (pointer: coarse), (any-pointer: coarse) {
+  .pr-root[data-rulers] {
+    --fd-ruler-size: 44px;
+  }
+}
+.pr-root .pr-rulers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  background: var(--fd-ui-surface);
+  z-index: 1;
+}
+.pr-root .pr-ruler-x {
+  width: 100%;
+  height: var(--fd-ruler-size);
+  box-shadow: inset 0 -1px var(--fd-ui-divider);
+}
+.pr-root .pr-ruler-y {
+  height: 100%;
+  width: var(--fd-ruler-size);
+  box-shadow: inset -1px 0 var(--fd-ui-divider);
+}
+.pr-root .pr-rulers button {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  background: transparent;
+  width: var(--fd-ruler-size);
+  height: var(--fd-ruler-size);
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 0;
+  color: var(--fd-ui-active);
+}
+.pr-root .pr-rulers button:focus-visible {
+  outline: 2px solid var(--fd-ui-keyboard);
+  outline-offset: -2px;
+  z-index: 2;
+}
+.pr-root .pr-rulers .pr-ruler-strip {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--fd-ui-muted);
+}
+.pr-ruler-x .pr-ruler-strip,
+.pr-ruler-y .pr-ruler-marker {
+  cursor: ns-resize;
+}
+.pr-ruler-y .pr-ruler-strip,
+.pr-ruler-x .pr-ruler-marker {
+  cursor: ew-resize;
+}
+.pr-root .pr-ruler-strip svg {
+  height: 100%;
+  width: 100%;
+  display: block;
+}
+.pr-ruler-strip rect {
+  fill: var(--fd-ui-tint);
+}
+.pr-ruler-strip text {
+  font: var(--fd-type-label);
+  fill: currentColor;
+}
+.pr-ruler-strip path {
+  stroke: var(--fd-ui-control-edge);
+  stroke-width: 1px;
+  fill: none;
+}
+.pr-root .pr-ruler-x .pr-ruler-marker {
+  top: 0;
+  transform: translateX(-50%);
+}
+.pr-root .pr-ruler-y .pr-ruler-marker {
+  left: 0;
+  transform: translateY(-50%);
+}
+.pr-ruler-marker i {
+  position: absolute;
+  border: 5px solid transparent;
+}
+.pr-ruler-x .pr-ruler-marker i {
+  bottom: 0;
+  border-top: 0;
+  border-bottom: 8px solid currentColor;
+}
+.pr-ruler-y .pr-ruler-marker i {
+  right: 0;
+  border-left: 0;
+  border-right: 8px solid currentColor;
+}
+.pr-root .pr-ruler-marker svg {
+  width: 16px;
+  height: 16px;
+  background: var(--fd-ui-surface);
+}
+.pr-root .pr-ruler-marker:is(:hover, :focus-visible) {
+  background: var(--fd-ui-tint);
+}
+.pr-root .pr-rulers .pr-ruler-corner {
+  top: 0;
+  left: 0;
+  z-index: 3;
+  cursor: pointer;
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+  box-shadow: inset -1px -1px var(--fd-ui-divider);
+}
+.pr-root .pr-rulers .pr-ruler-corner:hover {
+  background: var(--fd-ui-hover);
+}
+.pr-root .pr-ruler-corner svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: var(--fd-tool-stroke);
+}
+.pr-ruler-line {
+  position: absolute;
+  pointer-events: none;
+  background: var(--fd-ui-active);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fd-ui-surface) 60%, transparent);
+}
+.pr-ruler-line-x {
+  width: 1px;
+  top: var(--fd-ruler-size);
+  bottom: 0;
+}
+.pr-ruler-line-y {
+  height: 1px;
+  left: var(--fd-ruler-size);
+  right: 0;
+}
+.pr-ruler-line-x[data-locked] {
+  background: repeating-linear-gradient(to bottom, var(--fd-ui-active) 0 6px, transparent 6px 10px);
+}
+.pr-ruler-line-y[data-locked] {
+  background: repeating-linear-gradient(to right, var(--fd-ui-active) 0 6px, transparent 6px 10px);
+}
+.pr-ruler-line[data-emphasis] {
+  box-shadow: 0 0 0 1px var(--fd-ui-active);
+}
+.pr-ruler-line b {
+  position: absolute;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: var(--fd-radius-tag);
+  color: var(--fd-ui-on-active);
+  background: var(--fd-ui-active);
+}
+.pr-ruler-line-x b {
+  left: 8px;
+  top: 50%;
+}
+.pr-ruler-line-y b {
+  left: 50%;
+  top: 8px;
+}
+.pr-ruler-line[data-remove] b {
+  background: var(--fd-ui-error);
+  color: var(--fd-ui-surface);
+}
+.pr-root .pr-guide-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--fd-icon-gap);
+}
+.pr-root .pr-guide-entry label {
+  display: grid;
+  gap: 4px;
+  font: var(--fd-type-label);
+  min-width: 0;
+}
+.pr-root .pr-guide-entry :is(select, input) {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--fd-field-size);
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+  font: var(--fd-type-control);
+  border-radius: var(--fd-radius-control);
+  border: 1px solid var(--fd-ui-control-edge);
+  padding: 0 var(--fd-field-inset);
+}
+.pr-root .pr-guide-entry select {
+  appearance: auto;
+}
+.pr-root .pr-guide-dialog button {
+  gap: var(--fd-icon-gap);
+  justify-content: center;
+  font: var(--fd-type-control);
+}
+.pr-root .pr-guide-dialog :is(button, input, select):focus-visible {
+  outline: 2px solid var(--fd-ui-keyboard);
+  outline-offset: 2px;
+}
+.pr-root .pr-guide-dialog .pr-guide-entry button,
+.pr-root .pr-guide-dialog footer button:last-child {
+  background: var(--fd-ui-action);
+  color: var(--fd-ui-on-action);
+}
+.pr-root .pr-guide-dialog .pr-guide-entry button:enabled:hover,
+.pr-root .pr-guide-dialog footer button:last-child:enabled:hover {
+  background: var(--fd-ui-action-hover);
+}
+.pr-guide-selection,
+.pr-guide-row,
+.pr-guide-snap {
+  display: flex;
+  align-items: center;
+  gap: var(--fd-icon-gap);
+}
+.pr-guide-selection {
+  flex-wrap: wrap;
+}
+.pr-guide-selection span {
+  font: var(--fd-type-label);
+  margin-right: auto;
+}
+.pr-guide-selection button,
+.pr-guide-new {
+  background: var(--fd-ui-stage);
+}
+.pr-guide-list {
+  padding: 4px;
+  max-height: 32dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--fd-ui-divider);
+}
+.pr-root .pr-guide-list p {
+  padding: var(--fd-space-3);
+  text-align: center;
+}
+.pr-guide-row {
+  gap: var(--fd-space-1);
+}
+.pr-guide-row + .pr-guide-row {
+  margin-top: var(--fd-space-1);
+}
+.pr-root .pr-guide-dialog .pr-guide-row button {
+  height: var(--fd-tool-size);
+  width: var(--fd-tool-size);
+  padding: 0;
+}
+.pr-root .pr-guide-dialog .pr-guide-row button:first-child {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+  justify-content: start;
+  padding-inline: var(--fd-space-2);
+}
+.pr-root .pr-guide-row button b {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pr-root .pr-guide-row button[aria-pressed='true'] {
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+  font-weight: 600;
+}
+.pr-root .pr-guide-dialog label.pr-guide-snap {
+  display: flex;
+  min-height: var(--fd-field-size);
+}
+.pr-root .pr-guide-snap input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--fd-ui-active);
+}
+@container (max-width:680px) {
+  .pr-root[data-rulers] :is(.pr-top, .pr-actions) {
+    top: var(--fd-edge-top);
+  }
+  .pr-root .pr-ruler-y {
+    clip-path: inset(calc(var(--fd-ruler-size) + 72px) 0 136px);
+  }
+  .pr-root .pr-ruler-line-x b {
+    top: 76px;
+  }
+  .pr-root .pr-ruler-line-y b {
+    left: 8px;
+  }
+}
+@container (max-width:440px) {
+  .pr-root .pr-guide-entry {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pr-root .pr-guide-entry button {
+    grid-column: 1/-1;
+  }
+  .pr-root .pr-guide-dialog .pr-guide-row button:first-child {
+    padding-inline: 4px;
+    font: var(--fd-type-label);
+  }
+  .pr-root .pr-guide-selection span {
+    width: 100%;
+  }
+}
+
+.pr-root[data-rulers][data-density] .pr-tools:not([data-bottom]) {
+  left: var(--fd-edge-left);
+}
+
+.pr-root .pr-guide-entry input[aria-invalid='true'] {
+  border-color: var(--fd-ui-error);
+}
+
+.pr-stage[data-guide-hover='x'] {
+  cursor: ew-resize;
+}
+.pr-stage[data-guide-hover='y'] {
+  cursor: ns-resize;
+}

@@ -110,6 +110,25 @@ function convert(board: Board, ids: string[], kind: StepKind) {
 
 Call `convert(board, ['check'], 'diamond')` on the original notes and pass `'note'` to switch back. The same object keeps its pins, wires, text and prototype references. Note text fits the new outline automatically. Paper uses the object's fill and drops the diagram stroke, fit setting and polygon parameters. Undo restores a whole batch. Variable displays support notes, rectangles and ellipses. Use the matching server for concurrent editing.
 
+## Rulers and guides
+
+On this development branch, build the SDK and run `node examples/print-guides.mjs --guides --aligned > posters.foldot`. Omit both flags to start with the unaligned title and no guides. [Open the example](examples/print-guides.mjs).
+
+```ts
+import { editGuides, type Board, type GuideEdit } from '@foldot/react'
+
+function addMargins(board: Board, page: string) {
+  const edit: GuideEdit = {
+    type: 'from-selection', x: [40, 392, 556, 908], y: [84, 313, 345, 474]
+  }
+  const result = editGuides(board, page, edit)
+  if (!result.ok) throw Error(result.reason)
+  return result.added
+}
+```
+
+An X coordinate describes a vertical guide. A Y coordinate describes a horizontal one. The optional `Sheet.guides` array contains page-local `RulerGuide` records with `id`, `axis`, `position` and optional `locked`. Pass `add`, `move`, `lock`, `remove`, `clear-unlocked` or `from-selection` to `editGuides`. A batch takes one undo step and skips repeated coordinates. Each guide has a separate collaboration register. Guides are excluded from public review and presentation. Use matching SDK, Canvas and Server builds before sharing. Earlier clients can drop this optional page property.
+
 ## Rename layers
 
 On this development branch, build the SDK and run `node examples/harbor-signals.mjs --named > harbor.foldot`. Omit `--named` to start with six unnamed dots. [See the complete example](examples/harbor-signals.mjs).

@@ -32,6 +32,7 @@ test('projection releases each borrowed handle on success and invalid rich text'
     else assert.deepEqual(project(source).shapes[0].marks, [{ format: 'bold', start: 0, end: 5 }]);
     assert.deepEqual(released.sort(), [
       'colorModes',
+      'guides',
       'meta',
       'pages',
       'row',

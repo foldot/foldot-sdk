@@ -85,6 +85,25 @@ function convert(board: Board, ids: string[], kind: StepKind) {
 
 对原始画板调用 `convert(board, ['check'], 'diamond')`，传入 `'note'` 可以换回便签。对象的文字、评论、连线和原型来源始终保留。便签变成图形时自动适应文字。换回便签时使用底色，移除图形的描边、文字适应和多边形参数。一次撤销可以恢复整批对象。显示变量的对象可选择便签、矩形和椭圆。多人编辑请使用配套服务端。
 
+## 标尺与参考线
+
+构建本开发分支后，运行 `node examples/print-guides.mjs --zh --guides --aligned > posters.foldot`。省略后两个选项即可得到尚未对齐标题、没有参考线的版本。[查看示例](examples/print-guides.mjs)。
+
+```ts
+import { editGuides, type Board, type GuideEdit } from '@foldot/react'
+
+function addMargins(board: Board, page: string) {
+  const edit: GuideEdit = {
+    type: 'from-selection', x: [40, 392, 556, 908], y: [84, 313, 345, 474]
+  }
+  const result = editGuides(board, page, edit)
+  if (!result.ok) throw Error(result.reason)
+  return result.added
+}
+```
+
+X 坐标对应竖线，Y 坐标对应横线。页面的可选属性 `Sheet.guides` 存放参考线记录，每条有 `id`、`axis`、`position` 和可选的 `locked`。`editGuides` 支持 `add`、`move`、`lock`、`remove`、`clear-unlocked` 和 `from-selection`。批量设置跳过重复坐标，操作一次撤销。参考线独立同步，不进入只读分享和演示。多人使用前请同步升级画板、SDK 和服务端。旧客户端另存时可能丢失参考线。
+
 ## 批量重命名图层
 
 在本开发分支构建 SDK，运行 `node examples/harbor-signals.mjs --zh --named > harbor.foldot`。去掉 `--named` 可以得到六个圆点尚未命名的画板。[查看完整示例](examples/harbor-signals.mjs)。

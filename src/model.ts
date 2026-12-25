@@ -160,6 +160,28 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
 }
 // Separate page entries keep simultaneous page additions from overwriting one another.
 function writePages(doc: LoroDoc, pages: Sheet[], before: Sheet[] = []) {
+  // Each guide has an independent register. Renaming or reordering the page
+  // cannot overwrite an unrelated guide move from another collaborator.
+  if (pages.some((p) => p.guides?.length) || before.some((p) => p.guides?.length)) {
+    const guides = doc.getMap('guides');
+    const previous = new Map(
+      before.flatMap((p) => (p.guides ?? []).map((g) => [p.id + ':' + g.id, g] as const)),
+    );
+    try {
+      for (const page of pages)
+        for (const { id, axis, position, locked } of page.guides ?? []) {
+          const key = page.id + ':' + id,
+            prior = previous.get(key);
+          previous.delete(key);
+          if (prior && prior.axis === axis && prior.position === position && prior.locked === locked)
+            continue;
+          guides.set(key, { axis, position, ...(locked !== undefined ? { locked } : {}) });
+        }
+      for (const key of previous.keys()) guides.delete(key);
+    } finally {
+      guides.free();
+    }
+  }
   const rows = doc.getMap('pages');
   const old = new Map(before.map((p, i) => [p.id, { name: p.name, position: i }]));
   const ids = new Set(pages.map((p) => p.id));

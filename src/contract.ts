@@ -373,7 +373,10 @@ export function canBeVariant(s: Shape) {
     ].includes(s.kind)
   );
 }
-export type Sheet = { id: string; name: string };
+/** Page-local editor guides. An x coordinate describes a vertical line. */
+export type RulerGuide = { id: string; axis: 'x' | 'y'; position: number; locked?: boolean };
+export type Sheet = { id: string; name: string; guides?: RulerGuide[] };
+export const maxPageGuides = 512;
 export const typographyFields = ['size', 'font', 'bold', 'lineHeight', 'letterSpacing'] as const;
 export type TextStyle = {
   id: string;
@@ -595,6 +598,16 @@ export function variableBindings(s: Shape, lookup: (id: string) => string | unde
   };
 }
 
+function validRulerGuide(g: RulerGuide) {
+  return (
+    !!g &&
+    key(g.id) &&
+    (g.axis === 'x' || g.axis === 'y') &&
+    number(g.position) &&
+    (g.locked === undefined || typeof g.locked === 'boolean') &&
+    Object.keys(g).every((k) => ['id', 'axis', 'position', 'locked'].includes(k))
+  );
+}
 export function validate(data: DocumentData) {
   if (
     data?.variables !== undefined &&
@@ -728,6 +741,16 @@ export function validate(data: DocumentData) {
       new Set(data.pages.map((p) => p.id)).size !== data.pages.length
     )
       throw Error('Invalid pages');
+    for (const page of data.pages) {
+      if (page.guides === undefined) continue;
+      if (
+        !Array.isArray(page.guides) ||
+        page.guides.length > maxPageGuides ||
+        page.guides.some((g) => !validRulerGuide(g)) ||
+        new Set(page.guides.map((g) => g.id)).size !== page.guides.length
+      )
+        throw Error('Invalid page guides');
+    }
   }
   const seen = new Set<string>();
   for (const s of data.shapes) {
@@ -934,18 +957,44 @@ export function validate(data: DocumentData) {
   return data;
 }
 type RootMap = ReturnType<Source['getMap']>;
-function readPages(map: RootMap) {
+function readPages(map: RootMap, lines: RootMap) {
   const pages = Object.entries(map.toJSON()).map(([id, row]) => ({
     id,
     ...(row as { name: string; position: number }),
   }));
-  return pages.length
-    ? {
-        pages: pages
-          .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
-          .map(({ id, name }) => ({ id, name })),
+  const ordered: Sheet[] = pages
+    .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
+    .map(({ id, name }) => ({ id, name }));
+  const entries = Object.entries(lines.toJSON());
+  if (entries.length) {
+    // Older boards have an implicit first page. A concurrent deletion wins
+    // over a guide move, without recreating an otherwise empty page.
+    if (!ordered.length) ordered.push({ ...firstSheet });
+    const byPage = new Map(ordered.map((p) => [p.id, p]));
+    for (const [keyName, row] of entries) {
+      const [page, id, ...tail] = keyName.split(':');
+      if (
+        !key(page) ||
+        !key(id) ||
+        tail.length ||
+        !row ||
+        typeof row !== 'object' ||
+        Array.isArray(row) ||
+        'id' in row
+      )
+        throw Error('Invalid page guide');
+      const guide = { ...row, id } as RulerGuide;
+      if (!validRulerGuide(guide)) throw Error('Invalid page guide');
+      const owner = byPage.get(page);
+      if (!owner) {
+        if (map.getLastEditor?.(page) !== undefined) continue;
+        throw Error('Unknown guide page');
       }
-    : {};
+      (owner.guides ??= []).push(guide);
+    }
+    for (const sheet of ordered) sheet.guides?.sort((a, b) => (a.id < b.id ? -1 : 1));
+  }
+  return ordered.length ? { pages: ordered } : {};
 }
 type RichRow = {
   free?(): void;
@@ -1059,6 +1108,7 @@ export function project(doc: Source): DocumentData {
       open('shapes'),
       open('styles'),
       open('pages'),
+      open('guides'),
       open('textStyles'),
       open('variantSets'),
       open('colorModes'),
@@ -1074,6 +1124,7 @@ function projectMaps(
   rows: RootMap,
   styleRows: RootMap,
   pageRows: RootMap,
+  guideRows: RootMap,
   typeRows: RootMap,
   setRows: RootMap,
   modeRows: RootMap,
@@ -1115,7 +1166,7 @@ function projectMaps(
     ...(colorModes.length ? { colorModes } : {}),
     ...(variables.length ? { variables } : {}),
     ...(styles.length ? { styles } : {}),
-    ...readPages(pageRows),
+    ...readPages(pageRows, guideRows),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
     ...(meta.get('paper') ? { paper: meta.get('paper') as string } : {}),
     title: (meta.get('title') ?? 'Untitled') as string,
@@ -1594,7 +1645,13 @@ export function toGraph(data: DocumentData): Graph {
     known.add(id);
     entities.push({ id, type, properties });
   }
-  (pages ?? [firstSheet]).forEach(({ id, name }, position) => add('page:' + id, 'page', { name, position }));
+  (pages ?? [firstSheet]).forEach(({ id, name, guides }, position) =>
+    add('page:' + id, 'page', {
+      name,
+      position,
+      ...(guides?.length ? { guides: structuredClone(guides) } : {}),
+    }),
+  );
   for (const { id, name, fill } of styles ?? []) add('style:' + id, 'style', { name, fill });
   for (const { id, ...properties } of textStyles ?? []) add('textStyle:' + id, 'textStyle', properties);
   for (const { id, ...properties } of variantSets ?? []) add('variantSet:' + id, 'variantSet', properties);
@@ -1681,7 +1738,11 @@ export function fromGraph(graph: Graph): DocumentData {
     if (prefix === 'page' && type === 'page') {
       const i = Number(p.position);
       if (!Number.isSafeInteger(i) || i < 0 || i >= 1000 || pages[i]) throw Error('Invalid page order');
-      pages[i] = { id: k, name: p.name as string };
+      pages[i] = {
+        id: k,
+        name: p.name as string,
+        ...(p.guides !== undefined ? { guides: p.guides as RulerGuide[] } : {}),
+      };
     } else if (prefix === 'style' && type === 'style' && Object.keys(p).length) {
       styles.push({ ...p, id: k } as ColorStyle);
     } else if (prefix === 'textStyle' && type === 'textStyle' && !('id' in p)) {
@@ -1891,7 +1952,15 @@ export function reviewDocument(data: DocumentData): DocumentData {
     ...v,
     name: 'Value ' + (i + 1),
   }));
-  return { version, title, grid, paper, pages, shapes, ...(variables && { variables }) };
+  return {
+    version,
+    title,
+    grid,
+    paper,
+    pages: pages?.map(({ id, name }) => ({ id, name })),
+    shapes,
+    ...(variables && { variables }),
+  };
 }
 
 // The editor and the storage projection use the same frame measurements.

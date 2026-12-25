@@ -1,3 +1,5 @@
+import { snapGuide } from './guides';
+import type { RulerGuide } from './contract';
 import type { Gap } from './measure';
 import { type Shape, uid } from './model';
 import { rotatedBounds, canvasOverviewBounds } from './viewport';
@@ -42,6 +44,7 @@ export function alignMove(
   z: number,
   grid: boolean,
   snap: boolean,
+  lines: readonly RulerGuide[] = [],
 ) {
   const b = canvasOverviewBounds(items);
   const siblings = snap && items.every((s) => s.parent === items[0].parent);
@@ -50,6 +53,12 @@ export function alignMove(
   for (const axis of ['x', 'y'] as const) {
     const dim = axis === 'x' ? 'width' : 'height';
     const start = b[axis] + delta[axis];
+    const match = snapGuide(axis, [start, start + b[dim] / 2, start + b[dim]], lines, z);
+    if (match) {
+      d[axis] = match.position - (b[axis] + (match.index * b[dim]) / 2);
+      guides[axis] = match.position;
+      continue;
+    }
     if (grid) {
       d[axis] = snapStep(start) - b[axis];
       continue;

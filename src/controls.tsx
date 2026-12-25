@@ -13,6 +13,8 @@ import {
   Scan,
   Magnet,
   MoveHorizontal,
+  Ruler,
+  BetweenVerticalEnd,
   ZoomIn,
   X,
 } from 'lucide-react';
@@ -243,6 +245,9 @@ export function WorkspacePicker({
   );
 }
 export function NavigationMenu({
+  rulers,
+  toggleRulers,
+  openGuides,
   workspace,
   changeWorkspace,
   grid,
@@ -260,6 +265,9 @@ export function NavigationMenu({
   fullscreen,
   hideInterface,
 }: {
+  rulers: boolean;
+  toggleRulers: () => void;
+  openGuides: () => void;
   workspace?: WorkspaceColor;
   changeWorkspace?: (mode: WorkspaceColor) => void;
   grid: Grid;
@@ -306,6 +314,14 @@ export function NavigationMenu({
           Snap to grid
         </Action>
       </details>
+      <Action run={toggleRulers} checked={rulers} hint="Shift R">
+        <Ruler />
+        Rulers
+      </Action>
+      <Action run={openGuides} hint="Shift ;">
+        <BetweenVerticalEnd />
+        Manage guides
+      </Action>
       <Action run={showSize} checked={dimensions}>
         <MoveHorizontal />
         Object dimensions

@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -114,6 +114,13 @@ try {
   if(!batch.ok||batch.ids.length!==4||planFlowPrototype(emptyBatch,batch.ids[0]).sources.length!==4)throw Error('No linked bulk flow')
   emptyBatch.undo()
   if(emptyBatch.query().length)throw Error('Bulk undo left steps')
+  const margin:GuideEdit={type:'add',axis:'x',position:42.5}
+  const marks=editGuides(emptyBatch,'first',margin)
+  if(!marks.ok)throw Error(marks.reason)
+  const guide:RulerGuide=marks.added[0]
+  if(guide.position!==42.5||emptyBatch.get().pages?.[0].guides?.[0].id!==guide.id)throw Error('Missing guide')
+  emptyBatch.undo()
+  if(emptyBatch.get().pages?.[0].guides?.length)throw Error('Guide undo failed')
   emptyBatch.destroy()
   const naming: LayerNameOptions={pattern:'Step {nn}',order:'rows'}
   const batchNames=planLayerNames(list,['a','b','c'],naming)
