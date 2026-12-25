@@ -149,15 +149,60 @@ export function editScreenLayout(
   return changes.length;
 }
 
-/** Reset styles or freeze them on one screen. Never change note roles or unrelated instances. */
-export function editScreenAppearance(board: Board, screenId: string, action: 'reset' | 'detach') {
+export const appearanceLabels = {
+  size: 'Font size',
+  font: 'Font family',
+  bold: 'Bold',
+  align: 'Alignment',
+  lineHeight: 'Line height',
+  letterSpacing: 'Letter spacing',
+  fitText: 'Fit text',
+  ink: 'Ink',
+  fill: 'Fill',
+  gradient: 'Gradient',
+  outline: 'Outline',
+  stroke: 'Stroke color',
+  weight: 'Stroke width',
+  dash: 'Stroke pattern',
+  radius: 'Corner radius',
+  opacity: 'Opacity',
+  sides: 'Sides',
+  innerRadius: 'Inner radius',
+} as const;
+export type AppearanceField = keyof typeof appearanceLabels;
+const appearanceFields = Object.keys(appearanceLabels) as AppearanceField[];
+
+/** Style fields that can independently resume following a linked screen design. */
+export function appearanceOverrides(item: Shape): AppearanceField[] {
+  const { overrides } = item;
+  if (!item.instanceOf || !overrides?.length) return [];
+  const keep = screenOverrides(item);
+  return appearanceFields.filter((field) => overrides.includes(field) && !keep.includes(field));
+}
+
+export function appearanceResetLabel(field: AppearanceField) {
+  return 'Reset ' + appearanceLabels[field].toLowerCase() + ' to design';
+}
+
+/** Reset an appearance field or layer, or reset/detach a screen in a single edit. */
+export function editScreenAppearance(
+  board: Board,
+  screenId: string,
+  action: 'reset' | 'detach',
+  only?: { layer: string; field?: AppearanceField },
+) {
   const items = board.get().shapes;
   const byId = new Map(items.map((s) => [s.id, s]));
   const frame = byId.get(screenId);
   if (!frame?.instanceOf || frame.kind !== 'frame') throw Error('Choose a linked screen.');
   const layers = designLayers(items, frame);
+  if (only && (action !== 'reset' || !layers.some((s) => s.id === only.layer)))
+    throw Error('Choose a linked layer in this screen to reset.');
+  if (only?.field !== undefined && !appearanceFields.includes(only.field))
+    throw Error('Choose an appearance field.');
   const changes: Shape[] = [];
   for (const s of layers) {
+    if (only && s.id !== only.layer) continue;
     if ([s, ...ancestors(s, byId)].some((item) => item.hidden || item.locked))
       throw Error('Show and unlock the linked layers first.');
     const keep = screenOverrides(s);
@@ -169,7 +214,12 @@ export function editScreenAppearance(board: Board, screenId: string, action: 're
         layoutLink: undefined,
         designChange: undefined,
       });
-    else if (s.overrides?.some((k) => !keep.includes(k))) changes.push({ ...s, overrides: keep });
+    else if (only) {
+      const reset = new Set<string>(
+        appearanceOverrides(s).filter((field) => only.field === undefined || field === only.field),
+      );
+      if (reset.size) changes.push({ ...s, overrides: s.overrides?.filter((k) => !reset.has(k)) });
+    } else if (s.overrides?.some((k) => !keep.includes(k))) changes.push({ ...s, overrides: keep });
   }
   if (changes.length) board.edit(changes);
   return changes.length;

@@ -1640,7 +1640,7 @@ The fourth argument of `reviewPrototype` affects only new screens. `additions` i
 Pass `linked: true` in a `ScreenDesign` to follow the original layers’ appearance across pages. Leave it out to make independent copies. The links use existing `instanceOf` relations and field overrides in `foldot.board/1`. No additional service or migration is needed.
 
 ~~~tsx
-import { Board, shape, prototypeFromNotes, linkedScreenDesign, editScreenAppearance, reviewPrototype } from '@foldot/react'
+import { Board, shape, prototypeFromNotes, linkedScreenDesign, editScreenAppearance, appearanceOverrides, reviewPrototype } from '@foldot/react'
 
 const a = shape('note', 0, 0, { text: 'Start' })
 const b = shape('note', 240, 0, { text: 'Choose a route' })
@@ -1655,15 +1655,20 @@ board.edit(draft)
 const first = draft[0].id
 const second = draft[1].id
 const local = draft.find(s => s.parent === second && s.instanceOf === title.id)!
-board.update(local.id, { size: 26 })
+board.update(local.id, { size: 26, opacity: 0.85 })
 board.update(title.id, { size: 28 })
 const original = linkedScreenDesign(board.get().shapes, first)
 if (original) reviewPrototype(board, first, [c.id], original).apply()
+export const localStyle = appearanceOverrides(board.get().shapes.find(s => s.id === local.id)!)
+export const resetSize = editScreenAppearance(board, second, 'reset', { layer: local.id, field: 'size' })
+// The title now follows 28 while its opacity stays at 85%.
 export const resetCount = editScreenAppearance(board, second, 'reset')
 export const detachedCount = editScreenAppearance(board, second, 'detach')
 export const result = board.graph()
 board.destroy()
 ~~~
+
+On this development branch, `appearanceOverrides(item)` lists the independently resettable style fields on a linked layer. Pass `{ layer, field }` as the fourth argument to reset only that field, or `{ layer }` for that layer’s styles. A selective reset checks the layer and its ancestors, so an unrelated locked sibling can stay locked. A field already following its design returns zero. Detach still applies to the whole screen.
 
 Changing the original font size updates the first screen. The second keeps 26 until reset. `linkedScreenDesign(items, screenId)` returns the current source IDs for extending a linked prototype. It returns `undefined` when the screen, source or required bindings are unavailable. A missing binding should prompt a new choice.
 

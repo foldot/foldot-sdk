@@ -273,6 +273,8 @@ export function Editors() {
 
 将 `linked: true` 传给 `ScreenDesign`，生成的屏幕即通过已有的 `instanceOf` 关系与属性覆盖跟随样板。默认仍创建独立副本。用 `linkedScreenDesign(items, screenId)` 恢复追加屏幕需要的图层映射。若返回 `undefined`，请让用户重新选择设计。
 
+本开发分支可以用 `appearanceOverrides(item)` 列出关联图层可恢复的样式字段。调用 `editScreenAppearance(board, screenId, 'reset', { layer: item.id, field: 'size' })` 让字号重新跟随原稿，保留本地颜色、不透明度和位置。省略 `field` 可恢复这一层的全部样式。单层操作检查本层和祖先的锁定与隐藏状态，其他图层可以保持锁定。已跟随的字段返回 0。
+
 `editScreenAppearance(board, screenId, 'reset')` 清除该屏局部样式，`'detach'` 则保留当前外观并断开关联。两种操作均返回修改图层数，每次修改可一次撤销。隐藏或锁定的关联图层会阻止整批操作。文字内容、图片、便签配色、布局位置和跳转保留。新增、删除或移动样板图层不会同步改变屏幕结构。用 `node examples/ridge-club.mjs --linked` 可生成四屏示例。
 
 [代码示例](README.md#link-screen-appearance) · [下载画板](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot)

@@ -77,13 +77,13 @@ const guides = [
     icon: PanelsTopLeft,
     summary: 'Use your own frame as a starting point.',
     keywords:
-      'prototype template design frame ridge club source title action button diagram shape decision prototype from flow',
+      'prototype template design frame ridge club source title action button diagram shape decision prototype from flow reset appearance overrides',
     steps: [
       'Make a top-level frame with a text layer and a button directly inside it. The frame can be on another page.',
       'Select a note or diagram shape and press Shift H to use a frame design. Choose at least two visible steps. Unlock the steps and their containing frames first.',
       'Choose a frame, title and button. Optionally map the step number and note color. Check each preview, then choose Create screens.',
     ],
-    tip: 'Choose Link appearance for styles. Add Follow layout for size and position. Click a screen title to reset its layout in Properties or select a layer and reset just one field. Use Review design layers to preview new artwork. Find space suggests a local position for overlaps. Remove old copies only after checking them.',
+    tip: 'Choose Link appearance for styles. Add Follow layout for size and position. In Properties, reset a whole screen or choose one local field on a linked layer. To restore just the title size, select the title and search Quick actions for Reset font size to design. Use Review design layers to preview new artwork. Find space suggests a local position for overlaps. Remove old copies only after checking them.',
   },
   {
     title: 'Update and play a prototype',

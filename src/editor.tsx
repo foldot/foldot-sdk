@@ -55,7 +55,13 @@ import {
   type InterfaceTheme,
 } from './theme';
 import { DesignReview } from './design-review';
-import { editScreenAppearance, editScreenLayout } from './screen-design';
+import {
+  appearanceOverrides,
+  appearanceResetLabel,
+  designLayers,
+  editScreenAppearance,
+  editScreenLayout,
+} from './screen-design';
 import { DesignDialog } from './design-picker';
 import { canStartWire, ConnectionHandles, nearestPort, type Snap, type WireDrag } from './connection-handles';
 import { connectionSides, samePort, wireTips, type ConnectionSide, type ConnectionPort } from './contract';
@@ -2537,6 +2543,20 @@ export function Foldot({
     if (frame.instanceOf || all.shapes.some((s) => s.instanceOf === frame.id && !s.parent && !s.hidden))
       return frame.id;
   }, [only, ids, all]);
+  function appearanceActions(): QuickAction[] {
+    if (!only?.instanceOf || !designRoot || locked || !shown(only)) return [];
+    const frame = ids.get(designRoot);
+    if (!frame?.instanceOf || !designLayers(all.shapes, frame).some((layer) => layer.id === only.id))
+      return [];
+    return appearanceOverrides(only).map((field) => ({
+      label: appearanceResetLabel(field),
+      run: () => {
+        if (all !== board.get()) return tell('The board changed. Choose the field again.');
+        editScreenAppearance(board, designRoot, 'reset', { layer: only.id, field });
+        tell('Following the design again.');
+      },
+    }));
+  }
   function reviewLayers() {
     if (!designRoot) return;
     panelTo('');
@@ -4773,7 +4793,11 @@ export function Foldot({
         entries[next].focus();
         return;
       }
-      if ((menu || panel === 'order') && key === 'enter' && (e.target as HTMLElement).closest('button'))
+      if (
+        (menu || panel === 'order' || panel === 'properties') &&
+        key === 'enter' &&
+        (e.target as HTMLElement).closest('button')
+      )
         return;
       if (
         key === 'escape' &&
@@ -7334,6 +7358,7 @@ export function Foldot({
                       if (!reveal(only.instanceOf!)) tell('Show the design layer first.');
                     },
                   },
+                  ...appearanceActions(),
                   ...(only.kind === 'frame' && !only.parent
                     ? [...(only.layoutLink ? (['reset', 'freeze'] as const) : (['link'] as const))].map(
                         (action) => ({

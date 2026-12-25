@@ -118,6 +118,8 @@ export {
   layoutOverrides,
   linkedScreenDesign,
   editScreenAppearance,
+  appearanceOverrides,
+  type AppearanceField,
   type ScreenDesign,
 } from './screen-design';
 

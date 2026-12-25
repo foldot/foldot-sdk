@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { SelectionPalette, type PreviewColors } from './selection-palette';
 import { VariablePanel } from './variable-panel';
 import { matchPrototypeLayers } from './smart-animate';
@@ -11,6 +12,7 @@ import { Colors, ColorModes } from './colors';
 import { constraints, type Constraint } from './contract';
 import {
   ancestors,
+  frameColorMode,
   firstSheet,
   overlayPositions,
   usesDestination,
@@ -33,12 +35,27 @@ import { type Board, type Shape } from './model';
 import { useState, type ReactNode } from 'react';
 import { X, Copy, Unlink, RotateCcw, Link2, ArrowUpRight } from 'lucide-react';
 import {
+  appearanceLabels,
+  appearanceOverrides,
+  appearanceResetLabel,
+  type AppearanceField,
   designLayers,
   screenOverrides,
   editScreenAppearance,
   editScreenLayout,
   layoutOverrides,
 } from './screen-design';
+function appearanceValue(item: Shape, field: AppearanceField) {
+  const value = item[field];
+  if (field === 'opacity') return +(100 * (item.opacity ?? 1)).toFixed(2) + '%';
+  if (field === 'bold' || field === 'fitText' || field === 'outline') return value ? 'On' : 'Off';
+  if (typeof value === 'object')
+    return (value.type === 'radial' ? 'Radial' : value.angle + '°') + ' ' + value.color;
+  if (value === undefined) return 'Default';
+  if (field === 'letterSpacing' || field === 'lineHeight') return +(Number(value) * 100).toFixed(2) + '%';
+  return String(value);
+}
+
 export type Extension = {
   picture?: (item: Shape) => Shape[];
   label: string;
@@ -219,9 +236,10 @@ export function Inspector({
       </label>
     );
   };
-  const index = new Map(board.get().shapes.map((v) => [v.id, v]));
+  const data = board.get();
+  const index = new Map(data.shapes.map((v) => [v.id, v]));
   const locked = selection.some((v) => v.locked || ancestors(v, index).some((f) => f.locked));
-  const parent = s.parent ? board.get().shapes.find((v) => v.id === s.parent) : undefined;
+  const parent = s.parent ? index.get(s.parent) : undefined;
   const inLayout =
     !!parent?.layout &&
     parent.layout !== 'free' &&
@@ -259,6 +277,20 @@ export function Inspector({
       : [];
   };
   const source = s.instanceOf ? index.get(s.instanceOf) : undefined;
+  const appearance =
+    linked && !s.hidden && !ancestors(s, index).some((a) => a.hidden) ? appearanceOverrides(s) : [];
+  const targetValue = (source: Shape, field: AppearanceField) => {
+    if (source.style && data.colorModes?.length && field === (s.kind === 'text' ? 'ink' : 'fill')) {
+      const mode = frameColorMode(s, index);
+      const values = data.colorModes.find((m) => m.id === mode)?.values;
+      const fill =
+        values && Object.hasOwn(values, source.style)
+          ? values[source.style]
+          : data.styles?.find((style) => style.id === source.style)?.fill;
+      if (fill) return fill;
+    }
+    return appearanceValue(source, field);
+  };
   const alternatives = s.instanceOf
     ? componentLibrary(board).filter(
         (item) =>
@@ -302,6 +334,35 @@ export function Inspector({
           <button onClick={() => revealVariant(s.instanceOf!)} disabled={design.hidden || source?.hidden}>
             Go to design <ArrowUpRight />
           </button>
+          {appearance.length > 0 && source && !locked && (
+            <div className="pr-appearance-fields" role="group" aria-label="Local appearance changes">
+              <small>Local styles → Design</small>
+              {appearance.map((field, i) => {
+                const values = appearanceValue(s, field) + ' → ' + targetValue(source, field);
+                return (
+                  <button
+                    key={field}
+                    title={appearanceResetLabel(field) + ' · ' + values}
+                    onClick={(event) => {
+                      if (board.get() !== data) return;
+                      const panel = event.currentTarget.closest('.pr-linked-design');
+                      flushSync(() => editScreenAppearance(board, frame.id, 'reset', { layer: s.id, field }));
+                      const buttons = panel?.querySelectorAll<HTMLButtonElement>(
+                        '.pr-appearance-fields button',
+                      );
+                      (buttons?.[i] ?? buttons?.[i - 1] ?? panel?.querySelector('button'))?.focus();
+                    }}
+                  >
+                    <span>
+                      {appearanceLabels[field]}{' '}
+                      <small>{values}</small>
+                    </span>
+                    <RotateCcw aria-label="Reset to design" role="img" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {s === frame && !locked && (
             <>
               <label className="pr-follow-layout">
@@ -327,7 +388,7 @@ export function Inspector({
           )}
           {s.layoutLink && fields.length > 0 && !locked && (
             <div className="pr-layout-overrides" role="group" aria-label="Local layout changes">
-              <small>Reset a field to follow the design</small>
+              <small>Reset local layout</small>
               <div>
                 {fields.map((field) => (
                   <button

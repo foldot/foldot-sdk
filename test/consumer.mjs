@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -105,6 +105,19 @@ try {
   const criteria:SimilarAttribute[]=similarAttributes(stops[0])
   const scope:SimilarScope='siblings'
   if(similarLayers(stops,'b',criteria,scope).join()!=='a,b,c')throw Error('Missing similar layers')
+  const sourceFrame=shape('frame',1250,0,{width:360,height:480})
+  const headline=shape('text',24,80,{parent:sourceFrame.id,size:32})
+  const button=shape('button',24,390,{parent:sourceFrame.id,width:312,height:48})
+  const demoNotes=[shape('note',0,0,{text:'Start'}),shape('note',260,0,{text:'Finish'})]
+  const sample=new Board({version:1,title:'Demo',shapes:[...demoNotes,sourceFrame,headline,button]})
+  sample.edit(prototypeFromNotes(demoNotes,sample.get().shapes,{frame:sourceFrame.id,title:headline.id,action:button.id,linked:true}))
+  const localTitle=()=>sample.get().shapes.find(s=>s.instanceOf===headline.id)!
+  sample.update(localTitle().id,{size:24,opacity:0.7})
+  const fields:AppearanceField[]=appearanceOverrides(localTitle())
+  if(!fields.includes('size'))throw Error('Missing style override')
+  editScreenAppearance(sample,localTitle().parent!,'reset',{layer:localTitle().id,field:'size'})
+  if(localTitle().size!==32||localTitle().opacity!==0.7)throw Error('Selective reset changed other fields')
+  sample.destroy()
   const tracks=new Board({version:1,title:'Links',shapes:[...stops,
     {...wire(stops[0],stops[1]),id:'west',z:1,stroke:'#ee1166'},
     {...wire(stops[1],stops[2]),id:'east',z:2,stroke:'#117733'}]})
