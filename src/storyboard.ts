@@ -156,6 +156,44 @@ function traceSources(items: readonly Shape[], starts: string[], all: Sources) {
   return { nodes: [...reachable].map((id) => index.get(id)!), excluded };
 }
 
+/** Find playable starts that can reach the selected step, without changing
+ * the direction of a link or adding disconnected steps to a prototype. */
+export function prototypeStarts(items: readonly Shape[], selected: string) {
+  const all = new Map(items.map((s) => [s.id, s]));
+  const step = all.get(selected);
+  const starts: string[] = [];
+  const entries: string[] = [];
+  if (!step || !prototypeSource(step, all)) return { starts, entries, suggested: undefined };
+  const page = items.filter((s) => pageOf(s) === pageOf(step));
+  const nodes = page.filter((s) => prototypeSource(s, all));
+  const outgoing = connections(nodes, page);
+  const incoming = new Map<string, string[]>();
+  let canStart = false;
+  for (const [from, links] of outgoing) {
+    for (const to of links.keys()) {
+      if (!outgoing.has(to)) continue;
+      if (from === selected) canStart = true;
+      const previous = incoming.get(to) ?? [];
+      previous.push(from);
+      incoming.set(to, previous);
+    }
+  }
+  const upstream = new Set([selected]);
+  for (const id of upstream) {
+    for (const from of incoming.get(id) ?? []) upstream.add(from);
+  }
+  // Keep an explicit starting step first. For a terminal step, only
+  // preselect a unique entry. Merges and closed loops need a choice.
+  if (canStart) starts.push(selected);
+  const middle: string[] = [];
+  for (const id of upstream) {
+    if (id !== selected) (incoming.has(id) ? middle : entries).push(id);
+  }
+  starts.push(...entries, ...middle);
+  const suggested = canStart ? selected : entries.length === 1 ? entries[0] : undefined;
+  return { starts, entries, suggested };
+}
+
 /** Trace visible connections from a single start. Repeated destinations,
  * joins and cycles generate one screen per source. Only apply() writes. */
 export function planFlowPrototype(board: Board, startId: string, design?: ScreenDesign) {

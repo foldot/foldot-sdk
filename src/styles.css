@@ -6528,6 +6528,23 @@
   font: var(--fd-type-label);
   color: var(--fd-ui-muted);
 }
+.pr-root .pr-story-review label.pr-prototype-start {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  width: 44%;
+  padding: 0;
+  font: var(--fd-type-control);
+  color: var(--fd-ui-ink);
+}
+@container (max-width: 640px) {
+  .pr-root .pr-story-review header:has(.pr-prototype-start) {
+    flex-wrap: wrap;
+  }
+  .pr-root .pr-story-review label.pr-prototype-start {
+    order: 1;
+    width: 100%;
+  }
+}
 .pr-root .pr-story-review .pr-source-filter select {
   min-width: 0;
   max-width: 100%;

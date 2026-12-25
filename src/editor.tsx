@@ -2638,23 +2638,29 @@ export function Foldot({
         })),
       ]
     : [];
-  const flowStart =
+  const flowStep =
     only &&
     prototypeSource(only, ids) &&
-    !ed &&
     !play &&
     !drawing &&
     !port &&
     !temp.length &&
     !marquee &&
-    (only.to || wires.some((w) => w.from === only.id))
+    (only.to ||
+      wires.some((w) => {
+        if (w.from === only.id) return true;
+        const from = w.to === only.id && ids.get(w.from!);
+        return from && prototypeSource(from, ids);
+      }) ||
+      doc.shapes.some((s) => s.to === only.id && prototypeSource(s, ids)))
       ? only
       : undefined;
+  const flowStart = !ed && flowStep;
   function previewFlow() {
-    if (!flowStart) return;
+    if (!flowStep || (ed && !finishLabel())) return;
     panelTo('');
     context(undefined);
-    setDesignNotes({ ids: [flowStart.id], connected: true });
+    setDesignNotes({ ids: [flowStep.id], connected: true });
   }
   const [bulk, setBulk] = useState<{ point: Point; page: string }>();
   const bulkTrigger = useRef<HTMLElement | null>(null);
@@ -5767,6 +5773,19 @@ export function Foldot({
                       }}
                       onKeyDown={(e) => {
                         if (e.nativeEvent.isComposing) return;
+                        if (
+                          flowStep?.id === s.id &&
+                          e.altKey &&
+                          e.shiftKey &&
+                          !e.metaKey &&
+                          !e.ctrlKey &&
+                          e.code === 'KeyP'
+                        ) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (!e.repeat) previewFlow();
+                          return;
+                        }
                         if ((e.metaKey || e.ctrlKey) && !s.table) {
                           const key = ({ b: 'bold', i: 'italic', u: 'underline' } as Record<string, Format>)[
                             e.key.toLowerCase()

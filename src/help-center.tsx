@@ -88,9 +88,9 @@ const guides = [
     title: 'Update and play a prototype',
     icon: Play,
     summary: 'Review changes and follow a flow.',
-    keywords: 'prototype playback notes apply present restart changes',
+    keywords: 'prototype playback notes apply present restart changes start at upstream beginning end terminal merge entry',
     steps: [
-      'Select a connected note or shape, including one inside a frame. Press Alt Shift P to follow the arrows. Try the branches before creating screens. In long flows, search by title or number. Select a source or a generated screen and press Shift F to review changes.',
+      'Select a connected note or shape, including one inside a frame. Press Alt Shift P to follow the arrows, even while typing a label. From a final step, use Start at to choose an earlier point. Try the branches before creating screens. In long flows, search by title or number. Select a source or a generated screen and press Shift F to review changes.',
       'Review the proposed changes. Choose Include more notes to add a screen. Check the design and navigation, then choose Apply changes.',
       'Press Shift Enter to present. Click the buttons to check the flow. Press Esc to close an overlay or leave playback.',
     ],

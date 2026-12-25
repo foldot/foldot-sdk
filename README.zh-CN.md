@@ -299,6 +299,8 @@ export function Editors() {
 
 运行 `node examples/flow-prototype.mjs --zh` 生成示例，附加 `--screens` 可输出带原型的画板。加载示例后，调用 `planFlowPrototype(board, 'draft')`。通过 `sources` 读取按步骤排列的来源 ID，通过 `excluded` 查看跳过的关联数，通过 `preview` 渲染预览。确认后调用 `apply()` 一次写入并返回屏幕 ID。过期预览会报错，需要重新计算。
 
+在当前开发分支，可以从任意一步调用 `prototypeStarts(board.get().shapes, selectedId)`。`starts` 列出可以起播的步骤 ID，`entries` 列出没有入线的上游入口。当前步骤可以起播时，`suggested` 保留当前步骤。选中末端时默认选用唯一入口。多个入口或无入口的回路需要用户选择，空列表表示没有可用路线。将选定的 ID 传给 `planFlowPrototype`。画板变化后重新计算两项结果。
+
 从指定起点沿有向连线和直接链接前进，分支按连接顺序访问。循环和汇合只生成一份屏幕。同一起点和终点之间的不同连线标题各生成一个按钮。至少需要两个同页、可见、未锁定、未编组的便签和图形。可传入第三个参数 `ScreenDesign` 复用设计。保留现有 `sourceNote` 关系名，允许它指向流程图形。请同步升级三个仓库。
 
 ### 多个选择共用一个目标

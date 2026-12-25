@@ -83,6 +83,7 @@ export { presentationDocument, prototypeFlow, type Presentation } from './presen
 export {
   canPrototype,
   prototypeSource,
+  prototypeStarts,
   planFlowPrototype,
   prototypeFromNotes,
   prototypeSources,

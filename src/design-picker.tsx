@@ -9,6 +9,7 @@ import {
   canPrototype,
   prototypeFromNotes,
   planFlowPrototype,
+  prototypeStarts,
 } from './storyboard';
 import { frameScene, projectScene, vector } from './scene';
 
@@ -120,7 +121,7 @@ function ScreenPreview({
                     aria-pressed={i === index}
                     onClick={() => choose(i)}
                   >
-                    <b>{String(i + 1).padStart(2, '0')}</b>
+                    <b>{String(i + 1).padStart(2, '0')}</b>{' '}
                     <span>{titles[i]}</span>
                   </button>
                 );
@@ -469,6 +470,16 @@ export function DesignDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const [revision, read] = useState(() => board.get());
   const [noteIds, select] = useState(initialNotes);
+  const selected = initialNotes[0];
+  const routes = useMemo(
+    () => (connected ? prototypeStarts(revision.shapes, selected) : undefined),
+    [connected, revision, selected],
+  );
+  // Keep the chosen start across a refresh only while it still leads here.
+  const entryIds = useMemo(() => new Set(routes?.entries), [routes]);
+  const [chosen, setStart] = useState(routes?.suggested);
+  const start = chosen && routes?.starts.includes(chosen) ? chosen : '';
+  const pickingStart = !!routes?.starts.length && (routes.starts.length > 1 || start !== selected);
   const [page] = useState(() => revision.shapes.find((s) => s.id === initialNotes[0])?.page ?? firstSheet.id);
   const sources = useMemo(() => new Map(revision.shapes.map((s) => [s.id, s])), [revision]);
   const availableNotes = (data: DocumentData) => {
@@ -487,7 +498,11 @@ export function DesignDialog({
     if (connected) {
       if (revision !== board.get()) return {};
       try {
-        const plan = planFlowPrototype(board, initialNotes[0], design);
+        if (!start)
+          return routes?.starts.length
+            ? {}
+            : { message: 'Connect this step to another visible, unlocked step on this page.' };
+        const plan = planFlowPrototype(board, start, design);
         return { items: plan.preview, plan };
       } catch (e) {
         return { message: e instanceof Error ? e.message : 'Could not trace this flow.' };
@@ -502,7 +517,7 @@ export function DesignDialog({
     } catch (e) {
       return { message: e instanceof Error ? e.message : 'Could not prepare this design.' };
     }
-  }, [revision, noteIds, design, candidates, connected, board, initialNotes]);
+  }, [revision, noteIds, design, candidates, connected, board, start, routes]);
   const count = connected ? (preview.plan?.sources.length ?? 0) : noteIds.length;
   const diagram =
     connected || noteIds.some((id) => sources.get(id)?.kind !== 'note' || sources.get(id)?.parent);
@@ -551,12 +566,44 @@ export function DesignDialog({
                 ? 'Preview paused'
                 : count
                   ? count + ' connected steps · ' + count + ' new screens'
-                  : 'Check the starting step'
+                  : pickingStart && !start
+                    ? 'Choose a starting step'
+                    : 'Check the starting step'
               : count < 2
                 ? 'Choose at least 2 ' + unit + ' on this page'
                 : count + ' ' + unit + ' · ' + count + ' new screens'}
           </p>
         </div>
+        {!stale && pickingStart && (
+          <label className="pr-source-filter pr-prototype-start">
+            Start at
+            <select
+              aria-label="Start at"
+              value={start}
+              onChange={(e) => {
+                setStart(e.target.value);
+                warn('');
+              }}
+            >
+              {!start && (
+                <option value="" disabled>
+                  Choose a step
+                </option>
+              )}
+              {routes.starts.map((id, index) => {
+                const s = sources.get(id)!;
+                const name = s.text.trim().replace(/\s+/gu, ' ') || s.name || s.kind;
+                const context = id === selected ? ' · Selected' : entryIds.has(id) ? ' · Entry' : '';
+                return (
+                  <option key={id} value={id}>
+                    {index + 1}. {name}
+                    {context}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        )}
         <button aria-label="Close design" onClick={close}>
           <X size={18} />
         </button>
@@ -566,10 +613,15 @@ export function DesignDialog({
           <p role="status">The board changed. Refresh to see the latest design.</p>
         ) : (
           <>
+            {!start && pickingStart && (
+              <p className="pr-flow-hint" role="status">
+                Choose where to begin. The preview follows the arrows from that step.
+              </p>
+            )}
             {connected ? (
-              preview.plan && (
+              preview.plan && (!pickingStart || preview.plan.containers.length || preview.plan.excluded) ? (
                 <p className="pr-flow-hint">
-                  Try a branch before creating screens.
+                  {!pickingStart && 'Try a branch before creating screens.'}
                   {preview.plan.containers.length > 0 && (
                     <span className="pr-source-context">
                       Source {preview.plan.containers.length === 1 ? 'frame' : 'frames'} ·{' '}
@@ -586,7 +638,7 @@ export function DesignDialog({
                     </span>
                   )}
                 </p>
-              )
+              ) : null
             ) : (
               <NoteChooser
                 sources={sources}
@@ -606,6 +658,7 @@ export function DesignDialog({
               </p>
             )}
             <DesignPicker
+              key={start}
               interactive={connected || defaultDesign}
               optional={connected}
               diagram={diagram}

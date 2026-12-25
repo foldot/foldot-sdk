@@ -1742,6 +1742,8 @@ For each conflict, `highlights` supplies the candidate outline, the intersection
 
 ### Prototype from flow
 
+On this development branch, call `prototypeStarts(board.get().shapes, selectedId)` from any step, including the last one. The result lists playable source IDs in `starts` and upstream sources without incoming links in `entries`. Use `suggested` when available. A playable selection stays first. A terminal selection suggests a single entry when there is one. For multiple entries or a loop with no entry, ask the user to choose from `starts`. An empty list means the selection has no available path. Pass the chosen ID to `planFlowPrototype`. Refresh both results after a board change.
+
 ~~~ts
 import { planFlowPrototype, type Board } from '@foldot/react'
 

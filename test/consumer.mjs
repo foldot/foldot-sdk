@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -158,7 +158,9 @@ try {
   list.undo()
   const chainPlan=planSequence(list,['c','a','b'],{order:'selection',routing:'elbow',rule:({wires})=>wires.length!==1?'Missing peer':undefined})
   if(!chainPlan.ok||chainPlan.ids.join(',')!=='c,a,b'||chainPlan.added.length!==2||!chainPlan.previewSVG().includes('<svg')||!chainPlan.apply().ok)throw Error('Missing sequence')
-  if(planFlowPrototype(list,'c').sources.join(',')!=='c,a,b')throw Error('Wrong sequence for prototype')
+  const entry=prototypeStarts(list.get().shapes,'b')
+  if(entry.suggested!=='c'||!entry.starts.includes('a'))throw Error('Missing upstream start')
+  if(planFlowPrototype(list,entry.suggested).sources.join(',')!=='c,a,b')throw Error('Wrong sequence for prototype')
   list.undo()
   if(list.query().some(s=>s.kind==='wire'))throw Error('Incomplete sequence undo')
   const choices=planSequence(list,['a','b','c'],{pattern:'branch',labels:new Map([['b','This week'],['c','Today']])})
