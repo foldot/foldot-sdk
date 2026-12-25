@@ -50,7 +50,13 @@ export { copyFragment, pasteFragment } from './fragment';
 export { importImages } from './images';
 export { similarLayers, similarAttributes, type SimilarScope, type SimilarAttribute } from './similar';
 export { applyAppearance, matchesAttribute, type MatchAttribute, gradientGeometry, paintCSS } from './paint';
-export { searchBoard, replaceBoardText, type SearchOptions } from './search';
+export {
+  searchBoard,
+  replaceBoardText,
+  reviewTextReplacements,
+  type SearchOptions,
+  type TextOccurrence,
+} from './text-replace';
 export { componentLibrary, instantiate, swapInstance } from './library';
 export { unframe } from './scene';
 export { sharedVersions, type SavedVersion } from './versions';

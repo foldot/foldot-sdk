@@ -41,6 +41,12 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 逐处查找与替换
+
+本开发分支提供 `reviewTextReplacements(board, 'proof', { ids, wholeWord: true, connectors: true })`。返回的 `count` 和 `editable` 按出现次数统计，`page(0, 60)` 提供匹配的 UTF-16 区间与本次预览的 ID。用 `apply('sample', checkedIds, rule)` 替换勾选的内容，返回修改对象数，整批一次撤销。空数组不修改内容，省略 ID 列表会替换所有可编辑匹配。
+
+`ids` 限定图层及其后代，开启 `connectors` 时也包括内部和明确选中的连接线。SDK 默认跳过连线，画板会开启。整词依据 Unicode 字母、数字、组合标记和下划线判定。替换文本沿用首个匹配字符的格式。画板已变更、无效选项、重复的并行连线标签或宿主规则拒绝都会取消整批写入。
+
 ## 批量创建
 
 构建本开发分支后，运行 `node examples/bulk-create.mjs --zh --text` 查看四行示例。把 `--text` 换成 `--flow` 可输出带连线的画板，换成 `--screens` 可生成四屏原型。[查看完整示例](examples/bulk-create.mjs)。

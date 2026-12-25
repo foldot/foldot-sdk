@@ -74,7 +74,12 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
   )
     map.set('geometry', geometry(s));
   if (before?.text !== text || !before) map.ensureMergeableText('text').update(text);
-  if (before?.marks !== s.marks && JSON.stringify(before?.marks) !== JSON.stringify(s.marks)) {
+  // Equal offsets may describe newly inserted characters. Reapply explicitly
+  // supplied ranges after a text edit, leaving borrowed CRDT anchors alone.
+  if (
+    before?.marks !== s.marks &&
+    (before?.text !== text || JSON.stringify(before?.marks) !== JSON.stringify(s.marks))
+  ) {
     const value = map.ensureMergeableText('text');
     if (before?.marks && text.length)
       for (const key of formats) value.unmark({ start: 0, end: text.length }, key);

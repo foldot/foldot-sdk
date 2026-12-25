@@ -1664,7 +1664,7 @@ export function Foldot({
   }
   const fit = (
     shapes = scene,
-    area = viewportSize(),
+    area: typeof size & { top?: number } = viewportSize(),
     auto = false,
     extra: ReturnType<typeof diagramBounds> = [],
   ) => {
@@ -1697,7 +1697,7 @@ export function Foldot({
     const centerY = bottomTools ? Math.min(middle, area.height - 136 - (b.height * v) / 2) : middle;
     const next = {
       scrollX: (area.width + inset) / (2 * v) - b.x - b.width / 2,
-      scrollY: centerY / v - b.y - b.height / 2,
+      scrollY: (centerY + (area.top ?? 0)) / v - b.y - b.height / 2,
       zoom: { value: v },
     };
     lastFit.current = {
@@ -2266,7 +2266,13 @@ export function Foldot({
   function nextStep() {
     if (stepSource) offerStep({ id: stepSource.id }, nextPosition(stepSource));
   }
-  function startWriting(card: Shape, point: Point, connection?: NewStep, label?: string) {
+  function startWriting(
+    card: Shape,
+    point: Point,
+    placement: 'auto' | 'drop',
+    connection?: NewStep,
+    label?: string,
+  ) {
     const target = place({ ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 });
     const separateNote =
       !label && connection?.side && card.kind === 'note' && ids.get(connection.source.id)?.kind === 'note';
@@ -2278,7 +2284,7 @@ export function Foldot({
     } else insert([target]);
     // Only automatic placement needs to reserve a full set of ports.
     // A free drop should stay at the point the user chose.
-    revealStep(card, point, !connection || !!connection.side);
+    revealStep(card, point, placement === 'auto');
     if (connection?.side)
       branchFrom({ origin: connection.source.id, side: connection.side, child: target.id });
     rememberKind(card.kind);
@@ -2300,7 +2306,9 @@ export function Foldot({
       if (min > max) return (start + end) / 2 - center;
       return Math.max(min, Math.min(max, center)) - center;
     };
-    const clearance = reservePorts ? (touchTargets ? 72 : 40) : 12;
+    // Leave an edge inset beyond the port and its full hit area, even
+    // when a keyboard repeat has no explicit source port.
+    const clearance = reservePorts ? (touchTargets ? 84 : 56) : 12;
     const dx = inset(
       (point.x + view.scrollX) * z,
       card.width,
@@ -2325,6 +2333,7 @@ export function Foldot({
     startWriting(
       next,
       point,
+      'auto',
       kind === 'note' && !side
         ? undefined
         : {
@@ -2399,10 +2408,10 @@ export function Foldot({
     if (side) {
       const destination = quickPosition(origin, side, scene, shown, caption);
       const card = quickCard(origin, kind);
-      startWriting(card, destination, menu.step, caption || undefined);
+      startWriting(card, destination, 'auto', menu.step, caption || undefined);
       return;
     }
-    startWriting(cardAtDrop(origin, kind, menu.step), point, menu.step);
+    startWriting(cardAtDrop(origin, kind, menu.step), point, 'drop', menu.step);
   }
   function cardAtDrop(origin: Shape, kind: Kind, step: NewStep) {
     return dropCard(
@@ -5151,7 +5160,8 @@ export function Foldot({
     command.run(ctx);
     return true;
   };
-  const reveal = (id: string) => {
+  const compactFind = size.width < 920 || size.height < 540;
+  const reveal = (id: string, area?: typeof size & { top?: number }) => {
     // A host can insert and reveal an object in a single event before React renders again.
     const all = board.get();
     const item = all.shapes.find((s) => s.id === id);
@@ -5172,7 +5182,7 @@ export function Foldot({
     pageTo(pageId);
     initialized.current = true;
     select([id]);
-    fit([target]);
+    fit([target], area);
     return true;
   };
   useImperativeHandle<EditorHandle | null, EditorHandle | null>(editorRef, () =>
@@ -7030,7 +7040,7 @@ export function Foldot({
           }}
         />
       )}
-      {wireSelection.length > 0 && !play && (
+      {wireSelection.length > 0 && !play && !(compactFind && panel === 'find') && (
         <div
           className="pr-bar pr-routing"
           data-batch={!activeWire || undefined}
@@ -8285,7 +8295,7 @@ export function Foldot({
         !movingView &&
         !temp.length &&
         !marquee &&
-        !['note', 'frame', 'shapes', 'formats', 'more'].includes(panel) && (
+        !['note', 'frame', 'shapes', 'formats', 'more', 'find'].includes(panel) && (
           <SelectionBar
             items={selectionBarItems}
             cam={cam}
@@ -9464,7 +9474,54 @@ export function Foldot({
         </div>
       )}
       {panel === 'find' && (
-        <FindPanel board={board} page={current.id} close={() => panelTo('')} reveal={reveal} />
+        <FindPanel
+          board={board}
+          page={current.id}
+          selection={wireSelection.length ? wireIds : selected}
+          compact={compactFind}
+          rule={connectionRule}
+          close={() => {
+            panelTo('');
+            root.current?.focus({ preventScroll: true });
+          }}
+          reveal={(id) => {
+            const viewport = viewportSize();
+            const panel = root.current?.querySelector<HTMLElement>('.pr-find');
+            // Compact Find becomes a 52 px touch bar below the document controls.
+            const top = Math.min(64, Math.max(0, viewport.height - 260));
+            const area = compactFind
+              ? { ...viewport, top, height: viewport.height - top }
+              : { ...viewport, width: panel?.offsetLeft ?? viewport.width };
+            const edge = all.shapes.find((s) => s.id === id && s.kind === 'wire');
+            if (!edge) {
+              if (!reveal(id, area)) return false;
+            } else {
+              const page = edge.page ?? firstSheet.id;
+              const items = all.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
+              const placed = projectScene(items.filter((s) => s.kind !== 'wire' && s.kind !== 'comment'));
+              const world = new Map(placed.map((s) => [s.id, s]));
+              const collapsed = foldedTopics(items);
+              const paths = diagramPaths(
+                items.filter((s) => s.kind === 'wire'),
+                world,
+                (s) => !s.hidden && !collapsed.has(s.id) && !ancestors(s, world).some((f) => f.hidden),
+              );
+              const path = paths.get(id);
+              if (!path) return false;
+              pageTo(page);
+              initialized.current = true;
+              if (!edge.locked) chooseWire(id);
+              fit(
+                [world.get(edge.from!)!, world.get(edge.to!)!],
+                area,
+                false,
+                diagramBounds(new Map([[id, path]]), [edge]),
+              );
+            }
+            panelTo('find');
+            return true;
+          }}
+        />
       )}
       {(panel === 'layers' || panel === 'frames') && (
         <LayerPanel

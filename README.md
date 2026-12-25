@@ -1392,6 +1392,28 @@ In a browser, importImages(files, center) decodes a batch and returns arranged s
 
 Use `searchBoard(board.get().shapes, query, {page, matchCase})` to list matching visible text fields and table cells. Omit page to search all pages. `replaceBoardText(board, query, replacement, options)` treats both inputs literally, skips locked objects and linked components and returns the number of changed objects. Undo once for the full operation.
 
+On this development branch, `reviewTextReplacements` counts individual occurrences. Select just the IDs you want to change.
+
+~~~tsx
+import { reviewTextReplacements, type Board } from '@foldot/react'
+
+export function reviewCopy(board: Board, ids: string[]) {
+  const review = reviewTextReplacements(board, 'proof', {
+    ids, wholeWord: true, connectors: true,
+  })
+  return {
+    total: review.count,
+    editable: review.editable,
+    firstPage: review.page(0, 60),
+    replace: (checked: string[]) => review.apply('sample', checked),
+  }
+}
+~~~
+
+The offsets are UTF-16 ranges. Each ID belongs to this review. Omit the ID list to replace all editable occurrences. An empty list leaves the board alone. The return value counts changed objects. The third argument to `apply` can be a host connection rule. Stale reviews, unavailable choices, ambiguous parallel labels or a rejected connector abort the entire batch. Rebuild the review after a board edit.
+
+`ids` limits the scope to selected layers and descendants. When `connectors` is enabled, it also includes internal and explicitly selected connectors. The editor enables this option. Existing SDK calls omit captions by default. `wholeWord` treats Unicode letters, numbers, combining marks and underscores as word characters. Matching uses literal text without language-specific segmentation. Replacement text inherits the first matched character’s inline formatting.
+
 ### Tables
 
 Double-click a cell to edit. Tab and Shift+Tab move between cells, Enter moves down, Shift+Enter adds a line and Escape discards the active draft. Paste a spreadsheet range into a cell to expand the table. With the table selected, Enter edits the whole TSV grid. The selection toolbar offers row and column additions and CSV download.
