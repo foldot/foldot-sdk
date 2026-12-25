@@ -104,7 +104,7 @@ const guides = [
     steps: [
       'In Foldot Canvas, open Export. Choose Editable HTML to include the editor and full board, including other pages, hidden layers and comments.',
       'Open the trusted file offline, edit it and choose Save a copy. Check the new download before closing the window.',
-      'For playback only, choose Presentation HTML. Check the included frames and open the downloaded file to test the buttons.',
+      'For playback only, choose a scope in Export. Under Linked prototypes, review source changes, new steps and protected edits. Apply changes or keep the current screens. Choose Presentation HTML and test the buttons offline.',
     ],
     tip: 'Presentation files still contain readable content and original images. A downloaded copy cannot be revoked. Use Save .foldot for board data alone.',
   },

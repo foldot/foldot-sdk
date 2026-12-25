@@ -1807,6 +1807,10 @@ For explicit selections, pass the full ID map to `canPrototype(selection, ids)` 
 
 ### Update from notes
 
+On the development branch, call `prototypeUpdates(board, frameIds)` with the visible frames in the intended export. The result contains one `PrototypeUpdate` per linked prototype that needs attention. Each check covers the entire linked set, even if the export includes just one of its frames. `changes` counts proposed edits, `connected` counts reachable steps without screens, and `kept` counts protected differences. Check `unavailable` before using the counts. A locked source or a missing screen can prevent comparison.
+
+Pass the returned `frameId` to `reviewPrototype` to show the details. Let the author choose whether to include connected steps and apply the review. Recompute the export scope after applying. Opening a review leaves the board, undo history and presentation data unchanged.
+
 Use `reviewPrototype(board, frameId, additionalNoteIds)` on a screen generated on main. The review is read-only until you call `apply()`. The returned `changes` list names each field and its proposed change or the reason for keeping it. `count` excludes preserved fields. `frames` contains the resulting screen IDs in order, starting with the original entry point.
 
 ~~~tsx

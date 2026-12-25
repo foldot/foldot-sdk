@@ -139,9 +139,12 @@ function connections(nodes: readonly Shape[], items: readonly Shape[]) {
   return steps;
 }
 
-function traceSources(items: readonly Shape[], starts: string[], all: Sources) {
+function sourceLinks(items: readonly Shape[], all: Sources) {
   const index = new Map(items.filter((s) => prototypeSource(s, all)).map((s) => [s.id, s]));
-  const outgoing = connections([...index.values()], items);
+  return { index, outgoing: connections([...index.values()], items) };
+}
+
+function traceSources({ index, outgoing }: ReturnType<typeof sourceLinks>, starts: string[]) {
   const reachable = new Set(starts);
   let excluded = 0;
   for (const id of reachable) {
@@ -206,7 +209,7 @@ export function planFlowPrototype(board: Board, startId: string, design?: Screen
     );
   const page = first.page ?? firstSheet.id;
   const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
-  const { nodes, excluded } = traceSources(items, [startId], all);
+  const { nodes, excluded } = traceSources(sourceLinks(items, all), [startId]);
   if (nodes.length < 2)
     throw Error('Connect this step to another visible, unlocked note or diagram shape on the canvas.');
   const generated = buildScreens(nodes, base.shapes, design, startId);
@@ -478,6 +481,97 @@ export function prototypeSources(items: readonly Shape[], frameId: string) {
   return [root, ...items.filter((s) => s.storyRoot === id)];
 }
 
+// Share page geometry, link lookups and layer references across the
+// prototypes in one export. Never reuse an index after the board changes.
+function reviewPage(shapes: readonly Shape[], page: string) {
+  const items = shapes.filter((s) => pageOf(s) === page);
+  const byId = new Map(items.map((s) => [s.id, s]));
+  const scene = projectFrames(items);
+  const world = new Map(scene.map((s) => [s.id, s]));
+  const siblings = new Map<string, Shape[]>();
+  const outgoing = new Map<string, Shape[]>();
+  for (const s of scene) {
+    if (!s.to || s.hidden) continue;
+    const id = s.kind === 'wire' ? s.from! : s.id;
+    const links = outgoing.get(id) ?? [];
+    links.push(s);
+    outgoing.set(id, links);
+  }
+  const references = new Set<string>();
+  const parents = new Map<string, string>();
+  for (const s of shapes) {
+    if (s.parent) parents.set(s.id, s.parent);
+    for (const id of [s.anchor, s.to, s.condition?.otherwise, s.from, s.instanceOf])
+      if (id) references.add(id);
+    if (s.storyRoot && pageOf(s) === page) {
+      const members = siblings.get(s.storyRoot) ?? [];
+      members.push(s);
+      siblings.set(s.storyRoot, members);
+    }
+  }
+  return {
+    outgoing,
+    byId,
+    scene,
+    world,
+    siblings,
+    references,
+    parents,
+    existingByFrame: byParent(items),
+    sources: sourceLinks(items, byId),
+    occupied: scene.filter((s) => !s.parent && !s.hidden && s.kind !== 'wire' && s.kind !== 'comment'),
+    topZ: items.reduce((z, s) => Math.max(z, s.z), 0),
+  };
+}
+
+export type PrototypeUpdate = {
+  frameId: string;
+  changes: number;
+  kept: number;
+  connected: number;
+  unavailable?: string;
+};
+
+/** Check the whole linked prototype once for each group represented in an
+ * export. Use the normal review rules, including protection for manual edits.
+ * Return only groups that need attention. This never applies a change. */
+export function prototypeUpdates(board: Board, frameIds: readonly string[]): PrototypeUpdate[] {
+  const base = board.get();
+  const ids = new Map(base.shapes.map((s) => [s.id, s]));
+  const pages = new Map<string, ReturnType<typeof reviewPage>>();
+  const seen = new Set<string>();
+  const updates: PrototypeUpdate[] = [];
+  for (const frameId of frameIds) {
+    const frame = ids.get(frameId);
+    if (frame?.kind !== 'frame' || frame.hidden || !frame.sourceNote) continue;
+    const root = frame.storyRoot ?? frame.id;
+    if (seen.has(root)) continue;
+    seen.add(root);
+    try {
+      const page = pageOf(frame);
+      const index = pages.get(page) ?? reviewPage(base.shapes, page);
+      pages.set(page, index);
+      const plan = comparePrototype(board, index, root, [], undefined, []);
+      if (!plan.changes.length && !plan.connected.length) continue;
+      updates.push({
+        frameId,
+        changes: plan.count,
+        kept: plan.changes.length - plan.count,
+        connected: plan.connected.length,
+      });
+    } catch (e) {
+      updates.push({
+        frameId,
+        changes: 0,
+        kept: 0,
+        connected: 0,
+        unavailable: e instanceof Error ? e.message : 'Unable to check this prototype.',
+      });
+    }
+  }
+  return updates;
+}
+
 /** Compare with the last generated value, never with a layer's position or name. */
 export function reviewPrototype(
   board: Board,
@@ -487,21 +581,44 @@ export function reviewPrototype(
   renames: readonly ChoiceRename[] = [],
 ) {
   const base = board.get();
-  const members = prototypeSources(base.shapes, frameId);
-  if (!members) throw Error('Choose a screen created from a note or diagram shape.');
-  const root = members[0],
-    page = root.page ?? firstSheet.id;
-  const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
-  const byId = new Map(items.map((s) => [s.id, s]));
+  const frame = base.shapes.find((s) => s.id === frameId && s.kind === 'frame');
+  if (!frame?.sourceNote) throw Error('Choose a screen created from a note or diagram shape.');
+  return comparePrototype(
+    board,
+    reviewPage(base.shapes, pageOf(frame)),
+    frame.storyRoot ?? frame.id,
+    additionalNotes,
+    design,
+    renames,
+  );
+}
+
+function comparePrototype(
+  board: Board,
+  index: ReturnType<typeof reviewPage>,
+  rootId: string,
+  additionalNotes: readonly string[],
+  design: ScreenDesign | undefined,
+  renames: readonly ChoiceRename[],
+) {
+  const base = board.get();
+  const { byId, scene, world, siblings, references, parents, existingByFrame, sources } = index;
+  const first = byId.get(rootId);
+  if (!first?.sourceNote || first.kind !== 'frame' || first.storyRoot)
+    throw Error('Choose a screen created from a note or diagram shape.');
+  const root = first;
+  const members = [root, ...(siblings.get(root.id) ?? [])];
   const noteIds = [...members.map((s) => s.sourceNote!), ...new Set(additionalNotes)];
   const raw = noteIds.map((id) => byId.get(id)).filter((s): s is Shape => !!s);
   if (members.some((s) => s.parent || s.hidden || s.locked)) {
     throw Error('Show, unlock and unnest the linked screens to update this prototype.');
   }
   if (raw.length !== noteIds.length) throw Error('A source is missing. Restore it to update this prototype.');
-  const { steps: notes, scene } = sourceGeometry(raw, items);
+  const notes = raw.map((s) => world.get(s.id) ?? s);
+  if (!canPrototype(notes, byId))
+    throw Error('Choose at least two visible, unlocked steps on one page. Check their frames and groups.');
   const known = new Set(noteIds);
-  const connected = traceSources(items, noteIds, byId)
+  const connected = traceSources(sources, noteIds)
     .nodes.filter((s) => !known.has(s.id))
     .map((s) => s.id);
   const template = design && additionalNotes.length ? prepareScreen(base.shapes, design) : undefined;
@@ -514,7 +631,6 @@ export function reviewPrototype(
     readingOrder(notes)
       .filter((s) => s.id !== root.sourceNote && existingSources.has(s.id))
       .every((s, i) => s.id === sourceOrder[i + 1]);
-  const existingByFrame = byParent(items);
   const numbers = new Map<string, number>();
   for (const member of members) {
     const badges = existingByFrame.get(member.id)?.filter((s) => s.storySlot?.role === 'index');
@@ -522,9 +638,12 @@ export function reviewPrototype(
     if (Number.isInteger(n) && n >= 1 && n <= members.length) numbers.set(member.sourceNote!, n);
   }
   const complete = numbers.get(root.sourceNote!) === 1 && new Set(numbers.values()).size === members.length;
+  // Only additions need placement relative to other artwork. For existing
+  // screens, compare the local steps and their outgoing wires in board order.
+  const graph = additionalNotes.length ? scene : noteIds.flatMap((id) => index.outgoing.get(id) ?? []);
   const draft = generate(
     notes,
-    scene,
+    graph,
     root.sourceNote,
     undefined,
     undefined,
@@ -561,13 +680,6 @@ export function reviewPrototype(
   const links: Shape[] = [];
   const edits: Shape[] = [];
   const removed: string[] = [];
-  const references = new Set<string>();
-  const parents = new Map<string, string>();
-  for (const s of base.shapes) {
-    if (s.parent) parents.set(s.id, s.parent);
-    for (const id of [s.anchor, s.to, s.condition?.otherwise, s.from, s.instanceOf])
-      if (id) references.add(id);
-  }
   const canEdit = (s: Shape) => {
     if (s.locked || s.hidden || s.library || s.component || s.displayVariable) return false;
     if (!s.instanceOf) return true;
@@ -579,10 +691,10 @@ export function reviewPrototype(
       !!s.overrides?.includes(s.storySlot?.role === 'accent' ? 'fill' : 'text')
     );
   };
-  let nextZ = items.reduce((z, s) => Math.max(z, s.z), Date.now()) + 1;
+  let nextZ = Math.max(index.topZ, Date.now()) + 1;
   // Fill a free space to the right of an existing row before adding
   // a new row. A return link below the row should not cut through a frame.
-  const occupied = scene.filter((s) => !s.parent && !s.hidden && s.kind !== 'wire' && s.kind !== 'comment');
+  const occupied = additionalNotes.length ? [...index.occupied] : index.occupied;
   const positions = readingOrder(members);
   const last = positions.at(-1)!;
   let left = last.x + last.width + 88;
@@ -741,7 +853,7 @@ export function reviewPrototype(
           sourceWire: next.sourceWire,
         });
         const title = (id: string) =>
-          items.find((s) => s.id === id)?.text ?? [...map.values()].find((s) => s.id === id)?.text;
+          byId.get(id)?.text ?? [...map.values()].find((s) => s.id === id)?.text;
         changes.push({
           screen,
           field: 'Navigation',

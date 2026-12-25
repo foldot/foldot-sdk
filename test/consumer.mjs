@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -258,6 +258,11 @@ try {
   if(flow.sources.join(',')!=='a,b,c'||flow.excluded!==0)throw Error('Missing directed flow')
   const ids=flow.apply()
   if(ids.length!==3||tracks.query({kind:'frame'}).length!==3)throw Error('Missing generated screens')
+  if(prototypeUpdates(tracks,ids).length)throw Error('New prototype should match its sources')
+  tracks.update('a',{text:'Revised source'})
+  const pendingUpdates:PrototypeUpdate[]=prototypeUpdates(tracks,ids)
+  if(pendingUpdates.length!==1||!pendingUpdates[0].changes)throw Error('Missing prototype update')
+  tracks.undo()
   tracks.undo()
   if(tracks.query({kind:'frame'}).length)throw Error('Incomplete flow undo')
   const workshop=shape('frame',250,350,{id:'workshop',width:680,height:214,layout:'horizontal',padding:20})

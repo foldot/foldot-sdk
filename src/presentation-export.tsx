@@ -1,9 +1,25 @@
 import { useMemo, useState } from 'react';
-import { Play, ChevronDown } from 'lucide-react';
+import { Play, ChevronDown, RefreshCw } from 'lucide-react';
+import type { Board } from './model';
+import { prototypeUpdates, type PrototypeUpdate } from './storyboard';
 import { ancestors, firstSheet, type DocumentData, type Shape } from './contract';
 import { presentationDocument, prototypeFlow, type Presentation } from './presentation';
 
+function summary(update: PrototypeUpdate) {
+  const { changes, kept, connected } = update;
+  if (update.unavailable) return 'Could not check linked screens';
+  return [
+    changes && (changes === 1 ? '1 change' : changes + ' changes'),
+    connected && (connected === 1 ? '1 new step' : connected + ' new steps'),
+    kept && kept + ' kept',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function PresentationExport({
+  board,
+  review,
   data,
   page,
   frames,
@@ -11,6 +27,8 @@ export function PresentationExport({
   preview,
   download,
 }: {
+  board: Board;
+  review: (frameId: string, trigger: HTMLButtonElement) => void;
   data: DocumentData;
   page: string;
   frames: Shape[];
@@ -56,6 +74,18 @@ export function PresentationExport({
   }, [frames, data]);
   const exposed = included.filter((f) => sourceFrames.has(f.id));
   const disabled = !included.length;
+  const updates = useMemo(() => {
+    if (!included.some((f) => f.sourceNote)) return [];
+    const ids = new Map(frames.map((s) => [s.id, s]));
+    return prototypeUpdates(
+      board,
+      included.map((f) => f.id),
+    ).map((update) => {
+      const frame = ids.get(update.frameId)!;
+      const root = ids.get(frame.storyRoot ?? frame.id);
+      return { ...update, name: root?.flowName || root?.text || frame.text || 'Prototype' };
+    });
+  }, [board, data, frames, included]);
   function build() {
     return presentationDocument(data, page, start || selected, start ? 'flow' : 'page');
   }
@@ -126,6 +156,25 @@ export function PresentationExport({
           {exposed.map((f) => f.text || 'Untitled frame').join(' · ')}.
           {!start && starts.length > 0 ? ' Choose a flow to share only its linked screens.' : ''}
         </small>
+      )}
+      {updates.length > 0 && (
+        <section className="pr-source-updates" aria-label="Linked prototypes">
+          <strong>Linked prototypes</strong>
+          {updates.map((update) => (
+            <button
+              type="button"
+              key={update.frameId}
+              onClick={(e) => review(update.frameId, e.currentTarget)}
+            >
+              <RefreshCw aria-hidden="true" />
+              <span>
+                Review {update.name}
+                <small>{summary(update)}</small>
+              </span>
+            </button>
+          ))}
+          <small role="status">Exports use the current screens.</small>
+        </section>
       )}
       <div>
         <button aria-label="Presentation HTML" disabled={disabled} onClick={() => download(build())}>

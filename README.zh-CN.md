@@ -327,6 +327,10 @@ export function Editors() {
 
 ## 从便签更新原型
 
+在开发分支，调用 `prototypeUpdates(board, frameIds)` 检查准备导出的可见画框。只要导出范围包含某个原型的一屏，就会检查该组全部关联页面。每组需要关注的原型只返回一条 `PrototypeUpdate`。先检查 `unavailable`，来源被锁定等情况会导致无法比较。`changes` 是可应用的修改数，`connected` 是还没生成页面的可达步骤数，`kept` 是需要保留的差异数。
+
+将返回的 `frameId` 传给 `reviewPrototype` 查看明细。由作者决定是否加入新步骤并应用修改。应用后重新计算演示范围。查看摘要和预览不会写入画板、撤销历史或演示文件。
+
 在 main 版，`prototypeFromNotes` 的源便签需要存在于同一画板中。用 `prototypeSources(items, frameId)` 查找同组画框，通过各自的 `sourceNote` 获取便签 ID。调用 `reviewPrototype(board, frameId, additionalNoteIds)` 预览差异，最后一个参数可选。检查 changes 后调用 apply()，整次更新只需一次撤销。预览后画板内容发生变化时，需要重新生成预览再提交。[可编译示例](README.md#update-from-notes) · [Island pass](examples/island-pass.mjs)
 
 ## 把便签生成的原型交给别人

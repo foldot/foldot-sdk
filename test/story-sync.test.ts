@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board, shape, wire, toGraph, fromGraph, reviewDocument, type Shape } from '../src/model';
-import { prototypeFromNotes, reviewPrototype, prototypeSources } from '../src/storyboard';
+import { prototypeFromNotes, prototypeUpdates, reviewPrototype, prototypeSources } from '../src/storyboard';
 import { copyFragment, pasteFragment } from '../src/fragment';
 import { duplicatePage } from '../src/pages';
 import { presentationDocument, prototypeFlow } from '../src/presentation';
@@ -258,4 +258,61 @@ test('parallel source deletion and prototype creation retain the screens but dis
   assert.ok(!board.graph().relations.some((r) => r.target === 'shape:' + extra.id));
   board.destroy();
   peer.destroy();
+});
+
+test('export checks a linked group once and keeps comparison private across undo, refresh and protected titles', () => {
+  const { board, a, c, extra, first, second, third, slot } = setup();
+  const frames = [second.id, first.id, third.id, first.id];
+  assert.deepEqual(prototypeUpdates(board, frames), []);
+  board.update(slot(first, 'title').id, { text: 'Written by hand' });
+  board.update(a.id, { text: 'Published today', fill: '#154469' });
+  board.edit([wire(c, extra)]);
+  const before = board.graph();
+  const peer = new Board(board.snapshot());
+  let writes = 0;
+  const off = board.subscribe(() => writes++);
+  const updates = prototypeUpdates(board, frames);
+  assert.equal(updates.length, 1);
+  const plan = reviewPrototype(board, first.id);
+  assert.deepEqual(updates[0], { frameId: second.id, changes: plan.count, kept: 1, connected: 1 });
+  assert.ok(plan.count > 0);
+  assert.equal(writes, 0);
+  assert.deepEqual(board.graph(), before);
+  plan.apply();
+  assert.equal(writes, 1);
+  assert.deepEqual(prototypeUpdates(board, [first.id]), [
+    { frameId: first.id, changes: 0, kept: 1, connected: 1 },
+  ]);
+  assert.deepEqual(peer.graph(), before);
+  board.undo();
+  assert.deepEqual(prototypeUpdates(board, frames), updates);
+  assert.deepEqual(board.graph(), before);
+  off();
+  peer.destroy();
+  board.destroy();
+});
+
+test('export checks isolate named prototypes and surface unavailable screens without revealing source content', () => {
+  const { board, a, first, second } = setup();
+  const n = shape('note', 1200, 0, { text: 'New start' }),
+    m = shape('note', 1500, 0, { text: 'New end' });
+  board.edit([n, m]);
+  const other = prototypeFromNotes([n, m], board.get().shapes);
+  board.edit(other);
+  const next = other.find((s) => s.kind === 'frame')!;
+  board.update(n.id, { text: 'Private note' });
+  board.update(a.id, { locked: true, text: 'Locked title' });
+  const scope = [first.id, second.id, next.id];
+  const mixed = prototypeUpdates(board, scope);
+  assert.equal(mixed.length, 2);
+  assert.ok(mixed[0].unavailable);
+  assert.ok(mixed[1].changes);
+  assert.deepEqual(prototypeUpdates(board, [next.id]), [mixed[1]]);
+  assert.deepEqual(prototypeUpdates(board, [a.id, 'absent']), []);
+  assert.doesNotMatch(JSON.stringify(mixed), /Private note|Locked title/);
+  assert.doesNotMatch(
+    JSON.stringify(presentationDocument(board.get(), undefined, next.id, 'flow')),
+    /Private note|Locked title|unavailable|storySlot/,
+  );
+  board.destroy();
 });

@@ -88,6 +88,8 @@ export {
   prototypeFromNotes,
   prototypeSources,
   reviewPrototype,
+  prototypeUpdates,
+  type PrototypeUpdate,
   type PrototypeChange,
 } from './storyboard';
 export {

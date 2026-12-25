@@ -2849,11 +2849,59 @@
   text-overflow: ellipsis;
   height: 36px;
 }
+.pr-root .pr-export:has(.pr-source-updates) {
+  width: min(320px, calc(100% - 2 * var(--fd-page-edge)));
+}
+@container (max-width: 680px) {
+  .pr-root .pr-export:has(.pr-source-updates) {
+    left: var(--fd-edge-left);
+    width: min(320px, calc(100% - var(--fd-edge-left) - var(--fd-edge-right)));
+  }
+}
 .pr-root .pr-presentation-export {
-  margin: 3px 4px;
-  padding: 7px 6px;
+  margin: 4px;
+  padding: 8px;
   background: var(--fd-ui-hover);
   border-radius: var(--fd-radius-control);
+}
+.pr-root .pr-source-updates {
+  display: grid;
+  gap: var(--fd-space-1);
+  margin-block: var(--fd-space-2);
+  font: var(--fd-type-label);
+  color: var(--fd-ui-caution);
+}
+.pr-root .pr-source-updates strong {
+  padding-inline: var(--fd-space-1);
+}
+.pr-root .pr-presentation-export .pr-source-updates > small {
+  padding: 0 var(--fd-space-1);
+  font: var(--fd-type-label);
+}
+.pr-root .pr-presentation-export .pr-source-updates button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--fd-space-2);
+  padding: var(--fd-space-2);
+  height: auto;
+  min-height: var(--fd-tool-size);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font: var(--fd-type-control);
+}
+.pr-root .pr-source-updates button svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.pr-root .pr-source-updates button span {
+  min-width: 0;
+}
+.pr-root .pr-presentation-export .pr-source-updates button small {
+  padding: 0;
+  font: var(--fd-type-label);
 }
 .pr-root .pr-presentation-export label {
   padding: 0 3px;
@@ -2872,8 +2920,16 @@
 }
 .pr-root .pr-presentation-export > div {
   display: flex;
-  gap: 4px;
-  margin-bottom: 5px;
+  gap: var(--fd-space-1);
+  margin-bottom: var(--fd-space-1);
+}
+.pr-root .pr-presentation-export > div button,
+.pr-root .pr-presentation-export summary {
+  min-height: var(--fd-field-size);
+  align-items: center;
+}
+.pr-root .pr-presentation-export > div button:last-child {
+  min-width: var(--fd-field-size);
 }
 .pr-root .pr-presentation-export button {
   background: var(--fd-ui-surface);

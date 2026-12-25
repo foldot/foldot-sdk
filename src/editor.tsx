@@ -2541,7 +2541,25 @@ export function Foldot({
     context(undefined);
     setReviewFrame(designRoot);
   }
-  const [story, reviewStory] = useState<{ frameId: string; renames?: ChoiceRename[] }>();
+  const [story, reviewStory] = useState<{
+    frameId: string;
+    renames?: ChoiceRename[];
+    exportTrigger?: HTMLButtonElement;
+  }>();
+  function closeStory() {
+    const trigger = story?.exportTrigger;
+    reviewStory(undefined);
+    if (!trigger) {
+      root.current?.focus({ preventScroll: true });
+      return;
+    }
+    // Keep the export scope and scroll position, even if applying the
+    // review removes the last outstanding notice.
+    requestAnimationFrame(() => {
+      const scope = root.current?.querySelector<HTMLSelectElement>('.pr-presentation-export select');
+      (trigger.isConnected ? trigger : scope ?? root.current)?.focus();
+    });
+  }
   const [designNotes, setDesignNotes] = useState<{ ids: string[]; connected?: boolean }>();
   const [tracing, trace] = useState<{ seeds: string[]; scope: ConnectionScope }>();
   const traceSeeds = useMemo(() => {
@@ -7446,11 +7464,13 @@ export function Foldot({
           board={board}
           frameId={story.frameId}
           renames={story.renames}
-          close={() => {
-            reviewStory(undefined);
-            root.current?.focus({ preventScroll: true });
-          }}
+          close={closeStory}
           applied={(screens) => {
+            if (story.exportTrigger) {
+              closeStory();
+              tell('Prototype updated. Check the included screens before exporting.');
+              return;
+            }
             reviewStory(undefined);
             mode('select');
             select([screens[0]]);
@@ -9267,6 +9287,8 @@ export function Foldot({
           {onExportPresentation && (
             <PresentationExport
               key={current.id}
+              board={board}
+              review={(frameId, exportTrigger) => reviewStory({ frameId, exportTrigger })}
               data={all}
               page={current.id}
               frames={frames}
