@@ -179,7 +179,8 @@ export function GridDialog({
   const measure = grid && validLayoutGrid(grid) && frame ? measureLayoutGrid(frame, grid) : undefined;
   const invalidCount =
     grid && grid.kind !== 'square' && (!Number.isInteger(grid.count) || grid.count < 1 || grid.count > 100);
-  const message = conflict
+  const rotated = !!frame?.angle
+  const message = rotated && snap ? 'Rotated frames show grids, but grid snapping is disabled for now.' : conflict
     ? 'Grid settings changed. Reload to use the latest settings.'
     : stale
       ? 'The board changed. Refresh to review the latest frames.'
@@ -506,8 +507,8 @@ export function GridDialog({
               </>
             )}
             <label className="pr-grid-snap">
-              <input type="checkbox" checked={snap} onChange={(e) => toggleSnap(e.target.checked)} />
-              Snap to layout grids
+              <input type="checkbox" checked={snap && !rotated} disabled={rotated} onChange={(e) => toggleSnap(e.target.checked)} />
+              Snap to layout grids{rotated && <small>Rotated frame</small>}
             </label>
             <p>Grid settings leave your layers in place.</p>
           </div>
