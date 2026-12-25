@@ -198,3 +198,58 @@ test('change shape reserves space for the entire selection and never writes the 
     }
   }
 });
+
+test('quick create keeps the last two cards visible when turning down near either edge', () => {
+  const picker = { width: 268, height: 352 };
+  const size = { width: 1280, height: 812 };
+  for (const reverse of [false, true]) {
+    const z = 1.25;
+    const view = { scrollX: 0, scrollY: 0, zoom: { value: z } };
+    const x = reverse ? 248 : 838;
+    const origin = { ...source, x: x / z, y: 238 / z, width: 156, height: 156 };
+    const previous = [1, 2].map((i) => ({
+      ...origin,
+      id: 'item' + i,
+      x: origin.x + (reverse ? 1 : -1) * i * 236,
+    }));
+    const point = quickPosition(origin, 'bottom', [origin, ...previous], visible);
+    const fit = quickCreateView(origin, point, view, size, picker, previous);
+    assert.ok(fit);
+    assert.equal(fit.camera.zoom.value, z);
+    assert.equal(fit.camera.scrollY, 0);
+    assert.deepEqual(view, { scrollX: 0, scrollY: 0, zoom: { value: z } });
+    for (const s of [origin, ...previous]) {
+      const x = (s.x + fit.camera.scrollX) * z;
+      assert.ok(x >= 84 && x + s.width * z <= size.width - 12);
+      assert.ok(x + s.width * z <= fit.left - 12 || x >= fit.left + picker.width + 12);
+    }
+  }
+});
+
+test('quick create can move the picker vertically with no extra pan and handles a crowded canvas', () => {
+  const picker = { width: 268, height: 352 };
+  const size = { width: 1280, height: 812 };
+  const view = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
+  const origin = { ...source, x: 930, y: 240 };
+  const point = { x: 990, y: 440 };
+  const bar = { ...source, id: 'bar', x: 0, width: 910, y: 240 };
+  const fit = quickCreateView(origin, point, view, size, picker, [bar]);
+  assert.ok(fit);
+  assert.deepEqual(fit.camera, view);
+  assert.ok(fit.top >= bar.y + bar.height);
+  const blocked = quickCreateView(origin, point, view, size, picker, [
+    { ...bar, y: 0, width: 2000, height: 1200 },
+  ]);
+  assert.ok(blocked);
+  assert.deepEqual(blocked.camera, view);
+  assert.equal(blocked.left, origin.x - picker.width - 12);
+});
+
+test('compact landscape reserves the document bar before placing the picker', () => {
+  const picker = { width: 268, height: 308 };
+  const size = { width: 640, height: 406 };
+  const view = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
+  const fit = quickCreateView(source, { x: 60, y: 180 }, view, size, picker);
+  assert.ok(fit);
+  assert.ok(fit.top >= 76 && fit.top + picker.height <= size.height - 12);
+});

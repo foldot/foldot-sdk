@@ -148,11 +148,14 @@ export function shapePickerView(
   // corners. Keep the compact picker in the strip between them whenever possible.
   const freeHeight = size.height - picker.height;
   const margin = compact ? gap : Math.max(gap, Math.min(76, freeHeight / 2));
-  const pickerY = clamp(y + (box.height * scale - picker.height) / 2, margin, freeHeight - margin);
+  // The compact view hides its bottom toolbar but keeps document controls above.
+  const maxTop = Math.max(gap, freeHeight - margin);
+  const minTop = compact ? Math.min(76, maxTop) : margin;
+  const pickerY = clamp(y + (box.height * scale - picker.height) / 2, minTop, maxTop);
   const near = leftSide ? x - picker.width - gap : x + box.width * scale + gap;
   // Prefer the current side, then try the other side without panning or rescaling.
   const far = leftSide ? minX : size.width - picker.width - gap;
-  const overlaps = (start: number) =>
+  const overlaps = (start: number, top: number) =>
     neighbors.some((s) => {
       const b = rotatedBounds(s);
       const px = (b.x + camera.scrollX) * scale,
@@ -160,8 +163,8 @@ export function shapePickerView(
       return (
         px < start + picker.width &&
         px + b.width * scale > start &&
-        py < pickerY + picker.height &&
-        py + b.height * scale > pickerY
+        py < top + picker.height &&
+        py + b.height * scale > top
       );
     });
   const opposite = leftSide ? x + box.width * scale + gap : x - picker.width - gap;
@@ -169,7 +172,23 @@ export function shapePickerView(
   const candidates = [near, far];
   if (opposite >= minX && opposite + picker.width <= size.width - gap)
     candidates.push(opposite, oppositeEdge);
-  return { camera, left: candidates.find((start) => !overlaps(start)) ?? near, top: pickerY };
+  // Try the upper and lower edges before moving the preview. A turn can
+  // leave a whole row of completed steps behind the default picker.
+  for (const top of new Set([pickerY, minTop, maxTop])) {
+    const left = candidates.find((start) => !overlaps(start, top));
+    if (left !== undefined) return { camera, left, top };
+  }
+  // The opposite side may be just too narrow. Shift only this temporary
+  // camera by the missing space, keeping the preview at its current scale.
+  const dx = oppositeEdge - opposite;
+  if ((leftSide ? dx < 0 : dx > 0) && !overlaps(opposite, pickerY)) {
+    return {
+      camera: { ...camera, scrollX: camera.scrollX + dx / scale },
+      left: oppositeEdge,
+      top: pickerY,
+    };
+  }
+  return { camera, left: near, top: pickerY };
 }
 
 // A sibling always starts at the single incoming step. Do not guess at
