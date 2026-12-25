@@ -1,3 +1,5 @@
+import { Tags } from 'lucide-react';
+import { ConnectorLabelDialog } from './connector-label-dialog';
 import { CopyPlus } from 'lucide-react';
 import { RepeatDialog } from './repeat-dialog';
 import { checkCopyRules, copyFamily, copyRoots, copyStep, type CopyStep } from './repeat-copies';
@@ -67,7 +69,7 @@ import {
   wireWidth,
   wireDashes,
   connectionPort,
-  bendBounds,
+  diagramBounds,
   wirePath,
   routeWire,
   linkColor,
@@ -926,6 +928,27 @@ export function Foldot({
   const [measureId, measure] = useState<string>();
   const reference = measureId && !selection.has(measureId) ? ids.get(measureId) : undefined;
   const container = picked[0]?.parent ? ids.get(picked[0].parent) : undefined;
+  const [labelPlan, setLabelPlan] = useState<{ selected: string[]; page: string }>();
+  const labelTrigger = useRef<HTMLElement | null>(null);
+  const pageHasLabels = useMemo(
+    () => wires.some((w) => w.text.trim() && routes.has(w.id) && !w.locked),
+    [wires, routes],
+  );
+  const canArrangeLabels =
+    pageHasLabels && !play && !ed && !marquee && !drawing && !port && !wireDrag && !temp.length;
+  function arrangeLabels() {
+    if (!canArrangeLabels) return;
+    labelTrigger.current = root.current?.querySelector('button[aria-label="Arrange labels"]') ?? null;
+    context(undefined);
+    panelTo('');
+    setLabelPlan({ selected: wireSelection.filter((w) => w.text.trim()).map((w) => w.id), page: current.id });
+  }
+  function closeLabels(count?: number) {
+    flushSync(() => setLabelPlan(undefined));
+    if (count) tell(count === 1 ? 'Moved 1 label.' : 'Moved ' + count + ' labels.');
+    const button = labelTrigger.current;
+    (button?.isConnected ? button : root.current)?.focus({ preventScroll: true });
+  }
   const [arranging, arrange] = useState<string[]>();
   const layoutTrigger = useRef<HTMLElement | null>(null);
   const canLayout =
@@ -1343,7 +1366,7 @@ export function Foldot({
     shapes = scene,
     area = viewportSize(),
     auto = false,
-    extra: ReturnType<typeof bendBounds> = [],
+    extra: ReturnType<typeof diagramBounds> = [],
   ) => {
     const wholePage = shapes === scene;
     shapes = shapes.filter(shown);
@@ -1352,7 +1375,7 @@ export function Foldot({
       camera(center);
       return;
     }
-    const b = canvasOverviewBounds([...shapes, ...(wholePage ? bendBounds(routes) : extra)]);
+    const b = canvasOverviewBounds([...shapes, ...(wholePage ? diagramBounds(routes, wires) : extra)]);
     // Keep routed links above the bottom toolbar without changing selection zoom.
     if (wholePage)
       for (const path of paths) {
@@ -1387,7 +1410,7 @@ export function Foldot({
         [...endpoints].map((id) => ids.get(id)!),
         viewportSize(),
         false,
-        bendBounds(lines),
+        diagramBounds(lines, wireSelection),
       );
     } else if (pickedScene.length) fit(pickedScene);
     else return false;
@@ -2252,7 +2275,7 @@ export function Foldot({
         found.ids.map((id) => ids.get(id)!),
         viewportSize(),
         false,
-        bendBounds(new Map([...routes].filter(([id]) => links.has(id)))),
+        diagramBounds(new Map([...routes].filter(([id]) => links.has(id))), wires),
       );
     }
     root.current?.focus({ preventScroll: true });
@@ -2365,7 +2388,7 @@ export function Foldot({
         endpoints,
         viewportSize(),
         false,
-        bendBounds(new Map([[wireSource.id, routes.get(wireSource.id)!]])),
+        diagramBounds(new Map([[wireSource.id, routes.get(wireSource.id)!]]), [wireSource]),
       );
     } else {
       mode('select');
@@ -4011,6 +4034,11 @@ export function Foldot({
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyK' && jumpLabel) {
         e.preventDefault();
         if (!e.repeat) jumpChoice();
+        return;
+      }
+      if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyY' && canArrangeLabels) {
+        e.preventDefault();
+        if (!e.repeat) arrangeLabels();
         return;
       }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyM' && canRepeatCopies) {
@@ -6189,6 +6217,15 @@ export function Foldot({
           }}
         />
       )}
+      {labelPlan && (
+        <ConnectorLabelDialog
+          board={board}
+          theme={theme}
+          selected={labelPlan.selected}
+          page={labelPlan.page}
+          close={closeLabels}
+        />
+      )}
       {arranging && (
         <ArrangeDialog
           board={board}
@@ -6445,6 +6482,11 @@ export function Foldot({
               </Btn>
             </>
           )}
+          {canArrangeLabels && (
+            <Btn label="Arrange labels" run={arrangeLabels}>
+              <Tags />
+            </Btn>
+          )}
           {activeWire && (
             <Btn label="Delete connector" run={removeWires}>
               <Trash2 />
@@ -6664,6 +6706,7 @@ export function Foldot({
               disabled: locked || !picked.length,
               run: () => order(false, true),
             },
+            { label: 'Arrange labels', hint: 'Alt Shift Y', disabled: !canArrangeLabels, run: arrangeLabels },
             ...wireCommands,
             {
               label: interfaceVisible ? 'Hide interface' : 'Show interface',

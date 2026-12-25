@@ -2,9 +2,9 @@ import { ancestors, firstSheet, type Shape } from './contract';
 import { rotatedBounds } from './viewport';
 import type { Endpoints, Point } from './waypoints';
 
-type Rect = { left: number; right: number; top: number; bottom: number };
+export type Rect = { left: number; right: number; top: number; bottom: number };
 type Block = Rect & { shape: Shape };
-const intersects = (a: Rect, b: Rect) =>
+export const intersects = (a: Rect, b: Rect) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const sorted = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
 
@@ -29,10 +29,15 @@ export function obstacleIndex(shapes: Iterable<Shape>, shown: (s: Shape) => bool
     const r = rotatedBounds(s);
     blocks.push({ shape: s, left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height });
   }
+  const nearby = rectIndex(blocks);
+  return (area: Rect) => Array.from(nearby(area));
+}
+
+export function rectIndex<T extends Rect>(blocks: T[]) {
   blocks.sort((a, b) => a.left - b.left);
   const maxRight: number[] = [];
   for (const b of blocks) maxRight.push(Math.max(b.right, maxRight.at(-1) ?? -Infinity));
-  return (area: Rect) => {
+  return function* (area: Rect) {
     let lo = 0,
       hi = blocks.length;
     while (lo < hi) {
@@ -40,15 +45,13 @@ export function obstacleIndex(shapes: Iterable<Shape>, shown: (s: Shape) => bool
       if (blocks[mid].left < area.right) lo = mid + 1;
       else hi = mid;
     }
-    const result: Block[] = [];
     for (let i = lo - 1; i >= 0 && maxRight[i] > area.left; i--)
-      if (intersects(area, blocks[i])) result.push(blocks[i]);
-    return result;
+      if (intersects(area, blocks[i])) yield blocks[i];
   };
 }
 export type Obstacles = ReturnType<typeof obstacleIndex>;
 
-function crosses(a: Point, b: Point, r: Rect) {
+export function crosses(a: Point, b: Point, r: Rect) {
   let lo = 0,
     hi = 1;
   for (const [x, delta, min, max] of [

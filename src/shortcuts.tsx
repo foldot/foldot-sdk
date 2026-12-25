@@ -117,6 +117,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Next waypoint', 'W'],
     ['Move selected point', '←↑↓→'],
     ['Remove waypoint', 'Shift X'],
+    ['Arrange labels', 'Alt Shift Y'],
     ['Move label toward start', 'Shift ,'],
     ['Move label toward end', 'Shift .'],
     ['Reset connector path', 'Shift 0'],

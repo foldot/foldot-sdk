@@ -41,6 +41,14 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 整理连线标签
+
+构建本开发分支后运行 `node examples/museum-arrivals.mjs --zh --arranged > museum.foldot`。去掉 `--arranged` 即可对比整理前的交叉点。[查看示例](examples/museum-arrivals.mjs)
+
+使用 `planConnectorLabels(board, { ids, position: 'auto' })` 规划同页连线，也可以省略 `ids`，用 `page` 指定整页。两者均省略时处理第一页。成功后用 `previewSVG({ before: true, zoom: true })` 和 `previewSVG({ zoom: true })` 对比前后。通过 `moves` 和 `unresolved` 核对变化及仍有遮挡的文字。
+
+默认保护已有位置，传入 `includePositioned: true` 才重新考虑这些标签。锁定的连线始终不动。确认后调用 `apply()` 并检查 `ok`，画板发生变化时重新规划。一次撤销即可还原。测量文字使用本机字体，预览可能因环境略有差异，最终共享的是画板已有的 `labelPercent` 值。
+
 ## 具名分支
 
 构建本开发分支后运行 `node examples/named-branches.mjs --zh --linked > decision.foldot`。去掉 `--linked` 即可从单个菱形开始。[查看示例](examples/named-branches.mjs)

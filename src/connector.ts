@@ -1,3 +1,4 @@
+import { measureTextWidth } from './text-layout';
 import { perimeterPoint } from './perimeter';
 import { autoRouting, detourFor, obstacleIndex, type Obstacles } from './obstacles';
 import { traceWire, type Endpoints as Ends } from './waypoints';
@@ -331,6 +332,30 @@ export function diagramPaths(
       paths.set(w.id, wirePath(w, a, b, ids, offsets.get(w.id), blocks));
   }
   return paths;
+}
+
+// Connector labels are horizontal, even on steep curves. Use document
+// units, including the white stroke around the 14 px text.
+export function wireCaptionSize() {
+  const measure = measureTextWidth(14, 'system-ui, sans-serif', 400, 0);
+  return (text: string) => ({ rx: Math.ceil(measure(text) / 2) + 6, ry: 13 });
+}
+
+export function captionBounds(paths: ReturnType<typeof diagramPaths>, wires: readonly Shape[]) {
+  const boxes = [];
+  const size = wireCaptionSize();
+  for (const w of wires) {
+    if (!w.text.trim()) continue;
+    const p = paths.get(w.id);
+    if (!p) continue;
+    const { rx, ry } = size(w.text);
+    boxes.push({ x: p.mx - rx, y: p.my - ry, width: 2 * rx, height: 2 * ry });
+  }
+  return boxes;
+}
+
+export function diagramBounds(paths: ReturnType<typeof diagramPaths>, wires: readonly Shape[]) {
+  return [...bendBounds(paths), ...captionBounds(paths, wires)];
 }
 
 // Bound both middle handles, as well as the join, on the displaced axis.

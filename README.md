@@ -66,6 +66,30 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Arrange labels
+
+On this development branch, build the SDK and run `node examples/museum-arrivals.mjs --arranged > museum.foldot`. Omit `--arranged` to see the original crossing. [See the example](examples/museum-arrivals.mjs).
+
+```ts
+import { planConnectorLabels, type Board } from '@foldot/react'
+
+function inspectLabels(board: Board, ids: string[]) {
+  const plan = planConnectorLabels(board, { ids, position: 'auto' })
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    current: plan.previewSVG({ before: true, zoom: true }),
+    proposed: plan.previewSVG({ zoom: true }),
+    moves: plan.moves,
+    unresolved: plan.unresolved,
+    confirm: plan.apply
+  }
+}
+```
+
+Pass connector IDs on one page, or omit `ids` and use `page` for all visible labels on a page. Both omitted means the first page. The plan protects locked and positioned labels. Set `includePositioned: true` to reconsider previous positions. Choose `auto` to resolve overlaps or prefer `start`, `center` or `end`. Inspect individual proposals with `previewSVG({ focusId: wireId })`.
+
+Call `apply()` on confirmation and check `ok`. If the board changed, create a fresh plan. The edit only writes existing `labelPercent` values in one undo step. Text measurement uses available fonts, so preview positions can vary by host. The committed percentages are shared. Search runs along sampled paths and does not guarantee a clear position for every label.
+
 ## Named branches
 
 On this development branch, run `node examples/named-branches.mjs --linked > decision.foldot` after building. Omit `--linked` to start from the single diamond. [Open the example](examples/named-branches.mjs)

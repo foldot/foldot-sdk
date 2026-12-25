@@ -172,19 +172,7 @@ export function traceWire(
     length += distance(samples[i - 1], samples[i]);
     if (stops && i === stops[stop]) stops[stop++] = length;
   }
-  function atPercent(percent: number) {
-    let remaining = (length * percent) / 100;
-    for (let i = 1; i < samples.length; i++) {
-      const a = samples[i - 1],
-        b = samples[i],
-        span = distance(a, b);
-      if (span && remaining <= span) {
-        return mix(a, b, remaining / span);
-      }
-      remaining -= span;
-    }
-    return mid;
-  }
+  const atPercent = (percent: number) => pointAlongWire(samples, length, percent, mid);
   if (detour) grips.push(atPercent(50));
   const label =
     (via.length || detour || ends.outgoing || labelPercent !== undefined) && length
@@ -217,6 +205,20 @@ export function traceWire(
     samples: measure ? samples : undefined,
     ...(stops && { pointPercents: stops.map((d) => (length ? (100 * d) / length : 0)) }),
   };
+}
+
+export function pointAlongWire(samples: readonly Point[], length: number, percent: number, mid: Point) {
+  let remaining = (length * percent) / 100;
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1],
+      b = samples[i],
+      span = distance(a, b);
+    if (span && remaining <= span) {
+      return mix(a, b, remaining / span);
+    }
+    remaining -= span;
+  }
+  return mid;
 }
 
 type RoutedEnds = Endpoints & { bend: number; detour?: Point[] | null };
