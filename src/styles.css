@@ -889,6 +889,17 @@
   field-sizing: content;
   overflow: auto;
 }
+.pr-root .pr-item textarea.pr-label-zoom {
+  left: 50%;
+  right: auto;
+  height: 44px;
+  max-height: none;
+  font: var(--fd-type-control);
+  letter-spacing: normal;
+  align-content: safe center;
+  padding: 2px 4px;
+  border: 0;
+}
 .pr-root .pr-label-fit {
   min-height: var(--fd-field-size);
   cursor: pointer;

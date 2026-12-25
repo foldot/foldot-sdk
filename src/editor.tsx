@@ -406,11 +406,41 @@ const directionKeys: Record<string, ConnectionSide | undefined> = {
   arrowdown: 'bottom',
   arrowleft: 'left',
 };
+const hasPortSpace = (s: Shape, zoom: number) => Math.min(s.width, s.height) * zoom >= 22;
+
 // Hints and contrast backing belong to the active field only. Keep the
 // placeholder out of the draft and leave compact labels room for the caret.
-function labelEditorProps(s: Shape, surface: ReturnType<typeof selectionSurface>) {
+function labelEditorProps(
+  s: Shape,
+  surface: ReturnType<typeof selectionSurface>,
+  camera: { scrollX: number; scrollY: number; zoom: { value: number } },
+  area: { left: number; top: number; right: number; bottom: number },
+) {
+  const zoom = camera.zoom.value;
   const card = diagramShape(s.kind) || s.kind === 'note';
   const room = s.width >= s.size * 5 + 16 && s.height >= s.size * (s.lineHeight ?? 1.25) + 8;
+  // Keep a single textarea through zoom changes so the caret and IME survive.
+  // The temporary field fits between the connection handles, when present.
+  if (card && zoom < 1 && s.size * zoom < 12) {
+    const ports = hasPortSpace(s, zoom);
+    const width = ports ? Math.min(240, s.width * zoom + 20) : 144;
+    // At overview scale leave the tiny card and its incoming arrow visible.
+    const cx = (s.x + s.width / 2 + camera.scrollX) * zoom;
+    const cy = (s.y + s.height / 2 + camera.scrollY) * zoom;
+    const offset = (s.height * zoom) / 2 + 36;
+    const below = cy + offset + 26 <= area.bottom;
+    const above = cy - offset - 26 >= area.top;
+    const dy = !ports && !s.angle && s.height * zoom < 22 ? (below ? offset : above ? -offset : 0) : 0;
+    const dx =
+      ports || s.angle
+        ? 0
+        : Math.max(area.left + width / 2 + 8, Math.min(area.right - width / 2 - 8, cx)) - cx;
+    return {
+      className: 'pr-label-input pr-label-zoom',
+      placeholder: room && width >= 76 ? 'Add text' : undefined,
+      style: { width, transform: `translate(-50%, -50%) scale(${1 / zoom}) translate(${dx}px, ${dy}px)` },
+    };
+  }
   const background = s.outline ? surface : underlay(s.fill);
   const backing = card && (s.gradient || background === 'image' || background === underlay(s.ink));
   return {
@@ -1432,7 +1462,7 @@ export function Foldot({
   // Keep text shortcuts and the formatting bar while the four ports remain usable.
   const stepSource = ed ? undefined : portSource;
   const handleSource =
-    portSource && !(shelfVisible && shelfOverlay) && Math.min(portSource.width, portSource.height) * z >= 22
+    portSource && !(shelfVisible && shelfOverlay) && hasPortSpace(portSource, z)
       ? portSource
       : undefined;
   // Do not let a touch port take over a nearby step. Hairlines and
@@ -5705,7 +5735,7 @@ export function Foldot({
                   {ed === s.id ? (
                     <textarea
                       ref={inputText}
-                      {...labelEditorProps(s, selectionTone)}
+                      {...labelEditorProps(s, selectionTone, cam, stepArea)}
                       onSelect={(e) =>
                         setRange([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])
                       }

@@ -124,7 +124,7 @@ export function canvasToolbarObstacles(viewport: HTMLElement) {
   const bounds = viewport.getBoundingClientRect();
   return Array.from(
     viewport.querySelectorAll(
-      '.pr-top, .pr-actions, .pr-tools, .pr-zoom, .pr-inspector, .pr-shape-shelf, [data-add-branch]',
+      '.pr-top, .pr-actions, .pr-tools, .pr-zoom, .pr-inspector, .pr-shape-shelf, .pr-label-zoom, [data-add-branch]',
     ),
     (element) => {
       const box = element.getBoundingClientRect();
