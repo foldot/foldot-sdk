@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -101,6 +101,16 @@ try {
       <button onClick={()=>{host.update(title.id,{x:42});document.body.dataset.moved='yes'}}>Move</button>
       <button onClick={()=>host.update(title.id,{text:'Edited'})}>Rename</button></section>
   }
+  const routeBoard = new Board()
+  const startStep = shape('rect',0,0,{text:'Start'})
+  const endStep = shape('ellipse',320,0,{text:'Review'})
+  routeBoard.edit([startStep,endStep])
+  const routeReview = reviewQuickLinks(routeBoard,endStep.id)
+  const backLink = routeReview.plan(startStep.id,{label:'Retry',fromPort:'bottom'})
+  if(!backLink.ok || routeReview.targets.length !== 1 || !backLink.apply().ok || routeBoard.query({kind:'wire'}).length!==1) throw Error('Quick link failed')
+  routeBoard.undo()
+  if(routeBoard.query().length!==2) throw Error('Unexpected card after undo')
+  routeBoard.destroy()
   const copyBoard = new Board()
   const repeated = shape('text',0,0,{text:'A proof, another proof'})
   copyBoard.edit([repeated])

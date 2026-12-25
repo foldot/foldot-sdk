@@ -866,6 +866,28 @@ Build the SDK, then run `node examples/release-stack.mjs` to print the [nested b
 
 On this development branch, the React editor previews the selected shape at a free drop point. Dragging a port between ordinary diagram shapes keeps the source dimensions and paint. Switching between diagrams and notes uses the new tool’s defaults. Hover and keyboard navigation stay local. Confirmation sends one proposal through the host’s existing `connectionRule` and commits the object and wire together. Layout frames may reposition the new child. No host changes or new document fields are required.
 
+### Connect to an existing step
+
+On this development branch, open Quick create with **Ctrl/⌘ + Shift + Enter** and press **E**. Search by step, layer or frame. Pick a destination to preview and press Enter in the search field to connect. For a custom picker, start with the same local review.
+
+~~~ts
+import { reviewQuickLinks, type Board, type ConnectionRule } from '@foldot/react'
+
+export function returnLink(board: Board, sourceId: string) {
+  const review = reviewQuickLinks(board, sourceId)
+  return {
+    destinations: review.targets,
+    connect(id: string, rule?: ConnectionRule) {
+      const plan = review.plan(id, { label: 'Revise', fromPort: 'bottom' })
+      if (!plan.ok) return plan
+      return plan.apply(rule)
+    },
+  }
+}
+~~~
+
+`targets` includes the ID, title, layer name, frame path, kind and local coordinates of eligible steps on the same page. A successful plan exposes a temporary `edge` for preview. Use the ID from the successful apply result for the saved wire. The optional connection rule runs only on apply. A rejected rule or a stale review leaves the proposed link unsaved. Rebuild after a board change. A single undo removes the connector. The existing cards keep their identities and prototype relationships.
+
 ### Quick create on four sides
 
 On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for the shape library.

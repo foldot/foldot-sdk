@@ -41,6 +41,10 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 搜索并连接已有步骤
+
+本开发分支提供 `reviewQuickLinks(board, sourceId)`。用 `review.targets` 列出同页可用的便签和图形，按标题、图层名和画框路径筛选。调用 `review.plan(targetId, { label: '退回', fromPort: 'bottom' })`，成功后可用 `plan.edge` 预览。确认时调用 `plan.apply(rule)`，以成功结果中的连线 ID 为准。宿主规则仅在提交时运行。协作者更新画板后需要重新获取目标。撤销只移除新连线。
+
 ## 逐处查找与替换
 
 本开发分支提供 `reviewTextReplacements(board, 'proof', { ids, wholeWord: true, connectors: true })`。返回的 `count` 和 `editable` 按出现次数统计，`page(0, 60)` 提供匹配的 UTF-16 区间与本次预览的 ID。用 `apply('sample', checkedIds, rule)` 替换勾选的内容，返回修改对象数，整批一次撤销。空数组不修改内容，省略 ID 列表会替换所有可编辑匹配。

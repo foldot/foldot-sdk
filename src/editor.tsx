@@ -1,3 +1,5 @@
+import { reviewQuickLinks } from './quick-link';
+import { QuickLinkPicker } from './quick-link-picker';
 import { FrameOverlay, GridDialog } from './grid-dialog';
 import { gridStops } from './layout-grids';
 import { Rulers, GuideDialog } from './rulers';
@@ -462,6 +464,7 @@ const variableShapes = nextShapes.filter(([kind]) => canDisplayVariable(kind));
 const diagramPaint = { outline: true, ink: '#1e1e1e', size: 20 };
 const stickyPaint = (fill: string) => ({ fill, ink: fill === '#171717' ? '#ffffff' : '#171717' });
 type NewStep = {
+  existing?: ReturnType<typeof reviewQuickLinks>;
   source: Snap;
   point: Point;
   routing: Shape['routing'];
@@ -565,6 +568,8 @@ export function Foldot({
   const [lastBranch, branchFrom] = useState<{ origin: string; side: ConnectionSide; child: string }>();
   const [quickKind, previewKind] = useState<Kind>();
   const [quickLabel, labelQuick] = useState('');
+  const [destination, targetStep] = useState<string>();
+  const [linkError, reportLink] = useState('');
   const labelInput = useRef<HTMLInputElement>(null);
   const [recentShapes, recentTo] = useState<Kind[]>([]);
   const [shapeShelf, shelfTo] = useState(false);
@@ -1334,6 +1339,7 @@ export function Foldot({
   const [pickerSize, measurePicker] = useState({ width: 0, height: 0 });
   const step = menu?.step;
   const hasQuickLabel = !!step?.side;
+  const existing = step?.existing;
   const labelValid = validBranchLabel(quickLabel);
   const caption = hasQuickLabel && labelValid ? quickLabel.trim().replace(/\s+/gu, ' ') : '';
   useLayoutEffect(() => {
@@ -1350,8 +1356,23 @@ export function Foldot({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [step?.side, labelValid, changing]);
+  }, [step?.side, labelValid, changing, existing]);
+  const quickLink = useMemo(() => {
+    if (!existing || !destination || !labelValid || !existing.current()) return;
+    return existing.plan(destination, { label: caption, fromPort: step?.side, routing: step?.routing });
+  }, [existing, destination, labelValid, caption, step, all]);
+  const linkPreview = useMemo(() => {
+    if (!quickLink?.ok) return;
+    const edge = quickLink.edge;
+    const previewRoutes = diagramPaths([...wires, edge], ids, shown);
+    const path = previewRoutes.get(edge.id);
+    if (!path) return;
+    const card = ids.get(edge.to!)!;
+    const bounds = diagramBounds(new Map([[edge.id, path]]), [edge]);
+    return { path, card, bounds, edge, previewRoutes };
+  }, [quickLink, wires, ids, folded]);
   const sidePoint = useMemo(() => {
+    if (existing) return;
     const origin = step?.side && ids.get(step.source.id);
     return origin && step?.side ? quickPosition(origin, step.side, scene, shown, caption) : undefined;
   }, [step, ids, scene, folded, caption]);
@@ -1380,6 +1401,14 @@ export function Foldot({
       }
       return fit(limits);
     }
+    if (step && existing) {
+      const origin = ids.get(step.source.id);
+      if (!origin) return;
+      const bounds = canvasOverviewBounds(
+        linkPreview ? [origin, linkPreview.card, ...linkPreview.bounds] : [origin],
+      );
+      return shapePickerView(bounds, view, size, pickerSize, [], true);
+    }
     if (!step || !sidePoint) return;
     return quickCreateView(
       ids.get(step.source.id)!,
@@ -1390,6 +1419,8 @@ export function Foldot({
       scene.filter((s) => s.kind !== 'frame' && s.id !== step.source.id && shown(s)),
     );
   }, [
+    existing,
+    linkPreview,
     changeDock,
     limits.x,
     limits.y,
@@ -2191,7 +2222,8 @@ export function Foldot({
     const index = choices.findIndex(([id]) => id === kind);
     // Mixed selections have no default shape. Focus Cancel until a tile is chosen.
     const buttons = el?.querySelectorAll('button');
-    buttons?.[index >= 0 ? index : changing ? buttons.length - 1 : 0]?.focus({ preventScroll: true });
+    if (existing) el?.querySelector<HTMLInputElement>('[role=combobox]')?.focus({ preventScroll: true });
+    else buttons?.[index >= 0 ? index : changing ? buttons.length - 1 : 0]?.focus({ preventScroll: true });
     function close(e: Event) {
       if (!el?.contains(e.target as Node)) context(undefined);
     }
@@ -2378,22 +2410,20 @@ export function Foldot({
     context(undefined);
     root.current?.focus({ preventScroll: true });
   }
-  function addStep(kind: Kind) {
-    if (!menu?.step) return;
-    if (hasQuickLabel && !labelValid) {
-      labelInput.current?.focus();
-      return;
-    }
-    const { source, point, sibling: previous } = menu.step;
-    context(undefined);
-    root.current?.focus({ preventScroll: true });
+  function pickDestination(id?: string) {
+    targetStep(id);
+    reportLink('');
+  }
+  function toggleExisting(open: boolean) {
+    if (!menu || !step?.side) return;
+    const review = open ? reviewQuickLinks(board, step.source.id) : undefined;
+    pickDestination(review?.targets[0]?.id);
+    context({ ...menu, step: { ...step, existing: review } });
+  }
+  function stepOrigin(proposal: NewStep) {
+    const { source, side, sibling: previous } = proposal;
     const origin = ids.get(source.id);
-    if (!origin || !canStartWire(origin) || !shown(origin) || lockedBy(origin)) {
-      tell('This starting object is no longer available.');
-      return;
-    }
-    const side = menu.step.side;
-    if (side && !canRepeat(origin)) {
+    if (!origin || !canStartWire(origin) || !shown(origin) || lockedBy(origin) || (side && !canRepeat(origin))) {
       tell('This starting object is no longer available.');
       return;
     }
@@ -2405,6 +2435,37 @@ export function Foldot({
         return;
       }
     }
+    return origin;
+  }
+  function connectExisting() {
+    if (!step || !quickLink?.ok || !linkPreview) return;
+    const origin = stepOrigin(step);
+    if (!origin) {
+      cancelContext();
+      return;
+    }
+    const result = quickLink.apply(currentRule.current);
+    if (!result.ok) {
+      reportLink(result.reason);
+      return;
+    }
+    context(undefined);
+    mode('select');
+    select([linkPreview.card.id]);
+    fit([origin, linkPreview.card], viewportSize(), false, linkPreview.bounds);
+    root.current?.focus({ preventScroll: true });
+  }
+  function addStep(kind: Kind) {
+    if (!menu?.step) return;
+    if (hasQuickLabel && !labelValid) {
+      labelInput.current?.focus();
+      return;
+    }
+    const { side, point } = menu.step;
+    context(undefined);
+    root.current?.focus({ preventScroll: true });
+    const origin = stepOrigin(menu.step);
+    if (!origin) return;
     if (side) {
       const destination = quickPosition(origin, side, scene, shown, caption);
       const card = quickCard(origin, kind);
@@ -2484,7 +2545,7 @@ export function Foldot({
       : undefined;
   const sidePreview = step?.side ?? (!menu ? quickHover : undefined);
   const quickPreview = useMemo(() => {
-    if (!quickOrigin || (!step && !sidePreview && !dragPoint)) return;
+    if (existing || !quickOrigin || (!step && !sidePreview && !dragPoint)) return;
     const freeDrop = step && !step.side;
     const point = freeDrop
       ? step.point
@@ -2530,6 +2591,7 @@ export function Foldot({
       ),
     };
   }, [
+    existing,
     quickOrigin,
     caption,
     sidePreview,
@@ -2545,6 +2607,10 @@ export function Foldot({
     colorNote,
     z,
   ]);
+  const previewPath = linkPreview?.path ?? quickPreview?.path;
+  const previewWidth = linkPreview
+    ? wireWidth(linkPreview.edge, linkPreview.path.length, z)
+    : quickPreview?.width;
   const [reviewFrame, setReviewFrame] = useState<string>();
   const designRoot = useMemo(() => {
     if (!only) return;
@@ -4752,12 +4818,18 @@ export function Foldot({
         if (!e.repeat) quickSide(stepSource, side);
         return;
       }
+      if (existing && key !== 'escape') return;
       if (menu?.step && !mod && !e.altKey && e.shiftKey && side) {
         const origin = ids.get(menu.step.source.id);
         if (origin && side && canRepeat(origin)) {
           e.preventDefault();
           chooseNext(origin, side);
         }
+        return;
+      }
+      if (hasQuickLabel && !mod && !e.altKey && !e.shiftKey && e.code === 'KeyE') {
+        e.preventDefault();
+        if (!e.repeat) toggleExisting(true);
         return;
       }
       if (hasQuickLabel && !mod && !e.altKey && !e.shiftKey && e.code === 'KeyL') {
@@ -6065,6 +6137,14 @@ export function Foldot({
                 </div>
               ),
             )}
+          {linkPreview && (
+            <div
+              aria-hidden="true"
+              data-link-target={linkPreview.card.id}
+              className="pr-link-target"
+              style={{ ...box(linkPreview.card), outlineOffset: 4 / z, outlineWidth: 1.5 / z }}
+            />
+          )}
           {quickPreview && (
             <div
               aria-hidden="true"
@@ -6208,7 +6288,7 @@ export function Foldot({
               );
             })}
             {wires.map((w) => {
-              let route = routes.get(w.id);
+              let route = (linkPreview?.previewRoutes ?? routes).get(w.id);
               if (!route) return null;
               const active = !addingWires && activeWire?.id === w.id;
               const multiPicked = (addingWires || wireSelection.length > 1) && wireSet.has(w.id) && !w.locked;
@@ -6416,31 +6496,31 @@ export function Foldot({
                 highlight={starting.port}
               />
             )}
-            {quickPreview?.path && (
+            {previewPath && (
               <path
                 data-quick-path=""
                 data-connection-preview={step && !step.side ? '' : undefined}
-                d={quickPreview.path.d}
-                {...quickPreview.dashes}
+                d={previewPath.d}
+                {...quickPreview?.dashes}
                 fill="none"
                 stroke="var(--fd-ui-selection)"
                 markerEnd={'url(#' + arrow + '-preview)'}
                 opacity={0.75}
-                strokeWidth={quickPreview.width}
+                strokeWidth={previewWidth}
                 pointerEvents="none"
               />
             )}
-            {caption && quickPreview?.path && (
+            {caption && previewPath && (
               <text
                 data-quick-label=""
-                x={quickPreview.path.mx}
-                y={quickPreview.path.my}
+                x={previewPath.mx}
+                y={previewPath.my}
                 dominantBaseline="middle"
                 textAnchor="middle"
-                fontSize={14}
+                fontSize={existing ? Math.max(14, 12 / z) : 14}
                 fill="var(--fd-ui-ink)"
                 stroke="var(--fd-ui-surface)"
-                strokeWidth={6}
+                strokeWidth={existing ? Math.max(6, 4 / z) : 6}
                 paintOrder="stroke"
                 pointerEvents="none"
               >
@@ -8756,12 +8836,13 @@ export function Foldot({
           onMouseDown={
             shapeMenu
               ? (e) => {
-                  if (e.target !== labelInput.current) e.preventDefault();
+                  if (!(e.target as HTMLElement).closest('input')) e.preventDefault();
                 }
               : undefined
           }
           data-direction-picker={step?.side ? (size.height <= 620 ? 'short' : '') : undefined}
           data-next-shape={shapeMenu ? '' : undefined}
+          data-quick-link={existing ? '' : undefined}
           data-drop-picker={
             step && !step.side ? (size.width > 680 && size.height <= 480 ? 'landscape' : '') : undefined
           }
@@ -8895,28 +8976,36 @@ export function Foldot({
                   ref={labelInput}
                   type="text"
                   aria-label="New connector label"
-                  aria-keyshortcuts="L"
+                  aria-keyshortcuts={existing ? undefined : 'L'}
                   aria-invalid={!labelValid}
                   aria-describedby={labelValid ? undefined : arrow + '-quick-limit'}
-                  placeholder={quickOrigin?.kind === 'note' ? 'Label to link notes' : 'Connector label'}
+                  placeholder={!existing && quickOrigin?.kind === 'note' ? 'Label to link notes' : 'Connector label'}
                   value={quickLabel}
-                  onChange={(e) => labelQuick(e.currentTarget.value)}
+                  onChange={(e) => {
+                    labelQuick(e.currentTarget.value);
+                    reportLink('');
+                  }}
                   onKeyDown={(e) => {
                     if (e.nativeEvent.isComposing) return;
                     if (e.key === 'Escape') {
                       e.preventDefault();
                       e.stopPropagation();
-                      cancelContext();
+                      if (existing) toggleExisting(false);
+                      else cancelContext();
                     } else if (e.key === 'Enter') {
                       e.preventDefault();
-                      if (labelValid && !e.repeat)
+                      if (existing)
+                        root.current
+                          ?.querySelector<HTMLInputElement>('[data-quick-link] [role=combobox]')
+                          ?.focus();
+                      else if (labelValid && !e.repeat)
                         root.current
                           ?.querySelector<HTMLElement>('[data-kind-choice="' + quickKind + '"]')
                           ?.focus({ preventScroll: true });
                     }
                   }}
                 />
-                <kbd aria-hidden="true">L</kbd>
+                {!existing && <kbd aria-hidden="true">L</kbd>}
                 {!labelValid && (
                   <small id={arrow + '-quick-limit'} role="alert">
                     Use 25 characters or fewer.
@@ -8924,7 +9013,19 @@ export function Foldot({
                 )}
               </div>
             )}
-            {shapeMenu && (
+            {existing && (
+              <QuickLinkPicker
+                review={existing}
+                destination={destination}
+                choose={pickDestination}
+                error={linkError || (quickLink && !quickLink.ok ? quickLink.reason : undefined)}
+                enabled={!!linkPreview}
+                submit={connectExisting}
+                back={() => toggleExisting(false)}
+                reload={() => toggleExisting(true)}
+              />
+            )}
+            {shapeMenu && !existing && (
               <div
                 className="pr-shape-commands"
                 role="menu"
@@ -8992,6 +9093,11 @@ export function Foldot({
                   </div>
                 )}
                 <hr />
+                {hasQuickLabel && (
+                  <Action run={() => toggleExisting(true)} hint="E">
+                    Use existing
+                  </Action>
+                )}
                 <Action run={cancelContext} hint="Esc">
                   Cancel
                 </Action>

@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Board, shape, wire, firstSheet, type Shape } from '../src/model';
+import { reviewQuickLinks } from '../src/quick-link';
+import { createsCycle } from '../src/connections';
+
+const make = (...shapes: Shape[]) =>
+  new Board({ version: 1, title: 'Route', shapes, pages: [firstSheet, { id: 'other', name: 'Other' }] });
+const card = (id: string, options: Partial<Shape> = {}) => shape('rect', 0, 0, { id, text: id, ...options });
+test('quick link searches only available steps on the source page and retains frame and layer names', () => {
+  const b = make(
+    card('start'),
+    card('x', { page: 'other' }),
+    shape('frame', 0, 0, { id: 'f', text: 'Design' }),
+    card('end', { parent: 'f', name: 'Final' }),
+    shape('frame', 0, 0, { id: 'g', locked: true }),
+    card('nested', { parent: 'g' }),
+    card('hidden', { hidden: true }),
+    card('locked', { locked: true }),
+    shape('text', 0, 0),
+  );
+  const review = reviewQuickLinks(b, 'start');
+  assert.deepEqual(
+    review.targets.map((t) => [t.id, t.frame, t.name]),
+    [['end', 'Design', 'Final']],
+  );
+  for (const id of ['start', 'x', 'f', 'hidden', 'nested', 'locked', 'unknown'])
+    assert.equal(review.plan(id).ok, false);
+  assert.equal(reviewQuickLinks(b, 'nested').targets.length, 0);
+  b.destroy();
+});
+test('quick link previews a return, checks host rules only at commit and undoes just one wire', () => {
+  const a = card('a'),
+    b = card('b'),
+    board = make(a, b, wire(a, b)),
+    before = board.graph();
+  const r = reviewQuickLinks(board, 'b'),
+    plan = r.plan('a', { label: '  Try   again ', fromPort: 'bottom' });
+  assert.ok(plan.ok);
+  assert.equal(plan.edge.text, 'Try again');
+  assert.equal(plan.edge.autoRoute, true);
+  assert.deepEqual(board.graph(), before);
+  const result = plan.apply((ctx) =>
+    createsCycle(ctx) && ctx.label === 'Try again' && ctx.fromPort === 'bottom' ? 'No cycles' : undefined,
+  );
+  assert.deepEqual(result, { ok: false, reason: 'No cycles' });
+  assert.deepEqual(board.graph(), before);
+  const done = plan.apply();
+  assert.ok(done.ok);
+  assert.equal(done.edge.from, 'b');
+  assert.equal(done.edge.to, 'a');
+  assert.equal(done.edge.text, 'Try again');
+  assert.equal(plan.apply().ok, false);
+  const after = board.graph();
+  assert.deepEqual(new Board(after).graph(), after);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.deepEqual(board.graph(), after);
+  board.destroy();
+});
+test('quick link rejects hidden, unnamed and duplicate parallel routes while supporting distinct captions', () => {
+  const a = card('a'),
+    b = card('b');
+  for (const existing of [{ text: 'Same' }, { text: '' }, { text: 'Hidden', hidden: true }]) {
+    const board = make(a, b, { ...wire(a, b), ...existing });
+    const r = reviewQuickLinks(board, 'a');
+    assert.equal(r.plan('b').ok, false);
+    assert.equal(r.plan('b', { label: ' Same ' }).ok, false);
+    assert.equal(r.plan('b', { label: 'x'.repeat(26) }).ok, false);
+    assert.equal(r.plan('b', { label: '🧩'.repeat(25) }).ok, existing.text === 'Same');
+    board.destroy();
+  }
+});
+test('a peer edit invalidates the local quick link without leaking a preview or overwriting a lock', () => {
+  const b = make(card('a'), card('b')),
+    peer = new Board(b.snapshot());
+  const r = reviewQuickLinks(b, 'a'),
+    plan = r.plan('b');
+  assert.ok(plan.ok);
+  peer.update('b', { locked: true });
+  b.merge(peer.snapshot());
+  assert.equal(r.current(), false);
+  assert.equal(plan.apply().ok, false);
+  assert.equal(r.plan('b').ok, false);
+  assert.equal(b.query({ kind: 'wire' }).length, 0);
+  assert.equal(reviewQuickLinks(b, 'a').targets.length, 0);
+  b.destroy();
+  peer.destroy();
+});

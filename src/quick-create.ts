@@ -117,6 +117,7 @@ export function shapePickerView(
   size: { width: number; height: number },
   picker: { width: number; height: number },
   neighbors: readonly Shape[] = [],
+  dockRight = false,
 ) {
   const gap = 12;
   const compact = size.width <= 680;
@@ -125,7 +126,8 @@ export function shapePickerView(
   // In portrait place the picker below the preview. On a wider canvas use
   // the side farther from the flow and keep the selection still if it fits.
   const below = compact && size.height - picker.height > top + 64;
-  const leftSide = !below && (box.x + box.width / 2 + view.scrollX) * view.zoom.value > size.width / 2;
+  const leftSide =
+    !dockRight && !below && (box.x + box.width / 2 + view.scrollX) * view.zoom.value > size.width / 2;
   const left = leftSide ? minX + picker.width + gap : minX;
   const right = below || leftSide ? size.width - gap : size.width - picker.width - gap * 2;
   const maxY = size.height - picker.height - (below && size.height >= 760 ? 136 : gap);
@@ -152,6 +154,8 @@ export function shapePickerView(
   const maxTop = Math.max(gap, freeHeight - margin);
   const minTop = compact ? Math.min(76, maxTop) : margin;
   const pickerY = clamp(y + (box.height * scale - picker.height) / 2, minTop, maxTop);
+  if (dockRight)
+    return { camera, left: size.width - picker.width - gap, top: clamp(freeHeight / 2, minTop, maxTop) };
   const near = leftSide ? x - picker.width - gap : x + box.width * scale + gap;
   // Prefer the current side, then try the other side without panning or rescaling.
   const far = leftSide ? minX : size.width - picker.width - gap;

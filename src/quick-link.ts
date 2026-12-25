@@ -1,0 +1,82 @@
+import { firstSheet, wire, type ConnectionSide, type Shape } from './contract';
+import { connectShapes, validBranchLabel, type ConnectionRule } from './connections';
+import { prototypeSource, sourcePath } from './storyboard';
+import type { Board } from './model';
+
+const normalize = (text: string) => text.trim().replace(/\s+/gu, ' ');
+const reject = (reason: string) => ({ ok: false as const, reason });
+
+/** A local, page-scoped set of destinations. No edits or host rules run during preview. */
+export function reviewQuickLinks(board: Board, from: string) {
+  const base = board.get();
+  const current = () => board.get() === base;
+  const ids = new Map(base.shapes.map((s) => [s.id, s]));
+  const source = ids.get(from);
+  const page = (s: Shape) => s.page ?? firstSheet.id;
+  const usable = (s: Shape) => prototypeSource(s, ids) && !s.library && !s.instanceOf && !s.component;
+  const available = source && usable(source) && !source.to;
+  const outgoing = new Map<string, Shape[]>();
+  const targets: {
+    id: string;
+    kind: Shape['kind'];
+    title: string;
+    name: string;
+    frame: string;
+    x: number;
+    y: number;
+  }[] = [];
+  const eligible = new Set<string>();
+  if (available && source) {
+    for (const item of base.shapes) {
+      if (item.kind === 'wire' && item.from === from) {
+        const group = outgoing.get(item.to!) ?? [];
+        group.push(item);
+        outgoing.set(item.to!, group);
+      }
+      if (item === source || page(item) !== page(source) || !usable(item)) continue;
+      eligible.add(item.id);
+      targets.push({
+        id: item.id,
+        kind: item.kind,
+        title: normalize(item.text) || item.name || 'Untitled',
+        name: item.name ?? '',
+        frame: sourcePath(item, ids),
+        x: item.x,
+        y: item.y,
+      });
+    }
+  }
+  function plan(
+    id: string,
+    {
+      label = '',
+      fromPort,
+      routing = 'curve',
+    }: {
+      label?: string;
+      fromPort?: ConnectionSide;
+      routing?: Shape['routing'];
+    } = {},
+  ) {
+    if (!current()) return reject('The board changed. Review the destinations again.');
+    if (!source || !available || !eligible.has(id)) return reject('Choose an available step on this page.');
+    if (!validBranchLabel(label)) return reject('Use 25 characters or fewer.');
+    const text = normalize(label);
+    for (const existing of outgoing.get(id) ?? []) {
+      if (existing.hidden) return reject('Show the hidden connector to this step first.');
+      const before = normalize(existing.text);
+      if (!before) return reject('Name the existing connector before adding a parallel link.');
+      if (!text || text === before) return reject('Give the new connector a different label.');
+    }
+    const edge = { ...wire(source, ids.get(id)!, routing), text, fromPort, autoRoute: true };
+    return {
+      ok: true as const,
+      edge,
+      apply(rule?: ConnectionRule) {
+        if (!current()) return reject('The board changed. Review the destinations again.');
+        return connectShapes(board, from, id, { fromPort, label: text, routing, autoRoute: true, rule });
+      },
+    };
+  }
+  return { targets, current, plan };
+}
