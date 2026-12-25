@@ -47,6 +47,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Paste style', 'Ctrl Alt V'],
     ['Copy as image', 'Ctrl Shift C'],
     ['Edit selected text', 'Enter'],
+    ['Bulk create', 'Alt Shift Z'],
     ['Add next sticky note', 'Ctrl Enter'],
     ['Add next connected shape', 'Ctrl Enter'],
     ['Choose next shape', 'Ctrl Shift Enter'],

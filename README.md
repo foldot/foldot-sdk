@@ -66,6 +66,34 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Bulk create
+
+On this development branch, build the SDK and run `node examples/bulk-create.mjs --text` to get the four input lines. Use `--flow` to print the editable graph or `--screens` for the linked prototype. [Read the example](examples/bulk-create.mjs).
+
+```ts
+import { planBulkCreate, type Board, type BulkCreateOptions } from '@foldot/react'
+
+function preview(board: Board, text: string) {
+  const options: BulkCreateOptions = {
+    layout: 'split-join',
+    decision: true,
+    labelBranches: true
+  }
+  const plan = planBulkCreate(board, text, options)
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    svg: plan.previewSVG(),
+    cards: plan.cards,
+    wires: plan.wires,
+    confirm: plan.apply
+  }
+}
+```
+
+Pass one card per line. In the branch rows, `Pickup | Choose a store` gives the connector the label Pickup and the card the remaining text when `labelBranches` is set. Check the result of `confirm()`. On success, `ids` follows input order. On failure, report the reason. Rebuild a stale preview from the latest board. Preview data is detached. The optional `rule` sees all other edges on the page, including the rest of the batch, at confirmation time. A veto prevents the whole edit.
+
+Use `grid`, `row` or `column` for independent cards. Use `chain`, `branch`, `merge` or `split-join` for flows. Set `split` to `lines`, `paragraphs` or `cells`. The default is a grid of sticky notes on the first page. Supply `page` and `center` in canvas coordinates to place the batch. The planner shifts it right if needed and reports `moved`. Up to 500 cards can be committed in one undo step. The editor caps its image preview at 250.
+
 ## Turn a sticky note into a decision
 
 On this development branch, build the SDK and run `node examples/gallery-check.mjs --decision > gallery.foldot`. Omit `--decision` for the original notes. [See the example](examples/gallery-check.mjs).

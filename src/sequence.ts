@@ -49,6 +49,16 @@ export function visualOrder(nodes: Shape[], order: SequenceOrder) {
 /** Connect existing steps in one transaction. The preview never moves a layer.
  * Supply an explicit sequence in selection order, or derive it from visual bounds. */
 export function planSequence(board: Board, selection: readonly string[], options: SequenceOptions = {}) {
+  return planSequenceWithCards(board, selection, options, []);
+}
+
+// Keep bulk creation and Connect in order on the same routing and rule path.
+export function planSequenceWithCards(
+  board: Board,
+  selection: readonly string[],
+  options: SequenceOptions,
+  cards: Shape[],
+) {
   const base = board.get(),
     { order = 'rows', routing = 'curve', pattern = 'chain', labels, rule } = options;
   if (!['chain', 'branch', 'merge', 'split-join'].includes(pattern))
@@ -62,13 +72,13 @@ export function planSequence(board: Board, selection: readonly string[], options
     !['straight', 'curve', 'elbow'].includes(routing)
   )
     return reject('Choose an order and a connector type.');
-  const source = new Map(base.shapes.map((s) => [s.id, s]));
+  const source = new Map((cards.length ? cards : base.shapes).map((s) => [s.id, s]));
   const steps = selection.flatMap((id) => source.get(id) ?? []);
   if (steps.length !== selection.length || !canPrototype(steps, source))
     return reject(
       'Select two or more different, unlocked notes or shapes on one page. Check their frames and groups.',
     );
-  const items = base.shapes.filter((s) => page(s) === page(steps[0]));
+  const items = base.shapes.filter((s) => page(s) === page(steps[0])).concat(cards);
   const world = new Map(
     projectScene(items.filter((s) => s.kind !== 'wire' && s.kind !== 'comment')).map((s) => [s.id, s]),
   );
@@ -108,13 +118,13 @@ export function planSequence(board: Board, selection: readonly string[], options
   }
   // The document breaks equal z ties by ID. Keep new choices in the
   // reviewed order through persistence, remote edits and prototype creation.
-  const z = Date.now();
+  const z = cards.length ? cards[cards.length - 1].z + 1 : Date.now();
   const added: Shape[] = [];
   const labelIds: string[] = [];
   for (const { from, to, labelId, visible, hidden } of pairs) {
     if (visible) continue;
     if (hidden) return reject('An existing connector is hidden. Show it or change the order.');
-    if (base.shapes.length + added.length >= maxBoardShapes)
+    if (base.shapes.length + cards.length + added.length >= maxBoardShapes)
       return reject('This board has no room for all the new connectors.');
     const caption = labelId ? labels?.get(labelId) : undefined;
     if (caption !== undefined && (typeof caption !== 'string' || !validBranchLabel(caption)))
@@ -164,7 +174,7 @@ export function planSequence(board: Board, selection: readonly string[], options
         }
       }
       try {
-        if (added.length) board.edit(added);
+        if (added.length) board.edit(cards.concat(added));
       } catch {
         return reject('Could not connect the steps. Check the board and try again.');
       }

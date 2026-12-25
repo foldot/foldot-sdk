@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -106,6 +106,15 @@ try {
     {...wire(stops[0],stops[1]),id:'west',z:1,stroke:'#ee1166'},
     {...wire(stops[1],stops[2]),id:'east',z:2,stroke:'#117733'}]})
   const list=new Board({version:1,title:'Chain',shapes:stops})
+  const emptyBatch=new Board({version:1,title:'Shipping',shapes:[]})
+  const bulkOptions:BulkCreateOptions={layout:'split-join',decision:true,labelBranches:true}
+  const bulkPlan=planBulkCreate(emptyBatch,['Pickup method?','Pickup | Store','Delivery | Address','Confirm'].join('\\n'),bulkOptions)
+  if(!bulkPlan.ok||bulkPlan.wires.length!==4||!bulkPlan.previewSVG().includes('Store'))throw Error('No bulk decision preview')
+  const batch=bulkPlan.apply()
+  if(!batch.ok||batch.ids.length!==4||planFlowPrototype(emptyBatch,batch.ids[0]).sources.length!==4)throw Error('No linked bulk flow')
+  emptyBatch.undo()
+  if(emptyBatch.query().length)throw Error('Bulk undo left steps')
+  emptyBatch.destroy()
   const naming: LayerNameOptions={pattern:'Step {nn}',order:'rows'}
   const batchNames=planLayerNames(list,['a','b','c'],naming)
   if(!batchNames.ok||batchNames.rows[1].after!=='Step 02'||!batchNames.apply().ok||list.query().find(s=>s.id==='b')?.name!=='Step 02')throw Error('Missing layer names')

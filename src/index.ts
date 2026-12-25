@@ -1,3 +1,4 @@
+export { planBulkCreate, type BulkCreateOptions, type BulkLayout } from './bulk-create';
 export { shapeLabelLayout, type ShapeLabelLayout } from './label-layout';
 export { changeShapes } from './change-shape';
 export * from './model';

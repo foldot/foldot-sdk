@@ -1,3 +1,4 @@
+import { BulkDialog } from './bulk-dialog';
 import { RenameDialog } from './rename-dialog';
 import { TextCursorInput } from 'lucide-react';
 import { Scaling } from 'lucide-react';
@@ -2507,6 +2508,32 @@ export function Foldot({
     context(undefined);
     setDesignNotes({ ids: [flowStart.id], connected: true });
   }
+  const [bulk, setBulk] = useState<{ point: Point; page: string }>();
+  const bulkTrigger = useRef<HTMLElement | null>(null);
+  function openBulk(at?: Point) {
+    if (
+      !board.isReady() ||
+      play ||
+      ed ||
+      drag.current ||
+      drawing ||
+      marquee ||
+      temp.length ||
+      port ||
+      wireDrag
+    )
+      return;
+    bulkTrigger.current =
+      panel === 'note' ? (root.current?.querySelector<HTMLElement>('[data-flyout="note"]') ?? null) : null;
+    panelTo('');
+    context(undefined);
+    setBulk({ point: at ?? ctx.center, page: current.id });
+  }
+  function closeBulk() {
+    flushSync(() => setBulk(undefined));
+    const el = bulkTrigger.current;
+    (el?.isConnected ? el : root.current)?.focus({ preventScroll: true });
+  }
   const [sequence, setSequence] = useState<string[]>();
   const sequenceTrigger = useRef<HTMLElement | null>(null);
   const canSequence =
@@ -4196,6 +4223,11 @@ export function Foldot({
           guide({});
         }
         e.preventDefault();
+        return;
+      }
+      if (!menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyZ') {
+        e.preventDefault();
+        if (!e.repeat) openBulk();
         return;
       }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyW' && changeWorkspace) {
@@ -6445,6 +6477,28 @@ export function Foldot({
           }}
         />
       )}
+      {bulk && (
+        <BulkDialog
+          board={board}
+          theme={theme}
+          point={bulk.point}
+          page={bulk.page}
+          initialFill={colorNote}
+          kinds={nextShapes}
+          rule={connectionRule}
+          close={closeBulk}
+          created={(cards, prototype) => {
+            setBulk(undefined);
+            mode('select');
+            follow(undefined);
+            const ids = prototype === 'flow' ? [cards[0].id] : cards.map((s) => s.id);
+            select(ids);
+            fit(cards);
+            if (prototype) setDesignNotes({ ids, connected: prototype === 'flow' });
+            else requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+          }}
+        />
+      )}
       {sequence && (
         <SequenceDialog
           theme={theme}
@@ -6961,6 +7015,7 @@ export function Foldot({
               hint: 'Ctrl \\',
               run: () => setInterfaceVisible(!interfaceVisible),
             },
+            { label: 'Bulk create', hint: 'Alt Shift Z', run: () => openBulk() },
             { label: 'Layers', hint: 'Alt O', run: toggle('layers') },
             { label: 'Find and replace', hint: 'Ctrl F', run: toggle('find') },
             { label: 'Components', run: toggle('library') },
@@ -7318,7 +7373,20 @@ export function Foldot({
       )}
       {['formats', 'frame', 'note', 'shapes', 'path', 'more'].includes(panel) && (
         <div className={'pr-pop pr-fly pr-fly-' + panel}>
-          {panel === 'note' && <Swatches value={colorNote} choose={useSticky} stack={() => mode('stack')} />}
+          {panel === 'note' && (
+            <>
+              <button
+                type="button"
+                className="pr-bulk-trigger"
+                title="Bulk create · Alt Shift Z"
+                onClick={() => openBulk()}
+              >
+                <ListPlus />
+                Bulk create
+              </button>
+              <Swatches value={colorNote} choose={useSticky} stack={() => mode('stack')} />
+            </>
+          )}
           {panel === 'frame' && (
             <>
               <Action run={() => chooseFrame()}>
@@ -8527,6 +8595,12 @@ export function Foldot({
                 <hr />
                 <Action run={() => atMenu('text')}>Add text</Action>
                 <Action run={() => atMenu('note')}>Add sticky note</Action>
+                <Action
+                  run={() => openBulk({ x: menu.x / z - cam.scrollX, y: menu.y / z - cam.scrollY })}
+                  hint="Alt Shift Z"
+                >
+                  Bulk create
+                </Action>
                 <hr />
                 <Action run={showGrid}>
                   Grid <ChevronRight />

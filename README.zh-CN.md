@@ -41,6 +41,34 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 批量创建
+
+构建本开发分支后，运行 `node examples/bulk-create.mjs --zh --text` 查看四行示例。把 `--text` 换成 `--flow` 可输出带连线的画板，换成 `--screens` 可生成四屏原型。[查看完整示例](examples/bulk-create.mjs)。
+
+```ts
+import { planBulkCreate, type Board, type BulkCreateOptions } from '@foldot/react'
+
+function preview(board: Board, text: string) {
+  const options: BulkCreateOptions = {
+    layout: 'split-join',
+    decision: true,
+    labelBranches: true
+  }
+  const plan = planBulkCreate(board, text, options)
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    svg: plan.previewSVG(),
+    cards: plan.cards,
+    wires: plan.wires,
+    confirm: plan.apply
+  }
+}
+```
+
+每行创建一张卡片。启用 `labelBranches` 后，分支行「自取 | 选择门店」会把「自取」写入连线，把「选择门店」写入卡片。确认前可以检查预览。调用 `confirm()` 后，成功结果的 `ids` 保持输入顺序。若失败，展示原因。文档变化后应重新计算预览。提交时，可选的 `rule` 能检查本页和同批次的其他连线，拒绝任一连线会取消整批创建。
+
+`layout` 可选 `grid`、`row`、`column`、`chain`、`branch`、`merge`、`split-join`。用 `split` 指定按行、空行分段或按制表符和换行分隔单元格，分别对应 `lines`、`paragraphs`、`cells`。默认在第一页创建便签网格。用 `page` 和 `center` 指定页面与中心点。遇到已有对象时整批右移，通过 `moved` 返回。最多可创建 500 张卡片，整批一次撤销。编辑器在 250 张以内提供图像预览。
+
 ## 把便签变成判断节点
 
 构建本开发分支，运行 `node examples/gallery-check.mjs --zh --decision > gallery.foldot`。去掉 `--decision` 可生成原来的四张便签。[查看示例](examples/gallery-check.mjs)。
