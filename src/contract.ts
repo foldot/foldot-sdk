@@ -49,6 +49,8 @@ export const diagramKinds = [
 export type DiagramKind = (typeof diagramKinds)[number];
 export const isDiagramKind = (kind: Kind): kind is DiagramKind =>
   (diagramKinds as readonly Kind[]).includes(kind);
+export const canDisplayVariable = (kind: Kind) =>
+  ['text', 'button', 'note', 'rect', 'ellipse'].includes(kind);
 export const formats = ['bold', 'italic', 'underline', 'strike'] as const;
 export type Format = (typeof formats)[number];
 export type Mark = { start: number; end: number; format: Format };
@@ -751,8 +753,7 @@ export function validate(data: DocumentData) {
         (s.kind === 'wire' || s.kind === 'comment' || !validAssignment(s.assignment))) ||
       (s.condition !== undefined &&
         (s.kind === 'wire' || s.kind === 'comment' || !validCondition(s.condition))) ||
-      (s.displayVariable !== undefined &&
-        (!key(s.displayVariable) || !['text', 'button', 'note', 'rect', 'ellipse'].includes(s.kind))) ||
+      (s.displayVariable !== undefined && (!key(s.displayVariable) || !canDisplayVariable(s.kind))) ||
       (s.interaction !== undefined &&
         (s.kind === 'wire' || s.kind === 'comment' || !validInteraction(s.interaction))) ||
       (s.hidden !== undefined && typeof s.hidden !== 'boolean') ||
@@ -981,10 +982,12 @@ export function projectShape(
     if (Object.keys(variantPicks).length) choices?.set(id, variantPicks as Choices);
   }
   const result = { ...fields, ...(geometry as object), id } as Shape;
-  // A concurrent edit can set valid star parameters on a row whose kind
+  // A concurrent edit can set shape-specific fields on a row whose kind
   // has just changed. Keep the CRDT values for undo, but never export them
   // on incompatible kinds. File/graph parsing still validates every field.
-  if (isDiagramKind(result.kind)) {
+  if (isDiagramKind(result.kind) || result.kind === 'note') {
+    if (result.kind === 'note' && typeof result.fitText === 'boolean') delete result.fitText;
+    if (!canDisplayVariable(result.kind) && key(result.displayVariable)) delete result.displayVariable;
     if (
       result.kind !== 'star' &&
       typeof result.innerRadius === 'number' &&

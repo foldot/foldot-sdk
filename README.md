@@ -66,6 +66,22 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Turn a sticky note into a decision
+
+On this development branch, build the SDK and run `node examples/gallery-check.mjs --decision > gallery.foldot`. Omit `--decision` for the original notes. [See the example](examples/gallery-check.mjs).
+
+```ts
+import { changeShapes, type Board, type StepKind } from '@foldot/react'
+
+function convert(board: Board, ids: string[], kind: StepKind) {
+  const result = changeShapes(board, ids, kind)
+  if (!result.ok) throw Error(result.reason)
+  return result.changed
+}
+```
+
+Call `convert(board, ['check'], 'diamond')` on the original notes and pass `'note'` to switch back. The same object keeps its pins, wires, text and prototype references. Note text fits the new outline automatically. Paper uses the object's fill and drops the diagram stroke, fit setting and polygon parameters. Undo restores a whole batch. Variable displays support notes, rectangles and ellipses. Use the matching server for concurrent editing.
+
 ## Rename layers
 
 On this development branch, build the SDK and run `node examples/harbor-signals.mjs --named > harbor.foldot`. Omit `--named` to start with six unnamed dots. [See the complete example](examples/harbor-signals.mjs).
@@ -741,9 +757,9 @@ export function markDecision(board: Board) {
 }
 ```
 
-Build first and run `node examples/change-shape.mjs` to print the sample graph. Add `--decision` to print the transformed graph or `--zh` for Chinese. Use `diagramKinds` for the eight supported destinations.
+Build first and run `node examples/change-shape.mjs` to print the sample graph. Add `--decision` to print the transformed graph or `--zh` for Chinese. The eight diagram types in `diagramKinds` and `note` together form `StepKind`.
 
-Pass a list of IDs to change one or more ordinary diagram shapes in one undo step. The result lists only changed IDs. A missing, locked, hidden or incompatible layer rejects the entire request. Components, linked copies, source layers with copies and template slots are protected. Pass the host's optional `ConnectionRule` as the fourth argument. It sees both proposed endpoints of each affected wire and can reject the edit. The editor uses the same rule and never invokes it for hover previews.
+Pass a list of IDs to change one or more ordinary notes or diagram shapes in one undo step. The result lists only changed IDs. A missing, locked, hidden or incompatible layer rejects the entire request. Components, linked copies, source layers with copies and template slots are protected. Pass the host's optional `ConnectionRule` as the fourth argument. It sees both proposed endpoints of each affected wire and can reject the edit. The editor uses the same rule and never invokes it for hover previews.
 
 The object ID, local bounds, text, comments and links stay intact. Sides transfer between stars and polygons. A star's inner radius is omitted for other kinds. Update Canvas, SDK and Server together before sharing linked typography on polygons. The file contract stays `foldot.board/1`. Earlier versions restrict which kinds can use a text style.
 

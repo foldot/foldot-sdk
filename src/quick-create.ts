@@ -108,6 +108,16 @@ export function quickCreateView(
       height: origin.height,
     },
   ]);
+  return shapePickerView(box, view, size, picker, neighbors);
+}
+
+export function shapePickerView(
+  box: ReturnType<typeof canvasOverviewBounds>,
+  view: { scrollX: number; scrollY: number; zoom: { value: number } },
+  size: { width: number; height: number },
+  picker: { width: number; height: number },
+  neighbors: readonly Shape[] = [],
+) {
   const gap = 12;
   const compact = size.width <= 680;
   const minX = compact ? gap : 84;

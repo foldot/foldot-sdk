@@ -16,8 +16,8 @@ import { ListTree, Cable } from 'lucide-react';
 import { SequenceDialog } from './sequence-dialog';
 import { Grid3X3, ListOrdered } from 'lucide-react';
 import { shapeLabelLayout } from './label-layout';
-import { changeShapes, canChangeShape, withKind } from './change-shape';
-import { isDiagramKind as diagramShape } from './contract';
+import { changeShapes, canChangeShape, withKind, isStepKind } from './change-shape';
+import { isDiagramKind as diagramShape, canDisplayVariable } from './contract';
 import { StepDialog } from './step-dialog';
 import { ConnectedDialog, connectionScopes } from './connected-dialog';
 import { connectedSelection, type ConnectedSelection, type ConnectionScope } from './connected-selection';
@@ -29,7 +29,14 @@ import { StepButton } from './step-button';
 import type { StepKind } from './insert-step';
 import { BetweenHorizontalStart } from 'lucide-react';
 import { validBranchLabel } from './connections';
-import { quickCard, quickPosition, quickCreateView, dropCard, siblingBranch } from './quick-create';
+import {
+  quickCard,
+  quickPosition,
+  quickCreateView,
+  shapePickerView,
+  dropCard,
+  siblingBranch,
+} from './quick-create';
 import type { CSSProperties } from 'react';
 import {
   useInterfaceTheme,
@@ -402,7 +409,7 @@ function labelEditorProps(s: Shape, surface: ReturnType<typeof selectionSurface>
   };
 }
 
-const shapeChoices = nextShapes.filter(([kind]) => diagramShape(kind));
+const variableShapes = nextShapes.filter(([kind]) => canDisplayVariable(kind));
 const diagramPaint = { outline: true, ink: '#1e1e1e', size: 20 };
 const stickyPaint = (fill: string) => ({ fill, ink: fill === '#171717' ? '#ffffff' : '#171717' });
 type NewStep = {
@@ -617,7 +624,7 @@ export function Foldot({
       Point & {
         layers: string[];
         step?: NewStep;
-        change?: { base: DocumentData; ids: Set<string>; original?: Kind };
+        change?: { base: DocumentData; ids: Set<string>; original?: Kind; variable: boolean };
       }
     >(),
     [laser, trail] = useState<Point[]>([]);
@@ -670,7 +677,7 @@ export function Foldot({
   const arrow = useId().replaceAll(':', '');
   const changing = menu?.change;
   const shapeMenu = changing || menu?.step;
-  const choices = changing ? shapeChoices : nextShapes;
+  const choices = changing?.variable ? variableShapes : nextShapes;
   const previewType = changing && changing.base === all ? quickKind : undefined;
   const scene = useMemo(() => {
     const draft = new Map(
@@ -681,8 +688,7 @@ export function Foldot({
     const merged = doc.shapes.map((s) => {
       const next = draft.get(s.id);
       draft.delete(s.id);
-      if (previewType && diagramShape(previewType) && changing?.ids.has(s.id))
-        return withKind(s, previewType);
+      if (previewType && isStepKind(previewType) && changing?.ids.has(s.id)) return withKind(s, previewType);
       return next || s;
     });
     return paintOrder(projectScene([...merged, ...draft.values()]));
@@ -1235,7 +1241,7 @@ export function Foldot({
   const labelValid = validBranchLabel(quickLabel);
   const caption = hasQuickLabel && labelValid ? quickLabel.trim().replace(/\s+/gu, ' ') : '';
   useLayoutEffect(() => {
-    if (!step?.side) return;
+    if (!step?.side && !changing) return;
     const el = root.current?.querySelector<HTMLElement>('[data-next-shape]');
     if (!el) return;
     const measure = () =>
@@ -1248,25 +1254,62 @@ export function Foldot({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [step?.side, labelValid]);
+  }, [step?.side, labelValid, changing]);
   const sidePoint = useMemo(() => {
     const origin = step?.side && ids.get(step.source.id);
     return origin && step?.side ? quickPosition(origin, step.side, scene, shown, caption) : undefined;
   }, [step, ids, scene, folded, caption]);
-  const pickerView = useMemo(
-    () =>
-      step && sidePoint
-        ? quickCreateView(
-            ids.get(step.source.id)!,
-            sidePoint,
-            view,
-            size,
-            pickerSize,
-            scene.filter((s) => s.kind !== 'frame' && s.id !== step.source.id && shown(s)),
-          )
-        : undefined,
-    [step, sidePoint, view, size, pickerSize, ids, scene, folded],
-  );
+  // Leave the actual view intact while picking. In tight spaces the menu
+  // and the selection get separate regions, even at high zoom.
+  const changeDock =
+    changing &&
+    (size.width <= 680 ||
+      size.height <= 520 ||
+      (limits.width * view.zoom.value + 2 * (pickerSize.width + 24) > size.width &&
+        limits.height * view.zoom.value + 2 * (pickerSize.height + 24) > size.height));
+  const pickerView = useMemo(() => {
+    if (changeDock) {
+      const connected = new Set<string>();
+      for (const wire of wires) {
+        if (selection.has(wire.from!)) connected.add(wire.to!);
+        if (selection.has(wire.to!)) connected.add(wire.from!);
+      }
+      const others = scene.filter((s) => s.kind !== 'frame' && !selection.has(s.id) && shown(s));
+      const fit = (box: typeof limits) => shapePickerView(box, view, size, pickerSize, others);
+      // Keep attached steps in view if that leaves a usable preview.
+      const nearby = others.filter((s) => connected.has(s.id));
+      if (nearby.length) {
+        const flow = fit(canvasOverviewBounds([limits, ...nearby]));
+        if (flow && Math.min(limits.width, limits.height) * flow.camera.zoom.value >= 44) return flow;
+      }
+      return fit(limits);
+    }
+    if (!step || !sidePoint) return;
+    return quickCreateView(
+      ids.get(step.source.id)!,
+      sidePoint,
+      view,
+      size,
+      pickerSize,
+      scene.filter((s) => s.kind !== 'frame' && s.id !== step.source.id && shown(s)),
+    );
+  }, [
+    changeDock,
+    limits.x,
+    limits.y,
+    limits.width,
+    limits.height,
+    selection,
+    wires,
+    step,
+    sidePoint,
+    view,
+    size,
+    pickerSize,
+    ids,
+    scene,
+    folded,
+  ]);
   const alignDock = aligning && (size.width <= 680 || size.height <= 520);
   const alignSide = size.width > 680;
   const alignArea =
@@ -1977,13 +2020,14 @@ export function Foldot({
       change: {
         base: all,
         ids: new Set(picked.map((s) => s.id)),
+        variable: picked.some((s) => !!s.displayVariable),
         original: picked.every((s) => s.kind === picked[0].kind) ? picked[0].kind : undefined,
       },
     });
   }
   function chooseKind(kind: Kind) {
     if (!changing) return addStep(kind);
-    if (!diagramShape(kind)) return;
+    if (!isStepKind(kind)) return;
     context(undefined);
     root.current?.focus({ preventScroll: true });
     if (changing.base !== board.get()) {
@@ -5143,7 +5187,7 @@ export function Foldot({
       data-palette-dock={(docked && paletteOpen) || undefined}
       data-design-dock={designFocus ? true : undefined}
       data-focus-mode={!interfaceVisible || undefined}
-      data-quick-dock={step?.side && size.width <= 680 && size.height < 760 ? '' : undefined}
+      data-quick-dock={(step?.side || changing) && size.width <= 680 && size.height < 760 ? '' : undefined}
       tabIndex={0}
       ref={root}
       onKeyDown={(e) => {
@@ -8387,6 +8431,7 @@ export function Foldot({
                       : 'Connect to new shape'}
                   </div>
                 )}
+                {changing?.variable && <p className="pr-kind-hint">Only these shapes can show a variable.</p>}
                 <div className="pr-quick-choices">
                   {choices.map(([kind, name, Icon, key]) => (
                     <button

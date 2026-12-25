@@ -41,6 +41,22 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 把便签变成判断节点
+
+构建本开发分支，运行 `node examples/gallery-check.mjs --zh --decision > gallery.foldot`。去掉 `--decision` 可生成原来的四张便签。[查看示例](examples/gallery-check.mjs)。
+
+```ts
+import { changeShapes, type Board, type StepKind } from '@foldot/react'
+
+function convert(board: Board, ids: string[], kind: StepKind) {
+  const result = changeShapes(board, ids, kind)
+  if (!result.ok) throw Error(result.reason)
+  return result.changed
+}
+```
+
+对原始画板调用 `convert(board, ['check'], 'diamond')`，传入 `'note'` 可以换回便签。对象的文字、评论、连线和原型来源始终保留。便签变成图形时自动适应文字。换回便签时使用底色，移除图形的描边、文字适应和多边形参数。一次撤销可以恢复整批对象。显示变量的对象可选择便签、矩形和椭圆。多人编辑请使用配套服务端。
+
 ## 批量重命名图层
 
 在本开发分支构建 SDK，运行 `node examples/harbor-signals.mjs --zh --named > harbor.foldot`。去掉 `--named` 可以得到六个圆点尚未命名的画板。[查看完整示例](examples/harbor-signals.mjs)。

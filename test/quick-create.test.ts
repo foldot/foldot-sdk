@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shape } from '../src/contract';
-import { quickCreateView, quickPosition, quickCard, dropCard } from '../src/quick-create';
+import { shapePickerView, quickCreateView, quickPosition, quickCard, dropCard } from '../src/quick-create';
 const source = shape('rect', 0, 0, {
   width: 120,
   height: 80,
@@ -142,4 +142,43 @@ test('quick create moves the picker to the free edge before covering the previou
   );
   assert.ok(fit);
   assert.ok(fit.left + 268 <= peer.x + fit.camera.scrollX);
+});
+
+test('change shape reserves space for the entire selection and never writes the camera', () => {
+  const bounds = { x: -830, y: 175, width: 930, height: 462 };
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [680, 820],
+    [844, 390],
+    [1360, 840],
+  ]) {
+    const picker = { width: 288, height: height < 620 ? 256 : 292 };
+    for (const value of [0.25, 1, 2, 8]) {
+      const view = { scrollX: 420, scrollY: 37, zoom: { value } };
+      const initial = structuredClone(view);
+      const next = shapePickerView(bounds, view, { width, height }, picker);
+      assert.ok(next);
+      const { left, top, camera } = next;
+      const z = camera.zoom.value;
+      const x = (bounds.x + camera.scrollX) * z,
+        y = (bounds.y + camera.scrollY) * z;
+      assert.ok(z <= value);
+      assert.ok(
+        x >= 11.99 && x + bounds.width * z <= width - 11.99 && y >= 83.99 && y + bounds.height * z <= height,
+      );
+      assert.ok(
+        left >= 11.99 &&
+          left + picker.width <= width - 11.99 &&
+          top >= 11.99 &&
+          top + picker.height <= height - 11.99,
+      );
+      assert.ok(
+        x + bounds.width * z <= left - 11.99 ||
+          x >= left + picker.width + 11.99 ||
+          y + bounds.height * z <= top - 11.99,
+      );
+      assert.deepEqual(view, initial);
+    }
+  }
 });

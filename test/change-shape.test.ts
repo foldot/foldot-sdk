@@ -215,3 +215,126 @@ test('change shape merges a peer label and corner count and restores peer edits 
   assert.equal(get(peer, 'task').innerRadius, 0.28);
   assert.equal(get(peer, 'task').text, 'Team edit');
 });
+
+test('convert sticky notes to every diagram kind without replacing the object, comments, ports or actions', () => {
+  for (const kind of diagramKinds) {
+    const b = setup([], {
+      kind: 'note',
+      fill: '#ffe188',
+      ink: '#192c3a',
+      stroke: undefined,
+      weight: undefined,
+    });
+    const before = b.graph();
+    const result = changeShapes(b, ['task'], kind);
+    assert.deepEqual(result, { ok: true, changed: ['task'] });
+    const expected = structuredClone(before);
+    const step = expected.entities.find((e) => e.id === 'shape:task')!;
+    step.type = kind;
+    Object.assign(step.properties, { fitText: true });
+    assert.deepEqual(b.graph(), expected);
+    assert.deepEqual(new Board(b.snapshot()).graph(), expected);
+    assert.ok(changeShapes(b, ['task'], 'note').ok);
+    assert.deepEqual(b.graph(), before);
+    b.undo();
+    assert.deepEqual(b.graph(), expected);
+    b.undo();
+    assert.deepEqual(b.graph(), before);
+    b.destroy();
+  }
+});
+test('convert diagram shapes back to paper, remove diagram fields and undo a mixed selection as one', () => {
+  const b = setup([], {
+    kind: 'star',
+    outline: true,
+    sides: 7,
+    innerRadius: 0.3,
+    fitText: true,
+    dash: 'dashed',
+  });
+  const before = b.graph();
+  assert.ok(
+    !changeShapes(b, ['draft', 'task'], 'note', ({ target }) =>
+      target.kind === 'note' ? 'No notes' : undefined,
+    ).ok,
+  );
+  assert.deepEqual(b.graph(), before);
+  assert.deepEqual(changeShapes(b, ['draft', 'task'], 'note'), { ok: true, changed: ['draft', 'task'] });
+  const item = get(b, 'task');
+  for (const key of ['fitText', 'innerRadius', 'sides', 'stroke', 'dash', 'weight', 'outline'] as const)
+    assert.equal(item[key], undefined);
+  assert.equal(item.fill, '#007668');
+  assert.equal(get(b, 'draft').kind, 'note');
+  assert.equal(get(b, 'ship').kind, 'ellipse');
+  assert.deepEqual(b.graph().relations, before.relations);
+  b.undo();
+  assert.deepEqual(b.graph(), before);
+});
+test('convert sticky notes with bound variables only to compatible shapes and reject invalid graph fields', () => {
+  const a = shape('note', 0, 0, { id: 'a', displayVariable: 'count', text: 'Items {{value}}' });
+  const b = new Board({
+    version: 1,
+    title: 'Display',
+    variables: [{ id: 'count', name: 'Items', initial: 3 }],
+    shapes: [a],
+  });
+  const before = b.graph();
+  assert.ok(!changeShapes(b, ['a'], 'diamond').ok);
+  assert.deepEqual(b.graph(), before);
+  for (const k of ['rect', 'ellipse', 'note'] as const) {
+    assert.ok(changeShapes(b, ['a'], k).ok);
+    assert.equal(get(b, 'a').displayVariable, 'count');
+  }
+  assert.deepEqual(b.graph(), before);
+  for (const props of [{ fitText: true }, { innerRadius: 0.4 }, { sides: 7 }]) {
+    const file = structuredClone(before);
+    Object.assign(file.entities.find((e) => e.id === 'shape:a')!.properties, props);
+    assert.throws(() => new Board(file));
+  }
+});
+test('convert a star during peer edits, merge hidden fields safely and recover them on undo', () => {
+  const b = setup([], { kind: 'star', sides: 6, innerRadius: 0.25 });
+  const peer = new Board(b.snapshot());
+  assert.ok(changeShapes(b, ['task'], 'note').ok);
+  peer.update('task', { sides: 9, innerRadius: 0.4, fitText: true, text: 'Peer title' });
+  b.merge(peer.snapshot());
+  peer.merge(b.snapshot());
+  assert.deepEqual(b.graph(), peer.graph());
+  const note = get(b, 'task');
+  assert.equal(note.kind, 'note');
+  assert.equal(note.text, 'Peer title');
+  for (const key of ['sides', 'innerRadius', 'fitText'] as const) assert.equal(note[key], undefined);
+  b.undo();
+  peer.merge(b.snapshot());
+  assert.deepEqual(b.graph(), peer.graph());
+  const restored = get(b, 'task');
+  assert.equal(restored.kind, 'star');
+  assert.equal(restored.sides, 9);
+  assert.equal(restored.innerRadius, 0.4);
+  assert.ok(restored.fitText);
+  assert.equal(restored.text, 'Peer title');
+  b.redo();
+  assert.ok(changeShapes(b, ['task'], 'star').ok);
+  assert.equal(get(b, 'task').sides, undefined);
+  assert.equal(get(b, 'task').innerRadius, undefined);
+});
+test('convert while a peer binds a variable and preserve that binding on undo', () => {
+  const b = new Board({
+    version: 1,
+    title: 'Cards',
+    variables: [{ id: 'count', name: 'Items', initial: 2 }],
+    shapes: [shape('note', 0, 0, { id: 'a' })],
+  });
+  const peer = new Board(b.snapshot());
+  assert.ok(changeShapes(b, ['a'], 'diamond').ok);
+  peer.update('a', { displayVariable: 'count' });
+  b.merge(peer.snapshot());
+  peer.merge(b.snapshot());
+  assert.deepEqual(b.graph(), peer.graph());
+  assert.equal(get(b, 'a').displayVariable, undefined);
+  b.undo();
+  assert.equal(get(b, 'a').displayVariable, 'count');
+  b.redo();
+  assert.ok(changeShapes(b, ['a'], 'rect').ok);
+  assert.equal(get(b, 'a').displayVariable, undefined);
+});

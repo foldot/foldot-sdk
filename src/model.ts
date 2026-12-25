@@ -49,6 +49,13 @@ function geometryOnly(before: Shape | undefined, next: Shape) {
 }
 function write(map: LoroMap, s: Shape, before?: Shape) {
   const { id, x, y, width, height, angle, text, ...rest } = s;
+  // Projection hides fields a peer changed while a card was changing kind.
+  // A later explicit switch starts from the preview, not those dormant values.
+  if (before && before.kind !== s.kind) {
+    for (const field of ['fitText', 'sides', 'innerRadius', 'displayVariable'] as const)
+      if (before[field] === undefined && s[field] === undefined && map.get(field) !== undefined)
+        map.delete(field);
+  }
   // Projected tombstones hide obsolete settings without modifying history.
   // A fresh link or standalone action must replace the old pair explicitly.
   if (before && !before.condition && !s.condition && s.to && map.get('condition') !== undefined)

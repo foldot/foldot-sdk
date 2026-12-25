@@ -5703,10 +5703,18 @@
   }
 }
 .pr-root .pr-pop.pr-context[data-change-shape] {
-  width: min(336px, calc(100% - 24px));
+  width: min(288px, calc(100% - 24px));
 }
-.pr-root [data-change-shape] .pr-quick-choices {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.pr-root [data-change-shape] .pr-kind-hint {
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+  margin: 0;
+  padding-inline: var(--fd-space-1);
+}
+@media (max-height: 620px) {
+  .pr-root .pr-context[data-change-shape] .pr-quick-choices button {
+    height: 48px;
+  }
 }
 .pr-root [data-change-shape] .pr-quick-choices button {
   position: relative;
