@@ -128,6 +128,12 @@ function addMargins(board: Board, page: string) {
 
 X 坐标对应竖线，Y 坐标对应横线。页面的可选属性 `Sheet.guides` 存放参考线记录，每条有 `id`、`axis`、`position` 和可选的 `locked`。`editGuides` 支持 `add`、`move`、`lock`、`remove`、`clear-unlocked` 和 `from-selection`。批量设置跳过重复坐标，操作一次撤销。参考线独立同步，不进入只读分享和演示。多人使用前请同步升级画板、SDK 和服务端。旧客户端另存时可能丢失参考线。
 
+## 选择相似对象
+
+在本开发分支选中一个图层，按 **Ctrl/⌘ + Alt/Option + A** 可以组合多个条件。宿主可用 `similarAttributes(reference)` 获取图层支持的属性，用 `similarLayers(board.get().shapes, id, ['type', 'fill', 'size'], 'frame')` 找到同一画框内类型、填充和尺寸都相同的对象。传入完整文档快照，返回值是包含参照对象的 ID 列表。尺寸按自动布局后的宽高计算，忽略旋转。
+
+默认范围 `page` 是当前参照对象所在页。`frame` 包括直接父画框下的嵌套图层，`siblings` 只取同一直接父级的图层。隐藏、锁定、完全透明、折叠分支中的对象，以及评论和连接线均跳过。空条件、不支持的属性、无效参照、没有父画框却指定画框范围都会返回空列表。文档变化后请重新查询。查询不会写入画板和撤销历史。
+
 ## 批量重命名图层
 
 在本开发分支构建 SDK，运行 `node examples/harbor-signals.mjs --zh --named > harbor.foldot`。去掉 `--named` 可以得到六个圆点尚未命名的画板。[查看完整示例](examples/harbor-signals.mjs)。

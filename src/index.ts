@@ -48,6 +48,7 @@ export { importSVG, parsePathData } from './import-svg';
 export { defineWidget, type WidgetSpec } from './widgets';
 export { copyFragment, pasteFragment } from './fragment';
 export { importImages } from './images';
+export { similarLayers, similarAttributes, type SimilarScope, type SimilarAttribute } from './similar';
 export { applyAppearance, matchesAttribute, type MatchAttribute, gradientGeometry, paintCSS } from './paint';
 export { searchBoard, replaceBoardText, type SearchOptions } from './search';
 export { componentLibrary, instantiate, swapInstance } from './library';

@@ -41,6 +41,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Undo', 'Ctrl Z'],
     ['Redo', 'Ctrl Shift Z'],
     ['Select all', 'Ctrl A'],
+    ['Select similar', 'Ctrl Alt A'],
     ['Extend selection', 'Shift Click'],
     ['Copy', 'Ctrl C'],
     ['Paste', 'Ctrl V'],

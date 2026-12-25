@@ -4,6 +4,8 @@ import { Rulers, GuideDialog } from './rulers';
 import { snapGuide } from './guides';
 import { ShapeShelf } from './shape-shelf';
 import { BulkDialog } from './bulk-dialog';
+import { SimilarDialog } from './similar-dialog';
+import { ListFilter } from 'lucide-react';
 import { RenameDialog } from './rename-dialog';
 import { TextCursorInput } from 'lucide-react';
 import { Scaling } from 'lucide-react';
@@ -2887,6 +2889,15 @@ export function Foldot({
     if (step?.degrees) copyRoots(copies)[0].angle += (step.degrees * Math.PI) / 180;
     commitCopies(originals, copies);
   }
+  const [similar, setSimilar] = useState<string>();
+  const canMatch =
+    canName && !!only && only.opacity !== 0 && !ancestors(only, ids).some((f) => f.opacity === 0);
+  function openSimilar() {
+    if (!canMatch || !only || drag.current) return;
+    context(undefined);
+    panelTo('');
+    setSimilar(only.id);
+  }
   const matchActions: QuickAction[] = [];
   if (only && !locked && !ed && !['wire', 'comment'].includes(only.kind)) {
     for (const attribute of ['type', 'fill', 'text style', 'component'] as MatchAttribute[]) {
@@ -4497,6 +4508,11 @@ export function Foldot({
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyW' && changeWorkspace) {
         e.preventDefault();
         if (!e.repeat) focusWorkspace();
+        return;
+      }
+      if (!drag.current && !menu && mod && e.altKey && !e.shiftKey && e.code === 'KeyA' && canMatch) {
+        e.preventDefault();
+        if (!e.repeat) openSimilar();
         return;
       }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyX' && canName) {
@@ -6789,6 +6805,28 @@ export function Foldot({
           }}
         />
       )}
+      {similar && (
+        <SimilarDialog
+          reference={similar}
+          page={current.id}
+          board={board}
+          close={() => {
+            flushSync(() => setSimilar(undefined));
+            const trigger = root.current?.querySelector<HTMLElement>('button[aria-label="Select similar"]');
+            (trigger ?? root.current)?.focus({ preventScroll: true });
+          }}
+          apply={(matches, zoomTo) => {
+            flushSync(() => setSimilar(undefined));
+            mode('select');
+            select(matches);
+            if (zoomTo) {
+              follow(undefined);
+              fit(matches.flatMap((id) => ids.get(id) ?? []));
+            }
+            root.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       {naming && <RenameDialog board={board} seeds={naming} close={closeNames} />}
       {sizePlan && (
         <MatchSizeDialog
@@ -7380,6 +7418,7 @@ export function Foldot({
             { label: 'Timer', run: toggle('timer') },
             { label: 'Pages', run: toggle('pages') },
             ...matchActions,
+            { label: 'Select similar', hint: 'Ctrl Alt A', disabled: !canMatch, run: openSimilar },
             {
               label: 'Add auto layout',
               hint: 'Shift A',
@@ -8214,6 +8253,11 @@ export function Foldot({
                 <Scaling />
               </Btn>
             )}
+            {canMatch && (
+              <Btn label="Select similar" run={openSimilar}>
+                <ListFilter />
+              </Btn>
+            )}
             {canName && picked.length > 1 && (
               <Btn label="Rename layers" run={() => openNames()}>
                 <TextCursorInput />
@@ -9027,6 +9071,11 @@ export function Foldot({
                     <Action disabled={!canPasteStyle} run={pasteAppearance} hint="Ctrl Alt V">
                       Paste style
                     </Action>
+                    {canMatch && (
+                      <Action run={openSimilar} hint="Ctrl Alt A">
+                        Select similar
+                      </Action>
+                    )}
                     {matchActions.map(({ label, run }) => (
                       <Action key={label} run={run}>
                         {label}
