@@ -8301,6 +8301,7 @@ export function Foldot({
             cam={cam}
             size={size}
             column={canReorder && run.direction === 'vertical'}
+            keepRow={!!ed && (sibling?.side === 'left' || sibling?.side === 'right')}
           >
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
               <Settings2 />

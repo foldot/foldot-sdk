@@ -11,6 +11,7 @@ export function canvasToolbarPosition(
   toolbar: Pick<Box, 'width' | 'height'>,
   obstacles: readonly Box[] = [],
   touch = false,
+  keepRow = false,
 ): { left: number; top: number; maxWidth?: number } | undefined {
   const handleClearance = touch ? 72 : 40;
   const handleRadius = touch ? 22 : 12;
@@ -73,6 +74,33 @@ export function canvasToolbarPosition(
         p.top + height + inset > box.top &&
         p.top < box.top + box.height + inset,
     );
+  // While writing a horizontal flow, a side toolbar can hide the previous
+  // labels. Use a scrollable gap beside the document or zoom controls.
+  if (keepRow && view.height < 480 && view.width > view.height) {
+    const edge = touch ? 12 : 16;
+    const occupied = [...obstacles, {
+      left: cx - dx - handleClearance,
+      top: cy - dy - handleClearance,
+      width: dx * 2 + handleClearance * 2,
+      height: dy * 2 + handleClearance * 2,
+    }];
+    let best: { left: number; top: number; maxWidth: number } | undefined;
+    for (const y of [view.height - height - edge, edge]) {
+      if (y < edge || y > limitY || (y + height + inset > cy - dy && y < cy + dy + inset)) continue;
+      const row = occupied
+        .filter((b) => b.top < y + height + inset && b.top + b.height + inset > y)
+        .sort((a, b) => a.left - b.left);
+      let start = edge;
+      for (const box of [...row, { left: view.width - edge + inset, width: 0 }]) {
+        const space = Math.floor(Math.min(width, box.left - inset - start));
+        if (space >= Math.min(200, width) && space > (best?.maxWidth ?? 0)) {
+          best = { left: start, top: y, maxWidth: space };
+        }
+        start = Math.max(start, box.left + box.width + inset);
+      }
+    }
+    if (best) return best;
+  }
   const preferred = outside.find(fits);
   if (preferred) return preferred;
 

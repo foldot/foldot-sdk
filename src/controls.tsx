@@ -134,12 +134,14 @@ export function SelectionBar({
   size,
   children,
   column,
+  keepRow,
 }: {
   items: Shape[];
   cam: Camera;
   size: { width: number; height: number };
   children: ReactNode;
   column?: boolean;
+  keepRow?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -157,6 +159,7 @@ export function SelectionBar({
         { width: bar.offsetWidth, height: bar.offsetHeight },
         obstacles,
         root.ownerDocument.defaultView?.matchMedia('(any-pointer:coarse), (pointer:coarse)').matches,
+        keepRow,
       );
       // A column can fill the phone vertically. Keep its middle card accessible.
       if (column && size.width <= 680 && items.length > 1) {

@@ -446,3 +446,25 @@ test('workspace preferences yield to saved paper and keep controls independent',
     assert.equal(workspaceTone(items, 'dark', mode, '#F9FAFC'), 'light');
   }
 });
+
+test('landscape quick create uses a free strip outside the row without covering ports or zoom', () => {
+  const view = { width: 844, height: 390, scrollX: 0, scrollY: 0, zoom: { value: 1 } };
+  const item = { x: 586, y: 119, width: 162, height: 162, angle: 0 };
+  const controls = [
+    { left: 12, top: 12, width: 387, height: 52 },
+    { left: 636, top: 12, width: 196, height: 52 },
+    { left: 16, top: 72, width: 52, height: 246 },
+    { left: 385, top: 326, width: 447, height: 52 },
+  ];
+  const bar = { width: 615, height: 52 };
+  const pos = canvasToolbarPosition(item, view, bar, controls, true, true);
+  assert.deepEqual(pos, { left: 12, top: 326, maxWidth: 365 });
+  const closed = [...controls, { left: 0, top: 326, width: 385, height: 52 }];
+  const above = canvasToolbarPosition({ ...item, y: 160 }, view, bar, closed, true, true);
+  assert.ok(above && above.top === 12 && above.left >= 407 && above.left + above.maxWidth! <= 628);
+  const blocked = [...closed, { left: 390, top: 12, width: 246, height: 52 }];
+  assert.deepEqual(
+    canvasToolbarPosition(item, view, bar, blocked, true, true),
+    canvasToolbarPosition(item, view, bar, blocked, true),
+  );
+});
