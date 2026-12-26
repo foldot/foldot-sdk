@@ -66,6 +66,479 @@ The editor includes tools, selection, history, layout, presentation and export. 
 - Use connect(board, websocketURL, room, onStatus) to join a room. It returns a disconnect function. Call board.destroy() after unmounting a host-owned board.
 - Coordinates are in world pixels or relative to a parent frame. Angles are radians. Frames support nested content. Layout is projected during rendering. A shape's to field points to a destination. Sharing a style ID links palette changes.
 
+## Bulk create
+
+On this development branch, build the SDK and run `node examples/bulk-create.mjs --text` to get the four input lines. Use `--flow` to print the editable graph or `--screens` for the linked prototype. [Read the example](examples/bulk-create.mjs).
+
+```ts
+import { planBulkCreate, type Board, type BulkCreateOptions } from '@foldot/react'
+
+function preview(board: Board, text: string) {
+  const options: BulkCreateOptions = {
+    layout: 'split-join',
+    decision: true,
+    labelBranches: true
+  }
+  const plan = planBulkCreate(board, text, options)
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    svg: plan.previewSVG(),
+    cards: plan.cards,
+    wires: plan.wires,
+    confirm: plan.apply
+  }
+}
+```
+
+Pass one card per line. In the branch rows, `Pickup | Choose a store` gives the connector the label Pickup and the card the remaining text when `labelBranches` is set. Check the result of `confirm()`. On success, `ids` follows input order. On failure, report the reason. Rebuild a stale preview from the latest board. Preview data is detached. The optional `rule` sees all other edges on the page, including the rest of the batch, at confirmation time. A veto prevents the whole edit.
+
+Use `grid`, `row` or `column` for independent cards. Use `chain`, `branch`, `merge` or `split-join` for flows. Set `split` to `lines`, `paragraphs` or `cells`. The default is a grid of sticky notes on the first page. Supply `page` and `center` in canvas coordinates to place the batch. The planner shifts it right if needed and reports `moved`. Up to 500 cards can be committed in one undo step. The editor caps its image preview at 250.
+
+### Extend an existing flow
+
+Pass the ID of an unlocked, ungrouped note or diagram shape. Include only new steps in the text. This example extends the last step of an order flow.
+
+```ts
+import { planBulkCreate, type Board } from '@foldot/react'
+
+function extend(board: Board, fromId: string) {
+  return planBulkCreate(board, 'Pack\nSend', { fromId, direction: 'down', kind: 'rect' })
+}
+```
+
+Check `plan.ok` on the result of `extend(board, fromId)`. The detached `plan.source` holds the projected starting card. The SVG shows that card and the proposed addition. Only new objects appear in `cards` and `wires`. After confirmation, check `plan.apply()` for success and read the new card IDs from `ids` in input order. A board change requires a fresh plan. A rejected connection prevents the entire edit.
+
+The default is a `chain` to the right. Choose `right`, `down`, `left` or `up`. Set `columns` to wrap the chain after that many new steps. Use `branch` for two or more alternatives, or `split-join` with one extra line for a shared destination. The starting card supplies the page, dimensions and appearance. Override `kind` or `fill` for the new top-level cards. Placement follows the chosen direction and ignores `center`. Existing routes stay connected. Use `planFlowPrototype(board, fromId)` to follow them along with the new paths.
+
+Use `incomingConnectorStyle(board.query(), fromId)` to follow the editor’s **Extend flow** behavior. It returns the common displayed style of visible incoming wires, or `undefined` when none exist or the styles differ. The planners use defaults when you omit style options. Spread the common values first, followed by explicit overrides.
+
+```ts
+import { incomingConnectorStyle, planBulkCreate, type Board, type FlowLineStyle } from '@foldot/react'
+
+function previewExtension(board: Board, fromId: string) {
+  const line: FlowLineStyle = {
+    ...incomingConnectorStyle(board.query(), fromId),
+    dash: 'dash-dot',
+    endTip: 'arrow'
+  }
+  return planBulkCreate(board, 'Pack\nSend', { fromId, direction: 'down', ...line })
+}
+```
+
+Both `planBulkCreate` and `planSequence` accept `routing`, `dash`, `stroke` (six-digit hex), `weight` (1–40 px), `startTip` and `endTip`. The preview, the confirmation rule and the saved wires use the same settings. Existing wires keep their style and geometry. Recompute the common style on refresh before reapplying manual overrides.
+
+## Turn a sticky note into a decision
+
+On this development branch, build the SDK and run `node examples/gallery-check.mjs --decision > gallery.foldot`. Omit `--decision` for the original notes. [See the example](examples/gallery-check.mjs).
+
+```ts
+import { changeShapes, type Board, type StepKind } from '@foldot/react'
+
+function convert(board: Board, ids: string[], kind: StepKind) {
+  const result = changeShapes(board, ids, kind)
+  if (!result.ok) throw Error(result.reason)
+  return result.changed
+}
+```
+
+Call `convert(board, ['check'], 'diamond')` on the original notes and pass `'note'` to switch back. The same object keeps its pins, wires, text and prototype references. Note text fits the new outline automatically. Paper uses the object's fill and drops the diagram stroke, fit setting and polygon parameters. Undo restores a whole batch. Variable displays support notes, rectangles and ellipses. Use the matching server for concurrent editing.
+
+## Layout grids
+
+On this development branch build the SDK, then run `node examples/coast-grid.mjs --grids > coast.foldot`. Add `--aligned` to align the title, or omit both flags for the original artwork. [View the example](examples/coast-grid.mjs).
+
+```ts
+import { measureLayoutGrid, planLayoutGrids, type Board, type LayoutGrid } from '@foldot/react'
+
+function columns(board: Board) {
+  const grid: LayoutGrid = {
+    kind: 'columns', alignment: 'stretch', count: 4, margin: 24, gutter: 16
+  }
+  const plan = planLayoutGrids(board, ['cover', 'route'], [grid])
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    cover: measureLayoutGrid({ width: 624, height: 448 }, grid),
+    changed: plan.changed, clipped: plan.clipped, confirm: plan.apply
+  }
+}
+```
+
+Pass the projected size to `measureLayoutGrid`. Columns and rows return a start, size, count and step. A square grid uses `{ kind: 'square', size: 8 }`. Fixed columns or rows accept `alignment` of `start`, `center` or `end`, with `size` and an outer offset in `margin`. Optional fields are a six-digit hex `color`, `opacity` from 0 to 1 and `hidden`. An empty list clears the grids. Check the result of `confirm()`. Rebuild the plan after a board revision.
+
+The frame property `layoutGrids` accepts up to eight layers. Changing it leaves child geometry and auto layout alone. All layers on the same frame share one collaboration value. Changes to different frames are independent. Use a matching Canvas and Server before sharing these files.
+
+## Rulers and guides
+
+On this development branch, build the SDK and run `node examples/print-guides.mjs --guides --aligned > posters.foldot`. Omit both flags to start with the unaligned title and no guides. [Open the example](examples/print-guides.mjs).
+
+```ts
+import { editGuides, type Board, type GuideEdit } from '@foldot/react'
+
+function addMargins(board: Board, page: string) {
+  const edit: GuideEdit = {
+    type: 'from-selection', x: [40, 392, 556, 908], y: [84, 313, 345, 474]
+  }
+  const result = editGuides(board, page, edit)
+  if (!result.ok) throw Error(result.reason)
+  return result.added
+}
+```
+
+An X coordinate describes a vertical guide. A Y coordinate describes a horizontal one. The optional `Sheet.guides` array contains page-local `RulerGuide` records with `id`, `axis`, `position` and optional `locked`. Pass `add`, `move`, `lock`, `remove`, `clear-unlocked` or `from-selection` to `editGuides`. A batch takes one undo step and skips repeated coordinates. Each guide has a separate collaboration register. Guides are excluded from public review and presentation. Use matching SDK, Canvas and Server builds before sharing. Earlier clients can drop this optional page property.
+
+## Rename layers
+
+On this development branch, build the SDK and run `node examples/harbor-signals.mjs --named > harbor.foldot`. Omit `--named` to start with six unnamed dots. [See the complete example](examples/harbor-signals.mjs).
+
+```ts
+import { planLayerNames, type Board, type LayerNameOptions } from '@foldot/react'
+
+function previewNames(board: Board, ids: string[]) {
+  const options: LayerNameOptions = {
+    pattern: 'Signal {nn}', order: 'rows', restartPerParent: true
+  }
+  const plan = planLayerNames(board, ids, options)
+  if (!plan.ok) throw Error(plan.reason)
+  return { rows: plan.rows, motion: plan.motion, duplicates: plan.duplicates, confirm: plan.apply }
+}
+```
+
+Pass the six dot IDs to preview three matches between Morning and Evening. Show the proposed rows and check each pair’s `lost` and `gained` counts. Call `confirm()` after review. If it returns `ok: false`, show the reason and rebuild the preview from the current board. A successful batch updates only layer names and takes one undo.
+
+Choose `rows`, `columns`, `layers` (front to back) or `selection` order. The optional `start` and `reverse` control numbering. For a literal, case-sensitive replacement, pass `{ find: 'Signal', replacement: 'Beacon' }` instead of a pattern. Use editable layers from one page. The existing board format and visible labels stay unchanged.
+
+## Read and edit selected dimensions
+
+On this development branch, `measureMatchSize(board, ids)` returns `{ ok: true, count, width, height }` for an editable selection. Each mixed axis is `undefined`. For example, cards and images can share a width even if their heights differ. A complete group counts once and uses its visible bounds. A single object uses its dimensions before rotation. The measurement is read-only.
+
+```ts
+import { measureMatchSize, planMatchSize, type Board } from '@foldot/react'
+
+function setWidth(board: Board, ids: string[], width: number) {
+  const size = measureMatchSize(board, ids)
+  if (!size.ok) throw Error(size.reason)
+  if (size.width === width) return
+  const plan = planMatchSize(board, ids, {
+    axis: 'width', reference: { width }, proportional: true
+  })
+  if (!plan.ok) throw Error(plan.reason)
+  const change = plan.apply()
+  if (!change.ok) throw Error(change.reason)
+}
+```
+
+For a custom inspector, refresh measurements on board changes and discard stale input. The built-in inspector uses **Alt/Option + Q** to focus Width. Each field commits once on Enter or blur. Use **Alt/Option + Shift + Q** for a preview.
+
+### Resize one layer
+
+Pass a single layer ID to `measureMatchSize` and `planMatchSize`. For example, `planMatchSize(board, ['curve'], { axis: 'width', reference: { scale: 1.75 }, proportional: true })` returns a plan for the selected curve. Check `plan.ok` and `plan.apply().ok`. The operation preserves the layer’s local X and Y and scales its vertices and Bézier handles. Use the displayed size of a fill or hug axis as the starting value. A changed axis becomes fixed.
+
+Set `origin` to hold a point in place on one freely positioned object. For example, `planMatchSize(board, ['step'], { axis: 'width', reference: { delta: 40 }, origin: 'right' })` widens a step by 40 while keeping its right midpoint fixed. Points follow the object's rotation. Check both `plan.ok` and `plan.apply().ok` before using the result.
+
+The exported `resizeOrigins` array lists all nine `ResizeOrigin` values in row order, from `top-left` through `center` to `bottom-right`. The four edge midpoints are `top`, `left`, `right` and `bottom`. Omit `origin` for the original position rules. Multiple selections and children positioned by auto layout reject explicit origins. The point choice stays local to Properties and only the resulting geometry enters the document.
+
+The single-layer plan accepts a visible, unlocked object including an auto-layout child. Its parent still controls placement. Keep `keepGaps` unset for one layer. A multiple selection still requires eligible siblings in a free layout. The built-in inspector defaults to proportional resizing for a single image. SDK callers choose `proportional` explicitly.
+
+### Relative resizing
+
+On this branch, pass `reference: { delta: 16 }` to add 16 board units to each selected dimension, or `reference: { scale: 1.25 }` to scale each object to 125%. A negative delta subtracts. Use `axis: 'width'` or `'height'` to target one dimension, optionally with `proportional: true`. The default of `'both'` adjusts both dimensions together.
+
+```ts
+const change = planMatchSize(board, ids, { axis: 'width', reference: { delta: 16 } })
+if (!change.ok) throw Error(change.reason)
+const result = change.apply()
+if (!result.ok) throw Error(result.reason)
+```
+
+Use the same imports as above. A relative plan has no shared target width or height. Its `width` and `height` are undefined. Inspect `previewSVG()`, `overflow` and `overlap` before applying. A nonpositive result for any object rejects the whole plan. Rebuild after a peer edit. Geometry uses the existing board fields and a single undo step.
+
+## Match size
+
+On this development branch, build the SDK and run `node examples/match-size.mjs --matched > print.foldot`. Omit `--matched` to open the original cards. [View the example](examples/match-size.mjs).
+
+```ts
+import { planMatchSize, type Board } from '@foldot/react'
+
+function matchProof(board: Board) {
+  const plan = planMatchSize(board, ['draft', 'proof', 'press'], {
+    reference: { keyId: 'proof' },
+    axis: 'both',
+    keepGaps: true
+  })
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    before: plan.previewSVG(true),
+    after: plan.previewSVG(),
+    changed: plan.changed,
+    overlap: plan.overlap,
+    overflow: plan.overflow,
+    confirm: plan.apply
+  }
+}
+```
+
+Use a selected key, `'largest'`, `'smallest'` or an exact size such as `{ width: 240 }` with `axis: 'width'`. For a single axis, set `proportional: true` to keep aspect ratios. Matching both axes defaults to the largest width and height independently. Provide complete groups and visible unlocked layers sharing a free layout. A group with rotated members needs uniform scaling.
+
+Omit `keepGaps` to detect rows, columns and regular grids. Set it to false to keep centers. Requesting it explicitly for a scattered selection returns a reason. Check `overlap` for new intersections with visible sibling bounds and `overflow` for frame edges. The preview is local. Check `confirm().ok` and regenerate a stale plan. The edit writes the existing geometry and sizing fields together and respects nested constraints.
+
+## Align to a key object
+
+On this development branch, build the SDK and run `node examples/align-key.mjs --aligned > handoff.foldot`. Omit `--aligned` for the original diagram. [See the example](examples/align-key.mjs).
+
+```ts
+import { planAlignment, type Board } from '@foldot/react'
+
+function alignReview(board: Board) {
+  const plan = planAlignment(board, ['a', 'b', 'c'], {
+    reference: { keyId: 'b' },
+    vertical: 'middle'
+  })
+  if (!plan.ok) throw Error(plan.reason)
+  return { moves: plan.moves, confirm: plan.apply }
+}
+```
+
+Use `horizontal` for `left`, `center` or `right` and `vertical` for `top`, `middle` or `bottom`. Pass both to align both axes in one undo step. The default reference is the selection bounds, or the parent for a single unit. A key object must be in the selection. Use `reference: 'parent'` to move all selected units by the same delta.
+
+Pass complete groups in one free layout. The plan uses projected bounds and returns the local translations as `{ id, dx, dy }`. Review the moves, call `confirm()` and check the result. Recompute after any board revision. The existing `alignSelection` helper remains available for callers working with independent boxes.
+
+## Arrange labels
+
+On this development branch, build the SDK and run `node examples/museum-arrivals.mjs --arranged > museum.foldot`. Omit `--arranged` to see the original crossing. [See the example](examples/museum-arrivals.mjs).
+
+```ts
+import { planConnectorLabels, type Board } from '@foldot/react'
+
+function inspectLabels(board: Board, ids: string[]) {
+  const plan = planConnectorLabels(board, { ids, position: 'auto' })
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    current: plan.previewSVG({ before: true, zoom: true }),
+    proposed: plan.previewSVG({ zoom: true }),
+    moves: plan.moves,
+    unresolved: plan.unresolved,
+    confirm: plan.apply
+  }
+}
+```
+
+Pass connector IDs on one page, or omit `ids` and use `page` for all visible labels on a page. Both omitted means the first page. The plan protects locked and positioned labels. Set `includePositioned: true` to reconsider previous positions. Choose `auto` to resolve overlaps or prefer `start`, `center` or `end`. Inspect individual proposals with `previewSVG({ focusId: wireId })`.
+
+Call `apply()` on confirmation and check `ok`. If the board changed, create a fresh plan. The edit only writes existing `labelPercent` values in one undo step. Text measurement uses available fonts, so preview positions can vary by host. The committed percentages are shared. Search runs along sampled paths and does not guarantee a clear position for every label.
+
+## Named branches
+
+On this development branch, run `node examples/named-branches.mjs --linked > decision.foldot` after building. Omit `--linked` to start from the single diamond. [Open the example](examples/named-branches.mjs)
+
+```ts
+import { connectShapes, shape, type Board } from '@foldot/react'
+
+function addPrintStep(board: Board, decisionId: string) {
+  const step = shape('rect', 274, 0, { text: 'Print' })
+  return connectShapes(board, decisionId, step, {
+    label: 'Yes',
+    fromPort: 'right',
+    autoRoute: true,
+    rule: ({ label }) => (label ? undefined : 'Name this branch.')
+  })
+}
+```
+
+The source must be on the same page as the target. For a new connector, `label` accepts up to 25 characters after trimming. Spaces are normalized. The connection rule can inspect the proposed label before the new shape and connector enter history together. Check `result.ok` and show `result.reason` on rejection. An existing connector keeps its previous label on reversal or retargeting. Do not pass `label` with `edgeId`.
+
+Rules also receive the proposed caption when invoked for sequences, choice links, insertions, shape changes and copies. This hook checks connection proposals. It does not enforce a global text policy on imports or ordinary text edits.
+
+## Choose next shape
+
+On this development branch the React editor accepts **Ctrl/⌘ + Shift + Enter** while typing in a diagram shape or note. Pick a direction with **Shift + an arrow** and press **O** for an ellipse. **Ctrl/⌘ + Enter** keeps the direction while the latest card is active. **Esc** in the picker restores the previous view. Existing connection rules still check the new wire when the user confirms a shape. Direction and preview zoom are local to the editor. The document format and host props are unchanged.
+
+## Repeat copies
+
+On this development branch, build the SDK and run [the label sheet example](examples/label-sheet.mjs). Run `node examples/label-sheet.mjs --sheet > sheet.foldot` for six independent groups or omit `--sheet` for the original.
+
+```ts
+import { planCopies, type Board, type RepeatOptions } from '@foldot/react'
+
+function previewSheet(board: Board, selectedIds: string[]) {
+  const grid: RepeatOptions = {
+    mode: 'grid', count: 5, columns: 3, columnGap: 24, rowGap: 24
+  }
+  return planCopies(board, selectedIds, grid)
+}
+```
+
+Pass every selected layer ID, including all members of a group. On success, use `plan.previewSVG()`, `plan.extent` and `plan.overflow` for review. Call `plan.apply()` once on confirmation. Check `ok` and display `reason` on failure at either step. A changed board needs a fresh plan. An optional `rule` checks each new connection against the other wires before a single undoable edit.
+
+`count` excludes the original. Use `{count: 3, dx: 150, dy: 0, degrees: 10}` for cumulative steps on a single rectangle. Roots must share one free layout. Each array in `plan.sets` maps to `plan.sources` in order. Children keep their local coordinates. The editor remembers the last local move for **Ctrl/⌘ + D** without storing it in the graph.
+
+## Trace a prototype button
+
+On this development branch, `planFlowPrototype` and `prototypeFromNotes` record which diagram wire generated an action. `button.sourceWire` contains its shape ID. The graph stores this as a relation from the button to a wire on the same page. Copies remap the relation when both sides travel together. Presentation and live review omit it.
+
+~~~ts
+import { reviewPrototype, type Board } from '@foldot/react'
+
+export function inspectChoiceLinks(board: Board, frameId: string) {
+  const plan = reviewPrototype(board, frameId)
+  return {
+    changes: plan.changes,
+    linkable: plan.linkable,
+    confirm: () => plan.apply({ linkChoices: true }),
+  }
+}
+~~~
+
+### Search a prototype review
+
+On this development branch, `plan.screens` lists the IDs and titles of screens with changes. Pass the ID to distinguish duplicate titles. `findChanges` matches words across the visible screen title, field, old value, new value and reason for keeping a row. It normalizes Unicode width and case. The search stays local.
+
+~~~ts
+import { reviewPrototype, type Board } from '@foldot/react'
+
+export function reviewTitles(board: Board, frameId: string, query: string) {
+  const plan = reviewPrototype(board, frameId)
+  const result = plan.findChanges({ frameId, field: 'Title', query })
+  return {
+    rows: result.indices.map(i => ({
+      change: plan.changes[i],
+      linked: !result.matches.includes(i),
+    })),
+    confirm: () => plan.apply({ groups: result.groups }),
+  }
+}
+~~~
+
+`matches` contains direct row indices. `indices` also includes dependent changes in document review order. Display those rows before applying. `groups` contains eligible group IDs only. To respect a narrower selection, intersect them with checked IDs before applying. An empty array applies nothing. Rebuild after a board change.
+
+### Apply selected changes
+
+On this branch, `reviewPrototype` exposes `groups`. Each group has an ID and zero-based `indices` into `changes`. Use one selection per group. Several rows can belong together, including additions with dependent navigation, button reflow and label swaps. Protected rows do not have a group. Rebuild the plan after a peer edit.
+
+~~~ts
+import { reviewPrototype, type Board } from '@foldot/react'
+
+export function reviewSelected(board: Board, frameId: string) {
+  const plan = reviewPrototype(board, frameId)
+  return {
+    choices: plan.groups.map(({ id, indices }) => ({
+      id,
+      rows: indices.map(index => plan.changes[index]),
+    })),
+    apply: (ids: readonly string[]) => plan.apply({ groups: ids }),
+  }
+}
+~~~
+
+Passing an empty array leaves changes pending. Omitting `groups` applies all eligible updates as before. Legacy connector linking remains a separate opt-in. `apply` returns the IDs of the resulting screens, excluding skipped additions. The selection does not enter the board graph or sync history. A later review rebuilds the outstanding differences from the source objects.
+
+On the development branch, a redirect keeps the button linked to its original connector. For a linked button changing destinations, `reviewPrototype(...).changes` includes a `destination` with `wireId`, `buttonId`, `from` and `to` frame IDs, plus `oldLabel`, `newLabel`, `oldTitle` and `newTitle`. Check these fields before applying. A label change and a redirect on the same button count as one change.
+
+A protected or annotated button is kept. If the target lacks a screen, the existing button stack stays in place. Rebuild the plan with the selected IDs from `plan.connected` as the third argument. A stale plan refuses to apply. [Try the two-desk example](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/docs/guide.md#redirect-linked-choices).
+
+Show the change list and number of eligible buttons before confirmation. Calling `apply` with `linkChoices: true` also links unchanged legacy buttons. It includes the other displayed changes. A stale plan must be rebuilt. New choices use the wire ID before matching labels. Direct navigation, implicit steps and Restart have no wire ID. Keep SDK and server builds aligned. Older readers can use a native copy exported with **Save without choice links**.
+
+## Edit choices
+
+Build this development branch. Run `node examples/print-branches.mjs --connected | node examples/edit-choices.mjs > updated.foldot`. Use `--initial` on the second command to stop before the revision. The [example](examples/edit-choices.mjs) keeps source and screen changes in separate transactions.
+
+~~~ts
+import { planFlowChoices, reviewPrototype, type Board, type ConnectionRule } from '@foldot/react'
+
+export function reverseChoices(board: Board, source: string, frame: string, rule?: ConnectionRule) {
+  const current = planFlowChoices(board, source)
+  if (!current.ok) throw Error(current.reason)
+  const choices = [...current.choices].reverse()
+  const update = planFlowChoices(board, source, { choices, rule })
+  if (!update.ok) throw Error(update.reason)
+  return {
+    picture: update.previewSVG(),
+    confirm() {
+      const result = update.apply()
+      if (!result.ok) throw Error(result.reason)
+      return reviewPrototype(board, frame, [], undefined, result.renames)
+    },
+  }
+}
+~~~
+
+The first call lists editable outgoing connectors and eligible target IDs. Send the full ordered `choices` array of `{ wireId?, target, label }`. Keep the wire ID to edit an existing link or omit it for a new curve. Inspect `removed` before confirming omitted wires with `apply({ allowRemoval: true })`. A change to the board invalidates the proposal. The supplied connection rule checks new and redirected wires against the proposed graph before commit. Existing links retain their style and source port. Retargeting releases the destination port.
+
+The returned screen review has its own `changes` and `apply()`. Pass `result.renames` only to the immediate review to match renamed parallel buttons. These hints are local and do not travel with the document. Later reviews prefer saved wire IDs and fall back to existing captions and destinations. The UI skips the diagram picture above 300 choices.
+
+## Branch and rejoin
+
+Build this development branch and run `node examples/print-branches.mjs > print-branches.foldot`. Add `--connected` for the [result](examples/print-branches.mjs). Use the four IDs from this board to preview a decision with a common destination.
+
+~~~ts
+import { planSequence, type Board, type ConnectionRule } from '@foldot/react'
+
+export function previewPrintChoices(board: Board, rule?: ConnectionRule) {
+  const plan = planSequence(board, ['choice', 'standard', 'rush', 'delivery'], {
+    order: 'selection',
+    pattern: 'split-join',
+    labels: new Map([['standard', 'This week'], ['rush', 'Today']]),
+    rule,
+  })
+  if (!plan.ok) throw Error(plan.reason)
+  return { svg: plan.previewSVG(), confirm: plan.apply }
+}
+~~~
+
+Check `confirm().ok` and any failure reason. The default `chain` connects consecutive steps. Use `branch` for one start, `merge` for one destination or `split-join` for both. These patterns use the ordered first and last cards. Supply `labels` by the destination card ID for branch choices, or the source card ID for a merge. Split-and-join labels apply to the outgoing choice only. Up to 25 Unicode code points fit a short choice. `labelIds` lists editable IDs. Existing pairs are reused with their original labels and ordering.
+
+Call `planFlowPrototype` with the start ID after connecting. Only reachable steps enter the preview. A merge alone has multiple starting points. Use separate previews for independent entries.
+
+## Connect in order
+
+On this development branch, run `npm run build` then `node examples/connect-in-order.mjs > sequence.foldot`. Add `--connected` to generate the [linked example](examples/connect-in-order.mjs). Both files use the existing board format.
+
+~~~ts
+import { planSequence, type Board, type ConnectionRule } from '@foldot/react'
+
+export function previewSequence(board: Board, rule?: ConnectionRule) {
+  const ids = ['draft', 'review', 'proof', 'publish', 'bind', 'print']
+  const plan = planSequence(board, ids, { order: 'snake', routing: 'curve', rule })
+  if (!plan.ok) throw Error(plan.reason)
+  return { order: plan.ids, picture: plan.previewSVG(), connect: plan.apply }
+}
+~~~
+
+Show the order or the SVG in an image, then call `connect()` on confirmation and check `ok` and any failure `reason`. Use `planFlowPrototype(board, order[0])` on the updated board to preview screens. Other outgoing links can extend the prototype. The plan leaves every existing object in place.
+
+Choose `rows` (default), `columns`, `snake` or `selection` for the supplied ID order. Visual order uses projected, rotated bounds. Choose `curve` (default), `straight` or `elbow` for new connectors. The result reports `added` wire drafts, `reused` consecutive pairs and `other` outgoing links. A visible link in the requested direction counts once even with parallel wires. Hidden links never silently become duplicates.
+
+The connection rule sees all other proposed and existing page wires at apply time. A rejection or a stale plan prevents the batch. Rebuild the plan after any board edit. Rule callbacks should be pure. The editor uses a list for selections over 300 steps to limit preview rendering.
+
+## Workspace color
+
+On this development branch, the editor chooses a light or dark workspace from visible top-level labels and strokes on the active page. Empty pages and ties follow the interface. The board’s own paper takes precedence. The control is in **Zoom and navigation**, with **Alt/Option + Shift + W** for keyboard access.
+
+~~~tsx
+import { useState } from 'react'
+import { Foldot, type WorkspaceColor } from '@foldot/react'
+import '@foldot/react/styles.css'
+
+export function Diagram() {
+  const [color, setColor] = useState<WorkspaceColor>('auto')
+  return <Foldot theme="dark" workspaceColor={color} onWorkspaceColorChange={setColor} />
+}
+~~~
+
+Omit both props for local per-instance state. Use `'auto'`, `'theme'`, `'light'` or `'dark'` to control the view. A fixed prop without a callback disables the picker. Auto compares against the default stage colors. For custom palettes, choose a fixed view or follow the theme. The SDK never stores this choice in board data, undo history, collaboration or exports.
+
+### Workspace color in review
+
+`BoardViewer` accepts the same `workspaceColor` and `onWorkspaceColorChange` props as the editor. Omit both for per-viewer state that starts in Auto. Set only `workspaceColor` to hold a fixed choice and hide the local picker. An explicit `data.paper` takes precedence in all modes. Page changes recompute Auto. Zoom, contrast and interface theme do not alter the SVG. The viewer keeps its choice across live updates until unmount.
+
+~~~tsx
+import { BoardViewer, type DocumentData } from '@foldot/react'
+import '@foldot/react/styles.css'
+
+export function Review({ data }: { data: DocumentData }) {
+  return <BoardViewer data={data} theme="dark" workspaceColor="light" />
+}
+~~~
+
 ## Interface themes on main
 
 Build from main to use this API. Import the usual `@foldot/react/styles.css` once. The editor follows the system by default. Give one instance a fixed preference or share one across a subtree.
@@ -209,6 +682,182 @@ A missing tip falls back to the corresponding end of the `arrowheads` preset. Th
 
 Swapping tips keeps `from` and `to` intact. Reversing via `connectShapes` keeps the roles of the styles and reverses the relationship. The shape renderer, presentation and vector export resolve the same choices. Use matching main builds for collaboration. [Runnable example](examples/rail-services.mjs) · [Editor controls](https://github.com/foldot/foldot/blob/main/docs/guide.md#style-each-end-of-a-connector)
 
+### Adjust grid gaps
+
+Use this development branch with the [studio example](examples/grid-order.mjs). Build and run `node examples/grid-order.mjs --spaced > spaced.foldot` to swap the cards and set horizontal spacing to 72 and vertical spacing to 48.
+
+~~~ts
+import { gridOrder, type Board } from '@foldot/react'
+
+export function setGap(board: Board, ids: ReadonlySet<string>, axis: 'horizontal' | 'vertical', gap: number) {
+  const grid = gridOrder(board.query().filter(s => ids.has(s.id)))
+  if (!grid || grid.ids.length !== ids.size) return
+  const changes = grid[axis].edits(gap)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+Check permissions and the free parent first. Each axis exposes `gap` (rounded to two decimals, or `undefined` for mixed gaps), `edge` (the end of the first card or the bottom of the first row) and `edits(value)`. Horizontal spacing anchors the first card in each row. Vertical spacing anchors the top row and uses the tallest rotated bounds in each row. Only the requested coordinates change. Invalid, negative, out-of-range or unchanged edits return an empty array. Read the selection again before the next edit so a second axis uses current coordinates.
+
+### Swap cards in a grid
+
+Build this development branch, then run `node examples/grid-order.mjs > grid-order.foldot`. Add `--ordered` for the result. The [Open studio example](examples/grid-order.mjs) exchanges Bind and Ink.
+
+~~~ts
+import { gridOrder, type Board } from '@foldot/react'
+
+export function swapStudioSteps(board: Board) {
+  const selected = new Set(['draft', 'bind', 'proof', 'show', 'ink', 'dry'])
+  const grid = gridOrder(board.query().filter(s => selected.has(s.id)))
+  if (!grid) return
+  const changes = grid.move('bind', grid.ids.indexOf('ink'))
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+Call `gridOrder` with siblings in a free parent. It reads top-aligned, left-aligned rows in visual order. Rows cannot overlap. Only the final row may be short. Use `gridSelection` first to arrange irregular selections. Rotated bounds and unequal gaps are supported.
+
+Use zero-based indices. `destination(x, y)` reads the pointer in parent coordinates against the original slots. Gap midpoints divide adjacent slots. `neighbor(i, side)` accepts left, right, top or bottom and returns -1 at an edge. `move(id, to)` exchanges two cards and returns position edits. Row gaps and the gaps within each row stay in place relative to their slots. Mixed sizes can shift other cards or rows. Check surrounding objects, parent layout and permissions. Cancel stale previews after a peer edit. Commit once, then recalculate.
+
+### Reorder a selection
+
+Build this development branch and run `node examples/reorder.mjs > reorder.foldot`. Try the [print workflow](examples/reorder.mjs) with `--vertical` for a column or `--ordered` for the corrected order.
+
+~~~ts
+import { connectedSelection, linearOrder, type Board } from '@foldot/react'
+
+export function movePrintAfterReview(board: Board) {
+  const shapes = board.query()
+  const { ids } = connectedSelection(shapes, ['draft'])
+  const selected = new Set(ids)
+  const run = linearOrder(shapes.filter(s => selected.has(s.id)))
+  if (!run) return
+  const to = run.ids.indexOf('review')
+  if (to < 0 || run.ids.indexOf('print') >= to) return
+  const changes = run.move('print', to)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`linearOrder` takes sibling shapes in parent coordinates. It recognizes one non-overlapping row or column, including unequal gaps and rotated shapes. Its `ids` are in visual order. Pass an ID and a zero-based final index to `move`. The result contains the affected shapes with new coordinates. Gaps stay with their positions. The layer stack, comments and wires retain their identities.
+
+For pointer interaction, call `destination(id, delta)` with the signed travel in canvas units along the detected axis. Use the original run throughout a drag. A missing ID or invalid delta returns -1. Invalid or unchanged moves produce no edits. Hosts check parent layout and permissions, cancel on a peer change and commit once on release.
+
+### Adjust spacing on the canvas
+
+Build this development branch and run `node examples/spacing.mjs > spacing.foldot`. The [example](examples/spacing.mjs) supports `--vertical` for a column and `--compact` for 36 px gaps.
+
+~~~ts
+import { connectedSelection, linearSpacing, type Board } from '@foldot/react'
+
+export function compactSteps(board: Board) {
+  const shapes = board.query()
+  const { ids } = connectedSelection(shapes, ['draft'])
+  const selected = new Set(ids)
+  const run = linearSpacing(shapes.filter(s => selected.has(s.id)))
+  if (!run) return
+  const changes = run.edits(36)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`linearSpacing` recognizes an evenly spaced row or column from sibling shapes in parent coordinates. It reports the direction, the first trailing edge and the shared gap. Its `edits` method returns only changed positions. Hosts must check parent visibility, edit permission and free layout. Recompute after a board change before committing. For uneven gaps, use `selectionSpacing` with an explicit axis.
+
+### Arrange a flow
+
+Build this development branch and run `node examples/press-layout.mjs > press-layout.foldot`. The [example](examples/press-layout.mjs) has two branches, a merge and an anchored comment. Pass `--arranged` to generate the result with default gaps.
+
+~~~ts
+import { connectedSelection, planFlowLayout, type Board } from '@foldot/react'
+
+export function previewPrintFlow(board: Board) {
+  const { ids } = connectedSelection(board.query(), ['draft'])
+  const plan = planFlowLayout(board, ids, {
+    direction: 'right', gap: 88, branchGap: 72,
+  })
+  if (!plan.ok) throw new Error(plan.reason)
+  return plan
+}
+~~~
+
+`planFlowLayout` reads a snapshot. Call `previewSVG()` only when a preview is needed. Inspect `changed`, `bounds` and `overlaps` before calling `apply()`. A stale plan cannot apply. If the proposed positions overlap a visible sibling, recompute with `findSpace: true` or request explicit approval before calling `apply({ allowOverlap: true })`. Handle a failed result in either case.
+
+Choose at least two editable siblings in one free layout. Directions are `right` (default), `down`, `left` and `up`. Step and branch gaps accept 0–2,000, defaulting to 100 and 64. Space search moves the whole layout along one axis. Rotated bounds count toward spacing. Crossings and text overflow may remain. Applying changes positions in one undoable edit and keeps the existing wires, return paths and anchors.
+
+### Select connected steps
+
+Build the SDK, then run `node examples/parcel-paths.mjs > parcel-paths.foldot`. The [sample](examples/parcel-paths.mjs) includes a branch that does not lead to the reader.
+
+~~~ts
+import { connectedSelection, type Board, type EditorHandle } from '@foldot/react'
+
+export function highlightDelivery(board: Board, editor: EditorHandle) {
+  const result = connectedSelection(board.query(), ['order', 'reader'], 'between')
+  if (result.wires.length) editor.selectWires(result.wires)
+  return result.distance
+}
+~~~
+
+`connectedSelection` reads a snapshot and returns step IDs, wire IDs and an optional hop distance. It never writes to the document. Use `editor.select(ids)` for the step set or `editor.selectWires(wires)` for just the connector set. Run the query again after the board changes.
+
+The default scope is `all`. Use `upstream`, `downstream` or `neighbors` for one or more seeds. Only the two directional scopes follow arrow direction. The `between` scope requires two distinct steps and keeps the union of all equally short paths in either direction, including parallel wires. It returns an empty result if no path exists. The search uses two breadth-first traversals without enumerating every possible route. Notes and diagram shapes in editable frames are eligible. Grouped, locked and hidden steps, generated screen layers, hidden or locked connectors, and direct prototype actions are excluded. Results follow layer order.
+
+### Join independent flows
+
+After building the SDK run `node examples/dispatch-review.mjs > dispatch-review.foldot`. Add `--joined` to connect both delivery options. [Example source](examples/dispatch-review.mjs)
+
+`connectorFlowCandidates` returns the independent connected components on the wire's page. Each result includes card IDs, internal wire IDs, possible entries and terminal exits. A valid entry reaches every card. If the flow has no terminal exit, choose a card explicitly. Locked and hidden wires remain part of the connectivity check and disqualify an incomplete selection.
+
+~~~ts
+import {
+  connectorFlowCandidates, planConnectorFlow,
+  type Board, type ConnectionRule,
+} from '@foldot/react'
+
+export function previewDelivery(board: Board, rule?: ConnectionRule) {
+  const edge = board.query({ kind: 'wire' }).find(w => w.id === 'send')
+  if (!edge) return
+  const flows = connectorFlowCandidates(board.query(), edge)
+  const delivery = flows.find(f => f.entries.includes('route'))
+  if (!delivery) return
+  return planConnectorFlow(board, edge.id, {
+    entryId: 'route', percent: 50, rule,
+  })
+}
+~~~
+
+Check `plan.ok`, display `plan.previewSVG()` and ask the user to confirm before calling `plan.apply()`. Omit `exitId` to return all terminal steps or choose one terminal step. For a closed loop, supply an explicit exit. With `keepPosition: true`, only the new and retargeted wires are edited. A layout that cannot move as a unit defaults to that option. Otherwise `percent` chooses a point from 5 to 95. The planner preserves relative positions, internal wire IDs, labels and comment anchors. Inspect `shifted` for nearby placement.
+
+A host rule sees each proposed connection and all its peers before the single edit. A rejected rule or stale preview leaves the document intact. Existing connectors and the board format are unchanged outside the proposal. This feature is available on the development branch.
+
+### Reuse an existing step
+
+After building the SDK run `node examples/print-check.mjs --joined > proof.foldot` for a connected example. Omit `--joined` to try the drag in an editor. The original note carries a pinned comment. [Example source](examples/print-check.mjs)
+
+`connectorStepCandidates` returns the available notes and diagram shapes for a wire. Pass a candidate's ID to `planConnectorStep` with `existingId`. The planner moves that object, keeps the incoming wire ID and creates one outgoing wire. The original text, rich marks, style and comment pins stay intact. Omit `kind` and `text`. A successful plan accepts `apply()` after the user checks the preview. The rule checks both proposed legs. One undo restores the card and the wire.
+
+~~~ts
+import {
+  connectorStepCandidates, planConnectorStep,
+  type Board, type ConnectionRule,
+} from '@foldot/react'
+
+export function previewExisting(
+  board: Board,
+  edgeId: string,
+  existingId: string,
+  rule?: ConnectionRule,
+) {
+  const edge = board.query({ kind: 'wire' }).find(s => s.id === edgeId)
+  if (!edge) return
+  const cards = connectorStepCandidates(board.query(), edge)
+  if (!cards.some(s => s.id === existingId)) return
+  return planConnectorStep(board, edge.id, { existingId, percent: 50, rule })
+}
+~~~
+
+Candidates are visible, unlocked, ungrouped cards on the same page with no attached wires or direct navigation. Hidden wires count. The planner excludes component sources, instances, generated layers and cards in unrelated auto layouts. A shared auto-layout frame may reorder a candidate already inside it. Check the same placement and expansion fields as for a new card. A stale board, rejected connection or missing object leaves the original graph untouched. The schema and storage format do not change.
+
 ### Insert a step on a connector
 
 On main, use `planConnectorStep` to preview a new step on one diagram connector. Pass the same connection rule you use in the editor.
@@ -228,6 +877,33 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 Planning leaves the board and undo stack untouched. `percent` runs from 5 to 95 and defaults to 50. The returned `card` uses its parent's local coordinates. `preview` contains the endpoints, candidate and two wires in page coordinates for a schematic. It omits unrelated objects. `shifted` means the planner found a nearby opening across the route. In free layout, existing objects stay in place. Auto layout can reflow siblings.
 
 Call `apply()` or `apply(name)` once. The rule sees each proposed edge with its counterpart, and the original edge as `previous` on the first leg. Rejection, a stale plan or an invalid name yields `{ ok: false, reason }` without inserting either leg. Recompute the plan after any board edit. The original connector keeps its ID, metadata and label on the first leg. Outer port bindings remain on the original endpoints. Both legs inherit stroke, dash, markers and routing. In free layout a manual bend sets the insertion point and the shorter legs get fresh curves. Waypoints covered by the new card are removed. Other manual points are rebased onto the new endpoints. See the auto-layout rules below for ordered frames. The shape and both links commit as one undoable edit, using the existing board format.
+
+### Pick a point on a connector
+
+Use the current page’s `diagramPaths` result and a point in page coordinates. `nearestWirePoint` projects onto the sampled route and returns `x`, `y`, the unrounded `percent` from the source and a `vertical` flag for the nearest segment. The result is undefined for a zero-length route or a nonfinite point. A tie uses the first matching segment. Restrict picking to a hit on the wire in your UI.
+
+~~~ts
+import { nearestWirePoint, planConnectorStep, type Board, type ConnectionRule, type diagramPaths } from '@foldot/react'
+
+export function previewAt(
+  board: Board,
+  edgeId: string,
+  paths: ReturnType<typeof diagramPaths>,
+  point: { x: number, y: number },
+  rule?: ConnectionRule,
+) {
+  const edge = board.query({ kind: 'wire' }).find(w => w.id === edgeId)
+  const path = paths.get(edgeId)
+  if (!edge || !path) return
+  const hit = nearestWirePoint(edge, path, point)
+  if (!hit || hit.percent < 5 || hit.percent > 95) return
+  return planConnectorStep(board, edge.id, {
+    kind: 'chevron', text: 'First firing', percent: hit.percent, rule,
+  })
+}
+~~~
+
+Present the preview before calling `apply()` on a successful plan. Manual waypoints keep their traversal order across loops. The original shape and label are left intact until approval. Generate a [sample](examples/kiln-route.mjs) with `node examples/kiln-route.mjs > kiln-route.foldot` after building the SDK. There is no new persisted field.
 
 ### Insert into auto layout
 
@@ -277,9 +953,9 @@ export function markDecision(board: Board) {
 }
 ```
 
-Build first and run `node examples/change-shape.mjs` to print the sample graph. Add `--decision` to print the transformed graph or `--zh` for Chinese. Use `diagramKinds` for the eight supported destinations.
+Build first and run `node examples/change-shape.mjs` to print the sample graph. Add `--decision` to print the transformed graph or `--zh` for Chinese. The eight diagram types in `diagramKinds` and `note` together form `StepKind`.
 
-Pass a list of IDs to change one or more ordinary diagram shapes in one undo step. The result lists only changed IDs. A missing, locked, hidden or incompatible layer rejects the entire request. Components, linked copies, source layers with copies and template slots are protected. Pass the host's optional `ConnectionRule` as the fourth argument. It sees both proposed endpoints of each affected wire and can reject the edit. The editor uses the same rule and never invokes it for hover previews.
+Pass a list of IDs to change one or more ordinary notes or diagram shapes in one undo step. The result lists only changed IDs. A missing, locked, hidden or incompatible layer rejects the entire request. Components, linked copies, source layers with copies and template slots are protected. Pass the host's optional `ConnectionRule` as the fourth argument. It sees both proposed endpoints of each affected wire and can reject the edit. The editor uses the same rule and never invokes it for hover previews.
 
 The object ID, local bounds, text, comments and links stay intact. Sides transfer between stars and polygons. A star's inner radius is omitted for other kinds. Update Canvas, SDK and Server together before sharing linked typography on polygons. The file contract stays `foldot.board/1`. Earlier versions restrict which kinds can use a text style.
 
@@ -311,9 +987,55 @@ The planner compares visible top-level bounding boxes, ignoring existing overlap
 
 Build the SDK, then run `node examples/release-stack.mjs` to print the [nested board](https://github.com/foldot/foldot/blob/main/examples/release-stack.foldot). Add `--zh` for Chinese. This uses the current board format and needs no server migration.
 
+### Preview a connected shape
+
+On this development branch, the React editor previews the selected shape at a free drop point. Dragging a port between ordinary diagram shapes keeps the source dimensions and paint. Switching between diagrams and notes uses the new tool’s defaults. Hover and keyboard navigation stay local. Confirmation sends one proposal through the host’s existing `connectionRule` and commits the object and wire together. Layout frames may reposition the new child. No host changes or new document fields are required.
+
+### Choose a path before adding a step
+
+On this development branch, use the path selector in Quick create or after dragging a port to empty space. **Alt/Option + 1, 2 or 3** previews a straight, Bézier or elbow connector. Choose the adjacent line sample or use **Alt/Option + 4** to cycle patterns. The editor follows a common visible incoming style, including color, weight and both tips. A sibling follows its own incoming branch. Missing or mixed inputs start a solid Bézier curve. Use the line sample to reset (**Alt/Option + 0**), restore the incoming style (**Alt/Option + 8**) or swap tips (**Alt/Option + 9**). Previewing and canceling leave the document alone.
+
+Both `connectShapes` and `reviewQuickLinks(...).plan` accept `FlowLineStyle` fields. Pass `...incomingConnectorStyle(board.query(), fromId)` in the options to follow visible incoming lines. Override `stroke`, `weight`, `startTip`, `endTip`, `routing` or `dash` as needed. The rule receives explicit paint choices at confirmation. Retargeting preserves the existing wire’s paint. Choose `solid`, `dotted`, `short-dash`, `dashed`, `long-dash` or `dash-dot` independently of the path. A plain new wire omits the default pattern in the document.
+
+A host's `connectionRule` receives the effective `routing` and `dash` on a proposed connection. For example, use `({ routing }) => routing === 'straight' ? 'Choose a curve or elbow' : undefined`. A rejected creation saves neither the new card nor its connector. An endpoint change reports the retained path. Legacy connectors without a path or pattern report `curve` and `solid`. Both fields are optional for existing callers that construct their own contexts. This callback is for connection proposals. It does not enforce a document policy on style edits, imports or remote updates.
+
+### Connect to an existing step
+
+On this development branch, open Quick create with **Ctrl/⌘ + Shift + Enter** and press **E**. Search by step, layer or frame. Pick a destination to preview and press Enter in the search field to connect. For a custom picker, start with the same local review.
+
+~~~ts
+import { reviewQuickLinks, type Board, type ConnectionRule } from '@foldot/react'
+
+export function returnLink(board: Board, sourceId: string) {
+  const review = reviewQuickLinks(board, sourceId)
+  return {
+    destinations: review.targets,
+    connect(id: string, rule?: ConnectionRule) {
+      const plan = review.plan(id, {
+        label: 'Revise', fromPort: 'bottom', toPort: 'bottom', routing: 'curve', dash: 'long-dash',
+      })
+      if (!plan.ok) return plan
+      return plan.apply(rule)
+    },
+  }
+}
+~~~
+
+Choose each endpoint independently. `fromPort` and `toPort` accept `top`, `right`, `bottom` or `left` relative to the shape. Or supply a point, for example `toPort: { u: 0.32, v: 1 }` for 32% across the bottom of a rectangle. Each coordinate must be a finite number between 0 and 1, measured from the unrotated top left. The connector meets the nearest point on the actual outline. Use `nearestConnectionPoint(shape, boardPoint)` to convert a pointer in board coordinates. Omit either port for automatic attachment.
+
+The host rule receives the proposed positions. The plan snapshots each point, so later changes to the caller's objects or to the preview cannot change the committed position. `routing` accepts `curve` (default), `elbow` or `straight`. Straight lines ignore obstacle routing.
+
+`targets` includes the ID, title, layer name, frame path, kind and local coordinates of eligible steps on the same page. A successful plan exposes a temporary `edge` for preview. Use the ID from the successful apply result for the saved wire. The optional connection rule runs only on apply. A rejected rule or a stale review leaves the proposed link unsaved. Rebuild after a board change. A single undo removes the connector. The existing cards keep their identities and prototype relationships.
+
+### Continue from a label
+
+On the development branch, the formatting toolbar includes **Add next connected shape**, **Choose next shape** and, for a single incoming branch, **Add sibling branch**. A sticky note offers **Add next sticky note**. Each uses the same label merge and connection checks as the keyboard shortcuts. A host can reject an outgoing wire in `connectionRule` without losing the text the author just entered. Resizing the embed keeps the active label in view at the same zoom. Toolbar state stays local.
+
 ### Quick create on four sides
 
-On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for a library that stays open while drawing.
+On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for the shape library.
+
+On this development branch, an unlocked diagram shape or sticky note keeps its connection points while you type. Click a point to finish the label and continue, or drag to choose a destination. The editor merges the label before proposing a connection. Conflicting text stays available for recovery and cancels the connection. Press **Alt/Option + B** to search shapes and connectors by name or alias. Search stays local to each editor. The library closes after tool selection on narrow or short canvases.
 
 Previews and the four most recently used shapes live in the editor instance. Creating a connected shape calls the host's `connectionRule` with the proposed target and source port, then writes the shape and wire in one undo step. The next card inherits dimensions and appearance. It gets a new identity and an empty label. Repeating on a side searches nearby open positions. Independent sticky notes require no connection rule. The document contract and CSS import stay the same.
 
@@ -835,6 +1557,28 @@ In a browser, importImages(files, center) decodes a batch and returns arranged s
 
 Use `searchBoard(board.get().shapes, query, {page, matchCase})` to list matching visible text fields and table cells. Omit page to search all pages. `replaceBoardText(board, query, replacement, options)` treats both inputs literally, skips locked objects and linked components and returns the number of changed objects. Undo once for the full operation.
 
+On this development branch, `reviewTextReplacements` counts individual occurrences. Select just the IDs you want to change.
+
+~~~tsx
+import { reviewTextReplacements, type Board } from '@foldot/react'
+
+export function reviewCopy(board: Board, ids: string[]) {
+  const review = reviewTextReplacements(board, 'proof', {
+    ids, wholeWord: true, connectors: true,
+  })
+  return {
+    total: review.count,
+    editable: review.editable,
+    firstPage: review.page(0, 60),
+    replace: (checked: string[]) => review.apply('sample', checked),
+  }
+}
+~~~
+
+The offsets are UTF-16 ranges. Each ID belongs to this review. Omit the ID list to replace all editable occurrences. An empty list leaves the board alone. The return value counts changed objects. The third argument to `apply` can be a host connection rule. Stale reviews, unavailable choices, ambiguous parallel labels or a rejected connector abort the entire batch. Rebuild the review after a board edit.
+
+`ids` limits the scope to selected layers and descendants. When `connectors` is enabled, it also includes internal and explicitly selected connectors. The editor enables this option. Existing SDK calls omit captions by default. `wholeWord` treats Unicode letters, numbers, combining marks and underscores as word characters. Matching uses literal text without language-specific segmentation. Replacement text inherits the first matched character’s inline formatting.
+
 ### Tables
 
 Double-click a cell to edit. Tab and Shift+Tab move between cells, Enter moves down, Shift+Enter adds a line and Escape discards the active draft. Paste a spreadsheet range into a cell to expand the table. With the table selected, Enter edits the whole TSV grid. The selection toolbar offers row and column additions and CSV download.
@@ -929,6 +1673,23 @@ MIT. Adapted viewport, arrangement, table, reading order, graph layout and perso
 ### Typography
 
 Use `board.update(id, { lineHeight: 1.6, letterSpacing: -0.025 })` for 160% line height and −2.5% tracking. The graph stores a font-size multiplier (0.5–5) and em units (−0.2–2). Omit both to keep the defaults by shape type. Use matching editor and server builds for rooms with these fields.
+
+On this development branch, `similarLayers` returns IDs for a local selection. Open **Select similar** in the editor with **Ctrl/⌘ + Alt/Option + A**. A host can use the same query without opening the dialog.
+
+~~~tsx
+import { similarAttributes, similarLayers, type Board } from '@foldot/react'
+
+export function matchingButtons(board: Board, id: string) {
+  const { shapes } = board.get()
+  const reference = shapes.find(layer => layer.id === id)
+  if (!reference || !similarAttributes(reference).includes('fill')) return []
+  return similarLayers(shapes, id, ['type', 'fill', 'size'], 'frame')
+}
+~~~
+
+Use the full document snapshot. The default scope is `page`. Use `frame` for descendants of the enclosing frame, including nested layers, or `siblings` for the same direct parent. Results include the reference. A missing frame in frame scope, inaccessible reference, unsupported criterion or empty filter returns an empty list. Recompute after a document change. The query leaves history and the saved graph untouched.
+
+All requested properties must match. Use `similarAttributes` to discover available filters. Size uses layout dimensions before rotation. Stroke compares the drawn stroke color. Text compares exact content, while name uses an explicit layer name. Locked, hidden, zero-opacity and folded layers are excluded along with comments and connectors.
 
 Use `matchesAttribute(source, candidate, 'fill')` with a projected scene to build custom selection tools. Other modes are `'type'`, `'text style'` and `'component'`. The predicate compares two shapes only. Filter for page, visibility and edit permissions in the host. Text style compares base typography and ink, independent of inline marks. Component matching includes the source and direct instances.
 
@@ -1066,7 +1827,7 @@ The fourth argument of `reviewPrototype` affects only new screens. `additions` i
 Pass `linked: true` in a `ScreenDesign` to follow the original layers’ appearance across pages. Leave it out to make independent copies. The links use existing `instanceOf` relations and field overrides in `foldot.board/1`. No additional service or migration is needed.
 
 ~~~tsx
-import { Board, shape, prototypeFromNotes, linkedScreenDesign, editScreenAppearance, reviewPrototype } from '@foldot/react'
+import { Board, shape, prototypeFromNotes, linkedScreenDesign, editScreenAppearance, appearanceOverrides, reviewPrototype } from '@foldot/react'
 
 const a = shape('note', 0, 0, { text: 'Start' })
 const b = shape('note', 240, 0, { text: 'Choose a route' })
@@ -1081,21 +1842,47 @@ board.edit(draft)
 const first = draft[0].id
 const second = draft[1].id
 const local = draft.find(s => s.parent === second && s.instanceOf === title.id)!
-board.update(local.id, { size: 26 })
+board.update(local.id, { size: 26, opacity: 0.85 })
 board.update(title.id, { size: 28 })
 const original = linkedScreenDesign(board.get().shapes, first)
 if (original) reviewPrototype(board, first, [c.id], original).apply()
+export const localStyle = appearanceOverrides(board.get().shapes.find(s => s.id === local.id)!)
+export const resetSize = editScreenAppearance(board, second, 'reset', { layer: local.id, field: 'size' })
+// The title now follows 28 while its opacity stays at 85%.
 export const resetCount = editScreenAppearance(board, second, 'reset')
 export const detachedCount = editScreenAppearance(board, second, 'detach')
 export const result = board.graph()
 board.destroy()
 ~~~
 
+On this development branch, `appearanceOverrides(item)` lists the independently resettable style fields on a linked layer. Pass `{ layer, field }` as the fourth argument to reset only that field, or `{ layer }` for that layer’s styles. A selective reset checks the layer and its ancestors, so an unrelated locked sibling can stay locked. A field already following its design returns zero. Detach still applies to the whole screen.
+
 Changing the original font size updates the first screen. The second keeps 26 until reset. `linkedScreenDesign(items, screenId)` returns the current source IDs for extending a linked prototype. It returns `undefined` when the screen, source or required bindings are unavailable. A missing binding should prompt a new choice.
 
 `editScreenAppearance` returns the number of changed layers. Each call that changes a screen is one undo step. Reset removes local style overrides. Detach freezes the displayed styles. Both preserve text, note colors, placement and navigation. Locked or hidden linked layers prevent the batch. Text and image content, new or deleted layers and internal connectors stay independent. Geometry can follow the design with [Follow screen layout](#follow-screen-layout). Use original layers for the title, button and optional bindings. Other existing instances are copied without new links.
 
 [Linked board](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot) · [Generator](examples/ridge-club.mjs) · [Workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#link-screen-appearance)
+
+### Compare screen styles
+
+On this development branch, `reviewScreenStyles` lists local style overrides across the visible screens linked to one design, including screens on other pages. Pass the top-level design frame ID or a linked screen ID. Review the current and target values, then pass only approved row IDs to `apply`.
+
+~~~tsx
+import { reviewScreenStyles, type Board } from '@foldot/react'
+
+export function compareHeadlines(board: Board, frameId: string) {
+  const review = reviewScreenStyles(board, frameId)
+  const rows = review.changes.filter(row => row.field === 'size' && !row.blocked)
+  const ids = rows.map(row => row.id)
+  return {
+    rows,
+    preview: (screen: string) => review.preview(screen, ids),
+    reset: () => review.apply(ids),
+  }
+}
+~~~
+
+`preview` returns the screen’s current and proposed layers in document coordinates. `apply` returns the number of changed layers and creates one undo step for the batch. Hidden layers are omitted. Locked layers appear with a reason. Invalid or blocked row IDs reject the entire batch. If the board changes, rebuild the review and ask the editor to confirm again. Content, note colors, layout and navigation stay local. Named paints follow the receiving screen’s color mode.
 
 ### Follow screen layout
 
@@ -1183,7 +1970,76 @@ For each conflict, `highlights` supplies the candidate outline, the intersection
 
 [Orbits generator](examples/orbits.mjs) · [Try the walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#find-space-for-a-layer)
 
+### Prototype from flow
+
+On this development branch, call `prototypeStarts(board.get().shapes, selectedId)` from any step, including the last one. The result lists playable source IDs in `starts` and upstream sources without incoming links in `entries`. Use `suggested` when available. A playable selection stays first. A terminal selection suggests a single entry when there is one. For multiple entries or a loop with no entry, ask the user to choose from `starts`. An empty list means the selection has no available path. Pass the chosen ID to `planFlowPrototype`. Refresh both results after a board change.
+
+~~~ts
+import { planFlowPrototype, type Board } from '@foldot/react'
+
+export function previewEditorialFlow(board: Board) {
+  const plan = planFlowPrototype(board, 'draft')
+  return {
+    sourceIds: plan.sources,
+    skippedLinks: plan.excluded,
+    screens: plan.preview,
+    create: () => plan.apply(),
+  }
+}
+~~~
+
+Build first. Run `node examples/flow-prototype.mjs` to print the sample graph or add `--screens` for the generated screens. Add `--zh` for Chinese. Import the graph with `new Board(graph)`.
+
+The planner follows outgoing direct links and visible connectors from the chosen start, visiting each eligible step once. Branches follow connection order. A cycle does not duplicate its starting step. Multiple captions can lead to one destination. See [parallel choices](#parallel-choices). Only unlocked, visible notes and diagram shapes outside groups on this page are eligible. Their containing frames must also be visible, unlocked and ungrouped. The planner requires at least two reachable sources and checks space for the generated objects. The `excluded` count reports distinct links from reachable sources to ineligible destinations. Hidden connectors are ignored.
+
+The returned preview is separate from the pending edit. Call `apply()` only after review. It rejects a stale board and otherwise writes all screens in one undo step and returns the screen IDs. Pass a `ScreenDesign` as the third argument to use an existing frame. For explicit selections use `prototypeFromNotes`, which also accepts diagram shapes. The existing `sourceNote` relation now points to either kind of source. Use matching SDK, Canvas and Server builds. [Editor example](https://github.com/foldot/foldot/blob/main/docs/guide.md#prototype-from-flow)
+
+### Parallel choices
+
+Run `node examples/flow-prototype.mjs --parallel > press-options.foldot` after building the SDK. With `--screens` the example includes the generated prototype. The second screen has two print buttons pointing to screen 03 and a revision button pointing to screen 04. Each button can be edited independently.
+
+`planFlowPrototype` and `prototypeFromNotes` keep one action per distinct nonempty caption on each source and destination pair. Repeated whitespace collapses. Unlabelled connectors and a direct link between the same steps share a fallback when no captions exist. Captions longer than 25 characters on parallel routes use a numbered abbreviation. Full labels remain on the wires.
+
+`reviewPrototype` matches the destination and last generated caption first. It pairs remaining choices to that destination in layout order. A simultaneous rename and reorder can be ambiguous. Review the proposed labels before applying. Customized geometry, references or insufficient space can prevent automatic reflow. Existing boards change only on explicit approval. The document format is unchanged.
+
+### Long prototypes
+
+Build and run `node examples/press-run.mjs` to print the 16-step [sample](https://github.com/foldot/foldot/blob/main/examples/press-run.foldot). Add `--screens` for the generated screens or `--zh` for Chinese. Call `planFlowPrototype(board, 'step-1')` and inspect the preview before applying.
+
+The fixed twelve-step cap has been removed. Creation accounts for the complete board, generated screens and copied template layers against `maxBoardShapes` (50,000). Appending a batch wraps additional rows. Catch planning and apply errors in the host, including capacity and stale previews.
+
+The editor shows **Go to screen** for long previews. In the React player, press **G** to search the current playback scope by frame name, a visible heading, or position. Numeric input selects a one-based position. Heading lookup prefers a generated title or the largest visible nonnumeric text layer directly inside each frame. It skips variable-bound text. The finder does not persist search terms or navigation history. The board contract is still `foldot.board/1`. Older versions can reject step numbers above 99. Upgrade all three projects together.
+
+### Prototype across frames
+
+Build the SDK and run `node examples/studio-handoff.mjs` to print the sample. Add `--screens` for the generated screens or `--zh` for Chinese. Import the graph with `new Board(graph)`.
+
+~~~ts
+import { planFlowPrototype, reviewPrototype, type Board } from '@foldot/react'
+
+export function previewHandoff(board: Board) {
+  const plan = planFlowPrototype(board, 'draft')
+  return { frames: plan.containers, draft: plan.preview, create: plan.apply }
+}
+
+export function previewAdditions(board: Board, screen: string) {
+  const review = reviewPrototype(board, screen)
+  if (review.connected.length) {
+    return reviewPrototype(board, screen, review.connected)
+  }
+  return review
+}
+~~~
+
+Show the preview before calling `apply()`. The `containers` array lists distinct outer source frame IDs. The `connected` array on a review contains reachable steps without a screen. Replan with the chosen IDs to add them. An edit by a collaborator invalidates the plan.
+
+For explicit selections, pass the full ID map to `canPrototype(selection, ids)` or `prototypeSource(item, ids)` when steps have parents. Pass the original board shapes to `prototypeFromNotes`. The planner projects the layout before ordering and positioning screens. Stored child coordinates stay local. Hidden, locked and grouped ancestors or generated screens block traversal. Only linked screens are exported with flow scope unless a link leads back into the drawing. Page scope can include the source frames. [Walkthrough](https://github.com/foldot/foldot/blob/main/docs/guide.md#prototype-across-frames)
+
 ### Update from notes
+
+On the development branch, call `prototypeUpdates(board, frameIds)` with the visible frames in the intended export. The result contains one `PrototypeUpdate` per linked prototype that needs attention. Each check covers the entire linked set, even if the export includes just one of its frames. `changes` counts proposed edits, `connected` counts reachable steps without screens, and `kept` counts protected differences. Check `unavailable` before using the counts. A locked source or a missing screen can prevent comparison.
+
+Pass the returned `frameId` to `reviewPrototype` to show the details. Let the author choose whether to include connected steps and apply the review. Recompute the export scope after applying. Opening a review leaves the board, undo history and presentation data unchanged.
 
 Use `reviewPrototype(board, frameId, additionalNoteIds)` on a screen generated on main. The review is read-only until you call `apply()`. The returned `changes` list names each field and its proposed change or the reason for keeping it. `count` excludes preserved fields. `frames` contains the resulting screen IDs in order, starting with the original entry point.
 
@@ -1204,13 +2060,13 @@ export const graph = board.graph()
 board.destroy()
 ~~~
 
-Pass the source notes already present in the board to `prototypeFromNotes`. Use `prototypeSources(items, frameId)` to find the screens in the set and read their `sourceNote` IDs. The first screen owns the group. Existing screens keep their IDs and geometry, except when an untouched stack needs more room for buttons. A stale plan throws if the board changed. Build a fresh plan and let the user review it. Each successful update is one undo step.
+Pass source notes or diagram shapes already present in the board to `prototypeFromNotes`. Use `prototypeSources(items, frameId)` to find the screens in the set and read their `sourceNote` IDs. The first screen owns the group. Existing screens keep their IDs and geometry, except when an untouched stack needs more room for buttons. A stale plan throws if the board changed. Build a fresh plan and let the user review it. Each successful update is one undo step.
 
 [Island pass generator](examples/island-pass.mjs) · [Editor workflow](https://github.com/foldot/foldot/blob/main/docs/guide.md#update-from-notes) · [Server fields](https://github.com/foldot/foldot-server#update-from-notes)
 
 ### From workshop notes to an offline prototype
 
-On main, select 2–12 top-level, unlocked, ungrouped notes and choose **Properties → Create prototype**. Direct links and labeled connectors between selected notes become buttons. Without links, the screens follow reading order. Frames are ordinary editable objects. The source notes remain independent.
+On main, select at least two unlocked, ungrouped notes and choose **Properties → Create prototype**. Direct links and labeled connectors between selected notes become buttons. Without links, the screens follow reading order. Frames are ordinary editable objects. The source notes remain independent.
 
 ~~~tsx
 import { Board, shape, wire, prototypeFromNotes, presentationDocument, toGraph } from '@foldot/react'

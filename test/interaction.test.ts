@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectionSurface } from '../src/theme';
+import { selectionSurface, workspaceTone } from '../src/theme';
 import { box } from '../src/visual';
 import { Board, shape, validate, firstSheet } from '../src/model';
 import { copyShapes, vector, projectScene } from '../src/scene';
@@ -408,4 +408,63 @@ test('a short touch window scrolls the selection toolbar beside the shape instea
   assert.ok(pos && pos.maxWidth && pos.maxWidth >= 200);
   assert.ok(pos.left + pos.maxWidth <= view.width - 8);
   assert.ok(pos.left >= item.x + item.width + 72 || pos.left + pos.maxWidth <= item.x - 72);
+});
+
+test('auto workspace uses visible text and unfilled strokes on the current page', () => {
+  const ink = '#102339',
+    white = '#ffffff';
+  const dark = shape('rect', 0, 0, { outline: true, ink, text: 'Review' });
+  const light = shape('text', 20, 90, { ink: white, text: 'Complete' });
+  assert.equal(workspaceTone([dark], 'dark', 'auto'), 'light');
+  assert.equal(workspaceTone([light], 'light', 'auto'), 'dark');
+  for (const item of [
+    { ...dark, parent: 'f' },
+    { ...dark, hidden: true },
+    { ...dark, opacity: 0 },
+    { ...dark, outline: false },
+    { ...light, text: '   ' },
+  ]) {
+    assert.equal(workspaceTone([item], 'dark', 'auto'), 'dark');
+  }
+  assert.equal(workspaceTone([dark, light], 'dark', 'auto'), 'dark');
+  assert.equal(workspaceTone([light, dark], 'light', 'auto'), 'light');
+  assert.equal(workspaceTone([dark, light, { ...dark, id: 'extra' }], 'dark', 'auto'), 'light');
+  assert.equal(workspaceTone([{ ...dark, text: '', stroke: white }], 'light', 'auto'), 'dark');
+  for (const kind of ['arrow', 'path', 'line'] as const) {
+    const stroke = shape(kind, 2, 2, { fill: ink });
+    assert.equal(workspaceTone([stroke], 'dark', 'auto'), 'light');
+    assert.equal(workspaceTone([{ ...stroke, fill: '#777777' }], 'dark', 'auto'), 'dark');
+  }
+});
+test('workspace preferences yield to saved paper and keep controls independent', () => {
+  const items = [shape('rect', 0, 0, { outline: true, ink: '#000000' })];
+  assert.equal(workspaceTone(items, 'dark', 'theme'), 'dark');
+  assert.equal(workspaceTone(items, 'dark', 'light'), 'light');
+  assert.equal(workspaceTone(items, 'light', 'dark'), 'dark');
+  for (const mode of ['theme', 'auto', 'light', 'dark'] as const) {
+    assert.equal(workspaceTone(items, 'light', mode, '#102339'), 'dark');
+    assert.equal(workspaceTone(items, 'dark', mode, '#F9FAFC'), 'light');
+  }
+});
+
+test('landscape quick create uses a free strip outside the row without covering ports or zoom', () => {
+  const view = { width: 844, height: 390, scrollX: 0, scrollY: 0, zoom: { value: 1 } };
+  const item = { x: 586, y: 119, width: 162, height: 162, angle: 0 };
+  const controls = [
+    { left: 12, top: 12, width: 387, height: 52 },
+    { left: 636, top: 12, width: 196, height: 52 },
+    { left: 16, top: 72, width: 52, height: 246 },
+    { left: 385, top: 326, width: 447, height: 52 },
+  ];
+  const bar = { width: 615, height: 52 };
+  const pos = canvasToolbarPosition(item, view, bar, controls, true, true);
+  assert.deepEqual(pos, { left: 12, top: 326, maxWidth: 365 });
+  const closed = [...controls, { left: 0, top: 326, width: 385, height: 52 }];
+  const above = canvasToolbarPosition({ ...item, y: 160 }, view, bar, closed, true, true);
+  assert.ok(above && above.top === 12 && above.left >= 407 && above.left + above.maxWidth! <= 628);
+  const blocked = [...closed, { left: 390, top: 12, width: 246, height: 52 }];
+  assert.deepEqual(
+    canvasToolbarPosition(item, view, bar, blocked, true, true),
+    canvasToolbarPosition(item, view, bar, blocked, true),
+  );
 });

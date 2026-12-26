@@ -2,9 +2,9 @@ import { ancestors, firstSheet, type Shape } from './contract';
 import { rotatedBounds } from './viewport';
 import type { Endpoints, Point } from './waypoints';
 
-type Rect = { left: number; right: number; top: number; bottom: number };
+export type Rect = { left: number; right: number; top: number; bottom: number };
 type Block = Rect & { shape: Shape };
-const intersects = (a: Rect, b: Rect) =>
+export const intersects = (a: Rect, b: Rect) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const sorted = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
 
@@ -29,10 +29,15 @@ export function obstacleIndex(shapes: Iterable<Shape>, shown: (s: Shape) => bool
     const r = rotatedBounds(s);
     blocks.push({ shape: s, left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height });
   }
+  const nearby = rectIndex(blocks);
+  return (area: Rect) => Array.from(nearby(area));
+}
+
+export function rectIndex<T extends Rect>(blocks: T[]) {
   blocks.sort((a, b) => a.left - b.left);
   const maxRight: number[] = [];
   for (const b of blocks) maxRight.push(Math.max(b.right, maxRight.at(-1) ?? -Infinity));
-  return (area: Rect) => {
+  return function* (area: Rect) {
     let lo = 0,
       hi = blocks.length;
     while (lo < hi) {
@@ -40,15 +45,13 @@ export function obstacleIndex(shapes: Iterable<Shape>, shown: (s: Shape) => bool
       if (blocks[mid].left < area.right) lo = mid + 1;
       else hi = mid;
     }
-    const result: Block[] = [];
     for (let i = lo - 1; i >= 0 && maxRight[i] > area.left; i--)
-      if (intersects(area, blocks[i])) result.push(blocks[i]);
-    return result;
+      if (intersects(area, blocks[i])) yield blocks[i];
   };
 }
 export type Obstacles = ReturnType<typeof obstacleIndex>;
 
-function crosses(a: Point, b: Point, r: Rect) {
+export function crosses(a: Point, b: Point, r: Rect) {
   let lo = 0,
     hi = 1;
   for (const [x, delta, min, max] of [
@@ -153,6 +156,20 @@ function sweep(
   }
 }
 
+/** A card that already blocks this route should remain an obstacle when
+ * dragged over the detour. Inserting it is still possible via the dialog. */
+export function blocksRoute(shape: Shape, samples: Point[], weight?: number) {
+  const box = rotatedBounds(shape);
+  const pad = 20 + (weight ?? 2) / 2;
+  const rect = {
+    left: box.x - pad,
+    top: box.y - pad,
+    right: box.x + box.width + pad,
+    bottom: box.y + box.height + pad,
+  };
+  return samples.some((p, i) => i > 0 && crosses(samples[i - 1], p, rect));
+}
+
 // A clear connector is left byte-for-byte unchanged. Reversing uses the same
 // canonical sweep. Confined frames cannot silently route outside the slide.
 export function detourFor(
@@ -233,6 +250,7 @@ export function detourFor(
       b,
       blocks.map(orient),
       frame,
+      pad,
       w.routing === 'elbow',
     );
   }
@@ -280,10 +298,11 @@ function portTurns(
   b: Shape,
   walls: Rect[],
   frame: Shape | undefined,
+  clearance: number,
   elbow: boolean,
 ): Point[] | null | undefined {
   if (from.x > to.x || (from.x === to.x && from.y > to.y)) {
-    const reverse = portTurns(to, from, into, out, b, a, walls, frame, elbow);
+    const reverse = portTurns(to, from, into, out, b, a, walls, frame, clearance, elbow);
     return reverse ? reverse.reverse() : reverse;
   }
   const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -323,6 +342,31 @@ function portTurns(
   )
     return null;
   if (walls.some((r) => crosses(from, first, r) || crosses(last, to, r))) return null;
+  // In a row of equal cards the middle card's keep-out area extends
+  // half a stroke beyond the leads. Try one common lane before adding
+  // two tiny bends on each side of that card.
+  if (
+    out.x === into.x &&
+    out.y === into.y &&
+    ((out.x === 0 && first.y === last.y) || (out.y === 0 && first.x === last.x)) &&
+    gap === 20 &&
+    walls.some((r) => crosses(first, last, r))
+  ) {
+    const extend = (p: Point) => ({
+      x: p.x + out.x * (clearance - gap),
+      y: p.y + out.y * (clearance - gap),
+    });
+    const left = extend(first),
+      right = extend(last);
+    if (
+      (!limit ||
+        [left, right].every(
+          (p) => p.x >= limit.left && p.x <= limit.right && p.y >= limit.top && p.y <= limit.bottom,
+        )) &&
+      !walls.some((r) => crosses(first, left, r) || crosses(left, right, r) || crosses(right, last, r))
+    )
+      return [left, right];
+  }
   const obstacles = [startBox, endBox, ...walls];
   let best: Point[] | undefined,
     cost = Infinity;

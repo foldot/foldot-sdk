@@ -65,8 +65,9 @@ export function selectionSpacing(items: readonly Shape[], direction: 'horizontal
   const values = ordered
     .slice(1)
     .map(({ box }, i) => box[axis] - ordered[i].box[axis] - ordered[i].box[size]);
+  // Rotation can produce a tiny negative residue at a shared edge. Expose one canonical zero.
   const gap = values.every((n) => Math.abs(n - values[0]) < 0.001)
-    ? Math.round(values[0] * 100) / 100
+    ? Math.round(values[0] * 100) / 100 || 0
     : undefined;
   const edits = (value: number) => {
     if (!Number.isFinite(value) || value < 0) return [];
@@ -118,4 +119,36 @@ export function clusterNotes(items: readonly Shape[], by: 'color' | 'tag') {
     left += width + 72;
   }
   return edits;
+}
+
+/** Detect a row or column with a common cross section and equal clear gaps.
+ * Coordinates are local to the shared parent, as in selectionSpacing. */
+export function linearSpacing(items: readonly Shape[]) {
+  if (
+    !siblings(items) ||
+    items.some(
+      (s) => s.hidden || s.group || s.storySlot || s.layoutLink || s.kind === 'topic' || s.kind === 'frame',
+    )
+  )
+    return;
+  const boxes = items.map(rotatedBounds);
+  for (const direction of ['horizontal', 'vertical'] as const) {
+    const horizontal = direction === 'horizontal';
+    const axis = horizontal ? 'x' : 'y',
+      size = horizontal ? 'width' : 'height';
+    const across = horizontal ? 'y' : 'x',
+      span = horizontal ? 'height' : 'width';
+    let lo = -Infinity,
+      hi = Infinity,
+      first = boxes[0];
+    for (const box of boxes) {
+      lo = Math.max(lo, box[across]);
+      hi = Math.min(hi, box[across] + box[span]);
+      if (box[axis] < first[axis]) first = box;
+    }
+    if (lo >= hi) continue;
+    const spacing = selectionSpacing(items, direction)!;
+    if (spacing.gap === undefined || spacing.gap < 0) continue;
+    return { direction, gap: spacing.gap, edge: first[axis] + first[size], edits: spacing.edits };
+  }
 }

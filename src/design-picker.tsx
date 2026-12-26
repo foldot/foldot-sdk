@@ -1,8 +1,16 @@
+import { ScreenFinder, screenTitles } from './screen-finder';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Plus, PanelsTopLeft, X } from 'lucide-react';
+import { Search, Plus, PanelsTopLeft, X, Route, ArrowRight, RotateCcw } from 'lucide-react';
 import { firstSheet, type Board, type Shape, type DocumentData } from './model';
 import { screenDesign, type ScreenDesign } from './screen-design';
-import { prototypeNote, canPrototype, prototypeFromNotes } from './storyboard';
+import {
+  sourcePath,
+  prototypeSource,
+  canPrototype,
+  prototypeFromNotes,
+  planFlowPrototype,
+  prototypeStarts,
+} from './storyboard';
 import { frameScene, projectScene, vector } from './scene';
 
 function fieldsAvailable(shapes: Shape[], design: ScreenDesign) {
@@ -30,38 +38,162 @@ export function designFrames(data: DocumentData) {
   );
 }
 
-function ScreenPreview({ items }: { items: Shape[] }) {
+function ScreenPreview({
+  items,
+  interactive,
+  outline,
+}: {
+  items: Shape[];
+  interactive?: boolean;
+  outline?: boolean;
+}) {
   const [step, choose] = useState(0);
-  const frames = items.filter((s) => s.kind === 'frame' && !s.parent);
+  const [finding, find] = useState(false);
+  const frames = useMemo(() => items.filter((s) => s.kind === 'frame' && !s.parent), [items]);
+  const titles = useMemo(() => screenTitles(frames, items), [frames, items]);
+  const positions = useMemo(() => new Map(frames.map((s, i) => [s.id, i])), [frames]);
+  const scene = useMemo(() => projectScene(items), [items]);
   const index = Math.min(step, frames.length - 1);
   const current = frames[index];
   const url = useMemo(() => {
     if (!current) return;
-    const layers = frameScene(projectScene(items), current).map((s) =>
+    const layers = frameScene(scene, current).map((s) =>
       s.kind === 'wire' ? s : { ...s, to: undefined, interaction: undefined, condition: undefined },
     );
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(vector(layers, current).svg);
-  }, [items, current]);
+  }, [scene, current]);
+
+  const actions = items.filter((s) => s.parent === current?.id && s.storySlot?.role === 'action' && s.to);
+  const title = titles[index];
+  const long = frames.length > 8;
+  const offset = long ? Math.floor(index / 8) * 8 : 0;
+  const block = frames.slice(offset, offset + 8);
+  const jump = long && (
+    <button type="button" className="pr-screen-search" aria-label="Go to screen" onClick={() => find(true)}>
+      <Search aria-hidden="true" /> Go to screen{' '}
+      <b>
+        {index + 1} / {frames.length}
+      </b>
+    </button>
+  );
+  const steps = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = steps.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (!nav || !active) return;
+    const r = active.getBoundingClientRect(),
+      box = nav.getBoundingClientRect();
+    if (r.left < box.left || r.right > box.right)
+      nav.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
+    if (r.top < box.top || r.bottom > box.bottom)
+      nav.scrollTop += r.top - box.top - (box.height - r.height) / 2;
+  }, [index]);
+  const links = useRef<HTMLDivElement>(null);
+  const follow = useRef(false);
+  useLayoutEffect(() => {
+    if (!follow.current) return;
+    follow.current = false;
+    const button = links.current?.querySelector('button');
+    button?.focus({ preventScroll: true });
+    // On a short screen the footer can hide the second row of choices.
+    // Keep focus visible even when the entire group does not fit.
+    links.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [index]);
   if (!current) return null;
   return (
-    <div className="pr-design-preview">
-      <img alt={'Preview of ' + current.text} src={url} />
-      {frames.length > 1 && (
-        <div role="group" aria-label="Preview screens">
-          {frames.map((s, i) => (
-            <button
-              type="button"
-              aria-pressed={i === index}
-              key={s.id}
-              onClick={() => choose(i)}
-              aria-label={'Preview ' + s.text}
-            >
-              {s.text.replace(/^Screen /, '')}
-            </button>
-          ))}
-        </div>
+    <>
+      {finding && (
+        <ScreenFinder frames={frames} scene={items} index={index} choose={choose} close={() => find(false)} />
       )}
-    </div>
+      <div className="pr-design-preview" data-outline={outline || undefined}>
+        {outline && (
+          <div className="pr-screen-steps">
+            {jump}
+            <nav ref={steps} aria-label="Flow steps">
+              {block.map((s, j) => {
+                const i = j + offset;
+                return (
+                  <button
+                    type="button"
+                    key={s.id}
+                    aria-label={'Preview ' + s.text + ' ' + titles[i]}
+                    aria-pressed={i === index}
+                    onClick={() => choose(i)}
+                  >
+                    <b>{String(i + 1).padStart(2, '0')}</b>{' '}
+                    <span>{titles[i]}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        )}
+        <div className="pr-preview-content">
+          {interactive && (
+            <strong role="status">
+              {current.text} · {title}
+            </strong>
+          )}
+          <img
+            alt={'Preview of ' + current.text}
+            src={url}
+            onClick={
+              interactive
+                ? (event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const x = ((event.clientX - rect.left) * current.width) / rect.width;
+                    const y = ((event.clientY - rect.top) * current.height) / rect.height;
+                    const hit = actions.find(
+                      (a) => x >= a.x && x <= a.x + a.width && y >= a.y && y <= a.y + a.height,
+                    );
+                    const dest = hit && positions.get(hit.to!);
+                    if (dest !== undefined && dest >= 0) choose(dest);
+                  }
+                : undefined
+            }
+          />
+          {interactive && (
+            <div ref={links} className="pr-preview-links" role="group" aria-label="Try a branch">
+              {actions.map((action) => {
+                const dest = positions.get(action.to!);
+                if (dest === undefined) return null;
+                return (
+                  <button
+                    type="button"
+                    key={action.id}
+                    title={frames[dest].text}
+                    onClick={() => {
+                      follow.current = true;
+                      choose(dest);
+                    }}
+                  >
+                    <span>{action.text}</span>
+                    {dest === 0 ? <RotateCcw /> : <ArrowRight />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {!outline && jump}
+          {!outline && frames.length > 1 && !long && (
+            <div role="group" aria-label="Preview screens">
+              {frames.map((s, i) => (
+                <button
+                  type="button"
+                  aria-pressed={i === index}
+                  key={s.id}
+                  onClick={() => choose(i)}
+                  aria-label={'Preview ' + s.text}
+                >
+                  {s.text.replace(/^Screen /, '')}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -72,6 +204,8 @@ export function DesignPicker({
   choose,
   preview,
   optional = false,
+  diagram = false,
+  interactive = false,
 }: {
   data: DocumentData;
   options: Shape[];
@@ -79,7 +213,11 @@ export function DesignPicker({
   choose: (value: ScreenDesign | undefined) => void;
   preview?: Shape[];
   optional?: boolean;
+  diagram?: boolean;
+  interactive?: boolean;
 }) {
+  if (!options.length && interactive)
+    return preview?.length ? <ScreenPreview items={preview} interactive outline /> : null;
   if (!options.length)
     return (
       <p>Make a visible top-level frame with a text layer and a button directly inside it, then try again.</p>
@@ -96,16 +234,17 @@ export function DesignPicker({
     ['title', 'Title layer', 'text'],
     ['action', 'Button layer', 'button'],
     ['index', 'Step number', 'text'],
-    ['accent', 'Note color', 'rect'],
+    ['accent', diagram ? 'Step color' : 'Note color', 'rect'],
   ] as const;
+  const sourceLabel = interactive ? 'Screen design' : optional ? 'Design for new screens' : 'Source frame';
   return (
     <>
       <div className="pr-design-grid">
         <div>
           <label>
-            {optional ? 'Design for new screens' : 'Source frame'}
+            {sourceLabel}
             <select
-              aria-label={optional ? 'Design for new screens' : 'Source frame'}
+              aria-label={sourceLabel}
               value={design?.frame ?? ''}
               onChange={(e) => choose(screenDesign(data.shapes, e.target.value))}
             >
@@ -169,16 +308,18 @@ export function DesignPicker({
             </label>
           )}
         </div>
-        {design && !!preview?.length && <ScreenPreview items={preview} />}
+        {(interactive || design) && !!preview?.length && (
+          <ScreenPreview items={preview} interactive={interactive} />
+        )}
       </div>
       {design && (
         <p className="pr-design-hint">
           {design.followLayout
-            ? 'Screen size and layer placement follow the design. Move or resize a layer to override just those fields. Screen positions, content and note colors stay local.'
+            ? 'Screen size and layer placement follow the design. Move or resize a layer to override just those fields. Screen positions, content and step colors stay local.'
             : design.linked
-              ? 'Colors, typography and corners follow the original layers. Text, positions, images and note colors stay local. Existing instances are copied.'
+              ? 'Colors, typography and corners follow the original layers. Text, positions, images and step colors stay local. Existing instances are copied.'
               : 'Make independent copies of visible artwork and text. Check the preview for content to remove.'}{' '}
-          Only the chosen button is reused. Links come from the notes.
+          Only the chosen button is reused. Links come from the selected steps.
         </p>
       )}
     </>
@@ -190,33 +331,123 @@ export function NoteChooser({
   selected,
   select,
   existing = 0,
+  sources,
+  diagram = false,
 }: {
   candidates: Shape[];
   selected: string[];
   select: (next: string[]) => void;
   existing?: number;
+  sources: ReadonlyMap<string, Shape>;
+  diagram?: boolean;
 }) {
   const [open, toggle] = useState(!existing && selected.length < 2);
+  const [filter, show] = useState('');
+  const [query, search] = useState('');
+  const [page, go] = useState(0);
+  const pageSize = 12;
+  const checked = useMemo(() => new Set(selected), [selected]);
+  const paths = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const s of candidates)
+      if (s.parent && !names.has(s.parent)) names.set(s.parent, sourcePath(s, sources));
+    return names;
+  }, [candidates, sources]);
+  const term = query.trim().toLowerCase();
+  const matches = candidates.filter(
+    (s) =>
+      (!filter || !paths.has(filter) || s.parent === filter) &&
+      (!term || s.text.toLowerCase().includes(term) || s.name?.toLowerCase().includes(term)),
+  );
+  const current = Math.max(0, Math.min(page, Math.ceil(matches.length / pageSize) - 1));
+  const visible = matches.slice(current * pageSize, current * pageSize + pageSize);
   return (
     <details open={open} onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>
         <Plus size={16} />
-        {existing ? 'Include more notes' : 'Choose notes'}
+        {diagram || paths.size > 0
+          ? existing
+            ? 'Include more steps'
+            : 'Choose steps'
+          : existing
+            ? 'Include more notes'
+            : 'Choose notes'}
         {selected.length ? ' (' + selected.length + ')' : ''}
       </summary>
+      {open && paths.size > 0 && (
+        <label className="pr-source-filter">
+          Filter by frame
+          <select
+            aria-label="Filter by frame"
+            value={paths.has(filter) ? filter : ''}
+            onChange={(event) => {
+              show(event.target.value);
+              go(0);
+            }}
+          >
+            <option value="">All steps</option>
+            {[...paths].map(([id, path]) => (
+              <option key={id} value={id}>
+                {path}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {open && candidates.length > pageSize && (
+        <>
+          <label className="pr-source-filter">
+            Find steps
+            <input
+              type="search"
+              aria-label="Find steps"
+              value={query}
+              placeholder="Title or layer name"
+              onChange={(event) => {
+                search(event.target.value);
+                go(0);
+              }}
+            />
+          </label>
+          <div className="pr-step-page">
+            <small role="status">
+              {matches.length
+                ? current * pageSize +
+                  1 +
+                  '–' +
+                  (current * pageSize + visible.length) +
+                  ' of ' +
+                  matches.length
+                : 'No matching steps'}
+            </small>
+            <button type="button" disabled={!current} onClick={() => go(current - 1)}>
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={(current + 1) * pageSize >= matches.length}
+              onClick={() => go(current + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </>
+      )}
       {open &&
-        candidates.map((s) => (
+        visible.map((s) => (
           <label key={s.id}>
             <input
               type="checkbox"
-              checked={selected.includes(s.id)}
-              disabled={!selected.includes(s.id) && selected.length + existing >= 12}
+              checked={checked.has(s.id)}
               onChange={(e) =>
                 select(e.target.checked ? [...selected, s.id] : selected.filter((id) => id !== s.id))
               }
             />
             <i style={{ background: s.fill }} />
-            <span>{s.text.trim() || 'Untitled note'}</span>
+            <span className="pr-source-step">
+              {s.text.trim() || s.name || (s.kind === 'note' ? 'Untitled note' : s.kind)}
+              {s.parent && <small title={paths.get(s.parent)}>{paths.get(s.parent)}</small>}
+            </span>
           </label>
         ))}
     </details>
@@ -226,38 +457,72 @@ export function NoteChooser({
 export function DesignDialog({
   board,
   noteIds: initialNotes,
+  connected = false,
   close,
   applied,
 }: {
   board: Board;
   noteIds: string[];
+  connected?: boolean;
   close: () => void;
   applied: (screens: string[]) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [revision, read] = useState(() => board.get());
   const [noteIds, select] = useState(initialNotes);
+  const selected = initialNotes[0];
+  const routes = useMemo(
+    () => (connected ? prototypeStarts(revision.shapes, selected) : undefined),
+    [connected, revision, selected],
+  );
+  // Keep the chosen start across a refresh only while it still leads here.
+  const entryIds = useMemo(() => new Set(routes?.entries), [routes]);
+  const [chosen, setStart] = useState(routes?.suggested);
+  const start = chosen && routes?.starts.includes(chosen) ? chosen : '';
+  const pickingStart = !!routes?.starts.length && (routes.starts.length > 1 || start !== selected);
   const [page] = useState(() => revision.shapes.find((s) => s.id === initialNotes[0])?.page ?? firstSheet.id);
-  const availableNotes = (data: DocumentData) =>
-    data.shapes.filter((s) => prototypeNote(s) && (s.page ?? firstSheet.id) === page);
+  const sources = useMemo(() => new Map(revision.shapes.map((s) => [s.id, s])), [revision]);
+  const availableNotes = (data: DocumentData) => {
+    const ids = data === revision ? sources : new Map(data.shapes.map((s) => [s.id, s]));
+    return data.shapes.filter((s) => prototypeSource(s, ids) && (s.page ?? firstSheet.id) === page);
+  };
   const candidates = useMemo(() => availableNotes(revision), [revision, page]);
   const options = useMemo(() => designFrames(revision), [revision]);
+  const defaultDesign = !options.length;
   const [design, choose] = useState(() =>
-    options.length ? screenDesign(revision.shapes, options[0].id) : undefined,
+    !connected && options.length ? screenDesign(revision.shapes, options[0].id) : undefined,
   );
   const [error, warn] = useState('');
   const stale = revision !== board.get();
   const preview = useMemo(() => {
-    if (!design) return {};
+    if (connected) {
+      if (revision !== board.get()) return {};
+      try {
+        if (!start)
+          return routes?.starts.length
+            ? {}
+            : { message: 'Connect this step to another visible, unlocked step on this page.' };
+        const plan = planFlowPrototype(board, start, design);
+        return { items: plan.preview, plan };
+      } catch (e) {
+        return { message: e instanceof Error ? e.message : 'Could not trace this flow.' };
+      }
+    }
+    if (!design && !defaultDesign) return {};
     const ids = new Set(noteIds);
     const notes = candidates.filter((s) => ids.has(s.id));
-    if (notes.length !== noteIds.length || !canPrototype(notes)) return {};
+    if (notes.length !== noteIds.length || !canPrototype(notes, sources)) return {};
     try {
       return { items: prototypeFromNotes(notes, revision.shapes, design) };
     } catch (e) {
       return { message: e instanceof Error ? e.message : 'Could not prepare this design.' };
     }
-  }, [revision, noteIds, design, candidates]);
+  }, [revision, noteIds, design, candidates, connected, board, start, routes]);
+  const count = connected ? (preview.plan?.sources.length ?? 0) : noteIds.length;
+  const diagram =
+    connected || noteIds.some((id) => sources.get(id)?.kind !== 'note' || sources.get(id)?.parent);
+  const title = connected ? 'Prototype from flow' : 'Use frame design';
+  const unit = diagram ? 'steps' : 'notes';
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showModal();
@@ -266,8 +531,11 @@ export function DesignDialog({
   const create = () => {
     if (!preview.items || board.get() !== revision) return;
     try {
-      board.edit(preview.items);
-      applied(preview.items.filter((s) => s.kind === 'frame' && !s.parent).map((s) => s.id));
+      if (preview.plan) applied(preview.plan.apply());
+      else {
+        board.edit(preview.items);
+        applied(preview.items.filter((s) => s.kind === 'frame' && !s.parent).map((s) => s.id));
+      }
     } catch {
       warn('Could not create these screens. Check board limits and available space.');
     }
@@ -276,7 +544,9 @@ export function DesignDialog({
     <dialog
       ref={ref}
       className="pr-story-review pr-design-dialog"
-      aria-label="Use frame design"
+      data-connected={connected || defaultDesign || undefined}
+      data-long-flow={count > 8 || undefined}
+      aria-label={title}
       onPaste={(e) => e.stopPropagation()}
       onCut={(e) => e.stopPropagation()}
       onCopy={(e) => e.stopPropagation()}
@@ -287,17 +557,53 @@ export function DesignDialog({
       }}
     >
       <header>
-        <span className="pr-story-icon">
-          <PanelsTopLeft size={19} />
-        </span>
+        <span className="pr-story-icon">{connected ? <Route size={20} /> : <PanelsTopLeft size={20} />}</span>
         <div>
-          <h2>Use frame design</h2>
+          <h2>{title}</h2>
           <p>
-            {noteIds.length < 2
-              ? 'Choose 2–12 notes on this page'
-              : noteIds.length + ' notes · ' + noteIds.length + ' new screens'}
+            {connected
+              ? stale
+                ? 'Preview paused'
+                : count
+                  ? count + ' connected steps · ' + count + ' new screens'
+                  : pickingStart && !start
+                    ? 'Choose a starting step'
+                    : 'Check the starting step'
+              : count < 2
+                ? 'Choose at least 2 ' + unit + ' on this page'
+                : count + ' ' + unit + ' · ' + count + ' new screens'}
           </p>
         </div>
+        {!stale && pickingStart && (
+          <label className="pr-source-filter pr-prototype-start">
+            Start at
+            <select
+              aria-label="Start at"
+              value={start}
+              onChange={(e) => {
+                setStart(e.target.value);
+                warn('');
+              }}
+            >
+              {!start && (
+                <option value="" disabled>
+                  Choose a step
+                </option>
+              )}
+              {routes.starts.map((id, index) => {
+                const s = sources.get(id)!;
+                const name = s.text.trim().replace(/\s+/gu, ' ') || s.name || s.kind;
+                const context = id === selected ? ' · Selected' : entryIds.has(id) ? ' · Entry' : '';
+                return (
+                  <option key={id} value={id}>
+                    {index + 1}. {name}
+                    {context}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        )}
         <button aria-label="Close design" onClick={close}>
           <X size={18} />
         </button>
@@ -307,15 +613,55 @@ export function DesignDialog({
           <p role="status">The board changed. Refresh to see the latest design.</p>
         ) : (
           <>
-            <NoteChooser
-              candidates={candidates}
-              selected={noteIds}
-              select={(next) => {
-                select(next);
-                warn('');
-              }}
-            />
+            {!start && pickingStart && (
+              <p className="pr-flow-hint" role="status">
+                Choose where to begin. The preview follows the arrows from that step.
+              </p>
+            )}
+            {connected ? (
+              preview.plan && (!pickingStart || preview.plan.containers.length || preview.plan.excluded) ? (
+                <p className="pr-flow-hint">
+                  {!pickingStart && 'Try a branch before creating screens.'}
+                  {preview.plan.containers.length > 0 && (
+                    <span className="pr-source-context">
+                      Source {preview.plan.containers.length === 1 ? 'frame' : 'frames'} ·{' '}
+                      {preview.plan.containers
+                        .map((id) => sources.get(id)?.name || sources.get(id)?.text || 'Untitled frame')
+                        .join(' · ')}
+                    </span>
+                  )}
+                  {preview.plan.excluded > 0 && (
+                    <span>
+                      {' '}
+                      {preview.plan.excluded} {preview.plan.excluded === 1 ? 'link skipped' : 'links skipped'}
+                      . Hidden, locked and grouped steps or frames are skipped.
+                    </span>
+                  )}
+                </p>
+              ) : null
+            ) : (
+              <NoteChooser
+                sources={sources}
+                diagram={diagram}
+                candidates={candidates}
+                selected={noteIds}
+                select={(next) => {
+                  select(next);
+                  warn('');
+                }}
+              />
+            )}
+            {!connected && defaultDesign && (
+              <p className="pr-flow-hint">
+                Using the default design. Choose at least two steps, or add a frame with a text layer and a
+                button to use your own design.
+              </p>
+            )}
             <DesignPicker
+              key={start}
+              interactive={connected || defaultDesign}
+              optional={connected}
+              diagram={diagram}
               data={revision}
               options={options}
               design={design}
@@ -340,7 +686,8 @@ export function DesignDialog({
               const remaining = new Set(availableNotes(next).map((s) => s.id));
               select(noteIds.filter((id) => remaining.has(id)));
               const available = designFrames(next);
-              const selected = available.find((s) => s.id === design?.frame) ?? available[0];
+              const selected =
+                available.find((s) => s.id === design?.frame) ?? (connected ? undefined : available[0]);
               const suggested = selected && screenDesign(next.shapes, selected.id);
               const valid = design && selected?.id === design.frame && fieldsAvailable(next.shapes, design);
               choose(valid ? design : suggested);

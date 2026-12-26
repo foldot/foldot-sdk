@@ -29,7 +29,10 @@ export function ConnectionHandles({
   shape,
   zoom,
   source = false,
+  editing = false,
   touch = false,
+  coversObject,
+  viewport,
   quick,
   underlay,
   highlight,
@@ -37,7 +40,10 @@ export function ConnectionHandles({
   shape: Shape;
   zoom: number;
   source?: boolean;
+  editing?: boolean;
   touch?: boolean;
+  coversObject?: (x: number, y: number) => boolean;
+  viewport?: { x: number; y: number; width: number; height: number };
   quick?: ConnectionSide;
   underlay?: 'light' | 'dark' | 'image';
   highlight?: ConnectionPort;
@@ -51,12 +57,66 @@ export function ConnectionHandles({
         const { x, y, normal: n } = connectionPort(shape, side);
         // Start just past the resize handles. Leave the rotation knob at top center.
         const space = touch ? 48 : 28;
-        const shift = source && side === 'top' ? -space : 0;
-        const dx = source ? n.x * space + c * shift : 0,
+        const shift = source && !editing && side === 'top' ? -space : 0;
+        let dx = source ? n.x * space + c * shift : 0,
           dy = source ? n.y * space + t * shift : 0;
+        // Keep a full touch target while moving it away from a nearby
+        // object's center. The port itself stays on its original edge.
+        let moved = false;
+        if (source && touch && coversObject?.(x + dx / zoom, y + dy / zoom)) {
+          for (const distance of [48, -48, 36, -36]) {
+            const u = dx - n.y * distance,
+              v = dy + n.x * distance;
+            if (!editing && side === 'top' && Math.abs(u * c + v * t) < 44) continue;
+            if (coversObject(x + u / zoom, y + v / zoom)) continue;
+            dx = u;
+            dy = v;
+            moved = true;
+            break;
+          }
+        }
+        if (source && (touch || editing) && viewport) {
+          const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+          const r = touch ? 22 : 12;
+          const u = clamp(dx, (viewport.x - x) * zoom + r, (viewport.x + viewport.width - x) * zoom - r);
+          const v = clamp(dy, (viewport.y - y) * zoom + r, (viewport.y + viewport.height - y) * zoom - r);
+          if (
+            (u !== dx || v !== dy) &&
+            u * n.x + v * n.y >= (editing ? r : 24) &&
+            !coversObject?.(x + u / zoom, y + v / zoom)
+          ) {
+            dx = u;
+            dy = v;
+            moved = true;
+          }
+        }
+        // The writing toolbar can continue in any direction. Do not leave
+        // a partial or covered target behind it on very short screens.
+        if (source && editing && viewport) {
+          const r = touch ? 22 : 12;
+          const px = (x - viewport.x) * zoom + dx;
+          const py = (y - viewport.y) * zoom + dy;
+          if (
+            px < r - 0.01 ||
+            py < r - 0.01 ||
+            px + r > viewport.width * zoom + 0.01 ||
+            py + r > viewport.height * zoom + 0.01
+          )
+            return null;
+        }
         const active = highlight === side;
         return (
           <g key={side} transform={`translate(${x + dx / zoom} ${y + dy / zoom}) scale(${1 / zoom})`}>
+            {moved && (
+              <path
+                d={`M${-dx} ${-dy}L0 0`}
+                fill="none"
+                stroke="var(--fd-ui-active)"
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                pointerEvents="none"
+              />
+            )}
             {active && <circle r="13" fill={selectedLinkColor} fillOpacity=".14" />}
             <circle
               r={4}

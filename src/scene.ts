@@ -11,6 +11,7 @@ import {
   edgePoint,
   diagramPaths,
   bendBounds,
+  captionBounds,
   type Ports,
   dashLength,
 } from './connector';
@@ -62,6 +63,7 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       sourceNote: linked.has(s.id) ? ids.get(s.sourceNote!) : undefined,
       storyRoot: linked.has(s.id) && s.storyRoot ? ids.get(s.storyRoot) : undefined,
       storySlot: s.parent && linked.has(s.parent) ? s.storySlot : undefined,
+      sourceWire: s.sourceWire && s.parent && linked.has(s.parent) ? ids.get(s.sourceWire) : undefined,
       branchOf: s.branchOf ? ids.get(s.branchOf) : undefined,
       anchor: s.anchor ? (ids.get(s.anchor) ?? s.anchor) : undefined,
       replyTo: s.replyTo ? (ids.get(s.replyTo) ?? s.replyTo) : undefined,
@@ -206,8 +208,20 @@ export function renderVector(
   scene = scene.filter((s) => s.kind !== 'wire');
   const ids = new Map(scene.map((s) => [s.id, s]));
   const routes = plannedRoutes ?? diagramPaths(connections, ids);
-  const b = viewport ?? canvasOverviewBounds([...scene, ...bendBounds(routes)]),
-    w = viewport ? b.width : Math.ceil(b.width + 64),
+  // Respect an explicit crop and keep existing margins when the entire
+  // caption already fits. Expand only exports that would cut off text.
+  let b = viewport ?? canvasOverviewBounds([...scene, ...bendBounds(routes)]);
+  if (!viewport) {
+    const clipped = captionBounds(routes, connections).filter(
+      (r) =>
+        r.x < b.x - 32 ||
+        r.y < b.y - 32 ||
+        r.x + r.width > b.x + b.width + 32 ||
+        r.y + r.height > b.y + b.height + 68,
+    );
+    if (clipped.length) b = canvasOverviewBounds([b, ...clipped]);
+  }
+  const w = viewport ? b.width : Math.ceil(b.width + 64),
     h = viewport ? b.height : Math.ceil(b.height + 100);
   const esc = (text: string) =>
     text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');

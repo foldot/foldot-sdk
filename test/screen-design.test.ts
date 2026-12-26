@@ -1,3 +1,4 @@
+import { reviewScreenStyles } from '../src/screen-styles';
 import { reviewDesignLayers } from '../src/design-changes';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +9,7 @@ import {
   linkedScreenDesign,
   editScreenLayout,
   editScreenAppearance,
+  appearanceOverrides,
 } from '../src/screen-design';
 import { projectScene } from '../src/projection';
 import { prototypeFlow, presentationDocument } from '../src/presentation';
@@ -823,5 +825,262 @@ test('design layer review never infers deletion from local artwork, protected ro
   assert.doesNotMatch(JSON.stringify(toGraph(playback.data)), /designChange|instanceOf|layoutLink/);
   const pasted = pasteFragment(copyFragment(board.get().shapes, [frames[0].id]));
   assert.ok(pasted.every((s) => !s.designChange));
+  board.destroy();
+});
+test('a frame design lays out both actions to one screen and keeps their paint after renaming one', () => {
+  const { board, notes, design, button } = sample();
+  board.edit(
+    ['Card', 'Cash'].map((text, i) => ({ ...wire(notes[0], notes[1]), text, id: 'pay' + i, z: 10 + i })),
+  );
+  const draft = prototypeFromNotes(notes, board.query(), design);
+  board.edit(draft);
+  const [first, second] = top(draft);
+  const actions = () =>
+    board
+      .query({ parent: first.id })
+      .filter((s) => s.kind === 'button')
+      .sort((a, b) => a.y - b.y);
+  assert.deepEqual(
+    actions().map((s) => [s.text, s.to, s.fill]),
+    [
+      ['Card', second.id, button.fill],
+      ['Cash', second.id, button.fill],
+    ],
+  );
+  const [a, b] = actions();
+  assert.ok(a.y + a.height <= b.y);
+  board.update('pay1', { text: 'Pay later' });
+  reviewPrototype(board, first.id).apply();
+  assert.deepEqual(
+    actions().map((s) => [s.id, s.text, s.y]),
+    [
+      [a.id, 'Card', a.y],
+      [b.id, 'Pay later', b.y],
+    ],
+  );
+  assert.deepEqual(reviewPrototype(board, first.id).changes, []);
+});
+
+test('reset one linked style then resume inheritance without losing content, layout or other local edits', () => {
+  const { board, frames, layer, title, button, find } = linkedSample(true);
+  const heading = layer(1, title),
+    cta = layer(1, button),
+    screen = frames[1].id;
+  board.update(heading.id, { size: 26, ink: '#8c3450', opacity: 0.85, text: 'Custom trip', x: 64 });
+  board.update(cta.id, { radius: 2 });
+  const before = board.graph();
+  assert.deepEqual(appearanceOverrides(find(heading.id)), ['size', 'ink', 'opacity']);
+  assert.equal(editScreenAppearance(board, screen, 'reset', { layer: heading.id, field: 'size' }), 1);
+  assert.equal(find(heading.id).size, title.size);
+  assert.equal(find(heading.id).ink, '#8c3450');
+  assert.equal(find(heading.id).text, 'Custom trip');
+  assert.equal(find(heading.id).opacity, 0.85);
+  assert.equal(find(heading.id).layoutLink?.x, 64);
+  assert.equal(find(cta.id).radius, 2);
+  assert.equal(find(cta.id).to, frames[2].id);
+  const after = board.graph();
+  assert.equal(editScreenAppearance(board, screen, 'reset', { layer: heading.id, field: 'size' }), 0);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.deepEqual(board.graph(), after);
+  const copy = new Board(after);
+  copy.update(title.id, { size: 30, ink: '#123456' });
+  const read = () => copy.get().shapes.find((s) => s.id === heading.id)!;
+  assert.equal(read().size, 30);
+  assert.equal(read().ink, '#8c3450');
+  assert.equal(editScreenAppearance(copy, screen, 'reset', { layer: heading.id }), 1);
+  assert.deepEqual(appearanceOverrides(read()), []);
+  assert.equal(read().ink, '#123456');
+  assert.equal(read().text, 'Custom trip');
+  assert.equal(copy.get().shapes.find((s) => s.id === cta.id)?.radius, 2);
+  copy.destroy();
+  board.destroy();
+});
+
+test('appearance reset protects note roles and rejects unrelated, hidden, locked or invalid targets', () => {
+  const { board, frames, title, band, count, layer, find } = linkedSample();
+  const screen = frames[0].id,
+    accent = layer(0, band),
+    index = layer(0, count),
+    heading = layer(0, title);
+  board.update(heading.id, { size: 41 });
+  board.update(accent.id, { radius: 8, locked: true });
+  const before = board.graph();
+  assert.deepEqual(appearanceOverrides(find(accent.id)), ['radius']);
+  assert.deepEqual(appearanceOverrides(find(index.id)), []);
+  assert.equal(editScreenAppearance(board, screen, 'reset', { layer: index.id, field: 'ink' }), 0);
+  assert.throws(() =>
+    editScreenAppearance(board, screen, 'reset', { layer: heading.id, field: 'text' as never }),
+  );
+  assert.throws(() => editScreenAppearance(board, screen, 'reset', { layer: layer(1, title).id }));
+  assert.throws(() => editScreenAppearance(board, screen, 'reset', { layer: accent.id, field: 'radius' }));
+  assert.throws(() => editScreenAppearance(board, screen, 'detach', { layer: heading.id }));
+  assert.throws(() => editScreenAppearance(board, screen, 'reset'));
+  assert.deepEqual(board.graph(), before);
+  assert.equal(editScreenAppearance(board, screen, 'reset', { layer: heading.id, field: 'size' }), 1);
+  board.update(accent.id, { locked: false });
+  assert.equal(editScreenAppearance(board, screen, 'reset', { layer: accent.id, field: 'fill' }), 0);
+  assert.equal(find(accent.id).fill, accent.fill);
+  board.update(screen, { hidden: true });
+  assert.throws(() => editScreenAppearance(board, screen, 'reset', { layer: accent.id }));
+  board.destroy();
+});
+
+test('concurrent field reset merges with a remote design edit and a different local style override', () => {
+  const { board, frames, title, layer, find } = linkedSample();
+  const local = layer(0, title).id;
+  board.update(local, { size: 29, bold: true });
+  const peer = new Board(board.snapshot());
+  editScreenAppearance(board, frames[0].id, 'reset', { layer: local, field: 'size' });
+  peer.update(title.id, { size: 24, ink: '#003355' });
+  peer.update(local, { opacity: 0.75 });
+  board.merge(peer.snapshot());
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  assert.equal(find(local).size, 24);
+  assert.equal(find(local).opacity, 0.75);
+  assert.equal(find(local).bold, true);
+  board.undo();
+  assert.equal(find(local).size, 29);
+  assert.equal(find(local).opacity, 0.75);
+  assert.equal(find(title.id).size, 24);
+  board.destroy();
+  peer.destroy();
+});
+
+test('screen style review compares across the design and commits only checked overrides in one undo', () => {
+  const { board, frames, frame, title, button, layer, find } = linkedSample(true);
+  const a = layer(0, title).id,
+    b = layer(1, title).id,
+    c = layer(2, button).id;
+  board.update(a, { size: 21, opacity: 0.8, text: 'Local text', x: 85 });
+  board.update(b, { size: 24, ink: '#613456' });
+  board.update(c, { radius: 8 });
+  const before = board.graph();
+  const plan = reviewScreenStyles(board, frames[1].id);
+  assert.deepEqual(plan.changes, reviewScreenStyles(board, frame.id).changes);
+  assert.equal(plan.changes.length, 5);
+  const chosen = plan.changes.filter((r) => r.field === 'size' || r.field === 'opacity').map((r) => r.id);
+  const preview = plan.preview(frames[0].id, chosen);
+  assert.equal(preview.before.find((s) => s.id === a)!.size, 21);
+  assert.equal(preview.after.find((s) => s.id === a)!.size, 32);
+  assert.equal(preview.after.find((s) => s.id === a)!.opacity, undefined);
+  assert.equal(
+    preview.after.some((s) => s.id === b),
+    false,
+  );
+  assert.deepEqual(board.graph(), before);
+  assert.equal(plan.apply([]), 0);
+  assert.equal(plan.apply([...chosen, ...chosen]), 2);
+  assert.equal(find(a).text, 'Local text');
+  assert.equal(find(a).x, 85);
+  assert.equal(find(a).size, 32);
+  assert.equal(find(a).opacity, undefined);
+  assert.equal(find(b).size, 32);
+  assert.equal(find(b).ink, '#613456');
+  assert.equal(find(c).radius, 8);
+  const after = board.graph();
+  assert.deepEqual(before.relations, after.relations);
+  assert.throws(() => plan.apply(chosen), /changed/);
+  assert.deepEqual(new Board(after).graph(), after);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.redo();
+  assert.deepEqual(board.graph(), after);
+  board.update(title.id, { size: 34 });
+  assert.equal(find(a).size, 34);
+  assert.equal(find(b).size, 34);
+  board.destroy();
+});
+
+test('style review rejects blocked and forged rows atomically, hides hidden copies and preserves generated colors', () => {
+  const { board, frames, frame, title, band, count, layer, find } = linkedSample();
+  const a = layer(0, title).id,
+    b = layer(1, title).id,
+    c = layer(2, title).id;
+  board.update(a, { size: 26 });
+  board.update(b, { size: 20 });
+  board.update(c, { size: 16 });
+  board.update(frames[1].id, { locked: true });
+  board.update(frames[2].id, { hidden: true });
+  const before = board.graph();
+  const plan = reviewScreenStyles(board, frame.id);
+  assert.equal(plan.screens.length, 2);
+  assert.equal(plan.changes.length, 2);
+  assert.deepEqual(
+    plan.changes.map((c) => c.field),
+    ['size', 'size'],
+  );
+  const blocked = plan.changes.find((r) => r.layer === b)!;
+  const open = plan.changes.find((r) => r.layer === a)!;
+  assert.equal(blocked.blocked, 'Locked');
+  for (const invalid of [
+    blocked.id,
+    c + ':size',
+    a + ':text',
+    layer(0, band).id + ':fill',
+    layer(0, count).id + ':ink',
+  ]) {
+    assert.throws(() => plan.apply([open.id, invalid]), /available/);
+  }
+  assert.throws(() => plan.preview(frame.id, []), /linked screen/);
+  assert.throws(() => reviewScreenStyles(board, frames[2].id));
+  assert.deepEqual(board.graph(), before);
+  assert.equal(plan.apply([open.id]), 1);
+  assert.equal(find(b).size, 20);
+  assert.equal(find(c).size, 16);
+  board.destroy();
+});
+
+test('style review resolves named paint in each screen and resets nested copies without changing other fields', () => {
+  const { board, frames, frame, title, sun, layer, find } = linkedSample();
+  board.saveColor('Text', '#152e35', [title.id], 'headline');
+  const mode = board.createColorMode('Gold', [frames[1].id]);
+  board.setModeColor(mode, 'headline', '#DE9821');
+  const a = layer(0, title).id,
+    b = layer(1, title).id;
+  board.update(a, { ink: '#555555' });
+  board.update(b, { ink: '#555555' });
+  const nested = board.get().shapes.find((s) => s.instanceOf === sun.id)!;
+  board.update(nested.id, { opacity: 0.4 });
+  const plan = reviewScreenStyles(board, frame.id);
+  assert.equal(plan.changes.length, 3);
+  assert.equal(plan.changes.find((c) => c.layer === b)!.design, '#DE9821');
+  const ids = plan.changes.map((c) => c.id);
+  assert.equal(plan.preview(frames[1].id, ids).after.find((s) => s.id === b)!.ink, '#DE9821');
+  assert.equal(plan.apply(ids), 3);
+  assert.equal(find(b).ink, '#DE9821');
+  assert.equal(find(a).ink, '#152e35');
+  assert.equal(find(nested.id).opacity, undefined);
+  assert.deepEqual(reviewScreenStyles(board, frame.id).changes, []);
+  board.destroy();
+});
+
+test('a peer edit invalidates the style plan and a refreshed reset merges with a separate local field', () => {
+  const { board, frames, title, layer, find } = linkedSample();
+  const a = layer(0, title).id,
+    b = layer(1, title).id;
+  board.update(a, { size: 25 });
+  board.update(b, { size: 21 });
+  const peer = new Board(board.snapshot());
+  const stale = reviewScreenStyles(board, frames[0].id);
+  peer.update(b, { locked: true });
+  peer.update(title.id, { size: 36 });
+  board.merge(peer.snapshot());
+  assert.throws(() => stale.apply(stale.changes.map((c) => c.id)), /changed/);
+  const current = reviewScreenStyles(board, frames[0].id);
+  peer.update(a, { opacity: 0.7 });
+  assert.equal(current.apply(current.changes.filter((c) => !c.blocked).map((c) => c.id)), 1);
+  board.merge(peer.snapshot());
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  assert.equal(find(a).size, 36);
+  assert.equal(find(a).opacity, 0.7);
+  assert.equal(find(b).size, 21);
+  board.undo();
+  assert.equal(find(a).size, 25);
+  assert.equal(find(a).opacity, 0.7);
+  peer.destroy();
   board.destroy();
 });

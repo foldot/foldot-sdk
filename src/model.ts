@@ -1,7 +1,7 @@
 import { resolveSwitch } from './variants';
 import { projectScene } from './projection';
 import { constrainedEdits } from './constraints';
-import { ancestors } from './contract';
+import { ancestors, maxBoardShapes } from './contract';
 import { LoroDoc, LoroMap } from 'loro-crdt/base64';
 import { createHistory } from './history';
 import {
@@ -49,6 +49,13 @@ function geometryOnly(before: Shape | undefined, next: Shape) {
 }
 function write(map: LoroMap, s: Shape, before?: Shape) {
   const { id, x, y, width, height, angle, text, ...rest } = s;
+  // Projection hides fields a peer changed while a card was changing kind.
+  // A later explicit switch starts from the preview, not those dormant values.
+  if (before && before.kind !== s.kind) {
+    for (const field of ['fitText', 'sides', 'innerRadius', 'displayVariable'] as const)
+      if (before[field] === undefined && s[field] === undefined && map.get(field) !== undefined)
+        map.delete(field);
+  }
   // Projected tombstones hide obsolete settings without modifying history.
   // A fresh link or standalone action must replace the old pair explicitly.
   if (before && !before.condition && !s.condition && s.to && map.get('condition') !== undefined)
@@ -67,7 +74,12 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
   )
     map.set('geometry', geometry(s));
   if (before?.text !== text || !before) map.ensureMergeableText('text').update(text);
-  if (before?.marks !== s.marks && JSON.stringify(before?.marks) !== JSON.stringify(s.marks)) {
+  // Equal offsets may describe newly inserted characters. Reapply explicitly
+  // supplied ranges after a text edit, leaving borrowed CRDT anchors alone.
+  if (
+    before?.marks !== s.marks &&
+    (before?.text !== text || JSON.stringify(before?.marks) !== JSON.stringify(s.marks))
+  ) {
     const value = map.ensureMergeableText('text');
     if (before?.marks && text.length)
       for (const key of formats) value.unmark({ start: 0, end: text.length }, key);
@@ -153,6 +165,28 @@ function write(map: LoroMap, s: Shape, before?: Shape) {
 }
 // Separate page entries keep simultaneous page additions from overwriting one another.
 function writePages(doc: LoroDoc, pages: Sheet[], before: Sheet[] = []) {
+  // Each guide has an independent register. Renaming or reordering the page
+  // cannot overwrite an unrelated guide move from another collaborator.
+  if (pages.some((p) => p.guides?.length) || before.some((p) => p.guides?.length)) {
+    const guides = doc.getMap('guides');
+    const previous = new Map(
+      before.flatMap((p) => (p.guides ?? []).map((g) => [p.id + ':' + g.id, g] as const)),
+    );
+    try {
+      for (const page of pages)
+        for (const { id, axis, position, locked } of page.guides ?? []) {
+          const key = page.id + ':' + id,
+            prior = previous.get(key);
+          previous.delete(key);
+          if (prior && prior.axis === axis && prior.position === position && prior.locked === locked)
+            continue;
+          guides.set(key, { axis, position, ...(locked !== undefined ? { locked } : {}) });
+        }
+      for (const key of previous.keys()) guides.delete(key);
+    } finally {
+      guides.free();
+    }
+  }
   const rows = doc.getMap('pages');
   const old = new Map(before.map((p, i) => [p.id, { name: p.name, position: i }]));
   const ids = new Set(pages.map((p) => p.id));
@@ -759,6 +793,14 @@ export class Board {
             (prior.storySlot === s.storySlot || !s.to || s.storySlot.value !== s.text)))
       )
         s = { ...s, storySlot: undefined };
+      if (
+        s.sourceWire &&
+        (gone.has(s.sourceWire) ||
+          (prior?.storySlot && !s.storySlot) ||
+          (s.parent && gone.has(s.parent)) ||
+          (s.to && gone.has(s.to)))
+      )
+        s = { ...s, sourceWire: undefined };
       if (s.branchOf && gone.has(s.branchOf)) s = { ...s, branchOf: undefined };
       if ((s.to && gone.has(s.to)) || (s.condition && gone.has(s.condition.otherwise)))
         s = { ...s, to: undefined, interaction: undefined, condition: undefined };
@@ -884,7 +926,7 @@ export class Board {
       colorModes ?? this.current.colorModes,
       variables ?? this.current.variables,
     );
-    if (next.size > 50000) throw Error('Board is full');
+    if (next.size > maxBoardShapes) throw Error('Board is full');
     if (!this.isReady()) throw Error('Waiting for initial sync');
     const rows = this.doc.getMap('shapes');
     if (variables) writeVariables(this.doc, variables, this.current.variables);

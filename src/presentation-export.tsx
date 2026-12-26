@@ -1,9 +1,25 @@
 import { useMemo, useState } from 'react';
-import { Play, ChevronDown } from 'lucide-react';
-import { firstSheet, type DocumentData, type Shape } from './contract';
+import { Play, ChevronDown, RefreshCw } from 'lucide-react';
+import type { Board } from './model';
+import { prototypeUpdates, type PrototypeUpdate } from './storyboard';
+import { ancestors, firstSheet, type DocumentData, type Shape } from './contract';
 import { presentationDocument, prototypeFlow, type Presentation } from './presentation';
 
+function summary(update: PrototypeUpdate) {
+  const { changes, kept, connected } = update;
+  if (update.unavailable) return 'Could not check linked screens';
+  return [
+    changes && (changes === 1 ? '1 change' : changes + ' changes'),
+    connected && (connected === 1 ? '1 new step' : connected + ' new steps'),
+    kept && kept + ' kept',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function PresentationExport({
+  board,
+  review,
   data,
   page,
   frames,
@@ -11,6 +27,8 @@ export function PresentationExport({
   preview,
   download,
 }: {
+  board: Board;
+  review: (frameId: string, trigger: HTMLButtonElement) => void;
   data: DocumentData;
   page: string;
   frames: Shape[];
@@ -22,9 +40,15 @@ export function PresentationExport({
   const names = new Map<string, number>();
   for (const f of starts) names.set(f.flowName!, (names.get(f.flowName!) ?? 0) + 1);
   const [previewed, remember] = useState<DocumentData>();
-  const [start, choose] = useState(() =>
-    selected ? (starts.find((f) => f.id === selected)?.id ?? '') : (starts[0]?.id ?? ''),
-  );
+  const [start, choose] = useState(() => {
+    if (!selected) return starts[0]?.id ?? '';
+    const current = frames.find((f) => f.id === selected);
+    // A selected generated screen still belongs to the prototype. Prefer
+    // its entry rather than including the source diagram via page scope.
+    return (
+      starts.find((f) => f.id === selected)?.id ?? starts.find((f) => f.id === current?.storyRoot)?.id ?? ''
+    );
+  });
   const flow = useMemo(
     () =>
       start
@@ -36,7 +60,32 @@ export function PresentationExport({
     [data, page, start],
   );
   const included = start ? (flow?.frames ?? []) : frames;
+  const sourceFrames = useMemo(() => {
+    const ids = new Map(data.shapes.map((s) => [s.id, s]));
+    const owners = new Set<string>();
+    for (const frame of frames) {
+      if (!frame.sourceNote) continue;
+      const source = ids.get(frame.sourceNote);
+      if (!source?.parent) continue;
+      const top = ancestors(source, ids).at(-1);
+      if (top) owners.add(top.id);
+    }
+    return owners;
+  }, [frames, data]);
+  const exposed = included.filter((f) => sourceFrames.has(f.id));
   const disabled = !included.length;
+  const updates = useMemo(() => {
+    if (!included.some((f) => f.sourceNote)) return [];
+    const ids = new Map(frames.map((s) => [s.id, s]));
+    return prototypeUpdates(
+      board,
+      included.map((f) => f.id),
+    ).map((update) => {
+      const frame = ids.get(update.frameId)!;
+      const root = ids.get(frame.storyRoot ?? frame.id);
+      return { ...update, name: root?.flowName || root?.text || frame.text || 'Prototype' };
+    });
+  }, [board, data, frames, included]);
   function build() {
     return presentationDocument(data, page, start || selected, start ? 'flow' : 'page');
   }
@@ -100,6 +149,32 @@ export function PresentationExport({
             ))}
           </ol>
         </details>
+      )}
+      {exposed.length > 0 && (
+        <small role="status" className="pr-source-warning">
+          Includes {exposed.length === 1 ? 'source frame' : 'source frames'} ·{' '}
+          {exposed.map((f) => f.text || 'Untitled frame').join(' · ')}.
+          {!start && starts.length > 0 ? ' Choose a flow to share only its linked screens.' : ''}
+        </small>
+      )}
+      {updates.length > 0 && (
+        <section className="pr-source-updates" aria-label="Linked prototypes">
+          <strong>Linked prototypes</strong>
+          {updates.map((update) => (
+            <button
+              type="button"
+              key={update.frameId}
+              onClick={(e) => review(update.frameId, e.currentTarget)}
+            >
+              <RefreshCw aria-hidden="true" />
+              <span>
+                Review {update.name}
+                <small>{summary(update)}</small>
+              </span>
+            </button>
+          ))}
+          <small role="status">Exports use the current screens.</small>
+        </section>
       )}
       <div>
         <button aria-label="Presentation HTML" disabled={disabled} onClick={() => download(build())}>

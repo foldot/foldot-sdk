@@ -9,6 +9,7 @@ type Source = {
   };
 };
 
+export const maxBoardShapes = 50000;
 export const kinds = [
   'frame',
   'rect',
@@ -48,6 +49,8 @@ export const diagramKinds = [
 export type DiagramKind = (typeof diagramKinds)[number];
 export const isDiagramKind = (kind: Kind): kind is DiagramKind =>
   (diagramKinds as readonly Kind[]).includes(kind);
+export const canDisplayVariable = (kind: Kind) =>
+  ['text', 'button', 'note', 'rect', 'ellipse'].includes(kind);
 export const formats = ['bold', 'italic', 'underline', 'strike'] as const;
 export type Format = (typeof formats)[number];
 export type Mark = { start: number; end: number; format: Format };
@@ -209,7 +212,12 @@ function validStorySlot(slot: StorySlot, kind: Kind) {
     case 'action':
       return kind === 'button' && slot.value.length <= 50;
     case 'index':
-      return kind === 'text' && /^[0-9]{2}$/.test(slot.value) && color(slot.ink);
+      return (
+        kind === 'text' &&
+        /^(?:[0-9]{2}|[1-9][0-9]{2,4})$/.test(slot.value) &&
+        Number(slot.value) <= maxBoardShapes &&
+        color(slot.ink)
+      );
     case 'accent':
       return kind === 'rect' && color(slot.value);
     default:
@@ -227,8 +235,10 @@ export type Shape = {
   assignment?: Assignment;
   condition?: Condition;
   displayVariable?: string;
-  /** Author-only links from generated screens to notes and their first screen. */
+  /** Author-only links to a source note or diagram shape and the first screen. */
   sourceNote?: string;
+  /** Diagram connector behind a generated prototype action. Never exported for playback. */
+  sourceWire?: string;
   storyRoot?: string;
   /** Last generated field, used to preserve subsequent edits. */
   storySlot?: StorySlot;
@@ -300,6 +310,8 @@ export type Shape = {
   crossAlign?: 'start' | 'center' | 'end' | 'stretch';
   distribute?: 'start' | 'center' | 'end' | 'between';
   layout?: 'free' | 'vertical' | 'horizontal' | 'grid';
+  /** Editor-only reference geometry, independent of auto layout. */
+  layoutGrids?: LayoutGrid[];
   component?: string;
   props?: Record<string, string>;
   style?: string;
@@ -363,7 +375,32 @@ export function canBeVariant(s: Shape) {
     ].includes(s.kind)
   );
 }
-export type Sheet = { id: string; name: string };
+/** Page-local editor guides. An x coordinate describes a vertical line. */
+export type RulerGuide = { id: string; axis: 'x' | 'y'; position: number; locked?: boolean };
+type GridPaint = { color?: string; opacity?: number; hidden?: boolean };
+export type LayoutGrid = GridPaint &
+  (
+    | { kind: 'square'; size: number }
+    | {
+        kind: 'columns' | 'rows';
+        count: number;
+        gutter: number;
+        margin: number;
+        alignment: 'stretch';
+        size?: never;
+      }
+    | {
+        kind: 'columns' | 'rows';
+        count: number;
+        gutter: number;
+        margin: number;
+        alignment: 'start' | 'center' | 'end';
+        size: number;
+      }
+  );
+export const maxFrameGrids = 8;
+export type Sheet = { id: string; name: string; guides?: RulerGuide[] };
+export const maxPageGuides = 512;
 export const typographyFields = ['size', 'font', 'bold', 'lineHeight', 'letterSpacing'] as const;
 export type TextStyle = {
   id: string;
@@ -457,7 +494,7 @@ const key = (k: unknown) =>
 const color = (s: unknown) => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
 const number = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e8;
 const fields = new Set(
-  'id name sourceNote storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle fitText page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
+  'id name sourceNote sourceWire storyRoot storySlot library variantSet variantValues horizontal vertical flowName assignment condition displayVariable viewportWidth viewportHeight fixedOnScroll sizingX sizingY insets rowGap layoutGrids kind x y width height angle z fill gradient ink text marks size lineHeight letterSpacing parent to interaction from fromPort toPort routing bend autoRoute waypoints labelPercent replyTo anchor pin branchOf collapsed resolved crop source points contours closed noStroke interior table layout crossAlign distribute component props style colorMode textStyle fitText page group locked align bold weight sides innerRadius stroke dash arrowheads startTip endTip reverse flip outline font gap padding opacity radius hidden instanceOf overrides layoutLink designChange'.split(
     ' ',
   ),
 );
@@ -585,6 +622,42 @@ export function variableBindings(s: Shape, lookup: (id: string) => string | unde
   };
 }
 
+export function validLayoutGrid(grid: LayoutGrid) {
+  if (
+    !grid ||
+    typeof grid !== 'object' ||
+    Array.isArray(grid) ||
+    (grid.color !== undefined && !color(grid.color)) ||
+    (grid.opacity !== undefined && (!number(grid.opacity) || grid.opacity < 0 || grid.opacity > 1)) ||
+    (grid.hidden !== undefined && typeof grid.hidden !== 'boolean')
+  )
+    return false;
+  const painted = ['kind', 'color', 'opacity', 'hidden'];
+  const sized = grid.size !== undefined && number(grid.size) && grid.size >= 1 && grid.size <= 1000000;
+  if (grid.kind === 'square')
+    return sized && Object.keys(grid).every((k) => k === 'size' || painted.includes(k));
+  return (
+    (grid.kind === 'columns' || grid.kind === 'rows') &&
+    Number.isInteger(grid.count) &&
+    grid.count >= 1 &&
+    grid.count <= 100 &&
+    [grid.margin, grid.gutter].every((n) => number(n) && n >= 0 && n <= 1000000) &&
+    (grid.alignment === 'stretch'
+      ? grid.size === undefined
+      : ['start', 'center', 'end'].includes(grid.alignment) && sized) &&
+    Object.keys(grid).every((k) => [...painted, 'count', 'size', 'alignment', 'margin', 'gutter'].includes(k))
+  );
+}
+function validRulerGuide(g: RulerGuide) {
+  return (
+    !!g &&
+    key(g.id) &&
+    (g.axis === 'x' || g.axis === 'y') &&
+    number(g.position) &&
+    (g.locked === undefined || typeof g.locked === 'boolean') &&
+    Object.keys(g).every((k) => ['id', 'axis', 'position', 'locked'].includes(k))
+  );
+}
 export function validate(data: DocumentData) {
   if (
     data?.variables !== undefined &&
@@ -623,7 +696,7 @@ export function validate(data: DocumentData) {
     data.version !== 1 ||
     typeof data.title !== 'string' ||
     !Array.isArray(data.shapes) ||
-    data.shapes.length > 50000
+    data.shapes.length > maxBoardShapes
   )
     throw Error('Unsupported board');
   if (
@@ -718,6 +791,16 @@ export function validate(data: DocumentData) {
       new Set(data.pages.map((p) => p.id)).size !== data.pages.length
     )
       throw Error('Invalid pages');
+    for (const page of data.pages) {
+      if (page.guides === undefined) continue;
+      if (
+        !Array.isArray(page.guides) ||
+        page.guides.length > maxPageGuides ||
+        page.guides.some((g) => !validRulerGuide(g)) ||
+        new Set(page.guides.map((g) => g.id)).size !== page.guides.length
+      )
+        throw Error('Invalid page guides');
+    }
   }
   const seen = new Set<string>();
   for (const s of data.shapes) {
@@ -725,6 +808,7 @@ export function validate(data: DocumentData) {
       !s ||
       Object.keys(s).some((k) => !fields.has(k)) ||
       !key(s.id) ||
+      (s.sourceWire !== undefined && (s.kind !== 'button' || !key(s.sourceWire))) ||
       (s.sourceNote !== undefined && (s.kind !== 'frame' || !key(s.sourceNote))) ||
       (s.storyRoot !== undefined && (s.kind !== 'frame' || !key(s.storyRoot))) ||
       (s.storySlot !== undefined && !validStorySlot(s.storySlot, s.kind)) ||
@@ -742,8 +826,7 @@ export function validate(data: DocumentData) {
         (s.kind === 'wire' || s.kind === 'comment' || !validAssignment(s.assignment))) ||
       (s.condition !== undefined &&
         (s.kind === 'wire' || s.kind === 'comment' || !validCondition(s.condition))) ||
-      (s.displayVariable !== undefined &&
-        (!key(s.displayVariable) || !['text', 'button', 'note', 'rect', 'ellipse'].includes(s.kind))) ||
+      (s.displayVariable !== undefined && (!key(s.displayVariable) || !canDisplayVariable(s.kind))) ||
       (s.interaction !== undefined &&
         (s.kind === 'wire' || s.kind === 'comment' || !validInteraction(s.interaction))) ||
       (s.hidden !== undefined && typeof s.hidden !== 'boolean') ||
@@ -844,6 +927,12 @@ export function validate(data: DocumentData) {
       (s.distribute !== undefined &&
         (s.kind !== 'frame' || !['start', 'center', 'end', 'between'].includes(s.distribute))) ||
       (s.layout !== undefined && !['free', 'horizontal', 'vertical', 'grid'].includes(s.layout)) ||
+      (s.layoutGrids !== undefined &&
+        (s.kind !== 'frame' ||
+          !Array.isArray(s.layoutGrids) ||
+          !s.layoutGrids.length ||
+          s.layoutGrids.length > maxFrameGrids ||
+          !Array.from(s.layoutGrids).every(validLayoutGrid))) ||
       (s.props !== undefined && !strings(s.props)) ||
       (s.kind === 'wire'
         ? !key(s.from) || !key(s.to) || s.from === s.to || !!s.parent || !!s.instanceOf
@@ -924,18 +1013,44 @@ export function validate(data: DocumentData) {
   return data;
 }
 type RootMap = ReturnType<Source['getMap']>;
-function readPages(map: RootMap) {
+function readPages(map: RootMap, lines: RootMap) {
   const pages = Object.entries(map.toJSON()).map(([id, row]) => ({
     id,
     ...(row as { name: string; position: number }),
   }));
-  return pages.length
-    ? {
-        pages: pages
-          .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
-          .map(({ id, name }) => ({ id, name })),
+  const ordered: Sheet[] = pages
+    .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
+    .map(({ id, name }) => ({ id, name }));
+  const entries = Object.entries(lines.toJSON());
+  if (entries.length) {
+    // Older boards have an implicit first page. A concurrent deletion wins
+    // over a guide move, without recreating an otherwise empty page.
+    if (!ordered.length) ordered.push({ ...firstSheet });
+    const byPage = new Map(ordered.map((p) => [p.id, p]));
+    for (const [keyName, row] of entries) {
+      const [page, id, ...tail] = keyName.split(':');
+      if (
+        !key(page) ||
+        !key(id) ||
+        tail.length ||
+        !row ||
+        typeof row !== 'object' ||
+        Array.isArray(row) ||
+        'id' in row
+      )
+        throw Error('Invalid page guide');
+      const guide = { ...row, id } as RulerGuide;
+      if (!validRulerGuide(guide)) throw Error('Invalid page guide');
+      const owner = byPage.get(page);
+      if (!owner) {
+        if (map.getLastEditor?.(page) !== undefined) continue;
+        throw Error('Unknown guide page');
       }
-    : {};
+      (owner.guides ??= []).push(guide);
+    }
+    for (const sheet of ordered) sheet.guides?.sort((a, b) => (a.id < b.id ? -1 : 1));
+  }
+  return ordered.length ? { pages: ordered } : {};
 }
 type RichRow = {
   free?(): void;
@@ -972,10 +1087,12 @@ export function projectShape(
     if (Object.keys(variantPicks).length) choices?.set(id, variantPicks as Choices);
   }
   const result = { ...fields, ...(geometry as object), id } as Shape;
-  // A concurrent edit can set valid star parameters on a row whose kind
+  // A concurrent edit can set shape-specific fields on a row whose kind
   // has just changed. Keep the CRDT values for undo, but never export them
   // on incompatible kinds. File/graph parsing still validates every field.
-  if (isDiagramKind(result.kind)) {
+  if (isDiagramKind(result.kind) || result.kind === 'note') {
+    if (result.kind === 'note' && typeof result.fitText === 'boolean') delete result.fitText;
+    if (!canDisplayVariable(result.kind) && key(result.displayVariable)) delete result.displayVariable;
     if (
       result.kind !== 'star' &&
       typeof result.innerRadius === 'number' &&
@@ -1047,6 +1164,7 @@ export function project(doc: Source): DocumentData {
       open('shapes'),
       open('styles'),
       open('pages'),
+      open('guides'),
       open('textStyles'),
       open('variantSets'),
       open('colorModes'),
@@ -1062,6 +1180,7 @@ function projectMaps(
   rows: RootMap,
   styleRows: RootMap,
   pageRows: RootMap,
+  guideRows: RootMap,
   typeRows: RootMap,
   setRows: RootMap,
   modeRows: RootMap,
@@ -1103,7 +1222,7 @@ function projectMaps(
     ...(colorModes.length ? { colorModes } : {}),
     ...(variables.length ? { variables } : {}),
     ...(styles.length ? { styles } : {}),
-    ...readPages(pageRows),
+    ...readPages(pageRows, guideRows),
     ...(meta.get('grid') ? { grid: meta.get('grid') as DocumentData['grid'] } : {}),
     ...(meta.get('paper') ? { paper: meta.get('paper') as string } : {}),
     title: (meta.get('title') ?? 'Untitled') as string,
@@ -1190,6 +1309,10 @@ function projectMaps(
         }
       }
     }
+    if (s.sourceWire && (deleted(s.parent) || deleted(s.to))) {
+      delete s.sourceWire;
+      repaired = true;
+    }
     if (deleted(s.sourceNote)) {
       delete s.sourceNote;
       repaired = true;
@@ -1228,6 +1351,18 @@ function projectMaps(
     }
     return true;
   });
+  // A concurrent delete can remove a wire directly or by dropping one
+  // of its endpoints. Only repair known deletions, never an unknown ID.
+  const retained = new Set(data.shapes.map((s) => s.id));
+  for (const s of data.shapes) {
+    if (
+      s.sourceWire &&
+      (deleted(s.sourceWire) || (ids.get(s.sourceWire) === 'wire' && !retained.has(s.sourceWire)))
+    ) {
+      delete s.sourceWire;
+      repaired = true;
+    }
+  }
   if (repaired) {
     validate(data);
     projectedConflicts.add(data);
@@ -1372,6 +1507,7 @@ export type Relation = {
     | 'parent'
     | 'branchOf'
     | 'sourceNote'
+    | 'sourceWire'
     | 'storyRoot'
     | 'replyTo'
     | 'anchor'
@@ -1400,6 +1536,7 @@ export type Graph = { contract: typeof contract; entities: Entity[]; relations: 
 const refs = [
   'page',
   'sourceNote',
+  'sourceWire',
   'storyRoot',
   'parent',
   'branchOf',
@@ -1512,6 +1649,7 @@ export function checkRelations(
       !s.replyTo &&
       !s.anchor &&
       !s.sourceNote &&
+      !s.sourceWire &&
       !s.storyRoot
     )
       continue;
@@ -1524,6 +1662,7 @@ export function checkRelations(
       'to',
       'instanceOf',
       'sourceNote',
+      'sourceWire',
       'storyRoot',
     ] as const) {
       const value = s[field];
@@ -1532,11 +1671,17 @@ export function checkRelations(
       if (
         !dest ||
         dest.id === s.id ||
-        dest.kind === 'wire' ||
+        (field === 'sourceWire'
+          ? s.kind !== 'button' ||
+            !s.parent ||
+            !s.to ||
+            s.storySlot?.role !== 'action' ||
+            dest.kind !== 'wire'
+          : dest.kind === 'wire') ||
         (field === 'replyTo' && (dest.kind !== 'comment' || !!dest.replyTo)) ||
         (field !== 'replyTo' && dest.kind === 'comment') ||
         (field === 'parent' && dest.kind !== 'frame') ||
-        (field === 'sourceNote' && dest.kind !== 'note') ||
+        (field === 'sourceNote' && dest.kind !== 'note' && !isDiagramKind(dest.kind)) ||
         (field === 'storyRoot' && dest.kind !== 'frame') ||
         (field === 'instanceOf' && (dest.instanceOf || dest.kind !== s.kind)) ||
         (field !== 'instanceOf' && (dest.page ?? 'first') !== page)
@@ -1556,7 +1701,13 @@ export function toGraph(data: DocumentData): Graph {
     known.add(id);
     entities.push({ id, type, properties });
   }
-  (pages ?? [firstSheet]).forEach(({ id, name }, position) => add('page:' + id, 'page', { name, position }));
+  (pages ?? [firstSheet]).forEach(({ id, name, guides }, position) =>
+    add('page:' + id, 'page', {
+      name,
+      position,
+      ...(guides?.length ? { guides: structuredClone(guides) } : {}),
+    }),
+  );
   for (const { id, name, fill } of styles ?? []) add('style:' + id, 'style', { name, fill });
   for (const { id, ...properties } of textStyles ?? []) add('textStyle:' + id, 'textStyle', properties);
   for (const { id, ...properties } of variantSets ?? []) add('variantSet:' + id, 'variantSet', properties);
@@ -1643,7 +1794,11 @@ export function fromGraph(graph: Graph): DocumentData {
     if (prefix === 'page' && type === 'page') {
       const i = Number(p.position);
       if (!Number.isSafeInteger(i) || i < 0 || i >= 1000 || pages[i]) throw Error('Invalid page order');
-      pages[i] = { id: k, name: p.name as string };
+      pages[i] = {
+        id: k,
+        name: p.name as string,
+        ...(p.guides !== undefined ? { guides: p.guides as RulerGuide[] } : {}),
+      };
     } else if (prefix === 'style' && type === 'style' && Object.keys(p).length) {
       styles.push({ ...p, id: k } as ColorStyle);
     } else if (prefix === 'textStyle' && type === 'textStyle' && !('id' in p)) {
@@ -1843,6 +1998,8 @@ export function reviewDocument(data: DocumentData): DocumentData {
       storySlot: undefined,
       storyRoot: undefined,
       sourceNote: undefined,
+      sourceWire: undefined,
+      layoutGrids: undefined,
       component: undefined,
     }));
 
@@ -1852,7 +2009,15 @@ export function reviewDocument(data: DocumentData): DocumentData {
     ...v,
     name: 'Value ' + (i + 1),
   }));
-  return { version, title, grid, paper, pages, shapes, ...(variables && { variables }) };
+  return {
+    version,
+    title,
+    grid,
+    paper,
+    pages: pages?.map(({ id, name }) => ({ id, name })),
+    shapes,
+    ...(variables && { variables }),
+  };
 }
 
 // The editor and the storage projection use the same frame measurements.

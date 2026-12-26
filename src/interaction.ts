@@ -1,3 +1,6 @@
+import { gridStops } from './layout-grids';
+import { snapGuide } from './guides';
+import type { RulerGuide } from './contract';
 import type { Gap } from './measure';
 import { type Shape, uid } from './model';
 import { rotatedBounds, canvasOverviewBounds } from './viewport';
@@ -9,6 +12,12 @@ const rotate = ({ x, y }: Point, a: number) => ({
   x: x * Math.cos(a) - y * Math.sin(a),
   y: x * Math.sin(a) + y * Math.cos(a),
 });
+// Local growth directions are -1, 0 or 1 on each axis. The center of
+// rotation moves by half the growth in the rotated coordinate system.
+export function resizeShift(angle: number, dw: number, dh: number, i: number, j: number) {
+  const offset = rotate({ x: (i * dw) / 2, y: (j * dh) / 2 }, angle);
+  return { x: offset.x - dw / 2, y: offset.y - dh / 2 };
+}
 /** Keep the opposite corner fixed, even when the object has been rotated. */
 export function resizeFrom(s: Shape, grip: Grip, d: Point, uniform = false) {
   const v = rotate(d, -s.angle);
@@ -24,11 +33,11 @@ export function resizeFrom(s: Shape, grip: Grip, d: Point, uniform = false) {
     width = s.width * ratio;
     height = s.height * ratio;
   }
-  const offset = rotate({ x: (i * (width - s.width)) / 2, y: (j * (height - s.height)) / 2 }, s.angle);
+  const shift = resizeShift(s.angle, width - s.width, height - s.height, i, j);
   return {
     ...s,
-    x: s.x + (s.width - width) / 2 + offset.x,
-    y: s.y + (s.height - height) / 2 + offset.y,
+    x: s.x + shift.x,
+    y: s.y + shift.y,
     width,
     height,
     points: s.points?.map((p) => p.map((n, i) => (i % 2 ? (n * height) / s.height : (n * width) / s.width))),
@@ -42,6 +51,8 @@ export function alignMove(
   z: number,
   grid: boolean,
   snap: boolean,
+  lines: readonly RulerGuide[] = [],
+  frame?: Shape,
 ) {
   const b = canvasOverviewBounds(items);
   const siblings = snap && items.every((s) => s.parent === items[0].parent);
@@ -50,6 +61,24 @@ export function alignMove(
   for (const axis of ['x', 'y'] as const) {
     const dim = axis === 'x' ? 'width' : 'height';
     const start = b[axis] + delta[axis];
+    const edges = [start, start + b[dim] / 2, start + b[dim]];
+    // Explicit page guides accept centers. Column boundaries are margins:
+    // a nearby midpoint must not pull the outer edge off its column.
+    const match = snapGuide(axis, edges, lines, z);
+    if (!match && frame?.layoutGrids) {
+      const outer = [start, start + b[dim]];
+      const track = snapGuide(axis, outer, gridStops(frame, axis, outer, z), z);
+      if (track) {
+        d[axis] = track.position - (b[axis] + track.index * b[dim]);
+        guides[axis] = track.position;
+        continue;
+      }
+    }
+    if (match) {
+      d[axis] = match.position - (b[axis] + (match.index * b[dim]) / 2);
+      guides[axis] = match.position;
+      continue;
+    }
     if (grid) {
       d[axis] = snapStep(start) - b[axis];
       continue;

@@ -1,3 +1,5 @@
+import { diagramKinds } from '../src/contract';
+import { nearestWirePoint, wireLabelPercent } from '../src/waypoints';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board, shape, wire, toGraph, reviewDocument } from '../src/model';
@@ -199,4 +201,117 @@ test('insert step shifts short links without moving endpoints and never inserts 
   const locked = load([nested, { ...start, parent: nested.id }, { ...end, parent: nested.id }, link]);
   assert.equal(planConnectorStep(locked, link.id).ok, false);
   assert.equal(locked.canUndo(), false);
+});
+
+test('locating a connector preserves fractions through a long route and keeps whole label positions', () => {
+  const { start, end, link } = example();
+  const far = { ...end, x: 10100 };
+  const edge = { ...link, routing: 'straight' as const };
+  const board = load([start, far, edge]);
+  const path = diagramPaths(
+    [edge],
+    new Map([
+      [start.id, start],
+      [far.id, far],
+    ]),
+  ).get(edge.id)!;
+  const hit = nearestWirePoint(edge, path, { x: 3257.4, y: 28 })!;
+  assert.ok(Math.abs(hit.percent - 31.574) < 1e-8);
+  assert.equal(hit.y, 32);
+  assert.equal(hit.vertical, false);
+  assert.equal(wireLabelPercent(edge, path, hit), 32);
+  const plan = planConnectorStep(board, edge.id, { percent: hit.percent, kind: 'triangle' });
+  assert.ok(plan.ok);
+  assert.ok(Math.abs(plan.card.x + plan.card.width / 2 - hit.x) < 1e-8);
+  assert.equal(nearestWirePoint(edge, path, { x: NaN, y: 0 }), undefined);
+  assert.equal(nearestWirePoint(edge, { x: 1, y: 1, tx: 1, ty: 1, bend: 0 }, { x: 1, y: 1 }), undefined);
+  assert.equal(board.canUndo(), false);
+});
+
+test('a later visit to the same point belongs to the second connector, including on a curved loop', () => {
+  for (const routing of ['curve', 'elbow', 'straight'] as const) {
+    const { start, end, link } = example();
+    const via: [number, number][] = [
+      [-180, 0],
+      [-180, 220],
+      [180, 220],
+      [180, 0],
+      [-180, 0],
+      [-180, -160],
+      [180, -160],
+    ];
+    const edge = { ...link, autoRoute: false, waypoints: via, routing };
+    const board = load([start, end, edge]);
+    const path = diagramPaths(
+      [edge],
+      new Map([
+        [start.id, start],
+        [end.id, end],
+      ]),
+    ).get(edge.id)!;
+    assert.deepEqual(path.points[0], path.points[4]);
+    const selected = nearestWirePoint(edge, path, path.points[2])!;
+    const plan = planConnectorStep(board, edge.id, { percent: selected.percent, kind: 'star' });
+    assert.ok(plan.ok);
+    const original = board.graph();
+    assert.ok(plan.apply('Fire').ok);
+    const scene = projectScene(board.query());
+    const paths = diagramPaths(board.query({ kind: 'wire' }), new Map(scene.map((s) => [s.id, s])));
+    const before = paths.get(edge.id)!.points,
+      after = paths.get(plan.outgoing.id)!.points;
+    assert.equal(before.length, 2, routing);
+    assert.equal(after.length, 4, routing);
+    for (const [i, p] of [...before, ...after].entries()) {
+      const prev = path.points[i < 2 ? i : i + 1];
+      assert.ok(Math.hypot(p.x - prev.x, p.y - prev.y) < 1e-7);
+    }
+    assert.equal(plan.incoming.text, edge.text);
+    assert.equal(plan.outgoing.text, '');
+    board.undo();
+    assert.deepEqual(board.graph(), original);
+    board.destroy();
+  }
+});
+
+test('all quick-create step kinds split a diagram in a single edit without changing the source', () => {
+  for (const kind of ['note', ...diagramKinds] as const) {
+    const { start, end, link } = example();
+    const b = load([start, end, link]);
+    const snapshot = b.graph();
+    const plan = planConnectorStep(b, link.id, { kind, text: '检验', percent: 66.75 });
+    assert.ok(plan.ok);
+    assert.equal(plan.card.kind, kind);
+    assert.ok(plan.previewSVG().includes('检验'));
+    assert.ok(plan.apply().ok);
+    assert.equal(b.query({ kind: 'wire' }).length, 2);
+    assert.equal(b.query().find((s) => s.id === plan.card.id)?.text, '检验');
+    const next = b.graph();
+    assert.deepEqual(new Board(next).graph(), next);
+    b.undo();
+    assert.deepEqual(b.graph(), snapshot);
+    b.redo();
+    assert.deepEqual(b.graph(), next);
+    b.destroy();
+  }
+});
+
+test('the picked section follows the actual detour rather than the line between endpoints', () => {
+  const { start, end, link } = example();
+  const obstacle = shape('rect', 310, -80, { id: 'wall', width: 180, height: 240 });
+  const board = load([start, end, obstacle, link]);
+  const ids = new Map(board.query().map((s) => [s.id, s]));
+  const path = diagramPaths([link], ids).get(link.id)!;
+  assert.ok(path.detour?.length);
+  const section = nearestWirePoint(link, path, { x: path.mx, y: path.my })!;
+  assert.ok(Math.abs(section.y - 32) > 100);
+  assert.ok(Math.abs(section.percent - 50) < 0.001);
+  assert.equal(wireLabelPercent(link, path, section), 50);
+  const plan = planConnectorStep(board, link.id, { percent: section.percent });
+  assert.ok(plan.ok);
+  assert.ok(plan.shifted);
+  assert.ok(plan.apply('绕行').ok);
+  assert.deepEqual(
+    board.query().find((s) => s.id === 'wall'),
+    ids.get('wall'),
+  );
 });

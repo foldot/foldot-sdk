@@ -41,6 +41,269 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 [组件示例](examples/extension.tsx)展示如何定义字段、校验、渲染、属性编辑和命令。[宿主示例](examples/workspace.tsx)展示画布与外部控件联动。仅注册可信代码。数据遵循 `foldot.board/1`，接入协作请使用配套的[服务端](https://github.com/foldot/foldot-server)。
 
+## 搜索并连接已有步骤
+
+本开发分支提供 `reviewQuickLinks(board, sourceId)`。用 `review.targets` 列出同页可用的便签和图形，按标题、图层名和画框路径筛选。调用 `review.plan(targetId, { label: '退回', fromPort: 'bottom', toPort: 'bottom', routing: 'curve' })`，成功后可用 `plan.edge` 预览。确认时调用 `plan.apply(rule)`，以成功结果中的连线 ID 为准。起点和终点可以分别选四边或传入精确位置，省略任意一端即自动选择。例如 `toPort: { u: 0.32, v: 1 }` 指向矩形底边从左数 32% 的位置。坐标从图形旋转前的左上角计算，两个值都必须是 0 到 1 之间的有限数字。用 `nearestConnectionPoint(shape, boardPoint)` 把画板上的指针位置换算为轮廓坐标。方案生成后，修改传入对象或预览里的坐标不会改变提交结果。路径支持贝塞尔曲线（默认）、直线和折线。宿主规则仅在提交时运行，并接收预览中的两个端点。协作者更新画板后需要重新获取目标。撤销只移除新连线。
+
+## 逐处查找与替换
+
+本开发分支提供 `reviewTextReplacements(board, 'proof', { ids, wholeWord: true, connectors: true })`。返回的 `count` 和 `editable` 按出现次数统计，`page(0, 60)` 提供匹配的 UTF-16 区间与本次预览的 ID。用 `apply('sample', checkedIds, rule)` 替换勾选的内容，返回修改对象数，整批一次撤销。空数组不修改内容，省略 ID 列表会替换所有可编辑匹配。
+
+`ids` 限定图层及其后代，开启 `connectors` 时也包括内部和明确选中的连接线。SDK 默认跳过连线，画板会开启。整词依据 Unicode 字母、数字、组合标记和下划线判定。替换文本沿用首个匹配字符的格式。画板已变更、无效选项、重复的并行连线标签或宿主规则拒绝都会取消整批写入。
+
+## 批量创建
+
+构建本开发分支后，运行 `node examples/bulk-create.mjs --zh --text` 查看四行示例。把 `--text` 换成 `--flow` 可输出带连线的画板，换成 `--screens` 可生成四屏原型。[查看完整示例](examples/bulk-create.mjs)。
+
+```ts
+import { planBulkCreate, type Board, type BulkCreateOptions } from '@foldot/react'
+
+function preview(board: Board, text: string) {
+  const options: BulkCreateOptions = {
+    layout: 'split-join',
+    decision: true,
+    labelBranches: true
+  }
+  const plan = planBulkCreate(board, text, options)
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    svg: plan.previewSVG(),
+    cards: plan.cards,
+    wires: plan.wires,
+    confirm: plan.apply
+  }
+}
+```
+
+每行创建一张卡片。启用 `labelBranches` 后，分支行「自取 | 选择门店」会把「自取」写入连线，把「选择门店」写入卡片。确认前可以检查预览。调用 `confirm()` 后，成功结果的 `ids` 保持输入顺序。若失败，展示原因。文档变化后应重新计算预览。提交时，可选的 `rule` 能检查本页和同批次的其他连线，拒绝任一连线会取消整批创建。
+
+`layout` 可选 `grid`、`row`、`column`、`chain`、`branch`、`merge`、`split-join`。用 `split` 指定按行、空行分段或按制表符和换行分隔单元格，分别对应 `lines`、`paragraphs`、`cells`。默认在第一页创建便签网格。用 `page` 和 `center` 指定页面与中心点。遇到已有对象时整批右移，通过 `moved` 返回。最多可创建 500 张卡片，整批一次撤销。编辑器在 250 张以内提供图像预览。
+
+### 从现有节点续画
+
+传入一个未锁定、未编组的便签或图形 ID。清单里只写新增步骤。下面的例子在订单流程末尾向下接上打包和发货两个步骤。
+
+```ts
+import { planBulkCreate, type Board } from '@foldot/react'
+
+function extend(board: Board, fromId: string) {
+  return planBulkCreate(board, 'Pack\nSend', { fromId, direction: 'down', kind: 'rect' })
+}
+```
+
+先检查 `extend(board, fromId)` 返回的 `plan.ok`。`plan.source` 是起点在画布上的投影副本。预览图展示起点和拟新增的部分，`cards` 和 `wires` 只包含新对象。用户确认后调用 `plan.apply()`，成功结果里的 `ids` 按输入顺序列出新增卡片的 ID。画板变化后需要重新预览，任一连线被规则拒绝都会取消整批写入。
+
+默认向右接成 `chain`，方向可选 `right`、`down`、`left`、`up`。`columns` 指定连续添加多少步后折返。`branch` 至少需要两项，`split-join` 再多写一行作为共同终点。新卡片沿用起点的显示尺寸和外观，可用 `kind` 和 `fill` 覆盖。新增卡片放在起点所在页的顶层，位置由方向决定，忽略 `center`。原有连线保留，`planFlowPrototype(board, fromId)` 会同时沿原有和新增路径生成原型。
+
+要沿用编辑器的续画行为，先调用 `incomingConnectorStyle(board.query(), fromId)`。所有可见入线样式一致时，它返回这套显示样式。没有入线或样式不一致时返回 `undefined`。规划函数未指定样式时使用默认值。先展开入线样式，再指定需要覆盖的字段。
+
+```ts
+import { incomingConnectorStyle, planBulkCreate, type Board, type FlowLineStyle } from '@foldot/react'
+
+function previewExtension(board: Board, fromId: string) {
+  const line: FlowLineStyle = {
+    ...incomingConnectorStyle(board.query(), fromId),
+    dash: 'dash-dot',
+    endTip: 'arrow'
+  }
+  return planBulkCreate(board, 'Pack\nSend', { fromId, direction: 'down', ...line })
+}
+```
+
+`planBulkCreate` 和 `planSequence` 都接受 `routing`、`dash`、`stroke`（六位十六进制颜色）、`weight`（1 至 40 像素）、`startTip` 和 `endTip`。预览、确认时的连线规则和保存的新连线使用同一套设置。原有连线的样式和几何信息保持不变。刷新预览时先重新读取入线样式，再应用手动改过的字段。
+
+## 把便签变成判断节点
+
+构建本开发分支，运行 `node examples/gallery-check.mjs --zh --decision > gallery.foldot`。去掉 `--decision` 可生成原来的四张便签。[查看示例](examples/gallery-check.mjs)。
+
+```ts
+import { changeShapes, type Board, type StepKind } from '@foldot/react'
+
+function convert(board: Board, ids: string[], kind: StepKind) {
+  const result = changeShapes(board, ids, kind)
+  if (!result.ok) throw Error(result.reason)
+  return result.changed
+}
+```
+
+对原始画板调用 `convert(board, ['check'], 'diamond')`，传入 `'note'` 可以换回便签。对象的文字、评论、连线和原型来源始终保留。便签变成图形时自动适应文字。换回便签时使用底色，移除图形的描边、文字适应和多边形参数。一次撤销可以恢复整批对象。显示变量的对象可选择便签、矩形和椭圆。多人编辑请使用配套服务端。
+
+## 画框布局网格
+
+在本开发分支构建 SDK 后，运行 `node examples/coast-grid.mjs --zh --grids > coast.foldot`。加上 `--aligned` 可对齐标题，省略后两个参数生成原始画板。[查看示例](examples/coast-grid.mjs)。
+
+```ts
+import { measureLayoutGrid, planLayoutGrids, type Board, type LayoutGrid } from '@foldot/react'
+
+function columns(board: Board) {
+  const grid: LayoutGrid = {
+    kind: 'columns', alignment: 'stretch', count: 4, margin: 24, gutter: 16
+  }
+  const plan = planLayoutGrids(board, ['cover', 'route'], [grid])
+  if (!plan.ok) throw Error(plan.reason)
+  return {
+    cover: measureLayoutGrid({ width: 624, height: 448 }, grid),
+    changed: plan.changed, clipped: plan.clipped, confirm: plan.apply
+  }
+}
+```
+
+`measureLayoutGrid` 接收画框显示尺寸。行列网格返回起点、尺寸、数量和步长。方格可以用 `{ kind: 'square', size: 8 }`。固定行列支持 `start`、`center` 和 `end`，使用 `size` 指定尺寸，`margin` 指定靠边偏移。还可设置六位十六进制颜色、0 到 1 的透明度和 `hidden`。传空数组可以清除网格。调用 `confirm()` 后检查结果，画板版本变化时重新预览。
+
+画框可选属性 `layoutGrids` 最多保存八层。调整时不会移动子图层，也不会更新自动布局。同一画框的网格整体同步，多个画框独立更新。请与配套的 Canvas 和 Server 一起使用。
+
+## 标尺与参考线
+
+构建本开发分支后，运行 `node examples/print-guides.mjs --zh --guides --aligned > posters.foldot`。省略后两个选项即可得到尚未对齐标题、没有参考线的版本。[查看示例](examples/print-guides.mjs)。
+
+```ts
+import { editGuides, type Board, type GuideEdit } from '@foldot/react'
+
+function addMargins(board: Board, page: string) {
+  const edit: GuideEdit = {
+    type: 'from-selection', x: [40, 392, 556, 908], y: [84, 313, 345, 474]
+  }
+  const result = editGuides(board, page, edit)
+  if (!result.ok) throw Error(result.reason)
+  return result.added
+}
+```
+
+X 坐标对应竖线，Y 坐标对应横线。页面的可选属性 `Sheet.guides` 存放参考线记录，每条有 `id`、`axis`、`position` 和可选的 `locked`。`editGuides` 支持 `add`、`move`、`lock`、`remove`、`clear-unlocked` 和 `from-selection`。批量设置跳过重复坐标，操作一次撤销。参考线独立同步，不进入只读分享和演示。多人使用前请同步升级画板、SDK 和服务端。旧客户端另存时可能丢失参考线。
+
+## 选择相似对象
+
+在本开发分支选中一个图层，按 **Ctrl/⌘ + Alt/Option + A** 可以组合多个条件。宿主可用 `similarAttributes(reference)` 获取图层支持的属性，用 `similarLayers(board.get().shapes, id, ['type', 'fill', 'size'], 'frame')` 找到同一画框内类型、填充和尺寸都相同的对象。传入完整文档快照，返回值是包含参照对象的 ID 列表。尺寸按自动布局后的宽高计算，忽略旋转。
+
+默认范围 `page` 是当前参照对象所在页。`frame` 包括直接父画框下的嵌套图层，`siblings` 只取同一直接父级的图层。隐藏、锁定、完全透明、折叠分支中的对象，以及评论和连接线均跳过。空条件、不支持的属性、无效参照、没有父画框却指定画框范围都会返回空列表。文档变化后请重新查询。查询不会写入画板和撤销历史。
+
+## 批量重命名图层
+
+在本开发分支构建 SDK，运行 `node examples/harbor-signals.mjs --zh --named > harbor.foldot`。去掉 `--named` 可以得到六个圆点尚未命名的画板。[查看完整示例](examples/harbor-signals.mjs)。
+
+```ts
+import { planLayerNames, type Board, type LayerNameOptions } from '@foldot/react'
+
+function previewNames(board: Board, ids: string[]) {
+  const options: LayerNameOptions = {
+    pattern: '信号 {nn}', order: 'rows', restartPerParent: true
+  }
+  const plan = planLayerNames(board, ids, options)
+  if (!plan.ok) throw Error(plan.reason)
+  return { rows: plan.rows, motion: plan.motion, duplicates: plan.duplicates, confirm: plan.apply }
+}
+```
+
+传入六个圆点的 ID，就能预览早晨与傍晚之间的三对匹配。展示改名前后的名称，检查各组匹配的 `lost` 和 `gained`。用户确认后调用 `confirm()`。如果返回 `ok: false`，显示原因并用当前画板重新预览。整批操作只更新图层名，可以一次撤销。
+
+`order` 可选 `rows`、`columns`、`layers`（从前到后）或 `selection`。用 `start` 指定起始编号，用 `reverse` 反转顺序。也可以传入 `{ find: '信号', replacement: '潮汐' }` 做区分大小写的纯文本替换。一次处理同一页上的可编辑图层，作品中的文字和画板格式保持不变。
+
+## 统一尺寸
+
+在本开发分支构建 SDK，运行 `node examples/match-size.mjs --zh --matched > print.foldot`。去掉 `--matched` 可以得到调整前的画板。[查看示例](examples/match-size.mjs)
+
+本开发分支提供 `measureMatchSize(board, ids)` 读取多选尺寸。成功时返回 `{ ok: true, count, width, height }`，不一致的轴返回 `undefined`。完整的组按可见外框计一次，单个图形按旋转前的宽高计算。读取不会写入画板或撤销历史。
+
+多选后按 **Alt/Option + Q** 聚焦宽度，按 **Tab** 切到高度。自定义属性面板可用 `planMatchSize(board, ids, { axis: 'width', reference: { width: 240 }, proportional: true })` 让每个对象等比缩放。提交时检查 `plan.ok` 和 `plan.apply().ok`。协作者在输入期间改动画板时，先重新读取尺寸，再让用户确认。
+
+单个对象也可以用 `measureMatchSize` 和 `planMatchSize`。例如 `planMatchSize(board, ['curve'], { axis: 'width', reference: { scale: 1.75 }, proportional: true })` 会给出按原尺寸等比放大到 175% 的方案，保留本地 X、Y，缩放路径顶点与贝塞尔控制柄。检查 `plan.ok` 后调用 `plan.apply()` 并检查执行结果。单选时省略 `keepGaps`。自动布局按当前显示尺寸计算，实际变动的轴转为固定，位置仍由父画框决定。属性面板默认锁定单张图片的宽高比，SDK 调用方通过 `proportional` 明确指定。
+
+在单个可自由定位的图层上，可用 `planMatchSize(board, ['step'], { axis: 'width', reference: { delta: 40 }, origin: 'right' })` 向左加宽 40，保持右边中点不动。定位点随图层旋转。先检查 `plan.ok`，执行时检查 `plan.apply().ok`。导出的 `resizeOrigins` 按行列出九个 `ResizeOrigin` 值，四角为 `top-left`、`top-right`、`bottom-left`、`bottom-right`，边中点为 `top`、`left`、`right`、`bottom`，中心为 `center`。省略 `origin` 时沿用原定位规则。多选和自动布局中的子项不接受该参数。面板选择不会写入画板，只有实际几何变更会同步。
+
+按原尺寸批量调整时，使用 `planMatchSize(board, ids, { axis: 'width', reference: { delta: 16 } })` 给每个对象加宽 16，负数表示减小。传入 `{ reference: { scale: 1.25 } }` 可将每个对象的宽高放大到原来的 125%。相对调整没有统一的目标宽高，计划中的 `width` 和 `height` 均为 `undefined`。任何对象的结果非正都会拒绝整批修改，协作更新后应重新预览。
+
+调用 `planMatchSize(board, ['draft', 'proof', 'press'], { reference: { keyId: 'proof' }, axis: 'both', keepGaps: true })` 以校样为基准统一宽高。也可以分别取最大值、最小值或设置精确尺寸。只改宽或高时，`proportional: true` 让另一轴等比缩放。
+
+传入同一自由布局中的可见、未锁定图层和完整编组。自动识别行、列或规则网格的间距。设置 `keepGaps: false` 保留中心点。用 `previewSVG(true)` 和 `previewSVG()` 比较调整前后，检查 `overlap` 和 `overflow`。确认后调用 `apply()` 并检查返回结果。画板变化后重新规划。单次撤销可还原本次修改，包括画框约束引起的子图层变化。
+
+## 对齐到基准对象
+
+在本开发分支构建 SDK，运行 `node examples/align-key.mjs --zh --aligned > handoff.foldot`。去掉 `--aligned` 可得到对齐前的画板。[查看示例](examples/align-key.mjs)
+
+调用 `planAlignment(board, ['a', 'b', 'c'], { reference: { keyId: 'b' }, vertical: 'middle' })`，以选区内的 b 为基准垂直居中。水平可选 `left`、`center`、`right`，垂直可选 `top`、`middle`、`bottom`。同时传入两轴时一次撤销即可恢复。
+
+默认参考选区边界。单个对象默认参考父画框，多个对象指定 `reference: 'parent'` 后会整体平移。对象应在同一个自由布局中，编组需要完整选中。计划按投影后的可见边界计算，把每个图层的位移保存在 `moves`。检查 `ok` 后调用 `apply()`，再检查提交结果。画板有新修改时重新规划。原有 `alignSelection` 接口保留。
+
+## 整理连线标签
+
+构建本开发分支后运行 `node examples/museum-arrivals.mjs --zh --arranged > museum.foldot`。去掉 `--arranged` 即可对比整理前的交叉点。[查看示例](examples/museum-arrivals.mjs)
+
+使用 `planConnectorLabels(board, { ids, position: 'auto' })` 规划同页连线，也可以省略 `ids`，用 `page` 指定整页。两者均省略时处理第一页。成功后用 `previewSVG({ before: true, zoom: true })` 和 `previewSVG({ zoom: true })` 对比前后。通过 `moves` 和 `unresolved` 核对变化及仍有遮挡的文字。
+
+默认保护已有位置，传入 `includePositioned: true` 才重新考虑这些标签。锁定的连线始终不动。确认后调用 `apply()` 并检查 `ok`，画板发生变化时重新规划。一次撤销即可还原。测量文字使用本机字体，预览可能因环境略有差异，最终共享的是画板已有的 `labelPercent` 值。
+
+## 具名分支
+
+构建本开发分支后运行 `node examples/named-branches.mjs --zh --linked > decision.foldot`。去掉 `--linked` 即可从单个菱形开始。[查看示例](examples/named-branches.mjs)
+
+新建连线时可以传入 `connectShapes(board, sourceId, target, { label: '通过', fromPort: 'right' })`。源和目标必须同页。标签去掉首尾空格后最多 25 个字符，连续空白会合并。传入新对象作为目标时，对象、连线和标签一次写入，一次撤销。连线规则可读取 `label` 并返回拒绝原因。请检查 `result.ok`，失败时显示 `result.reason`。重连和反转沿用原标签，不能同时传 `label` 和 `edgeId`。
+
+批量连线、增改目标、插入、换形和复制过程中调用的连线规则也能读取拟用的文字。该回调只检查连线提案，不会拦截所有导入或普通文字编辑。
+
+## 连续选形
+
+本开发分支的 React 编辑器支持在图形或便签中输入时按 **Ctrl/⌘ + Shift + Enter**，用 **Shift + 方向键** 转向，按 **O** 接一个椭圆。继续按 **Ctrl/⌘ + Enter** 会沿用最新一步的方向。在选形菜单按 **Esc** 恢复之前的视野。用户确认后仍由已有连线规则校验。方向与预览缩放仅在当前编辑器生效，文档格式和宿主参数保持不变。
+
+## 批量复制与预览
+
+在本开发分支构建 SDK 后，运行 [贴纸样例](examples/label-sheet.mjs) 的命令 `node examples/label-sheet.mjs --zh --sheet > sheet.foldot`。去掉 `--sheet` 即可得到单张贴纸。
+
+调用 `planCopies(board, ids, {mode: 'grid', count: 5, columns: 3, columnGap: 24, rowGap: 24})`。传入选中的所有图层 ID，包含整组成员。原件占第一个格子，`count` 只计算新增份数。也可选中单个矩形，传入 `{count: 3, dx: 150, dy: 0, degrees: 10}` 逐次移动和旋转。
+
+选区的根对象要处在同一个自由布局中。规划成功后，通过 `previewSVG()`、`extent` 和 `overflow` 核对结果。用户确认后再调用 `apply()`，一次撤销即可移除全批副本。两步都要检查 `ok`，失败时显示 `reason`。画板变化后重新规划。可传入 `rule` 校验新连线。每组 `sets` 中的 ID 顺序与 `sources` 一致，内部连线和按钮会指向各自那一份里的对象。
+
+## 定位原型按钮的来源连线
+
+本开发分支支持在原型审核中筛选改动。用 `plan.screens` 获取有变化的屏幕 ID 和标题。调用 `plan.findChanges({ frameId, field: 'Title', query: 'East' })` 时三个参数均可省略。同名屏幕用 ID 区分，搜索会匹配标题、属性、原值、新值与保留原因。
+
+`matches` 是直接命中的行号，`indices` 还包含需要一起展示的关联行。将 `groups` 和用户勾选的组 ID 取交集后交给 `plan.apply`，即可只应用当前筛选范围内的勾选项。空数组不会应用改动。
+
+本开发分支的 `reviewPrototype` 返回 `groups`。每组的 `indices` 对应 `changes` 的零基下标。将勾选组的 ID 传入 `plan.apply({ groups: ids })`，即可一次应用并撤销。空数组保留待处理变化，省略参数时默认应用全部可更新项。返回值为实际保留和新建的屏幕 ID。
+
+新增屏幕和依赖它的跳转、按钮重排和标签互换等操作按组生效。受保护行不参与选择。勾选状态保留在当前窗口，接手人重新审核时会根据当前来源计算剩余改动。协作者修改文档后需重新获取方案。
+
+本开发分支中，分支改接其他节点时，按钮仍跟随原连线。用 `reviewPrototype(...).changes` 中的 `destination` 预览变化。`buttonId` 和 `wireId` 标识按钮和连线，`from` 和 `to` 分别是原目标屏幕和新目标屏幕的 ID。`oldLabel`、`newLabel`、`oldTitle`、`newTitle` 分别提供按钮文字和目标名称。重命名和改接同时发生时计为一项变化。
+
+有评论或受保护的按钮保留原状。目标尚未生成屏幕时，保留来源屏幕的原按钮组。将 `plan.connected` 中要新增的节点 ID 作为第三个参数重新调用 `reviewPrototype`，核对后再应用。
+
+新生成的按钮通过 `sourceWire` 指向同页来源连线。在 `foldot.board/1` 图中它是关系。完整复制会重新映射，演示和只读数据会移除。没有实际连线的直接跳转、隐式顺序与自动 Restart 按钮不会生成该关系。
+
+用 `reviewPrototype(board, frameId)` 查看 `changes` 和 `linkable`，确认后调用 `plan.apply({ linkChoices: true })`，会应用审阅列表并给能匹配的旧按钮补关联。请使用配套的编辑器与协作服务。兼容副本可通过 **Save without choice links** 导出。
+
+## 编辑已有分支
+
+在本开发分支构建后运行 `node examples/print-branches.mjs --zh --connected | node examples/edit-choices.mjs --zh > updated.foldot`。[查看示例](examples/edit-choices.mjs)。
+
+先用 `planFlowChoices(board, sourceId)` 读取可编辑的出线与可选目标。按需要调整完整的 `choices` 列表，保留 `wireId` 修改旧线，省略 ID 新建曲线。把列表和连接规则传给下一次规划，检查 `ok` 和 `previewSVG()`。旧线若从列表中省略，请先核对 `removed`，再用 `apply({ allowRemoval: true })` 确认移除。画板改变会让草稿失效。
+
+保存后立即调用 `reviewPrototype(board, frameId, [], undefined, result.renames)`，核对按钮顺序和自定义内容，再单独应用原型更新。改名记录只供紧接着的这次审阅使用。重新打开文件后优先按已保存的连线 ID 匹配，未关联的旧按钮按文案与目标匹配，需要复核。
+
+## 分支与汇合
+
+在本开发分支构建后执行 `node examples/print-branches.mjs --zh > print-branches.foldot`。加 `--connected` 输出已连线的示例。[查看完整代码](examples/print-branches.mjs)。
+
+`planSequence` 的 `pattern` 默认是 `chain`，还支持 `branch`、`merge` 和 `split-join`。分支从排序后的第一步出发，汇合指向最后一步。分支后汇合时，每个中间步骤都接收一条起点连线，再连接到终点。
+
+用 `labels` 传入卡片 ID 到短标签的 Map。分支按目标 ID，汇合按来源 ID，分支后汇合按中间卡片 ID，只给起点发出的连线命名。每个标签最多 25 个 Unicode 码点。`labelIds` 列出可以命名的卡片。已有连接保留原来的文字、样式和顺序。生成原型时只包含从起点可达的路径。
+
+## 按顺序连接
+
+在本开发分支构建后运行 `node examples/connect-in-order.mjs --zh > sequence.foldot`，加 `--connected` 生成已连线的版本。[查看示例](examples/connect-in-order.mjs)。
+
+先调用 `planSequence(board, ids, { order: 'snake', routing: 'curve', rule })`，检查 `ok`，用 `previewSVG()` 预览。确认后调用 `apply()`，检查返回结果。成功后用 `planFlowPrototype(board, plan.ids[0])` 从起点预览原型。其他分支和回路会保留。
+
+顺序支持按行、按列、蛇形和传入顺序，对应 `rows`、`columns`、`snake`、`selection`。新线支持曲线、直线和折线。已有同向连接会复用。每条新线的规则检查都包含其他拟新增的线。任一规则拒绝或画板已变化时，这批线都不会写入。成功后一键撤销，不移动原对象。
+
+## 工作台底色
+
+在本开发分支，`<Foldot theme="dark" workspaceColor="light" />` 可以在深色工具栏下使用固定浅色工作台。需要用户自行选择时，通过 `onWorkspaceColorChange` 更新状态。两个属性都省略时，各实例独立管理。按 **Alt/Option + Shift + W** 或从 **Zoom and navigation** 进入。
+
+`WorkspaceColor` 支持 `'auto'`、`'theme'`、`'light'`、`'dark'`。默认根据当前页顶层文字和线条与标准工作台底色的对比度选择。没有明显倾向时跟随界面。已有画纸色优先。SDK 不向文档、协作记录或导出内容写入偏好。
+
+### 只读视图的工作台底色
+
+`BoardViewer` 和编辑器共用 `workspaceColor` 与 `onWorkspaceColorChange`。默认每个只读实例独立管理，自动模式按当前页计算。只传固定值时隐藏选择器。文档指定的 `data.paper` 始终优先。改变底色不会改动 SVG，实时更新也会保留本次查看的偏好。
+
 ## 界面主题
 
 从 main 构建后，继续导入 `@foldot/react/styles.css`。默认跟随系统。可给 `Foldot`、`BoardViewer` 和 `Player` 传 `theme="light"`、`"dark"` 或 `"system"`。下面两个实例在同一页面独立显示。
@@ -75,9 +338,17 @@ export function Editors() {
 
 将 `linked: true` 传给 `ScreenDesign`，生成的屏幕即通过已有的 `instanceOf` 关系与属性覆盖跟随样板。默认仍创建独立副本。用 `linkedScreenDesign(items, screenId)` 恢复追加屏幕需要的图层映射。若返回 `undefined`，请让用户重新选择设计。
 
+本开发分支可以用 `appearanceOverrides(item)` 列出关联图层可恢复的样式字段。调用 `editScreenAppearance(board, screenId, 'reset', { layer: item.id, field: 'size' })` 让字号重新跟随原稿，保留本地颜色、不透明度和位置。省略 `field` 可恢复这一层的全部样式。单层操作检查本层和祖先的锁定与隐藏状态，其他图层可以保持锁定。已跟随的字段返回 0。
+
 `editScreenAppearance(board, screenId, 'reset')` 清除该屏局部样式，`'detach'` 则保留当前外观并断开关联。两种操作均返回修改图层数，每次修改可一次撤销。隐藏或锁定的关联图层会阻止整批操作。文字内容、图片、便签配色、布局位置和跳转保留。新增、删除或移动样板图层不会同步改变屏幕结构。用 `node examples/ridge-club.mjs --linked` 可生成四屏示例。
 
 [代码示例](README.md#link-screen-appearance) · [下载画板](https://github.com/foldot/foldot/blob/main/examples/ridge-linked.foldot)
+
+## 跨屏对比样式
+
+在本开发分支使用 `reviewScreenStyles(board, frameId)`，传入顶层原稿或关联屏幕的 ID。`changes` 列出各屏的本地样式、当前值与恢复后的值，包含其他页面的关联屏幕。隐藏图层会跳过，锁定项带有 `blocked` 原因。
+
+用 `review.preview(screenId, ids)` 对比该屏前后图层，确认后调用 `review.apply(ids)`。只传入勾选的变更 ID。返回值是修改的图层数量，整批一次撤销。画板变化、条目无效或包含锁定项时整批拒绝，需重新读取并确认。文字、便签配色、排版和跳转保留。
 
 ## 跟随屏幕布局
 
@@ -103,13 +374,47 @@ export function Editors() {
 
 [可运行的接入示例](README.md#find-space-for-a-layer)
 
+## 从流程图生成原型
+
+运行 `node examples/flow-prototype.mjs --zh` 生成示例，附加 `--screens` 可输出带原型的画板。加载示例后，调用 `planFlowPrototype(board, 'draft')`。通过 `sources` 读取按步骤排列的来源 ID，通过 `excluded` 查看跳过的关联数，通过 `preview` 渲染预览。确认后调用 `apply()` 一次写入并返回屏幕 ID。过期预览会报错，需要重新计算。
+
+在当前开发分支，可以从任意一步调用 `prototypeStarts(board.get().shapes, selectedId)`。`starts` 列出可以起播的步骤 ID，`entries` 列出没有入线的上游入口。当前步骤可以起播时，`suggested` 保留当前步骤。选中末端时默认选用唯一入口。多个入口或无入口的回路需要用户选择，空列表表示没有可用路线。将选定的 ID 传给 `planFlowPrototype`。画板变化后重新计算两项结果。
+
+从指定起点沿有向连线和直接链接前进，分支按连接顺序访问。循环和汇合只生成一份屏幕。同一起点和终点之间的不同连线标题各生成一个按钮。至少需要两个同页、可见、未锁定、未编组的便签和图形。可传入第三个参数 `ScreenDesign` 复用设计。保留现有 `sourceNote` 关系名，允许它指向流程图形。请同步升级三个仓库。
+
+### 多个选择共用一个目标
+
+构建 SDK 后运行 `node examples/flow-prototype.mjs --parallel --zh > press-options.foldot`。加上 `--screens` 可以直接生成四屏原型。第二屏有两个印刷按钮，都跳到第三屏。退回修改跳到第四屏。
+
+`planFlowPrototype` 和 `prototypeFromNotes` 会折叠标题内连续空白，并去掉首尾空白。相同起点、终点和标题只生成一个按钮。如果没有带标题的连线，空白连线和直接链接合用一个默认按钮。超过 25 个字符的并行选项会显示序号和首尾摘要，原始连线保留全文。
+
+`reviewPrototype` 优先按目标和上次生成的标题匹配按钮，剩余选项按布局顺序匹配。同时改名和重排时需要人工核对。自定义布局、被引用的按钮或空间不足可能阻止自动重排。旧画板只在确认应用后更新，数据格式保持不变。
+
+### 长流程与屏幕查找
+
+构建后运行 `node examples/press-run.mjs --zh` 获取 16 步示例。加载画板后调用 `planFlowPrototype(board, 'step-1')`，检查预览后再应用。按包含原图、连线、生成画框及复制图层在内的 50,000 个画板对象上限检查容量。宿主需要处理容量不足和预览失效。
+
+长流程的预览支持按标题、画框名称和序号定位。播放中按 **G** 在当前流程范围内查找，纯数字按从 1 开始的位置跳转。搜索内容和播放历史不写入画板。屏幕编号超过两位时，旧校验器可能拒绝数据，请同步升级三个仓库。
+
+### 跨画框生成原型
+
+构建后运行 `node examples/studio-handoff.mjs --zh` 获取中文示例。加载画板，调用 `planFlowPrototype(board, 'draft')`。返回的 `containers` 列出源步骤所属的最外层画框 ID。规划器按实际布局排列屏幕，原步骤保留画框内的本地坐标。
+
+`reviewPrototype(board, screenId)` 返回的 `connected` 列出尚未生成屏幕的可达步骤。选择需要追加的 ID，传给 `reviewPrototype` 的第三个参数，复核预览再调用 `apply()`。可新增的屏幕数取决于画板剩余容量。使用 `canPrototype(selection, ids)` 和 `prototypeSource(item, ids)` 校验嵌套步骤时，传入完整的 ID 映射。隐藏、锁定、编组的祖先和已生成屏幕中的内容不可作为来源。
+
+演示时按命名流程导出可避免带出无关画框。全页导出会包含可见的源画框，手工跳回源画框的流程也会包含它。
+
 ## 从便签更新原型
+
+在开发分支，调用 `prototypeUpdates(board, frameIds)` 检查准备导出的可见画框。只要导出范围包含某个原型的一屏，就会检查该组全部关联页面。每组需要关注的原型只返回一条 `PrototypeUpdate`。先检查 `unavailable`，来源被锁定等情况会导致无法比较。`changes` 是可应用的修改数，`connected` 是还没生成页面的可达步骤数，`kept` 是需要保留的差异数。
+
+将返回的 `frameId` 传给 `reviewPrototype` 查看明细。由作者决定是否加入新步骤并应用修改。应用后重新计算演示范围。查看摘要和预览不会写入画板、撤销历史或演示文件。
 
 在 main 版，`prototypeFromNotes` 的源便签需要存在于同一画板中。用 `prototypeSources(items, frameId)` 查找同组画框，通过各自的 `sourceNote` 获取便签 ID。调用 `reviewPrototype(board, frameId, additionalNoteIds)` 预览差异，最后一个参数可选。检查 changes 后调用 apply()，整次更新只需一次撤销。预览后画板内容发生变化时，需要重新生成预览再提交。[可编译示例](README.md#update-from-notes) · [Island pass](examples/island-pass.mjs)
 
 ## 把便签生成的原型交给别人
 
-在 main 中将 2 至 12 张同页、未锁定、未编组的顶层便签和当前页的对象、连线传给 `prototypeFromNotes`，再用一次 `board.edit` 插入结果。生成的画框和按钮可以单独修改，一次撤销会移除全部新对象。原始便签保持不变。
+在 main 中将 至少两张同页、未锁定、未编组的便签和当前页的对象、连线传给 `prototypeFromNotes`，再用一次 `board.edit` 插入结果。生成的画框和按钮可以单独修改，一次撤销会移除全部新对象。原始便签保持不变。
 
 宿主传入 `onExportHTML` 时收到全量可编辑文档。传入 `onExportPresentation` 时收到当前页可见画框的播放数据和重映射后的起点。也可直接调用 `presentationDocument`。演示文件仍能读取播放所需数据和原图。详见[示例代码](README.md#from-workshop-notes-to-an-offline-prototype)。
 
@@ -181,6 +486,180 @@ main 允许在对象的 interaction 上为 navigate、overlay 和 swap 配置 tr
 
 main 版用 `startTip` 与 `endTip` 分别设置起点和终点。可选值由 `wireTips` 提供，包括 none、open、arrow、triangle、diamond、circle、bar。用 `wireEnds(wire)` 读取实际样式。未设置的端点沿用 `arrowheads` 预设，显式设置 none 会隐藏该端标记。把两个独立属性设为 undefined 可恢复预设。交换标记保留关系方向，反转连接后标记跟随新的起点和终点。[可编译示例](README.md#style-each-end-of-a-connector) · [线路图](examples/rail-services.mjs)
 
+## 分别调整行距和列距
+
+在本开发分支构建后运行 `node examples/grid-order.mjs --zh --spaced > spaced.foldot`。[示例](examples/grid-order.mjs)先交换「装订」和「上墨」，然后把列距设为 72，行距设为 48。
+
+~~~ts
+import { gridOrder, type Board } from '@foldot/react'
+
+export function setGap(board: Board, ids: ReadonlySet<string>, axis: 'horizontal' | 'vertical', gap: number) {
+  const grid = gridOrder(board.query().filter(s => ids.has(s.id)))
+  if (!grid || grid.ids.length !== ids.size) return
+  const changes = grid[axis].edits(gap)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+先检查编辑权限和父级是否为自由布局。`gridOrder` 返回的 `horizontal` 和 `vertical` 各自提供间距 `gap`、起始边缘 `edge` 和位置修改 `edits(value)`。间距保留两位小数，同一方向有多个间距时返回 `undefined`。横向以每行第一张卡片为锚点，纵向固定首行，按上一行旋转后最低的底边计算。修改一个方向会保留另一个方向的所有间距。负值、非有限数、坐标越界和无变化都返回空数组。连续调整两个方向时，每次提交后重新读取选区。
+
+## 网格换位
+
+在当前开发分支构建后运行 `node examples/grid-order.mjs --zh > studio.foldot`。加入 `--ordered` 可输出换位结果。[印刷工作室示例](examples/grid-order.mjs)交换「装订」和「上墨」。
+
+~~~ts
+import { gridOrder, type Board } from '@foldot/react'
+
+export function swapStudioSteps(board: Board) {
+  const selected = new Set(['draft', 'bind', 'proof', 'show', 'ink', 'dry'])
+  const grid = gridOrder(board.query().filter(s => selected.has(s.id)))
+  if (!grid) return
+  const changes = grid.move('bind', grid.ids.indexOf('ink'))
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`gridOrder` 接收同一自由布局父级内的对象。每行顶边对齐，各行从相同的左边缘开始，末行允许少放几个。按旋转后外接框计算，支持不等间距，不能重叠。可先用 `gridSelection` 整理不规则选区。
+
+索引从零开始。`destination(x, y)` 按父级坐标和原始位置判断落点，间距中点是相邻位置的分界。`neighbor(i, side)` 接收 left、right、top 或 bottom，到边界返回 -1。`move(id, to)` 交换两张卡片，返回位置变动，保留各处间距。不同尺寸可能让后续卡片或整行顺移。宿主需检查周围对象、父级布局和权限。协作者修改时取消预览，松手后一次提交并重新计算。
+
+## 拖动换位
+
+构建当前开发分支后，运行 `node examples/reorder.mjs --zh > reorder.foldot` 生成[小刊物示例](examples/reorder.mjs)。加上 `--vertical` 可生成竖排，加上 `--ordered` 可直接查看整理结果。
+
+~~~ts
+import { connectedSelection, linearOrder, type Board } from '@foldot/react'
+
+export function movePrintAfterReview(board: Board) {
+  const shapes = board.query()
+  const { ids } = connectedSelection(shapes, ['draft'])
+  const selected = new Set(ids)
+  const run = linearOrder(shapes.filter(s => selected.has(s.id)))
+  if (!run) return
+  const to = run.ids.indexOf('review')
+  if (to < 0 || run.ids.indexOf('print') >= to) return
+  const changes = run.move('print', to)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`linearOrder` 使用父级坐标识别同一自由布局中互不重叠的一行或一列，支持旋转和不等间距。返回的 `ids` 按视觉顺序排列。向 `move` 传入对象 ID 和从零开始的最终位置，得到受影响对象的新坐标。各处间隔保持原值，图层层级、评论和连线关系不变。
+
+拖动时使用开始时的布局，调用 `destination(id, delta)`，传入沿排列方向移动的画布距离，反向为负。对象不存在或距离无效时返回 -1。目标无效或位置不变时不产生编辑。宿主负责检查父级布局和编辑权限。协作者改动时取消预览，松手时一次提交。
+
+## 在画布上调整间距
+
+构建当前开发分支后，运行 `node examples/spacing.mjs --zh > spacing.foldot` 生成[三步示例](examples/spacing.mjs)。加上 `--vertical` 可生成竖排，加上 `--compact` 可生成间距为 36 的版本。
+
+~~~ts
+import { connectedSelection, linearSpacing, type Board } from '@foldot/react'
+
+export function compactSteps(board: Board) {
+  const shapes = board.query()
+  const { ids } = connectedSelection(shapes, ['draft'])
+  const selected = new Set(ids)
+  const run = linearSpacing(shapes.filter(s => selected.has(s.id)))
+  if (!run) return
+  const changes = run.edits(36)
+  if (changes.length) board.edit(changes)
+}
+~~~
+
+`linearSpacing` 使用父级坐标识别等间距的一行或一列，返回方向、首个图形的尾边坐标和统一间距。`edits` 仅返回位置变化的对象。宿主负责检查父级可见性、编辑权限和自由布局。画板变化后先重新计算，再提交。间距不等时可使用 `selectionSpacing` 指定方向。
+
+## 整理流程
+
+构建当前开发分支后运行 `node examples/press-layout.mjs --zh > press-layout.foldot`，可生成包含两条分支、汇合点和锚定评论的[印制间示例](examples/press-layout.mjs)。加上 `--arranged` 可直接生成按默认间距整理后的版本。
+
+~~~ts
+import { connectedSelection, planFlowLayout, type Board } from '@foldot/react'
+
+export function previewPrintFlow(board: Board) {
+  const { ids } = connectedSelection(board.query(), ['draft'])
+  const plan = planFlowLayout(board, ids, {
+    direction: 'right', gap: 88, branchGap: 72,
+  })
+  if (!plan.ok) throw new Error(plan.reason)
+  return plan
+}
+~~~
+
+`planFlowLayout` 读取当前快照，按需调用 `previewSVG()` 生成预览。确认 `changed`、`bounds` 和 `overlaps` 后再调用 `apply()` 并检查返回结果。画板变化后需要重新计算。若与同层可见对象重叠，可用 `findSpace: true` 重新规划，或让用户明确同意后调用 `apply({ allowOverlap: true })`。
+
+至少选择同一自由布局内的两个可编辑对象。方向可用 `right`（默认）、`down`、`left`、`up`。步骤和分支间距范围为 0 至 2,000，默认为 100 和 64。间距计算考虑旋转后的外接框，找空位时沿单轴整体平移。连线交叉和溢出的文字仍需人工检查。应用时只提交一次坐标变更，保留连线、回路和评论锚点，可一步撤销。
+
+## 按连接关系选择
+
+构建 SDK 后运行 `node examples/parcel-paths.mjs --zh > parcel-paths.foldot`，可生成带分叉、汇合和额外开票支线的[中文示例](examples/parcel-paths.mjs)。
+
+~~~ts
+import { connectedSelection, type Board, type EditorHandle } from '@foldot/react'
+
+export function highlightDelivery(board: Board, editor: EditorHandle) {
+  const result = connectedSelection(board.query(), ['order', 'reader'], 'between')
+  if (result.wires.length) editor.selectWires(result.wires)
+  return result.distance
+}
+~~~
+
+`connectedSelection` 读取快照，返回步骤 ID、连线 ID 和可选的最短连接数，不写入画板。可用 `editor.select(ids)` 选择步骤，或用 `editor.selectWires(wires)` 只选择命中的连线。画板变化后重新查询。
+
+默认 `all` 选择整个连通区域。`upstream` 和 `downstream` 按连线存储方向查找上游、下游，`neighbors` 只走一条线。`between` 需要两个不同步骤，不区分方向，两次广度优先遍历可找出所有同样短的路径和并行连线。无路径时返回空结果。同页可编辑画框中的便签和图形可参与。跳过隐藏、锁定、编组和原型生成图层，忽略隐藏或锁定连线及直接原型跳转。结果按图层顺序返回。
+
+## 接入独立流程
+
+构建 SDK 后运行 `node examples/dispatch-review.mjs --zh > dispatch-review.foldot`，加上 `--joined` 可直接接入两条寄送分支。[示例源码](examples/dispatch-review.mjs)
+
+`connectorFlowCandidates` 返回目标连线所在页面内可用的独立流程。每个流程包含卡片和内部连线的 ID、能到达所有步骤的入口，以及没有后继的终点。隐藏或锁定的连线也参与完整性检查。
+
+~~~ts
+import {
+  connectorFlowCandidates, planConnectorFlow,
+  type Board, type ConnectionRule,
+} from '@foldot/react'
+
+export function previewDelivery(board: Board, rule?: ConnectionRule) {
+  const edge = board.query({ kind: 'wire' }).find(w => w.id === 'send')
+  if (!edge) return
+  const flows = connectorFlowCandidates(board.query(), edge)
+  const delivery = flows.find(f => f.entries.includes('route'))
+  if (!delivery) return
+  return planConnectorFlow(board, edge.id, {
+    entryId: 'route', percent: 50, rule,
+  })
+}
+~~~
+
+检查 `plan.ok`，展示 `plan.previewSVG()`，确认后再调用 `plan.apply()`。省略 `exitId` 时所有终点都会接到原目标，也可只选一个终点。闭环没有自然终点，需要明确指定出口。设置 `keepPosition: true` 时只改连线，不能整体移动的布局默认采用这种方式。否则 `percent` 在 5 到 95 之间指定位置，`shifted` 表示为避让而平移。内部连线、文字和评论保持原有标识。宿主规则逐条检查新连线和其余提案，全部通过才一次提交。过期预览不会写入。画板格式保持不变。
+
+## 把已有便签接入流程
+
+构建 SDK 后运行 `node examples/print-check.mjs --zh --joined > proof.foldot`。去掉 `--joined` 即可在画板里练习拖入。[示例源码](examples/print-check.mjs)
+
+用 `connectorStepCandidates` 读取可选的便签和图形。把选中的 ID 作为 `existingId` 传给 `planConnectorStep`，省略 `kind` 和 `text`。复核预览后调用 `apply()`。原有对象和前段连线保持 ID，只有后段连线是新对象。文字、富文本标记、样式和评论锚点都会保留。两段连线都经过宿主规则检查，一次撤销就能恢复原图。
+
+~~~ts
+import {
+  connectorStepCandidates, planConnectorStep,
+  type Board, type ConnectionRule,
+} from '@foldot/react'
+
+export function previewExisting(
+  board: Board,
+  edgeId: string,
+  existingId: string,
+  rule?: ConnectionRule,
+) {
+  const edge = board.query({ kind: 'wire' }).find(s => s.id === edgeId)
+  if (!edge) return
+  const cards = connectorStepCandidates(board.query(), edge)
+  if (!cards.some(s => s.id === existingId)) return
+  return planConnectorStep(board, edge.id, { existingId, percent: 50, rule })
+}
+~~~
+
+候选对象限同一页可见、未锁定、未编组的独立便签或流程图形。已连线、有直接导航、属于组件或原型生成图层的对象除外，隐藏连线也计入。共享自动布局里的同级对象可以在对话框里重排，其他自动布局内的卡片需先移出。复核扩容和避让提案后再提交。画板过期或规则拒绝时，原图保持不变。数据格式不变。
+
 ## 沿连线插入步骤
 
 在 main 版可先调用 `planConnectorStep` 预览。把编辑器使用的连线规则一并传入。
@@ -201,11 +680,54 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 
 确认时调用 `apply()`，也可用 `apply(name)` 提交最终名称。两段连线会分别交给规则检查，每次都能看到另一段提议的连线。前段保留原始 ID、标签和元数据。原有外侧连接点留在对应端点。两段沿用线型、粗细、颜色、标记与路由类型。弧度参与定位，插入后曲线重新计算。新图形覆盖的途经点会移除，其余手动途经点重新换算。若画板已变更，需重新生成预览。拒绝时返回 `{ ok: false, reason }`。成功时新图形和两段连线一次写入、一次撤销。
 
+## 预览连接目标
+
+在当前开发分支中，从普通流程图形的连接点拖到空白处，可以在落点预览下一步。换成其他流程图形时沿用起点尺寸和外观，便签与流程图形之间切换时使用目标工具的默认值。悬停和键盘预览只在本地显示，确认时才调用宿主的 `connectionRule`，把新对象和连线一起提交。自动布局容器可能重新排列子项。宿主接口和文档结构保持不变。
+
+## 创建图形时选择连线路径
+
+本开发分支的快速创建和拖放面板都能预览路径。**Alt/Option + 1、2、3** 分别选择直线、贝塞尔曲线、折线。点击路径旁的线型样例或按 **Alt/Option + 4** 切换线型。可见入线样式一致时，沿用其路径、线型、颜色、粗细和两端标记。添加同级分支时沿用对应分支的样式。没有入线或样式不一致时默认使用实线贝塞尔曲线。用线型菜单或 **Alt/Option + 0、8、9** 分别重置样式、恢复入线样式或互换两端标记。
+
+向 `connectShapes` 和 `reviewQuickLinks(...).plan` 的选项传入 `...incomingConnectorStyle(board.query(), fromId)` 可沿用入线样式，也可以用 `stroke`、`weight`、`startTip`、`endTip`、`routing` 和 `dash` 单独覆盖。提交时宿主规则会收到指定的样式。改接已有线的端点时保留原样式。实线、点线、短虚线、虚线、长虚线和点划线分别对应 `solid`、`dotted`、`short-dash`、`dashed`、`long-dash` 和 `dash-dot`。新建实线时省略默认值。
+
+宿主可通过 `connectionRule` 的可选字段 `routing` 和 `dash` 检查本次操作实际使用的路径和线型。例如 `({ routing }) => routing === 'straight' ? '请选择曲线或折线' : undefined`。预览不会调用规则。拒绝创建时，图形和连线都不会写入文档。重连时报告保留的路径，旧连线缺少路径时按 `curve` 处理。样式修改、导入和远程更新不受这个回调约束。
+
 ## 四向快速创建
 
-在 main 版选中一个未锁定的图形或便签，悬停连接点查看预览。点击可新增独立便签或打开相连图形选择器。**Alt/Option + Shift + 方向键** 指定方向，触屏可点选区工具栏里的 **Quick create**。在 **Shapes and lines → More shapes** 打开常驻形状栏。
+开发分支支持在编辑标签时直接点工具栏的箭头续画、切换下一形状，或在只有一条入线时新增同级分支。便签可直接新增独立便签。按钮和快捷键共用文本合并与连线校验逻辑。宿主通过 `connectionRule` 拒绝新连线时，已提交的标签会保留。嵌入容器变小时，当前标签会留在可视区，缩放比例不变。工具栏状态只保存在当前编辑器中。
+
+在 main 版选中一个未锁定的图形或便签，悬停连接点查看预览。点击可新增独立便签或打开相连图形选择器。**Alt/Option + Shift + 方向键** 指定方向，触屏可点选区工具栏里的 **Quick create**。在 **Shapes and lines → More shapes** 打开形状库。
+
+当前开发分支在编辑便签或图形文字时也保留四边连接点。点击可保存文字并继续创建，拖动可指定落点。保存文字发生冲突时，画板保留可复制的草稿并取消接线。按 **Alt/Option + B** 可用中英文名称或别名搜索形状、线条和连接器，搜索内容仅保留在当前编辑器中。在窄屏或较矮的窗口里选完工具后，形状库会自动收起。
 
 预览和最近使用的四个形状仅保留在当前编辑器实例。创建相连图形时，宿主的 `connectionRule` 会先收到目标对象和起点信息。规则通过后，新图形和连线一次写入、一次撤销。新对象继承尺寸和外观，名称留空，重复在同侧创建时会寻找相邻空位。独立便签不产生连线。文档契约与 CSS 入口不变。
+
+## 在选中的线段上插入
+
+传入当前页的 `diagramPaths` 结果和页面坐标。先判断指针是否点中了连线，再调用 `nearestWirePoint`。它沿采样路径找到最近点，返回 `x`、`y`、从起点量起的未取整百分比 `percent`，以及局部线段是否偏竖直的 `vertical`。零长度路径或无效坐标返回 `undefined`。距离相同时选最先经过的部分。
+
+~~~ts
+import { nearestWirePoint, planConnectorStep, type Board, type ConnectionRule, type diagramPaths } from '@foldot/react'
+
+export function previewAt(
+  board: Board,
+  edgeId: string,
+  paths: ReturnType<typeof diagramPaths>,
+  point: { x: number, y: number },
+  rule?: ConnectionRule,
+) {
+  const edge = board.query({ kind: 'wire' }).find(w => w.id === edgeId)
+  const path = paths.get(edgeId)
+  if (!edge || !path) return
+  const hit = nearestWirePoint(edge, path, point)
+  if (!hit || hit.percent < 5 || hit.percent > 95) return
+  return planConnectorStep(board, edge.id, {
+    kind: 'chevron', text: 'First firing', percent: hit.percent, rule,
+  })
+}
+~~~
+
+先展示计划，用户确认后在成功的计划上调用 `apply()`。路径多次经过同一坐标时，途经点仍按行进顺序分配。构建 SDK 后运行 `node examples/kiln-route.mjs --zh > kiln-route.foldot` 可生成[中文示例](examples/kiln-route.mjs)。画板格式不变。
 
 ## 在自动布局中插入步骤
 

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
   Check,
   ChevronDown,
+  Contrast,
   Copy,
   Grid3X3,
   Grip,
@@ -12,10 +13,13 @@ import {
   Scan,
   Magnet,
   MoveHorizontal,
+  Ruler,
+  BetweenVerticalEnd,
   ZoomIn,
   X,
 } from 'lucide-react';
 import type { Shape } from './model';
+import type { WorkspaceColor } from './theme';
 import { canvasToolbarObstacles, canvasToolbarPosition, noteColors } from './paper';
 import { canvasOverviewBounds } from './viewport';
 export function Btn({
@@ -59,6 +63,33 @@ export function shortcutLabel(
   return parts
     .map((key) => (({ Ctrl: '⌘', Shift: '⇧', Alt: '⌥', Delete: '⌫' }) as Record<string, string>)[key] ?? key)
     .join('');
+}
+// Keep the textarea focused until click. A touch scroll or canceled press
+// must leave its text and composition in progress.
+export function ContinueButton({
+  label,
+  hint,
+  run,
+  children,
+}: {
+  label: string;
+  hint: 'Ctrl Enter' | 'Ctrl Shift Enter' | 'Ctrl Alt Enter';
+  run: () => void;
+  children: ReactNode;
+}) {
+  const chord = hint.split(' ').slice(1).join('+');
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label + ' · ' + shortcutLabel(hint)}
+      aria-keyshortcuts={'Control+' + chord + ' Meta+' + chord}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={run}
+    >
+      {children}
+    </button>
+  );
 }
 export function Action({
   children,
@@ -129,11 +160,15 @@ export function SelectionBar({
   cam,
   size,
   children,
+  column,
+  keepRow,
 }: {
   items: Shape[];
   cam: Camera;
   size: { width: number; height: number };
   children: ReactNode;
+  column?: boolean;
+  keepRow?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -142,13 +177,57 @@ export function SelectionBar({
     const position = () => {
       const item = items.length === 1 ? items[0] : { ...canvasOverviewBounds(items), angle: 0 };
       bar.style.removeProperty('max-width');
+      bar.removeAttribute('data-column');
+      bar.removeAttribute('aria-orientation');
+      if (root.hasAttribute('data-writing')) {
+        bar.style.removeProperty('left');
+        bar.style.removeProperty('top');
+        return;
+      }
+      const obstacles = canvasToolbarObstacles(root);
       const pos = canvasToolbarPosition(
         item,
         { ...cam, ...size },
         { width: bar.offsetWidth, height: bar.offsetHeight },
-        canvasToolbarObstacles(root),
+        obstacles,
         root.ownerDocument.defaultView?.matchMedia('(any-pointer:coarse), (pointer:coarse)').matches,
+        keepRow,
       );
+      // A column can fill the phone vertically. Keep its middle card accessible.
+      if (column && size.width <= 680 && items.length > 1) {
+        const z = cam.zoom.value;
+        const x = (item.x + cam.scrollX) * z;
+        const y = (item.y + cam.scrollY) * z;
+        const end = y + item.height * z;
+        const covers =
+          !pos ||
+          (pos.top < end &&
+            pos.top + bar.offsetHeight > y &&
+            pos.left < x + item.width * z &&
+            pos.left + (pos.maxWidth ?? bar.offsetWidth) > x);
+        if (covers && x >= 84) {
+          const inset = 12;
+          const rail = obstacles.filter((b) => b.left < 72);
+          const center = (y + end) / 2;
+          const start = Math.max(
+            inset,
+            ...rail.filter((b) => b.top + b.height <= center).map((b) => b.top + b.height + 8),
+          );
+          const bottom = Math.min(
+            size.height - inset,
+            ...rail.filter((b) => b.top >= center).map((b) => b.top - 8),
+          );
+          if (bottom - start >= 152 && !rail.some((b) => b.top < center && b.top + b.height > center)) {
+            bar.dataset.column = 'true';
+            bar.setAttribute('aria-orientation', 'vertical');
+            bar.style.setProperty('--pr-column-height', Math.min(292, bottom - start) + 'px');
+            bar.style.left = inset + 'px';
+            bar.style.top =
+              Math.max(start, Math.min(bottom - bar.offsetHeight, center - bar.offsetHeight / 2)) + 'px';
+            return;
+          }
+        }
+      }
       if (pos?.maxWidth) bar.style.maxWidth = pos.maxWidth + 'px';
       const { left, top } = pos ?? { left: Math.max(8, (size.width - bar.offsetWidth) / 2), top: 64 };
       bar.style.left = left + 'px';
@@ -166,7 +245,48 @@ export function SelectionBar({
   );
 }
 export type Grid = 'plain' | 'grid' | 'dots';
+export function WorkspacePicker({
+  workspace,
+  changeWorkspace,
+}: {
+  workspace?: WorkspaceColor;
+  changeWorkspace?: (mode: WorkspaceColor) => void;
+}) {
+  return (
+    <label
+      className="pr-workspace-color"
+      title={workspace ? 'Only affects your view · Alt Shift W' : 'The board has a saved background color'}
+    >
+      <Contrast className="pr-workspace-icon" aria-hidden="true" />
+      <span>Workspace color</span>
+      <select
+        aria-label="Workspace color"
+        disabled={!changeWorkspace}
+        value={workspace ?? 'paper'}
+        onChange={(e) => changeWorkspace?.(e.target.value as WorkspaceColor)}
+      >
+        {workspace ? (
+          <>
+            <option value="auto">Auto</option>
+            <option value="theme">Match UI</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </>
+        ) : (
+          <option value="paper">Board</option>
+        )}
+      </select>
+    </label>
+  );
+}
 export function NavigationMenu({
+  rulers,
+  toggleRulers,
+  layoutVisible,
+  toggleLayout,
+  openGuides,
+  workspace,
+  changeWorkspace,
   grid,
   changeGrid,
   snap,
@@ -182,6 +302,13 @@ export function NavigationMenu({
   fullscreen,
   hideInterface,
 }: {
+  rulers: boolean;
+  layoutVisible: boolean;
+  toggleLayout: () => void;
+  toggleRulers: () => void;
+  openGuides: () => void;
+  workspace?: WorkspaceColor;
+  changeWorkspace?: (mode: WorkspaceColor) => void;
   grid: Grid;
   changeGrid: (g: Grid) => void;
   snap: 'off' | 'objects' | 'grid';
@@ -210,6 +337,7 @@ export function NavigationMenu({
         <MapIcon />
         {overview ? 'Hide minimap' : 'Show minimap'}
       </Action>
+      <WorkspacePicker workspace={workspace} changeWorkspace={changeWorkspace} />
       <details>
         <summary>
           <Grid3X3 /> Grid <ChevronDown />
@@ -225,6 +353,18 @@ export function NavigationMenu({
           Snap to grid
         </Action>
       </details>
+      <Action run={toggleLayout} checked={layoutVisible} hint={"Shift '"}>
+        <Grid3X3 />
+        Layout grids
+      </Action>
+      <Action run={toggleRulers} checked={rulers} hint="Shift R">
+        <Ruler />
+        Rulers
+      </Action>
+      <Action run={openGuides} hint="Shift ;">
+        <BetweenVerticalEnd />
+        Manage guides
+      </Action>
       <Action run={showSize} checked={dimensions}>
         <MoveHorizontal />
         Object dimensions
