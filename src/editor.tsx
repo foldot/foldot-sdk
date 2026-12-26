@@ -6047,7 +6047,7 @@ export function Foldot({
                           : e.target.setSelectionRange(e.target.value.length, e.target.value.length);
                       }}
                       onKeyDown={(e) => {
-                        if (e.nativeEvent.isComposing || e.currentTarget.dataset.composing) return;
+                        if (e.nativeEvent.isComposing) return;
                         if (
                           flowStep?.id === s.id &&
                           e.altKey &&
@@ -6058,9 +6058,12 @@ export function Foldot({
                         ) {
                           e.preventDefault();
                           e.stopPropagation();
-                          if (!e.repeat) previewFlow();
+                          // Firefox can deliver the shortcut before compositionend
+                          // without isComposing. Consume it without inserting a “p”.
+                          if (!e.repeat && !e.currentTarget.dataset.composing) previewFlow();
                           return;
                         }
+                        if (e.currentTarget.dataset.composing) return;
                         if ((e.metaKey || e.ctrlKey) && !s.table) {
                           const key = ({ b: 'bold', i: 'italic', u: 'underline' } as Record<string, Format>)[
                             e.key.toLowerCase()
