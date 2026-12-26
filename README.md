@@ -196,6 +196,19 @@ function setWidth(board: Board, ids: string[], width: number) {
 
 For a custom inspector, refresh measurements on board changes and discard stale input. The built-in inspector uses **Alt/Option + Q** to focus Width. Each field commits once on Enter or blur. Use **Alt/Option + Shift + Q** for a preview.
 
+### Relative resizing
+
+On this branch, pass `reference: { delta: 16 }` to add 16 board units to each selected dimension, or `reference: { scale: 1.25 }` to scale each object to 125%. A negative delta subtracts. Use `axis: 'width'` or `'height'` to target one dimension, optionally with `proportional: true`. The default of `'both'` adjusts both dimensions together.
+
+```ts
+const change = planMatchSize(board, ids, { axis: 'width', reference: { delta: 16 } })
+if (!change.ok) throw Error(change.reason)
+const result = change.apply()
+if (!result.ok) throw Error(result.reason)
+```
+
+Use the same imports as above. A relative plan has no shared target width or height. Its `width` and `height` are undefined. Inspect `previewSVG()`, `overflow` and `overlap` before applying. A nonpositive result for any object rejects the whole plan. Rebuild after a peer edit. Geometry uses the existing board fields and a single undo step.
+
 ## Match size
 
 On this development branch, build the SDK and run `node examples/match-size.mjs --matched > print.foldot`. Omit `--matched` to open the original cards. [View the example](examples/match-size.mjs).

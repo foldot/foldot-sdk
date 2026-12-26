@@ -8400,6 +8400,9 @@
 .pr-root .pr-match-size label {
   min-width: 0;
 }
+.pr-root .pr-match-size .pr-adjust-amount {
+  grid-column: 1 / -1;
+}
 .pr-root .pr-match-size .pr-arrange-gaps input:disabled {
   padding-right: var(--fd-space-2);
 }
@@ -10479,6 +10482,12 @@
 .pr-root .pr-selection-size small {
   grid-column: 1/-1;
   color: var(--fd-ui-caution);
+}
+.pr-root .pr-selection-size .pr-size-tip {
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-selection-size:has([role='alert'], [role='status']) .pr-size-tip {
+  display: none;
 }
 .pr-root .pr-selection-size [role='alert'] {
   color: var(--fd-ui-error);

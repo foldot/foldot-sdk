@@ -283,3 +283,133 @@ test('measure match size counts group envelopes and parent frames once, rejectin
   assert.deepEqual(measureMatchSize(board, keys), { ok: true, count: 2, width: 170, height: undefined });
   assert.equal(get(board, 'c').width, c.width);
 });
+
+test('relative sizing adds to each object, keeps both unequal gaps and commits one reversible edit', () => {
+  const board = boardOf(a, b, c, wire(a, b), wire(b, c));
+  const before = board.graph();
+  const change = plan(board, { axis: 'width', reference: { delta: 16.5 } });
+  assert.equal(change.width, undefined);
+  assert.equal(change.layout, 'horizontal');
+  assert.deepEqual(change.changed, ids);
+  assert.notEqual(change.previewSVG(true), change.previewSVG());
+  assert.deepEqual(board.graph(), before);
+  assert.ok(change.apply().ok);
+  const result = board.graph();
+  assert.deepEqual(result.relations, before.relations);
+  assert.deepEqual(
+    ids.map((id) => {
+      const s = get(board, id);
+      return [s.x, s.width, s.height];
+    }),
+    [
+      [0, 116.5, 80],
+      [176.5, 196.5, 120],
+      [453, 106.5, 165],
+    ],
+  );
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  assert.ok(!board.canUndo());
+  board.redo();
+  assert.deepEqual(board.graph(), result);
+});
+
+test('relative sizing scales a partial grid from its first edge and keeps unequal gutters', () => {
+  const cards = [
+    a,
+    b,
+    c,
+    { ...a, id: 'd', y: 257, width: 92 },
+    { ...b, id: 'e', x: 146, y: 257, width: 138, height: 62 },
+  ];
+  const board = boardOf(...cards);
+  const keys = cards.map((s) => s.id);
+  const change = plan(board, { reference: { scale: 1.25 } }, keys);
+  assert.equal(change.layout, 'grid');
+  assert.ok(change.apply().ok);
+  for (const s of cards) {
+    const item = get(board, s.id);
+    eq(item.width, s.width * 1.25);
+    eq(item.height, s.height * 1.25);
+  }
+  const [first, second, third, fourth, fifth] = keys.map((id) => get(board, id));
+  eq(second.x - first.x - first.width, 60);
+  eq(third.x - second.x - second.width, 80);
+  eq(fifth.x - fourth.x - fourth.width, 54);
+  eq(fourth.y - third.y - third.height, 62);
+  eq(first.x, a.x);
+  eq(first.y, a.y);
+});
+
+test('relative sizing respects rotated group envelopes, center anchors and nested constraints', () => {
+  const part = { ...a, group: 'art', angle: Math.PI / 3 };
+  const second = { ...b, group: 'art' };
+  const frame = shape('frame', 500, 0, { id: 'frame', width: 300, height: 250 });
+  const child = { ...c, parent: frame.id, horizontal: 'end' as const, x: 120 };
+  const board = boardOf(part, second, frame, child);
+  const keys = [...ids, frame.id];
+  const bounds = () => canvasOverviewBounds([get(board, 'a'), get(board, 'b')]);
+  const before = bounds();
+  assert.ok(!planMatchSize(board, keys, { axis: 'height', reference: { delta: -10 } }).ok);
+  const change = plan(
+    board,
+    { axis: 'height', reference: { delta: -10 }, proportional: true, keepGaps: false },
+    keys,
+  );
+  assert.ok(change.apply().ok);
+  const after = bounds();
+  eq(after.height, before.height - 10);
+  eq(after.width / after.height, before.width / before.height);
+  eq(after.x + after.width / 2, before.x + before.width / 2);
+  eq(after.y + after.height / 2, before.y + before.height / 2);
+  eq(get(board, 'frame').width, 288);
+  eq(get(board, 'c').x, 108);
+  eq(get(board, 'c').width, child.width);
+  board.undo();
+  assert.deepEqual(get(board, 'c'), child);
+});
+
+test('relative sizing rejects impossible results, invalid or ambiguous requests and skips zero edits', () => {
+  const board = boardOf(a, b, c);
+  const before = board.get();
+  for (const reference of [
+    { delta: -90 },
+    { delta: NaN },
+    { delta: Infinity },
+    { scale: 0 },
+    { scale: NaN },
+    { scale: -1 },
+    { scale: Infinity },
+    { scale: 1e6 },
+    { scale: 1.2, delta: 1 },
+    { delta: 1, keyId: 'a' },
+    { width: 90, delta: 10 },
+  ]) {
+    assert.ok(!planMatchSize(board, ids, { axis: 'width', reference }).ok, JSON.stringify(reference));
+  }
+  for (const reference of [{ delta: 0 }, { scale: 1 }]) {
+    const result = plan(board, { reference });
+    assert.deepEqual(result.changed, []);
+    assert.ok(result.apply().ok);
+  }
+  assert.equal(board.get(), before);
+  assert.equal(board.canUndo(), false);
+});
+
+test('relative sizing refreshes from peer geometry and undo preserves the peer revision', () => {
+  const board = boardOf(a, b, c);
+  const peer = new Board(board.snapshot());
+  const options = { axis: 'width' as const, reference: { scale: 1.5 } };
+  const stale = plan(board, options);
+  peer.update('b', { width: 165, text: 'Peer' });
+  board.merge(peer.snapshot());
+  const latest = board.graph();
+  assert.ok(!stale.apply().ok);
+  assert.ok(plan(board, options).apply().ok);
+  peer.merge(board.snapshot());
+  eq(get(peer, 'b').width, 247.5);
+  assert.deepEqual(board.graph(), peer.graph());
+  board.undo();
+  peer.merge(board.snapshot());
+  assert.deepEqual(peer.graph(), latest);
+});

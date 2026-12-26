@@ -32,6 +32,10 @@ export function MatchSizeDialog({
   const stale = revision !== board.get();
   const [mode, pick] = useState<NonNullable<MatchSizeOptions['axis']>>('both');
   const [source, setSource] = useState(keyId ? 'key:' + keyId : 'largest');
+  const [amounts, setAmounts] = useState({ add: '0', subtract: '0', scale: '100' });
+  const operation = source === 'add' || source === 'subtract' || source === 'scale' ? source : undefined;
+  const amount = operation ? numeric(amounts[operation]) : NaN;
+  const invalidAmount = !Number.isFinite(amount) || amount < 0 || (operation === 'scale' && amount === 0);
   const [custom, change] = useState({ width: '', height: '' });
   const [before, compare] = useState(false);
   const [gaps, space] = useState<boolean>();
@@ -40,18 +44,27 @@ export function MatchSizeDialog({
   const scope = useMemo(() => alignmentUnits(revision.shapes, seeds), [revision, seeds]);
   const plan = useMemo(() => {
     if (stale) return;
+    if (operation && invalidAmount)
+      return {
+        ok: false as const,
+        reason: operation === 'scale' ? 'Enter a positive percentage.' : 'Enter a nonnegative amount.',
+      };
     return planMatchSize(board, seeds, {
       axis: mode,
       reference:
-        source === 'largest' || source === 'smallest'
-          ? source
-          : source === 'custom'
-            ? { width: numeric(custom.width), height: numeric(custom.height) }
-            : { keyId: source.slice(4) },
+        operation === 'scale'
+          ? { scale: amount / 100 }
+          : operation
+            ? { delta: operation === 'add' ? amount : -amount }
+            : source === 'largest' || source === 'smallest'
+              ? source
+              : source === 'custom'
+                ? { width: numeric(custom.width), height: numeric(custom.height) }
+                : { keyId: source.slice(4) },
       proportional: mode !== 'both' && ratio,
       keepGaps: gaps,
     });
-  }, [revision, board, seeds, mode, source, custom, ratio, gaps, stale]);
+  }, [revision, board, seeds, mode, source, custom, ratio, gaps, stale, operation, invalidAmount, amount]);
   const picture = useMemo(() => {
     if (!plan?.ok || plan.pageSize > 1500) return;
     try {
@@ -87,7 +100,10 @@ export function MatchSizeDialog({
         e.preventDefault();
         close();
       }}
-      onKeyDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.nativeEvent.isComposing && e.key === 'Enter') e.preventDefault();
+      }}
       onPaste={(e) => e.stopPropagation()}
       onCopy={(e) => e.stopPropagation()}
       onCut={(e) => e.stopPropagation()}
@@ -118,7 +134,7 @@ export function MatchSizeDialog({
           <div className="pr-arrange-diagram">
             <div
               className="pr-step-picture"
-              data-workspace={tone}
+              data-workspace={picture ? tone : undefined}
               style={{ backgroundColor: picture ? (revision.paper ?? 'var(--fd-ui-stage)') : undefined }}
             >
               {picture ? (
@@ -140,7 +156,9 @@ export function MatchSizeDialog({
                     ? plan.changed.length === 1
                       ? '1 layer to change'
                       : plan.changed.length + ' layers to change'
-                    : 'Already matched'
+                    : operation
+                      ? 'No size change'
+                      : 'Already matched'
                   : ''}
               </strong>
               <div role="group" aria-label="Compare sizes" className="pr-copy-modes">
@@ -176,7 +194,7 @@ export function MatchSizeDialog({
                   value={source}
                   onChange={(e) => {
                     const next = e.currentTarget.value;
-                    if (next === 'custom') change(values);
+                    if (next === 'custom' && !operation) change(values);
                     setSource(next);
                     update();
                   }}
@@ -197,6 +215,11 @@ export function MatchSizeDialog({
                     </optgroup>
                   )}
                   <option value="custom">Custom size</option>
+                  <optgroup label="Relative to each object">
+                    <option value="add">Add to each</option>
+                    <option value="subtract">Subtract from each</option>
+                    <option value="scale">Scale each</option>
+                  </optgroup>
                 </select>
                 <ChevronDown aria-hidden="true" />
               </span>
@@ -217,54 +240,86 @@ export function MatchSizeDialog({
               ))}
             </div>
             <div className="pr-arrange-gaps">
-              {(['width', 'height'] as const).map((axis) => {
-                const enabled = mode === 'both' || mode === axis;
-                const current = values[axis];
-                const number = numeric(current);
-                const invalid =
-                  enabled &&
-                  source === 'custom' &&
-                  (!Number.isFinite(number) || number <= 0 || number >= 1e8);
-                const name = axis === 'width' ? 'Width' : 'Height';
-                const set = (v: string) => {
-                  setSource('custom');
-                  change({ ...values, [axis]: v });
-                  update();
-                };
-                return (
-                  <label key={axis}>
-                    {name}
-                    <span>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        inputMode="decimal"
-                        disabled={!enabled}
-                        placeholder={ratio ? 'Auto' : 'Keep'}
-                        value={enabled ? current : ''}
-                        aria-invalid={invalid}
-                        aria-describedby={invalid && message ? errorId : undefined}
-                        aria-label={name}
-                        onChange={(e) => set(e.currentTarget.value)}
-                        onKeyDown={(e) => {
-                          if (e.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
-                          e.preventDefault();
-                          set(
-                            show(
-                              Math.max(
-                                1,
-                                (number || 0) + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1),
+              {operation ? (
+                <label className="pr-adjust-amount">
+                  {operation === 'scale' ? 'Scale percentage' : 'Amount per object'}
+                  <span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      aria-label={operation === 'scale' ? 'Scale percentage' : 'Amount per object'}
+                      aria-invalid={invalidAmount || (!!plan && !plan.ok)}
+                      aria-describedby={message ? errorId : undefined}
+                      value={amounts[operation]}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        setAmounts({ ...amounts, [operation]: e.currentTarget.value });
+                        update();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+                        e.preventDefault();
+                        const step = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
+                        setAmounts({ ...amounts, [operation]: show(Math.max(0, (amount || 0) + step)) });
+                        update();
+                      }}
+                    />
+                    <small>{operation === 'scale' ? '%' : 'px'}</small>
+                  </span>
+                </label>
+              ) : (
+                (['width', 'height'] as const).map((axis) => {
+                  const enabled = mode === 'both' || mode === axis;
+                  const current = values[axis];
+                  const number = numeric(current);
+                  const invalid =
+                    enabled &&
+                    source === 'custom' &&
+                    (!Number.isFinite(number) || number <= 0 || number >= 1e8);
+                  const name = axis === 'width' ? 'Width' : 'Height';
+                  const set = (v: string) => {
+                    setSource('custom');
+                    change({ ...values, [axis]: v });
+                    update();
+                  };
+                  return (
+                    <label key={axis}>
+                      {name}
+                      <span>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          inputMode="decimal"
+                          disabled={!enabled}
+                          placeholder={ratio ? 'Auto' : 'Keep'}
+                          value={enabled ? current : ''}
+                          aria-invalid={invalid}
+                          aria-describedby={invalid && message ? errorId : undefined}
+                          aria-label={name}
+                          onChange={(e) => set(e.currentTarget.value)}
+                          onKeyDown={(e) => {
+                            if (e.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key))
+                              return;
+                            e.preventDefault();
+                            set(
+                              show(
+                                Math.max(
+                                  1,
+                                  (number || 0) + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1),
+                                ),
                               ),
-                            ),
-                          );
-                        }}
-                      />
-                      {enabled && <small>px</small>}
-                    </span>
-                  </label>
-                );
-              })}
+                            );
+                          }}
+                        />
+                        {enabled && <small>px</small>}
+                      </span>
+                    </label>
+                  );
+                })
+              )}
             </div>
             <div className="pr-match-checks">
               {mode !== 'both' && (

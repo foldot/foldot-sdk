@@ -4,13 +4,29 @@ import { measureMatchSize, planMatchSize } from './match-size';
 import type { Board, Shape } from './model';
 
 type Axis = 'width' | 'height';
-function decimal(text: string) {
-  const normalized = text.trim().replace(',', '.');
-  return /^(?:[0-9]+[.]?[0-9]*|[.][0-9]+)$/.test(normalized) ? Number(normalized) : NaN;
+// One operation on each object's original size. No expression evaluation.
+function adjustment(
+  text: string,
+  axis: Axis,
+): { delta: number } | { scale: number } | Partial<Record<Axis, number>> | undefined {
+  const match = /^([+*/−×÷-]?)\s*(\d+\.?\d*|\.\d+)(%?)$/u.exec(text.trim().replace(',', '.'));
+  if (!match) return;
+  const [, op, raw, percent] = match;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return;
+  if (percent) {
+    if (op && !['+', '-', '−'].includes(op)) return;
+    return { scale: (op ? 100 + (op === '+' ? n : -n) : n) / 100 };
+  }
+  if (op === '*' || op === '×') return { scale: n };
+  if (op === '/' || op === '÷') return { scale: 1 / n };
+  if (op) return { delta: op === '+' ? n : -n };
+  return { [axis]: n };
 }
 
 export function SelectionSize({ board, selection }: { board: Board; selection: readonly Shape[] }) {
   const notice = useId();
+  const hint = useId();
   const revision = board.get();
   const ids = useMemo(() => selection.map((v) => v.id), [selection]);
   const sizes = useMemo(() => measureMatchSize(board, ids), [board, ids, revision]);
@@ -33,8 +49,12 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
       warn({ axis, reason: 'The board changed. Check the sizes and enter a new value.' });
       return;
     }
-    const value = decimal(draft.text);
-    const plan = planMatchSize(board, ids, { axis, reference: { [axis]: value }, proportional });
+    const reference = adjustment(draft.text, axis);
+    if (!reference) {
+      warn({ axis, reason: 'Enter a size or an adjustment like +16, −8 or 125%.' });
+      return;
+    }
+    const plan = planMatchSize(board, ids, { axis, reference, proportional });
     if (!plan.ok) {
       warn({ axis, reason: plan.reason });
       return;
@@ -59,12 +79,12 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
             {axis === 'width' ? 'Width' : 'Height'}
             <input
               type="text"
-              inputMode="decimal"
+              inputMode="text"
               enterKeyHint="done"
               placeholder="Mixed"
               aria-keyshortcuts={axis === 'width' ? 'Alt+Q' : undefined}
               aria-invalid={invalid || undefined}
-              aria-describedby={invalid ? notice : undefined}
+              aria-describedby={invalid ? notice : hint}
               value={text}
               onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => edit(axis, e.currentTarget.value)}
@@ -82,10 +102,19 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
                   e.currentTarget.blur();
                 } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                   e.preventDefault();
-                  const n = decimal(text);
-                  if (!Number.isFinite(n)) return;
-                  const delta = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1);
-                  if (n + delta > 0) edit(axis, String(+(n + delta).toFixed(4)));
+                  const step = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1);
+                  const current = text.trim() ? adjustment(text, axis) : { delta: 0 };
+                  if (!current) return;
+                  if ('delta' in current) {
+                    const delta = +(current.delta + step).toFixed(4);
+                    edit(axis, (delta >= 0 ? '+' : '') + delta);
+                  } else if ('scale' in current) {
+                    const percent = +(current.scale * 100 + step).toFixed(4);
+                    if (Number.isFinite(percent) && percent > 0) edit(axis, percent + '%');
+                  } else {
+                    const n = current[axis];
+                    if (n !== undefined && n + step > 0) edit(axis, String(+(n + step).toFixed(4)));
+                  }
                 }
               }}
             />
@@ -101,6 +130,9 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
       >
         {proportional ? <Link2 /> : <Unlink />}
       </button>
+      <small className="pr-size-tip" id={hint}>
+        Try +16, −8 or 125% per object.
+      </small>
       {error && (
         <small id={notice} role="alert">
           {error.reason}

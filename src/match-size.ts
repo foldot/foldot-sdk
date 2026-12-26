@@ -11,8 +11,14 @@ import type { Board } from './model';
 
 export type MatchSizeOptions = {
   axis?: 'width' | 'height' | 'both';
-  /** Largest and smallest compare each dimension separately. */
-  reference?: 'largest' | 'smallest' | { keyId: string } | { width?: number; height?: number };
+  /** Delta adds board units to each object. Scale multiplies each object's own dimensions. */
+  reference?:
+    | 'largest'
+    | 'smallest'
+    | { keyId: string }
+    | { width?: number; height?: number }
+    | { delta: number }
+    | { scale: number };
   /** Scale the other dimension by the same factor when matching one axis. */
   proportional?: boolean;
   /** Defaults to preserving the visible gaps in a row, column or regular grid. */
@@ -125,6 +131,25 @@ export function planMatchSize(board: Board, selection: readonly string[], option
   const { axis = 'both', reference = 'largest', proportional = false } = options;
   if (!['width', 'height', 'both'].includes(axis)) return fail('Choose width, height or both.');
   if (proportional && axis === 'both') return fail('Choose one dimension to keep proportions.');
+  const relative =
+    typeof reference === 'object' && reference && ('delta' in reference || 'scale' in reference)
+      ? reference
+      : undefined;
+  if (relative) {
+    if (
+      'keyId' in relative ||
+      'width' in relative ||
+      'height' in relative ||
+      ('delta' in relative && 'scale' in relative)
+    )
+      return fail('Choose one size adjustment.');
+    if (
+      'delta' in relative
+        ? !Number.isFinite(relative.delta)
+        : !Number.isFinite(relative.scale) || relative.scale <= 0
+    )
+      return fail('Use a number for the adjustment or a scale greater than zero.');
+  }
   const key =
     typeof reference === 'object' && reference && 'keyId' in reference
       ? units.find((u) => u.layers.some((s) => s.id === reference.keyId))
@@ -136,17 +161,34 @@ export function planMatchSize(board: Board, selection: readonly string[], option
       const compare = reference === 'largest' ? Math.max : Math.min;
       return units.reduce((n, u) => compare(n, dimensions(u)[side]), dimensions(units[0])[side]);
     }
-    if (typeof reference === 'object' && reference && !('keyId' in reference)) return reference[side];
+    if (
+      typeof reference === 'object' &&
+      reference &&
+      !('keyId' in reference) &&
+      !('delta' in reference) &&
+      !('scale' in reference)
+    )
+      return reference[side];
   }
   if (typeof reference === 'object' && reference && 'keyId' in reference && !key)
     return fail('Choose a reference in the current selection.');
-  const width = dimension('width'),
-    height = dimension('height');
+  const commonWidth = dimension('width'),
+    commonHeight = dimension('height');
   const valid = (n?: number) => n !== undefined && Number.isFinite(n) && n > 0 && n < 1e8;
-  if ((axis !== 'height' && !valid(width)) || (axis !== 'width' && !valid(height)))
-    return fail('Enter a positive size within the board limits.');
+  function target(side: 'width' | 'height', current: number, common?: number) {
+    if (!relative || (axis !== 'both' && axis !== side)) return common;
+    return 'delta' in relative ? current + relative.delta : current * relative.scale;
+  }
   for (const unit of units) {
     const size = dimensions(unit);
+    const width = target('width', size.width, commonWidth);
+    const height = target('height', size.height, commonHeight);
+    if ((axis !== 'height' && !valid(width)) || (axis !== 'width' && !valid(height)))
+      return fail(
+        relative
+          ? 'Each result must be positive and within the board limits.'
+          : 'Enter a positive size within the board limits.',
+      );
     const sx = width !== undefined ? width / size.width : proportional ? height! / size.height : 1;
     const sy = height !== undefined ? height / size.height : proportional ? sx : 1;
     const resizeX = !equal(size.width, size.width * sx);
@@ -243,8 +285,8 @@ export function planMatchSize(board: Board, selection: readonly string[], option
   };
   return {
     ok: true as const,
-    width,
-    height,
+    width: commonWidth,
+    height: commonHeight,
     extent,
     overflow,
     overlap,

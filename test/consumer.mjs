@@ -185,6 +185,13 @@ try {
   const measuredSizes=measureMatchSize(list,['a','b','c'])
   if(!measuredSizes.ok||measuredSizes.count!==3||measuredSizes.width!==188)throw Error('Selection size missing')
   list.undo()
+  const resizeOptions:MatchSizeOptions={axis:'width',reference:{delta:24}}
+  const grow=planMatchSize(list,['a','b','c'],resizeOptions)
+  if(!grow.ok||!grow.apply().ok||list.query().some(s=>s.width!==stops[0].width+24))throw Error('Relative width missing')
+  list.undo()
+  const halve=planMatchSize(list,['a','b','c'],{reference:{scale:0.5}})
+  if(!halve.ok||!halve.apply().ok||list.query().some(s=>s.height!==stops[0].height/2))throw Error('Scale each missing')
+  list.undo()
   const reference: AlignmentReference={keyId:'b'}
   const alignment=planAlignment(list,['a','b','c'],{reference,horizontal:'center'})
   if(!alignment.ok||alignment.moves.length!==2||!alignment.apply().ok||list.query().some(s=>s.x!==360))throw Error('Alignment to key object')
