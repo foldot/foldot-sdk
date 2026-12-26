@@ -227,7 +227,9 @@ try {
   if(!selectedGroup)throw Error('Missing selectable group')
   redirects.apply({groups:[]})
   if(list.query({parent:switchRoot}).find(s=>s.id===firstAction.id)?.to===redirect.to)throw Error('Unchecked changes applied')
-  redirects.apply({groups:[selectedGroup.id]})
+  const filtered=redirects.findChanges({frameId:switchRoot,field:'Navigation'})
+  if(!filtered.groups.includes(selectedGroup.id)||!redirects.screens.some(s=>s.id===switchRoot))throw Error('Missing matching redirect')
+  redirects.apply({groups:filtered.groups})
   if(list.query({parent:switchRoot}).find(s=>s.id===firstAction.id)?.to!==redirect.to)throw Error('Destination changed identity')
   list.destroy()
   // The first row grows from 116 to 192. Keep the 84-unit gap below it.

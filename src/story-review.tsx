@@ -4,7 +4,7 @@ import { linkedScreenDesign, type ScreenDesign } from './screen-design';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, X } from 'lucide-react';
 import { firstSheet, type Board } from './model';
-import { prototypeSource, prototypeSources, reviewPrototype } from './storyboard';
+import { prototypeSource, prototypeSources, reviewPrototype, type PrototypeChange } from './storyboard';
 
 function Value({ value }: { value: string }) {
   return (
@@ -39,15 +39,33 @@ export function StoryReview({
   const [design, choose] = useState(() => linkedScreenDesign(revision.shapes, frameId));
   const [error, warn] = useState('');
   const [selection, chooseGroups] = useState<Set<string>>();
+  const [query, search] = useState('');
+  const [screenId, filterScreen] = useState('');
+  const [field, filterField] = useState<PrototypeChange['field'] | ''>('');
+  const searchBox = useRef<HTMLInputElement>(null);
+  const filtered = !!(query.trim() || screenId || field);
+  const clear = () => {
+    search('');
+    filterScreen('');
+    filterField('');
+    searchBox.current?.focus();
+  };
   const stale = revision !== board.get();
-  const screens = prototypeSources(revision.shapes, frameId) ?? [];
+  const screens = useMemo(() => prototypeSources(revision.shapes, frameId) ?? [], [revision, frameId]);
   const page = screens[0]?.page ?? firstSheet.id;
-  const ids = new Set(screens.map((f) => f.sourceNote));
-  const diagram = revision.shapes.some((s) => ids.has(s.id) && s.kind !== 'note');
+  const ids = useMemo(() => new Set(screens.map((f) => f.sourceNote)), [screens]);
+  const diagram = useMemo(
+    () => revision.shapes.some((s) => ids.has(s.id) && s.kind !== 'note'),
+    [ids, revision],
+  );
   const label = diagram ? 'Update from flow' : 'Update from notes';
   const sources = useMemo(() => new Map(revision.shapes.map((s) => [s.id, s])), [revision]);
-  const candidates = revision.shapes.filter(
-    (s) => prototypeSource(s, sources) && !ids.has(s.id) && (s.page ?? firstSheet.id) === page,
+  const candidates = useMemo(
+    () =>
+      revision.shapes.filter(
+        (s) => prototypeSource(s, sources) && !ids.has(s.id) && (s.page ?? firstSheet.id) === page,
+      ),
+    [revision, sources, ids, page],
   );
   const preview = useMemo(() => {
     try {
@@ -58,14 +76,34 @@ export function StoryReview({
   }, [revision, extra, board, frameId, design, renames]);
   const plan = preview.plan;
   const connected = plan?.connected ?? [];
-  const groups = plan?.groups ?? [];
+  const results = useMemo(
+    () => plan?.findChanges({ query, frameId: screenId || undefined, field: field || undefined }),
+    [plan, query, screenId, field],
+  );
+  const screenLabels = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const f of plan?.screens ?? []) counts.set(f.title, (counts.get(f.title) ?? 0) + 1);
+    return (
+      plan?.screens.map((f, i) => ({
+        ...f,
+        title: counts.get(f.title)! > 1 ? f.title + ' · ' + (i + 1) : f.title,
+      })) ?? []
+    );
+  }, [plan]);
+  const matches = new Set(results?.matches);
+  const visible = new Set(results?.indices);
+  const scope = new Set(results?.groups);
+  const groups = (plan?.groups ?? []).filter((g) => scope.has(g.id));
   const byRow = new Map(groups.flatMap((g) => g.indices.map((index) => [index, g] as const)));
   const selected = groups.filter((g) => !selection || selection.has(g.id));
   const count = selected.reduce((total, group) => total + group.indices.length, 0);
-  const pick = (id: string) => {
-    const next = new Set(selected.map((g) => g.id));
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
+  const available = byRow.size;
+  const changeSelection = (ids: Iterable<string>, checked: boolean) => {
+    const next = new Set(selection ?? plan?.groups.map((g) => g.id));
+    for (const id of ids) {
+      if (checked) next.add(id);
+      else next.delete(id);
+    }
     chooseGroups(next);
   };
 
@@ -84,11 +122,12 @@ export function StoryReview({
     choose(linkedScreenDesign(board.get().shapes, frameId));
     warn('');
   };
-  const ready = !!plan && (count > 0 || (linkChoices && plan.linkable > 0));
+  const canLink = linkChoices && !filtered;
+  const ready = !!plan && (count > 0 || (canLink && plan.linkable > 0));
   function apply() {
     if (!plan || !ready || stale) return;
     try {
-      const frames = plan.apply({ linkChoices, groups: selected.map((g) => g.id) });
+      const frames = plan.apply({ linkChoices: canLink, groups: selected.map((g) => g.id) });
       applied(frames);
     } catch (e) {
       warn(e instanceof Error ? e.message : 'Could not apply these changes.');
@@ -104,7 +143,20 @@ export function StoryReview({
       aria-label={label}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.nativeEvent.isComposing || (!e.ctrlKey && !e.metaKey) || e.key !== 'Enter') return;
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Escape' && filtered && !stale) {
+          e.preventDefault();
+          clear();
+          return;
+        }
+        if (!e.ctrlKey && !e.metaKey) return;
+        if (e.code === 'KeyF' && searchBox.current) {
+          e.preventDefault();
+          searchBox.current.focus();
+          searchBox.current.select();
+          return;
+        }
+        if (e.key !== 'Enter') return;
         e.preventDefault();
         if (!e.repeat) apply();
       }}
@@ -132,8 +184,53 @@ export function StoryReview({
           <p role="status">The board changed. Refresh to review the latest sources.</p>
         ) : (
           <>
-            <p>Choose which changes to apply. Unchecked changes stay available for review.</p>
-            {!!plan?.linkable && (
+            <p>
+              {filtered
+                ? 'Only checked changes shown here will apply.'
+                : 'Choose which changes to apply. Unchecked changes stay available for review.'}
+            </p>
+            {plan && (plan.changes.length > 1 || filtered) && (
+              <div className="pr-story-filters" role="group" aria-label="Filter prototype changes">
+                <input
+                  type="search"
+                  aria-label="Find prototype changes"
+                  aria-keyshortcuts="Control+f Meta+f"
+                  placeholder="Find a screen, label or value"
+                  ref={searchBox}
+                  value={query}
+                  onChange={(e) => search(e.currentTarget.value)}
+                  maxLength={256}
+                />
+                <select
+                  aria-label="Filter by screen"
+                  value={screenId}
+                  onChange={(e) => filterScreen(e.currentTarget.value)}
+                >
+                  <option value="">All screens</option>
+                  {screenId && !plan.screens.some((f) => f.id === screenId) && (
+                    <option value={screenId}>Unavailable screen</option>
+                  )}
+                  {screenLabels.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.title}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter by change type"
+                  value={field}
+                  onChange={(e) => filterField(e.currentTarget.value as typeof field)}
+                >
+                  <option value="">All changes</option>
+                  {(['Title', 'Button', 'Navigation', 'Accent', 'Number', 'Screen'] as const).map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {!!plan?.linkable && !filtered && (
               <label className="pr-link-choices">
                 <input type="checkbox" checked={linkChoices} onChange={(e) => link(e.target.checked)} />
                 Link {plan.linkable} {plan.linkable === 1 ? 'button' : 'buttons'} to source connectors
@@ -188,33 +285,48 @@ export function StoryReview({
                       <label className="pr-review-check">
                         <input
                           type="checkbox"
-                          aria-label="Select all changes"
+                          aria-label={filtered ? 'Select matching changes' : 'Select all changes'}
                           checked={selected.length === groups.length}
                           ref={(el) => {
                             if (el) el.indeterminate = selected.length > 0 && selected.length < groups.length;
                           }}
-                          onChange={(e) => chooseGroups(e.target.checked ? undefined : new Set())}
+                          onChange={(e) => changeSelection(scope, e.target.checked)}
                         />
                       </label>
                     )}
                     <strong aria-live="polite">
-                      {count !== plan.count
-                        ? count + ' of ' + plan.count + ' selected'
-                        : plan.count === 0
-                          ? linkChoices && plan.linkable
-                            ? 'Ready to link source connectors'
-                            : 'No changes to apply'
-                          : plan.count === 1
-                            ? '1 change'
-                            : plan.count + ' changes'}
+                      {filtered && !visible.size
+                        ? 'No matching changes'
+                        : count !== available || filtered
+                          ? count + ' of ' + available + ' selected'
+                          : available === 0
+                            ? canLink && plan.linkable
+                              ? 'Ready to link source connectors'
+                              : 'No changes to apply'
+                            : plan.count === 1
+                              ? '1 change'
+                              : plan.count + ' changes'}
                     </strong>
-                    {plan.changes.length > plan.count && <span>{plan.changes.length - plan.count} kept</span>}
+                    {visible.size > available && <span>{visible.size - available} kept</span>}
+                    {filtered && (
+                      <button type="button" className="pr-clear-review" onClick={clear}>
+                        Show all
+                      </button>
+                    )}
                   </div>
-                  {plan.changes.length > 0 && (
+                  {filtered && visible.size > matches.size && (
+                    <p className="pr-review-context">
+                      Includes {visible.size - matches.size} linked{' '}
+                      {visible.size - matches.size === 1 ? 'change' : 'changes'} outside the filter.
+                    </p>
+                  )}
+                  {visible.size > 0 && (
                     <ul>
                       {plan.changes.map(({ screen, field, before, after, kept, destination }, i) => {
+                        if (!visible.has(i)) return null;
                         const group = byRow.get(i);
-                        const selectable = group && (groups.length > 1 || !!selection || !!plan.linkable);
+                        const selectable =
+                          group && (filtered || groups.length > 1 || !!selection || !!plan.linkable);
                         const later = !!group && !!selection && !selection.has(group.id);
                         const caption = destination?.oldLabel ?? after ?? before ?? '';
                         return (
@@ -229,13 +341,14 @@ export function StoryReview({
                                   type="checkbox"
                                   checked={!later}
                                   aria-label={screen + ' · ' + field + ' · ' + caption}
-                                  onChange={() => pick(group.id)}
+                                  onChange={(e) => changeSelection([group.id], e.target.checked)}
                                 />
                               </label>
                             )}
                             <div className="pr-story-row">
                               <span>
                                 {screen} · {field}
+                                {!matches.has(i) && ' · Linked'}
                               </span>
                               <b data-kept={!!kept} data-removed={after === undefined && !kept}>
                                 {later
@@ -301,7 +414,7 @@ export function StoryReview({
             aria-keyshortcuts="Control+Enter Meta+Enter"
             title="Apply selected changes · Ctrl/⌘ Enter"
           >
-            Apply changes
+            {filtered ? 'Apply shown' : 'Apply changes'}
           </button>
         )}
       </footer>

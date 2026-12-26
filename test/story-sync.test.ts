@@ -415,3 +415,73 @@ test('selecting a removal also reflows the remaining stack without changing an u
   assert.deepEqual(board.graph(), before);
   board.destroy();
 });
+
+test('find changes by screen identity, visible values and field while isolating duplicate screen names', () => {
+  const { board, first, second, a, b, slot } = setup();
+  board.update(first.id, { text: 'Route' });
+  board.update(second.id, { text: 'Route' });
+  board.edit([
+    { ...a, text: 'Visitor pass', fill: '#DC3257' },
+    { ...b, text: 'Family pass' },
+  ]);
+  const before = board.graph();
+  const plan = reviewPrototype(board, first.id);
+  assert.deepEqual(
+    plan.screens.map((s) => s.id),
+    [first.id, second.id],
+  );
+  const changes = plan.findChanges({ query: 'ＲＯＵＴＥ   pass', frameId: second.id, field: 'Title' });
+  assert.equal(changes.indices.length, 1);
+  assert.equal(plan.changes[changes.indices[0]].after, 'Family pass');
+  assert.equal(plan.findChanges({ query: 'route pass', field: 'Title' }).groups.length, 2);
+  assert.equal(plan.findChanges({ query: 'Choose a route #dc3257' }).matches.length, 1);
+  assert.deepEqual(plan.findChanges({ frameId: 'missing' }), { matches: [], indices: [], groups: [] });
+  plan.apply({ groups: plan.findChanges({ query: 'missing' }).groups });
+  assert.deepEqual(board.graph(), before);
+  plan.apply({ groups: changes.groups });
+  assert.equal(slot(second, 'title').text, 'Family pass');
+  assert.equal(slot(first, 'title').text, a.text);
+  assert.equal(slot(first, 'accent').fill, a.fill);
+  assert.equal(reviewPrototype(board, first.id).count, 2);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.destroy();
+});
+
+test('finding a new screen includes dependent navigation and excludes separate changes', () => {
+  const { board, a, c, extra, first, third, slot } = setup();
+  board.edit([{ ...a, text: 'New start' }, wire(c, extra)]);
+  const plan = reviewPrototype(board, first.id, [extra.id]);
+  const added = plan.screens.find((s) => s.title.includes(extra.text))!;
+  const result = plan.findChanges({ frameId: added.id, field: 'Screen' });
+  assert.equal(result.matches.length, 1);
+  assert.ok(result.indices.length > 1);
+  assert.ok(result.indices.some((i) => plan.changes[i].field === 'Button'));
+  const firstResult = structuredClone(result);
+  result.indices.length = 0;
+  result.groups.length = 0;
+  plan.screens.length = 0;
+  assert.deepEqual(plan.findChanges({ frameId: added.id, field: 'Screen' }), firstResult);
+  const frames = plan.apply({ groups: firstResult.groups });
+  assert.ok(frames.includes(added.id));
+  assert.equal(slot(third, 'action').to, added.id);
+  assert.equal(slot(first, 'title').text, a.text);
+  assert.equal(reviewPrototype(board, first.id).count, 1);
+  board.destroy();
+});
+
+test('hidden titles cannot match by content and kept results cannot be applied', () => {
+  const { board, first, a, slot } = setup();
+  board.update(slot(first, 'title').id, { hidden: true, text: 'Internal note' });
+  board.update(a.id, { text: 'Replacement' });
+  const before = board.graph(),
+    plan = reviewPrototype(board, first.id);
+  assert.equal(plan.findChanges({ query: 'Internal' }).matches.length, 0);
+  assert.equal(plan.findChanges({ query: 'Replacement' }).matches.length, 0);
+  const kept = plan.findChanges({ query: 'Hidden layer' });
+  assert.equal(kept.matches.length, 1);
+  assert.deepEqual(kept.groups, []);
+  plan.apply({ groups: kept.groups });
+  assert.deepEqual(board.graph(), before);
+  board.destroy();
+});

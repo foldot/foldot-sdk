@@ -698,6 +698,7 @@ function comparePrototype(
     return name ? target.text + ' · ' + name : target.text;
   }
   const changes: PrototypeChange[] = [];
+  const starts: { id: string; offset: number }[] = [];
   const links: Shape[] = [];
   const edits: Shape[] = [];
   const removed: string[] = [];
@@ -773,6 +774,7 @@ function comparePrototype(
   for (const target of frames) {
     const frame = map.get(target.id)!;
     const screen = frame.text;
+    starts.push({ id: frame.id, offset: changes.length });
     const desired = desiredByFrame
       .get(target.id)!
       .map((s) => ({ ...s, parent: frame.id, to: s.to ? map.get(s.to)!.id : undefined }));
@@ -1091,8 +1093,49 @@ function comparePrototype(
   if (base.shapes.length - removed.length + edits.filter((s) => !byId.has(s.id)).length > maxBoardShapes)
     throw capacityError();
   const frameIds = frames.map((f) => map.get(f.id)!.id);
+  const screens = starts.flatMap(({ id, offset }, i) => {
+    const end = starts[i + 1]?.offset ?? changes.length;
+    return end === offset ? [] : [{ id, title: destinationTitle(id) || 'Untitled screen', offset, end }];
+  });
+  const normalize = (value: string) => value.normalize('NFKC').toLowerCase();
+  // Keep the search index out of ordinary export checks. Search only the
+  // visible diff and its screen title, never the text of a hidden layer.
+  let indexText: string[] | undefined;
+  function findChanges({
+    query = '',
+    frameId,
+    field,
+  }: { query?: string; frameId?: string; field?: PrototypeChange['field'] } = {}) {
+    const terms = normalize(query).split(/\s+/u).filter(Boolean);
+    if (terms.length && !indexText) {
+      indexText = changes.map(({ field, before, after, kept }) =>
+        normalize([field, before, after, kept].filter(Boolean).join(' ')),
+      );
+    }
+    const matches: number[] = [];
+    for (const screen of screens) {
+      if (frameId !== undefined && frameId !== screen.id) continue;
+      const title = normalize(screen.title);
+      const words = terms.filter((t) => !title.includes(t));
+      for (let i = screen.offset; i < screen.end; i++) {
+        if (field && changes[i].field !== field) continue;
+        if (words.every((t) => indexText![i].includes(t))) matches.push(i);
+      }
+    }
+    // Never split a stack, a caption exchange or a new screen and its links.
+    const indices = new Set(matches);
+    const groups: string[] = [];
+    for (const [id, members] of rows) {
+      if (!members.some((i) => indices.has(i))) continue;
+      groups.push(id);
+      for (const i of members) indices.add(i);
+    }
+    return { matches, indices: [...indices].sort((a, b) => a - b), groups };
+  }
   return {
     changes,
+    screens: screens.map(({ id, title }) => ({ id, title })),
+    findChanges,
     /** Indivisible edits, each referencing zero-based indices in changes. Protected rows have no group. */
     groups: Array.from(rows, ([id, indices]) => ({ id, indices: [...indices] })),
     /** Unrepresented reachable steps. Replan with the chosen IDs to add them. */

@@ -211,6 +211,10 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 定位原型按钮的来源连线
 
+本开发分支支持在原型审核中筛选改动。用 `plan.screens` 获取有变化的屏幕 ID 和标题。调用 `plan.findChanges({ frameId, field: 'Title', query: 'East' })` 时三个参数均可省略。同名屏幕用 ID 区分，搜索会匹配标题、属性、原值、新值与保留原因。
+
+`matches` 是直接命中的行号，`indices` 还包含需要一起展示的关联行。将 `groups` 和用户勾选的组 ID 取交集后交给 `plan.apply`，即可只应用当前筛选范围内的勾选项。空数组不会应用改动。
+
 本开发分支的 `reviewPrototype` 返回 `groups`。每组的 `indices` 对应 `changes` 的零基下标。将勾选组的 ID 传入 `plan.apply({ groups: ids })`，即可一次应用并撤销。空数组保留待处理变化，省略参数时默认应用全部可更新项。返回值为实际保留和新建的屏幕 ID。
 
 新增屏幕和依赖它的跳转、按钮重排和标签互换等操作按组生效。受保护行不参与选择。勾选状态保留在当前窗口，接手人重新审核时会根据当前来源计算剩余改动。协作者修改文档后需重新获取方案。

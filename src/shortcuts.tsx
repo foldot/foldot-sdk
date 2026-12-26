@@ -156,6 +156,8 @@ const groups: Record<string, readonly Entry[]> = {
     ['Review design layers', 'Alt Shift L'],
     ['Update from notes', 'Shift F'],
     ['Update from flow', 'Shift F'],
+    ['Find prototype changes during review', 'Ctrl F'],
+    ['Clear prototype review filters', 'Esc'],
     ['Apply selected prototype changes', 'Ctrl Enter'],
     ['Present', 'Shift Enter'],
     ['Go to screen during playback', 'G'],

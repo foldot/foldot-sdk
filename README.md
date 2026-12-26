@@ -310,6 +310,28 @@ export function inspectChoiceLinks(board: Board, frameId: string) {
 }
 ~~~
 
+### Search a prototype review
+
+On this development branch, `plan.screens` lists the IDs and titles of screens with changes. Pass the ID to distinguish duplicate titles. `findChanges` matches words across the visible screen title, field, old value, new value and reason for keeping a row. It normalizes Unicode width and case. The search stays local.
+
+~~~ts
+import { reviewPrototype, type Board } from '@foldot/react'
+
+export function reviewTitles(board: Board, frameId: string, query: string) {
+  const plan = reviewPrototype(board, frameId)
+  const result = plan.findChanges({ frameId, field: 'Title', query })
+  return {
+    rows: result.indices.map(i => ({
+      change: plan.changes[i],
+      linked: !result.matches.includes(i),
+    })),
+    confirm: () => plan.apply({ groups: result.groups }),
+  }
+}
+~~~
+
+`matches` contains direct row indices. `indices` also includes dependent changes in document review order. Display those rows before applying. `groups` contains eligible group IDs only. To respect a narrower selection, intersect them with checked IDs before applying. An empty array applies nothing. Rebuild after a board change.
+
 ### Apply selected changes
 
 On this branch, `reviewPrototype` exposes `groups`. Each group has an ID and zero-based `indices` into `changes`. Use one selection per group. Several rows can belong together, including additions with dependent navigation, button reflow and label swaps. Protected rows do not have a group. Rebuild the plan after a peer edit.

@@ -94,7 +94,7 @@ const guides = [
     keywords: 'prototype playback notes apply present restart changes start at upstream beginning end terminal merge entry',
     steps: [
       'Select a connected note or shape, including one inside a frame. Press Alt Shift P to follow the arrows, even while typing a label. From a final step, use Start at to choose an earlier point. Try the branches before creating screens. In long flows, search by title or number. Select a source or a generated screen and press Shift F to review changes.',
-      'Review the proposed changes. Uncheck items to leave them for later. Linked changes apply together. Use Include more notes to add a screen. Choose Apply changes or press Ctrl Enter.',
+      'In the review, press Ctrl F to find a screen or value. Filter by screen and change type. Apply shown updates only the checked results and their listed dependencies. Press Esc to clear filters. Uncheck items to leave them for later. Linked changes apply together. Use Include more notes to add a screen. Choose Apply changes or press Ctrl Enter.',
       'Press Shift Enter to present. Click the buttons to check the flow. Press Esc to close an overlay or leave playback.',
     ],
     tip: 'A manual edit can protect a title or a button from updates. If someone edits the board during review, refresh the preview before applying.',
