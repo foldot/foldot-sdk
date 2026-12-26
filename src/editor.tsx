@@ -33,6 +33,8 @@ import { Grid3X3, ListOrdered } from 'lucide-react';
 import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind, isStepKind } from './change-shape';
 import { isDiagramKind as diagramShape, canDisplayVariable } from './contract';
+import { FramedStepDialog, type FramedPlan } from './framed-step-dialog';
+import { outsideFrame, planFramedStep } from './framed-step';
 import { StepDialog } from './step-dialog';
 import { ConnectedDialog, connectionScopes } from './connected-dialog';
 import { connectedSelection, type ConnectedSelection, type ConnectionScope } from './connected-selection';
@@ -46,6 +48,7 @@ import { BetweenHorizontalStart } from 'lucide-react';
 import { validBranchLabel } from './connections';
 import {
   quickCard,
+  fitQuickStep,
   quickPosition,
   quickStartPort,
   quickCreateView,
@@ -2443,7 +2446,8 @@ export function Foldot({
   function nextPosition(origin: Shape, width = 192, height = 192, gap = 80) {
     const bounds = rotatedBounds(origin);
     const y = bounds.y + bounds.height / 2;
-    let x = bounds.x + bounds.width + width / 2 + gap;
+    const preferred = bounds.x + bounds.width + width / 2 + gap;
+    let x = preferred;
     const row = scene
       .filter((s) => s.kind !== 'frame' && shown(s))
       .map(rotatedBounds)
@@ -2453,7 +2457,7 @@ export function Foldot({
       if (box.x >= x + width / 2 + 8) break;
       x = Math.max(x, box.x + box.width + width / 2 + gap);
     }
-    return { x, y };
+    return fitQuickStep(origin, scene, shown, { x, y }, { x: preferred, y }, true, 1, width, height);
   }
   // Continue an explicit direction only while its newest card is active.
   // Returning to an older card starts a fresh row.
@@ -2477,38 +2481,99 @@ export function Foldot({
     if (stepSource)
       offerStep({ source: { id: stepSource.id }, point: nextPosition(stepSource), autoPlace: true });
   }
+  type PendingStep = {
+    plan: FramedPlan;
+    card: Shape;
+    point: Point;
+    connection: Pick<NewStep, 'source' | 'side' | 'sibling' | 'autoPlace'>;
+    label?: string;
+    style: QuickLinkRoute;
+  };
+  const [pendingStep, reviewStep] = useState<PendingStep>();
   function startWriting(
     card: Shape,
     point: Point,
     placement: 'auto' | 'drop',
-    connection?: Pick<NewStep, 'source' | 'side'>,
+    connection: PendingStep['connection'],
     label?: string,
     style = linkRoute,
   ) {
-    const target = place({ ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 });
+    const proposed = { ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 };
+    const origin = ids.get(connection.source.id);
     const separateNote =
-      !label && connection?.side && card.kind === 'note' && ids.get(connection.source.id)?.kind === 'note';
-    if (connection && !separateNote) {
-      const { source } = connection;
-      const origin = ids.get(source.id);
-      const fromPort = origin && connection.side
-        ? quickStartPort(origin, connection.side, point, style, wires, routes)
-        : source.port;
-      if (!changeConnection(source.id, target, undefined, { fromPort, label }, style)) return;
-      mode('select');
-      select([target.id]);
-    } else insert([target]);
+      !label && card.kind === 'note' && origin?.kind === 'note' && placement === 'auto' && !connection.autoPlace;
+    const fromPort = origin && connection.side
+      ? quickStartPort(origin, connection.side, point, style, wires, routes)
+      : connection.source.port;
+    const frame = placement === 'auto' && origin?.parent ? ids.get(origin.parent) : undefined;
+    const free = frame && (!frame.layout || frame.layout === 'free') && origin && canRepeat(origin);
+    if (free && outsideFrame(frame, proposed)) {
+      const plan = planFramedStep(board, connection.source.id, proposed, {
+        ...style,
+        fromPort,
+        label,
+        unconnected: separateNote,
+      });
+      if (!plan.ok) return tell(plan.reason);
+      reviewStep({ plan, card, point, connection, label, style });
+      return;
+    }
+    const target = free
+      ? { ...proposed, parent: frame.id, x: proposed.x - frame.x, y: proposed.y - frame.y }
+      : place(proposed);
+    if (!separateNote) {
+      if (!changeConnection(connection.source.id, target, undefined, { fromPort, label }, style)) return;
+    } else commitInsert(board, [target]);
+    focusNewStep(target, point, placement, connection);
+  }
+  function finishFramedStep(added = false) {
+    if (!pendingStep) return;
+    const { card, point, connection } = pendingStep;
+    flushSync(() => reviewStep(undefined));
+    root.current?.focus({ preventScroll: true });
+    if (added) focusNewStep(card, point, 'auto', connection);
+    else if (connection.sibling && ids.has(connection.sibling.child)) select([connection.sibling.child]);
+  }
+  function retryFramedStep() {
+    if (!pendingStep) return;
+    const { card, connection, label, style } = pendingStep;
+    const origin = stepOrigin({ ...connection, point: pendingStep.point });
+    finishFramedStep();
+    if (!origin || !canRepeat(origin)) return;
+    select([origin.id]);
+    if (connection.autoPlace) {
+      offerStep({ ...connection, point: nextPosition(origin) }, style);
+    } else {
+      const side = connection.side ?? 'right';
+      offerStep({
+        ...connection,
+        source: { id: origin.id, port: side },
+        side,
+        point: quickPosition(origin, side, scene, shown, label),
+      }, style);
+    }
+    labelQuick(label ?? '');
+    previewKind(card.kind);
+  }
+  function focusNewStep(
+    target: Shape,
+    point: Point,
+    placement: 'auto' | 'drop',
+    connection?: PendingStep['connection'],
+  ) {
+    mode('select');
+    select([target.id]);
     // Only automatic placement needs to reserve a full set of ports.
     // A free drop should stay at the point the user chose.
     const clearance = placement === 'auto' ? (touchTargets ? 84 : 56) : 12;
-    camera((v) => revealStep(v, size, card, point, clearance));
+    camera((v) => revealStep(v, size, target, point, clearance));
     if (connection)
       branchFrom({
         origin: connection.source.id,
         side: connection.side,
         child: target.id,
       });
-    rememberKind(card.kind);
+    rememberKind(target.kind);
     setEd(target.id);
   }
   const stepArea = labelArea(size);
@@ -2523,9 +2588,7 @@ export function Foldot({
       next,
       point,
       'auto',
-      kind === 'note' && !side
-        ? undefined
-        : { source: { id: origin.id, port: side }, side },
+      { source: { id: origin.id, port: side }, side },
       undefined,
       styleFrom(origin.id),
     );
@@ -7204,6 +7267,14 @@ export function Foldot({
             }
             root.current?.focus({ preventScroll: true });
           }}
+        />
+      )}
+      {pendingStep && (
+        <FramedStepDialog
+          plan={pendingStep.plan}
+          rule={connectionRule}
+          close={finishFramedStep}
+          retry={retryFramedStep}
         />
       )}
       {frameMove && <FrameMoveDialog board={board} seeds={frameMove} close={closeFrameMove} />}

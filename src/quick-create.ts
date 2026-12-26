@@ -1,3 +1,4 @@
+import { findSpace } from './move-to-frame';
 import { measureTextWidth } from './text-layout';
 import { connectionPort, wireEnds, type WirePaint } from './connector';
 import { nearestConnectionPoint } from './perimeter';
@@ -112,6 +113,57 @@ export function quickStartPort(
   return side;
 }
 
+// A blocked slot can send the row far outside the frame. Before asking
+// for a resize, try the nearest empty space on the requested side.
+export function fitQuickStep(
+  origin: Shape,
+  scene: readonly Shape[],
+  visible: (s: Shape) => boolean,
+  point: { x: number; y: number },
+  preferred: { x: number; y: number },
+  horizontal: boolean,
+  direction: number,
+  width = origin.width,
+  height = origin.height,
+) {
+  if (!origin.parent) return point;
+  const f = scene.find((s) => s.id === origin.parent);
+  if (!f || (f.layout && f.layout !== 'free') || f.angle) return point;
+  const x = point.x - width / 2,
+    y = point.y - height / 2;
+  if (x >= f.x && y >= f.y && x + width <= f.x + f.width && y + height <= f.y + f.height) return point;
+  const b = rotatedBounds(origin);
+  const region = { x: f.x, y: f.y, width: f.width, height: f.height };
+  if (horizontal) {
+    if (direction > 0) {
+      region.x = Math.max(f.x, b.x + b.width + 24);
+      region.width = f.x + f.width - region.x;
+    } else region.width = Math.min(f.width, b.x - 24 - f.x);
+  } else {
+    if (direction > 0) {
+      region.y = Math.max(f.y, b.y + b.height + 24);
+      region.height = f.y + f.height - region.y;
+    } else region.height = Math.min(f.height, b.y - 24 - f.y);
+  }
+  if (region.width < width || region.height < height) return point;
+  const obstacles = scene
+    .filter(
+      (s) =>
+        s.parent === f.id &&
+        s.id !== origin.id &&
+        s.kind !== 'wire' &&
+        s.kind !== 'comment' &&
+        s.opacity !== 0 &&
+        visible(s),
+    )
+    .map(rotatedBounds);
+  const slot = findSpace(region, { width, height }, obstacles, {
+    x: preferred.x - width / 2,
+    y: preferred.y - height / 2,
+  });
+  return slot ? { x: slot.x + width / 2, y: slot.y + height / 2 } : point;
+}
+
 /** Align the first child, then fan out on the same side, nearest free slot first. */
 export function quickPosition(
   origin: Shape,
@@ -166,13 +218,14 @@ export function quickPosition(
     if (first > positive) break;
     positive = Math.max(positive, last + 1);
   }
-  if (!positive) return { x, y };
+  if (!positive) return fitQuickStep(origin, scene, visible, { x, y }, { x, y }, horizontal, direction);
   for (const { first, last } of ranges.sort((a, b) => b.last - a.last)) {
     if (last < negative) break;
     negative = Math.min(negative, first - 1);
   }
   const offset = (positive <= -negative ? positive : negative) * stride;
-  return { x: x + (horizontal ? 0 : offset), y: y + (horizontal ? offset : 0) };
+  const point = { x: x + (horizontal ? 0 : offset), y: y + (horizontal ? offset : 0) };
+  return fitQuickStep(origin, scene, visible, point, { x, y }, horizontal, direction);
 }
 
 /** Show the source and the proposed step together, with space for the

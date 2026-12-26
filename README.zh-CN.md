@@ -232,6 +232,36 @@ function matchLeftMargins(board: Board, ids: string[]) {
 
 `each-frame` 模式要求选区的根图层都在画框中。同一画框内的选中图层一起平移。`moves` 提供每个父画框的 ID、位移量、移动前后的位置和是否越界。顶层 `dx`、`dy` 表示整体参考点的位移。省略 Y 保持各自的纵坐标。需要跨画框平移相同距离时，使用 `offset`。
 
+## 在画框边缘继续画流程
+
+在本开发分支打开[结账流程](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/checkout-flow.foldot)，尝试在右边缘外添加一步。传入同页的新图形，使用**页面坐标**，省略父画框。连续创建独立便签时可设置 `unconnected: true` 并省略连线标签。
+
+```ts
+import { planFramedStep, shape, type Board, type ConnectionRule } from '@foldot/react'
+
+function reviewDispatch(board: Board, rule?: ConnectionRule) {
+  const card = shape('rect', 1240, 486, { width: 156, height: 156, text: 'Dispatch' })
+  const plan = planFramedStep(board, 'decision', card, {
+    fromPort: 'right', routing: 'curve', label: 'Yes'
+  })
+  if (!plan.ok) return plan
+  return {
+    frames: plan.frames,
+    overlaps: plan.overlaps,
+    expand: plan.canGrow,
+    reason: plan.reason,
+    image: plan.previewSVG(),
+    pageImage: plan.previewSVG(true),
+    addInside: (allowOverlap = false) => plan.apply('frame', rule, allowOverlap),
+    addOnPage: () => plan.apply('page', rule)
+  }
+}
+```
+
+`frames` 从内到外列出需要扩展的画框。越界方向会多留 24 个单位。原有内容保持画布位置，包含设置了约束的同级图层。若扩框会新增与可见同级图层外接矩形的重叠，先展示 `overlaps`，用户同意后才给 `addInside` 传入 `true`。选择放在页面上会保留画框原尺寸，新增步骤不会进入该画框的演示。
+
+起点需要在已解锁的自由布局画框里。布局联动、编组、旋转和自动布局等情况可能阻止扩框。确认前使用 `plan.current()`，确认后检查结果的 `ok`。协作者改动画板后重新计算方案。宿主只在确认时校验连线，拒绝后不会改变画框。一次撤销恢复画框并移除新增图形和连线，随后输入的文字单独撤销。
+
 ## 把图层移入画框
 
 本开发分支中，**Alt/Option + M** 和 `reviewFrameMove(board, ids)` 使用同一份目标列表。成功后从 `targets` 读取画框 ID、层级名称和实际尺寸。用 `pageAvailable` 判断能否把图层移回页面顶层。

@@ -1,3 +1,4 @@
+export { planFramedStep, type FramedStepOptions } from './framed-step';
 export { reviewQuickLinks } from './quick-link';
 export { measureLayoutGrid, planLayoutGrids } from './layout-grids';
 export { editGuides, type GuideEdit } from './guides';

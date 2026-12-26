@@ -14,12 +14,17 @@ export const managedFrameLayer = (s: Shape) =>
 
 // Search horizontal gaps in the target frame. A useful row starts at a
 // boundary, beside an obstacle or at the requested vertical center.
-function findSpace(frame: Shape, size: CanvasViewport, boxes: CanvasViewport[]) {
+export function findSpace(
+  frame: CanvasViewport,
+  size: Pick<CanvasViewport, 'width' | 'height'>,
+  boxes: CanvasViewport[],
+  preferred?: { x: number; y: number },
+) {
   const maxX = frame.x + frame.width - size.width,
     maxY = frame.y + frame.height - size.height;
   if (maxX < frame.x || maxY < frame.y) return;
-  const cx = (frame.x + maxX) / 2,
-    cy = (frame.y + maxY) / 2;
+  const cx = preferred?.x ?? (frame.x + maxX) / 2,
+    cy = preferred?.y ?? (frame.y + maxY) / 2;
   boxes.sort((a, b) => a.x - b.x);
   for (const gap of [8, 0]) {
     const left = frame.x + gap,
@@ -28,7 +33,12 @@ function findSpace(frame: Shape, size: CanvasViewport, boxes: CanvasViewport[]) 
       bottom = maxY - gap;
     if (right < left || bottom < top) continue;
     const rows = [
-      ...new Set([cy, top, bottom, ...boxes.flatMap((b) => [b.y + b.height + gap, b.y - size.height - gap])]),
+      ...new Set([
+        Math.min(bottom, Math.max(top, cy)),
+        top,
+        bottom,
+        ...boxes.flatMap((b) => [b.y + b.height + gap, b.y - size.height - gap]),
+      ]),
     ]
       .filter((y) => y >= top && y <= bottom)
       .sort((a, b) => Math.abs(a - cy) - Math.abs(b - cy));

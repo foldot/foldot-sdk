@@ -60,6 +60,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Extend flow from a note or shape', 'Alt Shift J'],
     ['Add next sticky note', 'Ctrl Enter'],
     ['Add next connected shape', 'Ctrl Enter'],
+    ['Confirm frame expansion', 'Ctrl Enter'],
     ['Choose next shape', 'Ctrl Shift Enter'],
     ['Add sibling branch', 'Ctrl Alt Enter'],
     ['Label the line in Quick create', 'L'],

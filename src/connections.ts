@@ -5,6 +5,7 @@ import {
   checkRelations,
   validPort,
   samePort,
+  type DocumentData,
   type ConnectionPort,
   ancestors,
   firstSheet,
@@ -94,12 +95,27 @@ export function connectShapes(
   } = {},
 ): ConnectionResult {
   const data = board.get();
+  const result = prepareConnection(data, from, destination, options);
+  if (!result.ok) return result;
+  if (board.get() !== data) return { ok: false, reason: 'Board changed. Try connecting again.' };
+  if (result.changes.length) board.edit(result.changes);
+  return { ok: true, edge: result.edge };
+}
+
+// Keep rule checks and wire construction identical when a caller also
+// commits a frame resize in the same edit.
+export function prepareConnection(
+  data: DocumentData,
+  from: string,
+  destination: string | Shape,
+  options: NonNullable<Parameters<typeof connectShapes>[3]>,
+) {
   const ids = new Map(data.shapes.map((s) => [s.id, s]));
   const source = ids.get(from);
   const target = typeof destination === 'string' ? ids.get(destination) : structuredClone(destination);
   const previous = options.edgeId === undefined ? undefined : ids.get(options.edgeId);
   const page = (s: Shape) => s.page ?? firstSheet.id;
-  const reject = (reason: string): ConnectionResult => ({ ok: false, reason });
+  const reject = (reason: string) => ({ ok: false as const, reason });
   if (
     !source ||
     !target ||
@@ -187,7 +203,6 @@ export function connectShapes(
       routing: previous ? (previous.routing ?? 'curve') : (routing ?? 'curve'),
     });
     if (problem) return reject(problem);
-    if (board.get() !== data) return reject('Board changed. Try connecting again.');
   }
   const edge = previous ? { ...previous, from, to } : { ...wire(source, target, routing), ...paint };
   if (label) edge.text = label;
@@ -200,14 +215,12 @@ export function connectShapes(
     if (previous.waypoints) edge.waypoints = [...previous.waypoints].reverse();
     if (previous.labelPercent !== undefined) edge.labelPercent = 100 - previous.labelPercent;
   }
-  if (
+  const changed =
     previous?.from !== from ||
     previous?.to !== to ||
     !samePort(previous.fromPort, fromPort) ||
-    !samePort(previous.toPort, toPort)
-  )
-    board.edit(creating ? [target, edge] : [edge]);
-  return { ok: true, edge };
+    !samePort(previous.toPort, toPort);
+  return { ok: true as const, edge, changes: changed ? (creating ? [target, edge] : [edge]) : [] };
 }
 
 /** Would the proposed directed edge close a loop? Handles pre-existing cycles. */

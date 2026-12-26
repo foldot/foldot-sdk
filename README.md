@@ -286,6 +286,36 @@ function matchLeftMargins(board: Board, ids: string[]) {
 
 In `each-frame` mode every selected root must have a parent frame. Each frame’s selection translates as one unit. Inspect `moves` for per-parent IDs, deltas, before and after positions and overflow. The top-level `dx` and `dy` describe the change to the combined reference point. Existing membership, paths and styles stay intact. Omit Y to preserve vertical positions. Use `offset` to move all layers by the same amount.
 
+## Continue a flow at a frame edge
+
+On this development branch, load [Checkout flow](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/checkout-flow.foldot) and preview a new step beyond the right edge. Supply a fresh shape in **page coordinates**, with no parent, on the source page. For a plain sticky note following another note, set `unconnected: true` and omit the label.
+
+```ts
+import { planFramedStep, shape, type Board, type ConnectionRule } from '@foldot/react'
+
+function reviewDispatch(board: Board, rule?: ConnectionRule) {
+  const card = shape('rect', 1240, 486, { width: 156, height: 156, text: 'Dispatch' })
+  const plan = planFramedStep(board, 'decision', card, {
+    fromPort: 'right', routing: 'curve', label: 'Yes'
+  })
+  if (!plan.ok) return plan
+  return {
+    frames: plan.frames,
+    overlaps: plan.overlaps,
+    expand: plan.canGrow,
+    reason: plan.reason,
+    image: plan.previewSVG(),
+    pageImage: plan.previewSVG(true),
+    addInside: (allowOverlap = false) => plan.apply('frame', rule, allowOverlap),
+    addOnPage: () => plan.apply('page', rule)
+  }
+}
+```
+
+Review `frames` from the innermost frame outward. The plan reserves 24 units on each crossed edge. Existing artwork keeps its page position, including constrained siblings. A new intersection with a visible sibling box requires explicit consent. Pass `true` to `addInside` only after showing the overlaps. A page placement leaves the original frame unchanged and excludes the new step from its presentation.
+
+A free, unlocked source frame is required. Linked, grouped, rotated or automatically arranged frames can prevent expansion. Use `plan.current()` before confirmation, check the result’s `ok` and recompute after a peer edit. The host rule runs on confirmation. A rejected wire leaves the frame untouched. Placement and the new wire share one undo. Typing a label afterwards is a separate edit.
+
 ## Move layers to a frame
 
 On this development branch, **Alt/Option + M** opens the same destination list as `reviewFrameMove(board, ids)`. A successful review supplies `targets` with frame IDs, paths and projected sizes. Use `pageAvailable` to offer removal from the frame.
