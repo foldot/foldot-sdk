@@ -71,6 +71,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Alignment tools', 'Alt Shift V'],
     ['Edit selected dimensions', 'Alt Q'],
     ['Move selection', 'Alt X'],
+    ['Move to frame', 'Alt M'],
     ['Adjust each size in a mixed field', '↑ ↓'],
     ['Match size', 'Alt Shift Q'],
     ['Align left', 'Alt A'],

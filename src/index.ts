@@ -154,6 +154,7 @@ export { planSequence, type SequenceOrder, type SequencePattern, type SequenceOp
 export { planFlowLayout, type FlowLayoutPlan, type FlowLayoutOptions } from './flow-layout';
 export { planCopies, type CopyStep, type RepeatOptions } from './repeat-copies';
 export { planConnectorLabels, type ConnectorLabelOptions } from './connector-labels';
+export { reviewFrameMove, type FramePlacement } from './move-to-frame';
 export { measureSelectionPosition, planSelectionMove, type SelectionMoveOptions } from './selection-position';
 export { planAlignment, type AlignmentOptions, type AlignmentReference } from './alignment';
 export { measureMatchSize, planMatchSize, resizeOrigins, type MatchSizeOptions, type ResizeOrigin } from './match-size';

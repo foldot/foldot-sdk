@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,incomingConnectorStyle,type FlowLineStyle,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,measureSelectionPosition,planSelectionMove,type SelectionMoveOptions,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,incomingConnectorStyle,type FlowLineStyle,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,reviewFrameMove,type FramePlacement,measureSelectionPosition,planSelectionMove,type SelectionMoveOptions,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -226,6 +226,14 @@ try {
   if(!matchTitles.ok||matchTitles.moves.length!==2||matchTitles.changed.length!==1||!matchTitles.apply().ok||posterSet.query({parent:coverFrame.id})[0].x!==24)throw Error('Did not match title positions')
   posterSet.undo()
   if(posterSet.query({parent:coverFrame.id})[0].x!==36)throw Error('Frame position undo failed')
+  const frameReview=reviewFrameMove(posterSet,[front.id])
+  const framePlacement:FramePlacement='local'
+  if(!frameReview.ok||!frameReview.destinationSVG(secondFrame.id)?.includes('<svg'))throw Error('No frame destination')
+  const transferPlan=frameReview.plan(secondFrame.id,framePlacement)
+  if(!transferPlan.ok||transferPlan.position.x!==36||!transferPlan.previewSVG().includes('<svg')||!transferPlan.apply().ok)throw Error('Move to frame failed')
+  if(posterSet.query({parent:secondFrame.id}).length!==2||frameReview.current())throw Error('Wrong frame after transfer')
+  posterSet.undo()
+  if(posterSet.query({parent:coverFrame.id})[0]?.id!==front.id)throw Error('Frame transfer undo failed')
   posterSet.destroy()
   const moveIds=['a','b','c']
   const originalCenter=measureSelectionPosition(list,moveIds,'center')

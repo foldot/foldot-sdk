@@ -71,11 +71,13 @@ export const Visual = memo(function Visual({
   s,
   components,
   playing = false,
+  hideLabel = false,
   editorBoard,
 }: {
   s: Shape;
   components?: Components;
   playing?: boolean;
+  hideLabel?: boolean;
   editorBoard?: Board;
 }) {
   const gradientId = 'paint' + useId().replaceAll(':', '');
@@ -170,7 +172,7 @@ export const Visual = memo(function Visual({
             />
           )}{' '}
         </svg>
-        {diagramLabel(s)}
+        {!hideLabel && diagramLabel(s)}
       </>
     );
   if (s.kind === 'image') return <Photo image={s} />;

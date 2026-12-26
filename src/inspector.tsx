@@ -93,6 +93,7 @@ export function Inspector({
   layoutGrids,
   matchSize,
   canPosition,
+  moveToFrame,
   align,
   openAlignment,
   ctx,
@@ -120,6 +121,7 @@ export function Inspector({
   openAlignment?: () => void;
   matchSize?: () => void;
   canPosition?: boolean;
+  moveToFrame?: () => void;
   layoutGrids?: () => void;
   previewColors: PreviewColors;
   onPaletteOpen: (open: boolean) => void;
@@ -301,6 +303,11 @@ export function Inspector({
           board={board}
           selection={selection}
         />
+      )}
+      {moveToFrame && (
+        <button data-frame-move="" type="button" title="Move to frame · Alt M" onClick={moveToFrame}>
+          Move to frame
+        </button>
       )}
       {previewFlow && (
         <div className="pr-story-actions">

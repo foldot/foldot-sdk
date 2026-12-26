@@ -232,6 +232,27 @@ function matchLeftMargins(board: Board, ids: string[]) {
 
 `each-frame` 模式要求选区的根图层都在画框中。同一画框内的选中图层一起平移。`moves` 提供每个父画框的 ID、位移量、移动前后的位置和是否越界。顶层 `dx`、`dy` 表示整体参考点的位移。省略 Y 保持各自的纵坐标。需要跨画框平移相同距离时，使用 `offset`。
 
+## 把图层移入画框
+
+本开发分支中，**Alt/Option + M** 和 `reviewFrameMove(board, ids)` 使用同一份目标列表。成功后从 `targets` 读取画框 ID、层级名称和实际尺寸。用 `pageAvailable` 判断能否把图层移回页面顶层。
+
+```ts
+import { reviewFrameMove, type Board, type FramePlacement } from '@foldot/react'
+
+function previewTransfer(board: Board, ids: string[], frameId: string) {
+  const review = reviewFrameMove(board, ids)
+  if (!review.ok) return review
+  const placement: FramePlacement = 'space'
+  const plan = review.plan(frameId, placement)
+  if (!plan.ok) return { ...plan, current: review.destinationSVG(frameId) }
+  return { ok: true, position: plan.position, svg: plan.previewSVG(), confirm: plan.apply }
+}
+```
+
+默认 `'center'` 居中，`'space'` 寻找空位，`'canvas'` 保持页面坐标，`'local'` 保留同一来源画框内的坐标。`{x, y}` 指定选区可视边界左上角在目标画框内的位置。`review.plan(null)` 原地移回页面顶层。确认前检查 `overlap`、`overflow` 和 `matchingInk`，分别提示重叠、越界、文字与画框纯色底同色。页面超过 1,000 个对象时，编辑器省略缩略图。
+
+寻找空位时，按选区和目标画框内可见同级图层的外接矩形计算，忽略评论和连线。先预留 8 个单位的间距，再尝试无间距，每轮最多检查 256 行。找不到空位时画板保持原样。请选择同页自由布局内的完整编组，避开锁定、隐藏、布局联动和自动生成的图层。程序会保护原型跳转目标并检查循环嵌套。预览只在本地展示。用户确认后调用一次 `confirm()` 并检查结果的 `ok`。协作者改动画板时，重新生成方案供用户确认。一次撤销恢复原归属和坐标。
+
 ## 统一尺寸
 
 在本开发分支构建 SDK，运行 `node examples/match-size.mjs --zh --matched > print.foldot`。去掉 `--matched` 可以得到调整前的画板。[查看示例](examples/match-size.mjs)

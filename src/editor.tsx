@@ -11,6 +11,8 @@ import { canExtendFlow } from './bulk-create';
 import { BulkDialog } from './bulk-dialog';
 import { SimilarDialog } from './similar-dialog';
 import { ListFilter } from 'lucide-react';
+import { managedFrameLayer } from './move-to-frame';
+import { FrameMoveDialog } from './frame-move-dialog';
 import { RenameDialog } from './rename-dialog';
 import { TextCursorInput } from 'lucide-react';
 import { Scaling } from 'lucide-react';
@@ -462,8 +464,20 @@ function labelEditorProps(
   }
   const background = s.outline ? surface : underlay(s.fill);
   const backing = card && (s.gradient || background === 'image' || background === underlay(s.ink));
+  // A single line fits in the center band of a roomy diamond. Let the
+  // actual shape show through while preserving the zoom and contrast field.
+  const polygon = isPolygon(s.kind) || s.kind === 'compound';
+  if (
+    s.kind === 'diamond' && !s.outline && !s.fitText && !backing &&
+    s.width * 0.65 >= s.size * 4 + 8 && s.height * 0.3 >= s.size * (s.lineHeight ?? 1.25) + 8
+  ) {
+    return { className: 'pr-diamond-input', placeholder: 'Add text' };
+  }
   return {
-    className: s.fitText || isPolygon(s.kind) || backing ? 'pr-label-input' : undefined,
+    className: s.fitText || polygon || backing ? 'pr-label-input' : undefined,
+    style: polygon && room
+      ? { left: '50%', width: Math.max(s.width * 0.65, s.size * 4 + 16), transform: 'translate(-50%, -50%)' }
+      : undefined,
     placeholder: card && room ? 'Add text' : undefined,
   };
 }
@@ -1128,6 +1142,35 @@ export function Foldot({
     }
     const result = plan.apply();
     if (!result.ok) tell(result.reason);
+  }
+  const [frameMove, setFrameMove] = useState<string[]>();
+  const canMoveFrame =
+    canArrangeTools && !ed && !locked && !!picked.length &&
+    (alignable?.ok ?? (picked.length === 1 && !picked[0].group)) &&
+    picked.every((s) => shown(s) && !['topic', 'wire', 'comment'].includes(s.kind) &&
+      !managedFrameLayer(s) && !ancestors(s, ids).some(managedFrameLayer)) &&
+    (picked.some((s) => s.parent) || owners.some((f) =>
+      (!f.layout || f.layout === 'free') && !lockedBy(f) &&
+      ![f, ...ancestors(f, ids)].some((s) => selection.has(s.id) || managedFrameLayer(s))));
+  const moveTrigger = useRef<HTMLElement | null>(null);
+  function openFrameMove() {
+    if (!canMoveFrame || drag.current) return;
+    moveTrigger.current = root.current?.querySelector('.pr-inspector [data-frame-move]') ?? null;
+    context(undefined);
+    setFrameMove([...selected]);
+  }
+  function closeFrameMove(moved?: string[]) {
+    flushSync(() => setFrameMove(undefined));
+    if (moved) {
+      panelTo('');
+      select(moved);
+      const keep = new Set(moved);
+      const placed = projectScene(board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id));
+      fit(placed.filter((s) => keep.has(s.id)));
+      tell('Moved ' + moved.length + (moved.length === 1 ? ' layer.' : ' layers.'));
+    }
+    const trigger = moveTrigger.current;
+    (!moved && trigger?.isConnected ? trigger : root.current)?.focus({ preventScroll: true });
   }
   const [naming, setNaming] = useState<string[]>();
   const renameTrigger = useRef<HTMLElement | null>(null);
@@ -4788,6 +4831,11 @@ export function Foldot({
         if (!e.repeat) openSimilar();
         return;
       }
+      if (!drag.current && !menu && !mod && e.altKey && !e.shiftKey && e.code === 'KeyM' && canMoveFrame) {
+        e.preventDefault();
+        if (!e.repeat) openFrameMove();
+        return;
+      }
       if (!drag.current && !menu && !mod && e.altKey && !e.shiftKey && e.code === 'KeyX' && canPosition) {
         e.preventDefault();
         if (!e.repeat) focusPosition();
@@ -6081,6 +6129,9 @@ export function Foldot({
                         }}
                       />
                     )}
+                  {ed === s.id && (isPolygon(s.kind) || s.kind === 'compound') && (
+                    <Visual s={s} hideLabel />
+                  )}
                   {ed === s.id ? (
                     <textarea
                       ref={inputText}
@@ -7155,6 +7206,7 @@ export function Foldot({
           }}
         />
       )}
+      {frameMove && <FrameMoveDialog board={board} seeds={frameMove} close={closeFrameMove} />}
       {naming && <RenameDialog board={board} seeds={naming} close={closeNames} />}
       {sizePlan && (
         <MatchSizeDialog
@@ -7778,6 +7830,7 @@ export function Foldot({
             { label: 'Undo', hint: 'Ctrl Z', disabled: !board.canUndo(), run: () => historyStep(false) },
             { label: 'Redo', hint: 'Ctrl Shift Z', disabled: !board.canRedo(), run: () => historyStep(true) },
             { label: 'Rename layers', hint: 'Alt Shift X', disabled: !canName, run: () => openNames() },
+            { label: 'Move to frame', hint: 'Alt M', disabled: !canMoveFrame, run: openFrameMove },
             { label: 'Move selection', hint: 'Alt X', disabled: !canPosition, run: focusPosition },
             { label: 'Edit selected dimensions', hint: 'Alt Q', disabled: !canEditSize, run: focusWidth },
             { label: 'Match size', hint: 'Alt Shift Q', disabled: !canMatchSize, run: openMatchSize },
@@ -7872,6 +7925,7 @@ export function Foldot({
         <Inspector
           layoutGrids={canGrid ? openLayoutGrids : undefined}
           canPosition={canPosition}
+          moveToFrame={canMoveFrame ? openFrameMove : undefined}
           matchSize={canMatchSize ? openMatchSize : undefined}
           align={canAlign ? applyAlignment : undefined}
           openAlignment={canAlign ? openAlignment : undefined}
@@ -9683,6 +9737,7 @@ export function Foldot({
                         {reviewLabel}
                       </Action>
                     )}
+                    {canMoveFrame && <Action run={openFrameMove} hint="Alt M">Move to frame</Action>}
                     {canWrap && <Action run={() => wrapFrame(false)}>Create frame</Action>}
                     {canAutoLayout && (
                       <Action hint="Shift A" run={() => wrapFrame(true)}>

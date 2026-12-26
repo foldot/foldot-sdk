@@ -286,6 +286,27 @@ function matchLeftMargins(board: Board, ids: string[]) {
 
 In `each-frame` mode every selected root must have a parent frame. Each frame’s selection translates as one unit. Inspect `moves` for per-parent IDs, deltas, before and after positions and overflow. The top-level `dx` and `dy` describe the change to the combined reference point. Existing membership, paths and styles stay intact. Omit Y to preserve vertical positions. Use `offset` to move all layers by the same amount.
 
+## Move layers to a frame
+
+On this development branch, **Alt/Option + M** opens the same destination list as `reviewFrameMove(board, ids)`. A successful review supplies `targets` with frame IDs, paths and projected sizes. Use `pageAvailable` to offer removal from the frame.
+
+```ts
+import { reviewFrameMove, type Board, type FramePlacement } from '@foldot/react'
+
+function previewTransfer(board: Board, ids: string[], frameId: string) {
+  const review = reviewFrameMove(board, ids)
+  if (!review.ok) return review
+  const placement: FramePlacement = 'space'
+  const plan = review.plan(frameId, placement)
+  if (!plan.ok) return { ...plan, current: review.destinationSVG(frameId) }
+  return { ok: true, position: plan.position, svg: plan.previewSVG(), confirm: plan.apply }
+}
+```
+
+Choose `'center'` (default), `'space'` for an unoccupied area, `'canvas'` to hold the page position, `'local'` to preserve coordinates from a single source frame, or `{x, y}` to place the top left of the combined visual bounds relative to the target. Use `review.plan(null)` to move back to the page in place. Check `overlap`, `overflow` and `matchingInk` before confirming. The last flag compares text ink to a solid frame fill. The editor omits thumbnails on pages with more than 1,000 objects.
+
+The space search compares the selection bounds against visible sibling bounds, excluding comments and wires. It checks up to 256 rows with an eight-unit gap, then up to 256 without. A failed search leaves the board unchanged. Select complete groups on one page in free layouts. The planner protects locked and hidden layers, linked layouts, generated screens, prototype targets and the frame hierarchy. Preview is local. Call `confirm()` once and check its `ok` result. If the board changed, rebuild the review and ask the editor to confirm again. One undo restores the original parent and coordinates.
+
 ## Match size
 
 On this development branch, build the SDK and run `node examples/match-size.mjs --matched > print.foldot`. Omit `--matched` to open the original cards. [View the example](examples/match-size.mjs).
