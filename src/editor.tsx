@@ -1,7 +1,7 @@
 import { reviewQuickLinks } from './quick-link';
 import { nearestConnectionPoint } from './perimeter';
 import { PointFields, QuickPins, type PortKey } from './quick-pins';
-import { QuickLinkPicker, QuickPath, QuickPattern, pathShortcut, type QuickLinkRoute } from './quick-link-picker';
+import { QuickLinkPicker, QuickPath, QuickPattern, lineShortcut, type QuickLinkRoute } from './quick-link-picker';
 import { FrameOverlay, GridDialog } from './grid-dialog';
 import { gridStops } from './layout-grids';
 import { Rulers, GuideDialog } from './rulers';
@@ -9047,17 +9047,12 @@ export function Foldot({
               if (!e.repeat) startPoint(e.code === 'Digit5' ? 'fromPort' : 'toPort');
               return;
             }
-            const routing = pathShortcut(e);
-            const cycle = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'Digit4';
-            if (!routing && !cycle) return;
+            const patch = lineShortcut(e, linkRoute.dash);
+            if (!patch) return;
             e.preventDefault();
             e.stopPropagation();
             if (e.repeat) return;
-            if (routing) setLinkRoute({ ...linkRoute, routing });
-            else {
-              const index = dashChoices.findIndex(([dash]) => dash === (linkRoute.dash ?? 'solid'));
-              setLinkRoute({ ...linkRoute, dash: dashChoices[(index + 1) % dashChoices.length][0] });
-            }
+            setLinkRoute({ ...linkRoute, ...patch });
             reportLink('');
           }}
           onKeyDown={(e) => {

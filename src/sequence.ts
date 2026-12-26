@@ -1,5 +1,6 @@
-import { ancestors, firstSheet, maxBoardShapes, wire, type Shape } from './contract';
-import { connectionProblem, validBranchLabel, type ConnectionRule } from './connections';
+import { ancestors, firstSheet, maxBoardShapes, wire, wireTips, type Shape } from './contract';
+import { connectionProblem, validBranchLabel, validWireDash, type ConnectionRule } from './connections';
+import type { FlowLineStyle } from './wire-style';
 import { diagramPaths } from './connector';
 import { projectScene } from './projection';
 import { renderVector } from './scene';
@@ -10,13 +11,12 @@ import type { Board } from './model';
 export type SequenceOrder = 'rows' | 'columns' | 'snake' | 'selection';
 export type SequencePattern = 'chain' | 'branch' | 'merge' | 'split-join';
 export { validBranchLabel };
-export type SequenceOptions = {
+export type SequenceOptions = FlowLineStyle & {
   /** The first step starts a branch. The last step ends a merge. */
   pattern?: SequencePattern;
   /** New branch labels by destination ID, or by source ID for a merge. */
   labels?: ReadonlyMap<string, string>;
   order?: SequenceOrder;
-  routing?: Shape['routing'];
   rule?: ConnectionRule;
 };
 type Failure = { ok: false; reason: string };
@@ -72,6 +72,22 @@ export function planSequenceWithCards(
     !['straight', 'curve', 'elbow'].includes(routing)
   )
     return reject('Choose an order and a connector type.');
+  const { dash, stroke, weight, startTip, endTip } = options;
+  if (
+    !validWireDash(dash) ||
+    (stroke !== undefined && (typeof stroke !== 'string' || !/^#[a-f0-9]{6}$/i.test(stroke))) ||
+    (weight !== undefined && (!Number.isFinite(weight) || weight < 1 || weight > 40)) ||
+    (startTip !== undefined && !wireTips.includes(startTip)) ||
+    (endTip !== undefined && !wireTips.includes(endTip))
+  )
+    return reject('Choose a valid connector pattern, color, weight and tips.');
+  const paint = {
+    ...(dash ? { dash } : {}),
+    ...(stroke ? { stroke } : {}),
+    ...(weight ? { weight } : {}),
+    ...(startTip ? { startTip } : {}),
+    ...(endTip ? { endTip } : {}),
+  };
   const source = new Map(base.shapes.map((s) => [s.id, s]));
   for (const card of cards) source.set(card.id, card);
   const steps = selection.flatMap((id) => source.get(id) ?? []);
@@ -133,6 +149,7 @@ export function planSequenceWithCards(
     if (labelId) labelIds.push(labelId);
     added.push({
       ...wire(source.get(from)!, source.get(to)!, routing),
+      ...paint,
       z: z + added.length,
       ...(caption?.trim() ? { text: caption.trim() } : {}),
       ...(routing === 'straight' ? {} : { autoRoute: true }),
@@ -165,6 +182,7 @@ export function planSequenceWithCards(
       if (rule) {
         for (const edge of added) {
           const reason = connectionProblem(rule, {
+            ...paint,
             routing: edge.routing ?? 'curve',
             dash: edge.dash ?? 'solid',
             label: edge.text || undefined,

@@ -36,7 +36,7 @@ const guides = [
     icon: Spline,
     summary: 'Bend a line, change dashes or swap arrows.',
     keywords:
-      'convert sticky notes change shape switch format arrange labels overlap crossing collision tidy position sibling branches name connector line label yes no branch go to source connector linked buttons trace jump edit choices rename reorder branch buttons destination retarget bezier wire link path insert step here insert existing step join insert connected flow drag drop split route dotted dashed arrowhead straight curve elbow diagram quick create continue typing add next connected shape choose next shape add sibling branch use existing step loop return merge change shape swap replace convert fit text label wrap overflow',
+      'line style line pattern incoming line match incoming line start tip end tip swap tips convert sticky notes change shape switch format arrange labels overlap crossing collision tidy position sibling branches name connector line label yes no branch go to source connector linked buttons trace jump edit choices rename reorder branch buttons destination retarget bezier wire link path insert step here insert existing step join insert connected flow drag drop split route dotted dashed arrowhead straight curve elbow diagram quick create continue typing add next connected shape choose next shape add sibling branch use existing step loop return merge change shape swap replace convert fit text label wrap overflow',
     steps: [
       'Press Alt Shift Y to arrange labels. Compare before and after, then apply to the page or selected connectors. Auto moves overlapping labels. Turn on Include positioned labels to move labels already placed on a path.',
       'While typing, use the arrow on the formatting bar to add another connected shape. Choose next shape opens the picker. Add sibling branch starts another path from the previous step when there is one incoming connector. On a small screen look for these buttons at the bottom. You can also click an edge point to finish the label and choose the next step. Drag a point to place it elsewhere. On a sticky note, click for a separate note or drag to connect. Use Ctrl Shift Enter to choose a shape with the keyboard.',
@@ -46,6 +46,7 @@ const guides = [
       'Press 1 for straight, 2 for a Bézier curve or 3 for an elbow. Drag the blue dot on a straight line to bend it. Use [ and ] for smaller adjustments.',
       'Select a generated button and press Alt Shift K to find its source connector. Press it again to return to linked buttons. On older prototypes use Shift F and check Link buttons to source connectors before editing.',
       'Select one source and press Alt Shift T for Edit choices. Change a label or destination, add a wire, or use Shift with Up or Down in the list. Save choices and compare the old and new destinations before applying. If the target has no screen, choose Include connected steps. Buttons with manual actions stay protected.',
+      'In Extend flow, Bulk create or Connect in order, press Alt 1, 2 or 3 for straight, Bézier or elbow paths. Alt 4 cycles the six patterns. Open Line style to change both tips, weight or color. Extend flow follows matching incoming lines. Reset line style starts fresh. Existing lines stay unchanged.',
       'Open Line style for weight, color and dashes. Set each tip separately in Start and End. Shift D cycles patterns and Shift Y swaps the tips.',
     ],
     tip: 'Drag an unconnected note or shape onto a line. Hold Shift while dragging to move only. Select the line and press Alt Shift E to choose an existing step. To join a complete flow, select a line and press Alt Shift J. Check the return paths before confirming. For a new step, click or tap a connector. Choose the plus or press Alt Shift Enter. Alt Shift N starts in the middle. Choose a shape, adjust its position and name it. Check the proposed sizes before expanding nested frames. For a new overlap, move the outer frame if space allows or keep the overlap. Press Enter to insert. On touch screens use Select multiple connectors.',
@@ -147,9 +148,12 @@ export function HelpCenter({
       : guides
           .flatMap((guide) => {
             const headline = normalizeHelp(guide.title + ' ' + guide.summary);
-            const content = normalizeHelp([headline, guide.keywords, ...guide.steps, guide.tip].join(' '));
+            const keywords = normalizeHelp(guide.keywords);
+            const content = normalizeHelp([headline, keywords, ...guide.steps, guide.tip].join(' '));
             if (!words.every((word) => content.includes(word))) return [];
-            return [{ guide, rank: headline.includes(phrase) ? 0 : content.includes(phrase) ? 1 : 2 }];
+            // Prefer the topic's own terms over mentions inside another tutorial.
+            const rank = headline.includes(phrase) ? 0 : keywords.includes(phrase) ? 1 : content.includes(phrase) ? 2 : 3;
+            return [{ guide, rank }];
           })
           .sort((a, b) => a.rank - b.rank)
           .map((item) => item.guide);

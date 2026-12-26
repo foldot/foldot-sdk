@@ -8,6 +8,8 @@ import { connectedLayout, planBulkCreate, type BulkLayout, type BulkCreateOption
 import { workspaceTone, underlay } from './theme';
 import { noteColors } from './paper';
 import { RouteIcon, routes } from './route-controls';
+import { incomingConnectorStyle } from './wire-style';
+import { FlowLineControls, useFlowLine } from './flow-line-controls';
 import { shortcutLabel } from './controls';
 
 const formats = [
@@ -68,7 +70,7 @@ export function BulkDialog({
   const [fill, paint] = useState(initialFill);
   const [decision, makeDecision] = useState(true);
   const [label, setLabels] = useState(false);
-  const [routing, route] = useState<NonNullable<Shape['routing']>>('curve');
+
   const [prototype, showPrototype] = useState(false);
   const [expanded, expand] = useState(false);
   const [actual, zoom] = useState(false);
@@ -78,6 +80,11 @@ export function BulkDialog({
   const back = useRef<HTMLButtonElement>(null);
   const composing = useRef(false);
   const [issue, warn] = useState('');
+  const incoming = useMemo(
+    () => (fromId ? incomingConnectorStyle(revision.shapes, fromId) : undefined),
+    [revision, fromId],
+  );
+  const line = useFlowLine(warn, incoming);
   const stale = board.get() !== revision;
   const connected = connectedLayout(layout);
   const fork = layout === 'branch' || layout === 'split-join';
@@ -104,7 +111,7 @@ export function BulkDialog({
             decision,
             removeMarkers: strip,
             labelBranches: label,
-            routing,
+            ...line.style,
             rule,
             columns: countable && columns !== '' ? Number(columns) : undefined,
           }),
@@ -123,7 +130,7 @@ export function BulkDialog({
       decision,
       strip,
       label,
-      routing,
+      line.style,
       rule,
       columns,
       stale,
@@ -217,7 +224,6 @@ export function BulkDialog({
     setLabels(true);
     clean(false);
     chooseKind(fromId ? 'rect' : 'note');
-    route('curve');
     across('');
     warn('');
     text.current?.focus();
@@ -240,6 +246,7 @@ export function BulkDialog({
       onPaste={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (connected && !expanded && !stale && !composing.current && line.keyDown(e)) return;
         if (e.key === 'Enter' && (e.nativeEvent.isComposing || composing.current)) {
           e.preventDefault();
           return;
@@ -395,11 +402,9 @@ export function BulkDialog({
                       title={r === 'curve' ? 'Bézier curve' : r === 'elbow' ? 'Elbow' : 'Straight'}
                       key={r}
                       aria-label={r === 'curve' ? 'Bézier curve' : r === 'elbow' ? 'Elbow' : 'Straight'}
-                      aria-pressed={routing === r}
-                      onClick={() => {
-                        route(r);
-                        warn('');
-                      }}
+                      aria-pressed={line.routing === r}
+                      aria-keyshortcuts={'Alt+' + (r === 'straight' ? 1 : r === 'curve' ? 2 : 3)}
+                      onClick={() => line.change({ routing: r })}
                     >
                       <RouteIcon route={r} />
                     </button>
@@ -449,6 +454,7 @@ export function BulkDialog({
                 </p>
               )}
             </div>
+            {!expanded && connected && <FlowLineControls line={line} disabled={stale} />}
             {plan?.ok && plan.moved && (
               <p>
                 {fromId

@@ -110,6 +110,23 @@ Check `plan.ok` on the result of `extend(board, fromId)`. The detached `plan.sou
 
 The default is a `chain` to the right. Choose `right`, `down`, `left` or `up`. Set `columns` to wrap the chain after that many new steps. Use `branch` for two or more alternatives, or `split-join` with one extra line for a shared destination. The starting card supplies the page, dimensions and appearance. Override `kind` or `fill` for the new top-level cards. Placement follows the chosen direction and ignores `center`. Existing routes stay connected. Use `planFlowPrototype(board, fromId)` to follow them along with the new paths.
 
+Use `incomingConnectorStyle(board.query(), fromId)` to follow the editor’s **Extend flow** behavior. It returns the common displayed style of visible incoming wires, or `undefined` when none exist or the styles differ. The planners use defaults when you omit style options. Spread the common values first, followed by explicit overrides.
+
+```ts
+import { incomingConnectorStyle, planBulkCreate, type Board, type FlowLineStyle } from '@foldot/react'
+
+function previewExtension(board: Board, fromId: string) {
+  const line: FlowLineStyle = {
+    ...incomingConnectorStyle(board.query(), fromId),
+    dash: 'dash-dot',
+    endTip: 'arrow'
+  }
+  return planBulkCreate(board, 'Pack\nSend', { fromId, direction: 'down', ...line })
+}
+```
+
+Both `planBulkCreate` and `planSequence` accept `routing`, `dash`, `stroke` (six-digit hex), `weight` (1–40 px), `startTip` and `endTip`. The preview, the confirmation rule and the saved wires use the same settings. Existing wires keep their style and geometry. Recompute the common style on refresh before reapplying manual overrides.
+
 ## Turn a sticky note into a decision
 
 On this development branch, build the SDK and run `node examples/gallery-check.mjs --decision > gallery.foldot`. Omit `--decision` for the original notes. [See the example](examples/gallery-check.mjs).

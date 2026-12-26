@@ -28,6 +28,11 @@ export type ConnectionContext = {
   dash?: Shape['dash'];
   source: Readonly<Shape>;
   target: Readonly<Shape>;
+  /** Explicit appearance of the new edge when planning a sequence or batch. */
+  stroke?: Shape['stroke'];
+  weight?: Shape['weight'];
+  startTip?: Shape['startTip'];
+  endTip?: Shape['endTip'];
   /** Other diagram edges on this page, excluding the one being changed. */
   wires: readonly Readonly<Shape>[];
   previous?: Readonly<Shape>;

@@ -1,11 +1,12 @@
 import { ancestors, firstSheet, foldedTopics, maxBoardShapes, shape, type Shape } from './contract';
 import { prototypeSource } from './storyboard';
-import { validBranchLabel } from './connections';
+import { validBranchLabel, type ConnectionRule } from './connections';
 import { wireCaptionSize } from './connector';
 import { quickCard } from './quick-create';
 import { canChangeShape, isStepKind } from './change-shape';
 import type { StepKind } from './insert-step';
-import { planSequenceWithCards, type SequencePattern, type SequenceOptions } from './sequence';
+import { planSequenceWithCards, type SequencePattern } from './sequence';
+import type { FlowLineStyle } from './wire-style';
 import { noteColors } from './paper';
 import { projectScene } from './projection';
 import { renderVector } from './scene';
@@ -13,7 +14,8 @@ import type { Board } from './model';
 import { canvasOverviewBounds, rotatedBounds } from './viewport';
 
 export type BulkLayout = 'grid' | 'row' | 'column' | SequencePattern;
-export type BulkCreateOptions = Pick<SequenceOptions, 'routing' | 'rule'> & {
+export type BulkCreateOptions = FlowLineStyle & {
+  rule?: ConnectionRule;
   /** An existing step replaces the first card of a chain, branch or split-join. */
   fromId?: string;
   /** Direction on the page from the existing step. */
@@ -86,8 +88,6 @@ export function planBulkCreate(board: Board, text: string, options: BulkCreateOp
     page = from ? (from.page ?? firstSheet.id) : pages[0]?.id,
     fill = noteColors[0],
     center = { x: 0, y: 0 },
-    routing = 'curve',
-    rule,
   } = options;
   if (from && (from.page ?? firstSheet.id) !== page) return reject('The starting step is on another page.');
   if (from && !['chain', 'branch', 'split-join'].includes(layout))
@@ -237,7 +237,7 @@ export function planBulkCreate(board: Board, text: string, options: BulkCreateOp
     ? planSequenceWithCards(
         board,
         source ? [source.id, ...selection] : selection,
-        { pattern: layout, order: 'selection', labels, routing, rule },
+        { ...options, pattern: layout, order: 'selection', labels },
         cards,
       )
     : undefined;

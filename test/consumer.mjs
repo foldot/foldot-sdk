@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,incomingConnectorStyle,type FlowLineStyle,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -154,9 +154,11 @@ try {
   if(!bulkPlan.ok||bulkPlan.wires.length!==4||!bulkPlan.previewSVG().includes('Store'))throw Error('No bulk decision preview')
   const batch=bulkPlan.apply()
   if(!batch.ok||batch.ids.length!==4||planFlowPrototype(emptyBatch,batch.ids[0]).sources.length!==4)throw Error('No linked bulk flow')
-  const addition:BulkCreateOptions={fromId:batch.ids[3],direction:'down',kind:'rect'}
+  const inherited:FlowLineStyle | undefined=incomingConnectorStyle(emptyBatch.query(),batch.ids[3])
+  if(inherited?.endTip!=='open')throw Error('Missing common arrow tip')
+  const addition:BulkCreateOptions={...inherited,fromId:batch.ids[3],direction:'down',kind:'rect',weight:3,dash:'dash-dot',endTip:'arrow'}
   const more=planBulkCreate(emptyBatch,'Pack\\nSend',addition)
-  if(!more.ok||more.source?.id!==batch.ids[3]||more.wires.length!==2||!more.apply().ok)throw Error('Cannot extend the flow')
+  if(!more.ok||more.source?.id!==batch.ids[3]||more.wires.length!==2||more.wires.some(w=>w.dash!=='dash-dot'||w.weight!==3||w.endTip!=='arrow')||!more.apply().ok)throw Error('Cannot extend the flow')
   if(planFlowPrototype(emptyBatch,batch.ids[0]).sources.length!==6)throw Error('Unreachable extra steps')
   emptyBatch.undo()
   if(emptyBatch.query().length!==8)throw Error('Extension undo changed the source')

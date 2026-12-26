@@ -3,7 +3,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { planSequence, validBranchLabel, type SequencePattern, type SequenceOrder } from './sequence';
 import { workspaceTone } from './theme';
 import { RouteIcon, routes } from './route-controls';
-import type { Board, Shape } from './model';
+import { FlowLineControls, useFlowLine } from './flow-line-controls';
+import type { Board } from './model';
 import type { ConnectionRule } from './connections';
 
 const orders: [SequenceOrder, string][] = [
@@ -31,11 +32,11 @@ export function SequenceDialog({
   const [revision, refresh] = useState(board.get);
   const [order, sort] = useState<SequenceOrder>('rows');
   const [manual, setManual] = useState<string[]>();
-  const [routing, route] = useState<NonNullable<Shape['routing']>>('curve');
   const [pattern, setPattern] = useState<SequencePattern>('chain');
   const [labels, setLabels] = useState(() => new Map<string, string>());
   const [prototype, check] = useState(false);
   const [issue, warn] = useState('');
+  const line = useFlowLine(warn);
   const stale = board.get() !== revision;
   const plan = useMemo(
     () =>
@@ -43,13 +44,13 @@ export function SequenceDialog({
         ? undefined
         : planSequence(board, manual ?? seeds, {
             order: manual ? 'selection' : order,
-            routing,
+            ...line.style,
             rule,
             pattern,
             // An invalid field must not reorder the list or lose keyboard focus.
             labels: new Map([...labels].filter(([, text]) => validBranchLabel(text))),
           }),
-    [board, revision, seeds, manual, order, routing, rule, pattern, labels, stale],
+    [board, revision, seeds, manual, order, line.style, rule, pattern, labels, stale],
   );
   const svg = useMemo(() => {
     if (!plan?.ok || plan.ids.length > 300) return;
@@ -118,6 +119,7 @@ export function SequenceDialog({
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (!stale && line.keyDown(e)) return;
         if (!e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
           e.preventDefault();
           if (!e.repeat) submit();
@@ -192,17 +194,16 @@ export function SequenceDialog({
                 <button
                   type="button"
                   key={r}
-                  aria-pressed={routing === r}
-                  onClick={() => {
-                    route(r);
-                    warn('');
-                  }}
+                  aria-pressed={line.routing === r}
+                  aria-keyshortcuts={'Alt+' + (r === 'straight' ? 1 : r === 'curve' ? 2 : 3)}
+                  onClick={() => line.change({ routing: r })}
                 >
                   <RouteIcon route={r} />
                   {r[0].toUpperCase() + r.slice(1)}
                 </button>
               ))}
             </div>
+            <FlowLineControls line={line} disabled={stale || !!(plan?.ok && !plan.added.length)} />
           </div>
           <div className="pr-arrange-settings">
             <div className="pr-sequence-order">

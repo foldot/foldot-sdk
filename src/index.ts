@@ -19,6 +19,8 @@ export {
   matchesConnector,
   type ConnectorMatch,
   type WireStyle,
+  incomingConnectorStyle,
+  type FlowLineStyle,
 } from './wire-style';
 export { diagramPaths, connectionPort, connectionPorts, wireEnds } from './connector';
 export { projectScene, download } from './scene';

@@ -95,6 +95,23 @@ function extend(board: Board, fromId: string) {
 
 默认向右接成 `chain`，方向可选 `right`、`down`、`left`、`up`。`columns` 指定连续添加多少步后折返。`branch` 至少需要两项，`split-join` 再多写一行作为共同终点。新卡片沿用起点的显示尺寸和外观，可用 `kind` 和 `fill` 覆盖。新增卡片放在起点所在页的顶层，位置由方向决定，忽略 `center`。原有连线保留，`planFlowPrototype(board, fromId)` 会同时沿原有和新增路径生成原型。
 
+要沿用编辑器的续画行为，先调用 `incomingConnectorStyle(board.query(), fromId)`。所有可见入线样式一致时，它返回这套显示样式。没有入线或样式不一致时返回 `undefined`。规划函数未指定样式时使用默认值。先展开入线样式，再指定需要覆盖的字段。
+
+```ts
+import { incomingConnectorStyle, planBulkCreate, type Board, type FlowLineStyle } from '@foldot/react'
+
+function previewExtension(board: Board, fromId: string) {
+  const line: FlowLineStyle = {
+    ...incomingConnectorStyle(board.query(), fromId),
+    dash: 'dash-dot',
+    endTip: 'arrow'
+  }
+  return planBulkCreate(board, 'Pack\nSend', { fromId, direction: 'down', ...line })
+}
+```
+
+`planBulkCreate` 和 `planSequence` 都接受 `routing`、`dash`、`stroke`（六位十六进制颜色）、`weight`（1 至 40 像素）、`startTip` 和 `endTip`。预览、确认时的连线规则和保存的新连线使用同一套设置。原有连线的样式和几何信息保持不变。刷新预览时先重新读取入线样式，再应用手动改过的字段。
+
 ## 把便签变成判断节点
 
 构建本开发分支，运行 `node examples/gallery-check.mjs --zh --decision > gallery.foldot`。去掉 `--decision` 可生成原来的四张便签。[查看示例](examples/gallery-check.mjs)。

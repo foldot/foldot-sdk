@@ -16,11 +16,14 @@ const pathNames = { curve: 'Bézier', straight: 'Straight', elbow: 'Elbow' };
 const kindName = (kind: string) =>
   kind === 'rect' ? 'Rectangle' : kind === 'note' ? 'Sticky note' : kind[0].toUpperCase() + kind.slice(1);
 
-export function pathShortcut(e: React.KeyboardEvent) {
-  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return;
-  if (e.code === 'Digit1') return 'straight';
-  if (e.code === 'Digit2') return 'curve';
-  if (e.code === 'Digit3') return 'elbow';
+export function lineShortcut(e: React.KeyboardEvent, current: Shape['dash']) {
+  if (e.nativeEvent.isComposing || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  if (e.code === 'Digit1') return { routing: 'straight' } as const;
+  if (e.code === 'Digit2') return { routing: 'curve' } as const;
+  if (e.code === 'Digit3') return { routing: 'elbow' } as const;
+  if (e.code !== 'Digit4') return;
+  const index = dashChoices.findIndex(([dash]) => dash === (current ?? 'solid'));
+  return { dash: dashChoices[(index + 1) % dashChoices.length][0] };
 }
 
 export function QuickPattern({
