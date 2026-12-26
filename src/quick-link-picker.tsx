@@ -3,14 +3,14 @@ import { connectionSides, type ConnectionSide, type ConnectionPort, type Shape }
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { dashChoices, Sample } from './line-settings';
 import { routes } from './route-controls';
+import type { FlowLineStyle } from './wire-style';
 import type { reviewQuickLinks } from './quick-link';
 
 type Review = ReturnType<typeof reviewQuickLinks>;
-export type QuickLinkRoute = {
+export type QuickLinkRoute = FlowLineStyle & {
   fromPort?: ConnectionPort;
   toPort?: ConnectionPort;
   routing: NonNullable<Shape['routing']>;
-  dash?: Shape['dash'];
 };
 const pathNames = { curve: 'Bézier', straight: 'Straight', elbow: 'Elbow' };
 const kindName = (kind: string) =>
@@ -29,9 +29,15 @@ export function lineShortcut(e: React.KeyboardEvent, current: Shape['dash']) {
 export function QuickPattern({
   value = 'solid',
   change,
+  restore,
+  reset,
+  swap,
 }: {
   value: Shape['dash'];
   change: (dash: Shape['dash']) => void;
+  restore?: () => void;
+  reset?: () => void;
+  swap?: () => void;
 }) {
   const label = dashChoices.find(([dash]) => dash === value)?.[1];
   return (
@@ -40,15 +46,28 @@ export function QuickPattern({
       <ChevronDown aria-hidden="true" />
       <select
         aria-label="Line pattern"
-        aria-keyshortcuts="Alt+4"
+        aria-keyshortcuts={restore ? 'Alt+4 Alt+0 Alt+8 Alt+9' : reset ? 'Alt+4 Alt+0 Alt+9' : 'Alt+4'}
         value={value}
-        onChange={(e) => change(e.currentTarget.value as Shape['dash'])}
+        onChange={(e) => {
+          const choice = e.currentTarget.value;
+          if (choice === 'reset') reset?.();
+          else if (choice === 'match') restore?.();
+          else if (choice === 'swap') swap?.();
+          else change(choice as Shape['dash']);
+        }}
       >
         {dashChoices.map(([dash, name]) => (
           <option value={dash} key={dash}>
             {name}
           </option>
         ))}
+        {reset && (
+          <optgroup label="Line style">
+            {swap && <option value="swap">Swap tips</option>}
+            <option value="reset">Reset line style</option>
+            {restore && <option value="match">Match incoming line</option>}
+          </optgroup>
+        )}
       </select>
     </span>
   );

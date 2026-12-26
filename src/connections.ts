@@ -1,5 +1,6 @@
 import {
   maxBoardShapes,
+  wireTips,
   validate,
   checkRelations,
   validPort,
@@ -13,9 +14,30 @@ import {
 } from './contract';
 import type { Board } from './model';
 import { patterns } from './connector';
+import type { FlowLineStyle } from './wire-style';
 
 export const validWireDash = (dash: Shape['dash']) =>
   dash === undefined || (typeof dash === 'string' && Object.hasOwn(patterns, dash));
+
+// Accept only visual fields, even if a caller supplies an entire shape.
+// The returned object is independent of both the caller and the preview.
+export function connectorPaint({ dash, stroke, weight, startTip, endTip }: FlowLineStyle) {
+  if (
+    !validWireDash(dash) ||
+    (stroke !== undefined && (typeof stroke !== 'string' || !/^#[a-f0-9]{6}$/i.test(stroke))) ||
+    (weight !== undefined && (!Number.isFinite(weight) || weight < 1 || weight > 40)) ||
+    (startTip !== undefined && !wireTips.includes(startTip)) ||
+    (endTip !== undefined && !wireTips.includes(endTip))
+  )
+    return;
+  return {
+    ...(dash ? { dash } : {}),
+    ...(stroke ? { stroke } : {}),
+    ...(weight ? { weight } : {}),
+    ...(startTip ? { startTip } : {}),
+    ...(endTip ? { endTip } : {}),
+  };
+}
 
 export const validBranchLabel = (text: string) => Array.from(text.trim()).length <= 25;
 
@@ -28,7 +50,7 @@ export type ConnectionContext = {
   dash?: Shape['dash'];
   source: Readonly<Shape>;
   target: Readonly<Shape>;
-  /** Explicit appearance of the new edge when planning a sequence or batch. */
+  /** Explicit appearance for connector creation or retargeting. */
   stroke?: Shape['stroke'];
   weight?: Shape['weight'];
   startTip?: Shape['startTip'];
@@ -60,13 +82,11 @@ export function connectShapes(
   board: Board,
   from: string,
   destination: string | Shape,
-  options: {
+  options: FlowLineStyle & {
     edgeId?: string;
     /** A new connection may carry a short caption in the same undo step. */
     label?: string;
     rule?: ConnectionRule;
-    routing?: Shape['routing'];
-    dash?: Shape['dash'];
     autoRoute?: boolean;
     /** Pass null to release an existing side back to automatic placement. */
     fromPort?: ConnectionPort | null;
@@ -143,13 +163,19 @@ export function connectShapes(
         : previous?.to === to
           ? previous.toPort
           : undefined;
-  if (!previous && options.routing !== undefined && !['curve', 'straight', 'elbow'].includes(options.routing))
+  const { routing, autoRoute } = options;
+  if (!previous && routing !== undefined && !['curve', 'straight', 'elbow'].includes(routing))
     return reject('Choose a valid connector path.');
   if (!previous && !validWireDash(options.dash)) return reject('Choose a valid line pattern.');
-  const dash = (previous ? previous.dash : options.dash) ?? 'solid';
+  const paint = connectorPaint(previous ?? options);
+  if (!paint) return reject('Choose a valid line color, weight and tips.');
+  const dash = paint.dash ?? 'solid';
+  // Standalone connections have always omitted the default pattern.
+  if (dash === 'solid') delete paint.dash;
   if (options.rule) {
     const wires = data.shapes.filter((s) => s.kind === 'wire' && s !== previous && page(s) === page(source));
     const problem = connectionProblem(options.rule, {
+      ...paint,
       source,
       target,
       previous,
@@ -158,15 +184,14 @@ export function connectShapes(
       toPort,
       label: previous?.text || label || undefined,
       dash,
-      routing: previous ? previous.routing ?? 'curve' : options.routing ?? 'curve',
+      routing: previous ? (previous.routing ?? 'curve') : (routing ?? 'curve'),
     });
     if (problem) return reject(problem);
     if (board.get() !== data) return reject('Board changed. Try connecting again.');
   }
-  const edge = previous ? { ...previous, from, to } : wire(source, target, options.routing);
-  if (!previous && dash !== 'solid') edge.dash = dash;
+  const edge = previous ? { ...previous, from, to } : { ...wire(source, target, routing), ...paint };
   if (label) edge.text = label;
-  if (!previous && options.autoRoute) edge.autoRoute = true;
+  if (!previous && autoRoute) edge.autoRoute = true;
   if (fromPort) edge.fromPort = typeof fromPort === 'object' ? { ...fromPort } : fromPort;
   else delete edge.fromPort;
   if (toPort) edge.toPort = typeof toPort === 'object' ? { ...toPort } : toPort;

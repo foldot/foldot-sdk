@@ -54,7 +54,7 @@ export function wireEnds(s: Pick<Shape, 'arrowheads' | 'startTip' | 'endTip'>): 
 
 // A source marker uses auto-start-reverse. Reuse its definition on the
 // other end when the tips match, and the shared open arrow when possible.
-export function wireMarkers(s: Shape, local: string, shared: string) {
+export function wireMarkers(s: WirePaint, local: string, shared: string) {
   const { startTip, endTip } = wireEnds(s);
   const defs: { id: string; tip: PaintedTip; reverse: boolean }[] = [];
   if (startTip !== 'none') defs.push({ id: local, tip: startTip, reverse: true });
@@ -390,7 +390,8 @@ export const patterns = {
   'long-dash': [8, 4],
   'dash-dot': [5, 2.5, 0.08, 2.5],
 };
-export function wireWidth(s: Shape, length: number, zoom: number, selected = false) {
+export type WirePaint = Pick<Shape, 'stroke' | 'weight' | 'dash' | 'arrowheads' | 'startTip' | 'endTip'>;
+export function wireWidth(s: WirePaint, length: number, zoom: number, selected = false) {
   const requested = ((s.weight ?? 2) + (selected ? 0.5 : 0)) / zoom;
   // A marker spans at most six stroke widths. Keep short links readable
   // when zooming out, without changing their stored weight.
@@ -398,7 +399,7 @@ export function wireWidth(s: Shape, length: number, zoom: number, selected = fal
   const count = Number(startTip !== 'none') + Number(endTip !== 'none');
   return count && length > 0 ? Math.min(requested, length / (arrowTip.markerWidth * count)) : requested;
 }
-export function wirePaint(s: Shape, path: ReturnType<typeof wirePath>, zoom = 1, selected = false) {
+export function wirePaint(s: WirePaint, path: ReturnType<typeof wirePath>, zoom = 1, selected = false) {
   const { length } = path;
   const stroke =
     s.stroke && /^#[0-9a-f]{6}$/i.test(s.stroke) ? s.stroke : selected ? selectedLinkColor : linkColor;

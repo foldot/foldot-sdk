@@ -42,6 +42,10 @@ export function incomingConnectorStyle(shapes: readonly Shape[], id: string): Fl
     const source = items.get(w.from!);
     return source && (source.page ?? firstSheet.id) === (target.page ?? firstSheet.id) && visible(source);
   });
+  return commonLineStyle(incoming);
+}
+
+export function commonLineStyle(incoming: readonly Shape[]) {
   if (!incoming.length) return;
   const style = connectorStyle(incoming);
   if (Object.values(style).some((value) => value === undefined)) return;

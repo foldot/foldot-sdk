@@ -1,5 +1,12 @@
 import { validPort, firstSheet, wire, type ConnectionPort, type Shape } from './contract';
-import { connectShapes, validBranchLabel, validWireDash, type ConnectionRule } from './connections';
+import type { FlowLineStyle } from './wire-style';
+import {
+  connectShapes,
+  connectorPaint,
+  validBranchLabel,
+  validWireDash,
+  type ConnectionRule,
+} from './connections';
 import { prototypeSource, sourcePath } from './storyboard';
 import type { Board } from './model';
 
@@ -48,20 +55,13 @@ export function reviewQuickLinks(board: Board, from: string) {
   }
   function plan(
     id: string,
-    {
-      label = '',
-      fromPort,
-      toPort,
-      routing = 'curve',
-      dash,
-    }: {
+    options: FlowLineStyle & {
       label?: string;
       fromPort?: ConnectionPort;
       toPort?: ConnectionPort;
-      routing?: Shape['routing'];
-      dash?: Shape['dash'];
     } = {},
   ) {
+    const { label = '', fromPort, toPort, routing = 'curve', dash } = options;
     if (!current()) return reject('The board changed. Review the destinations again.');
     if (!source || !available || !eligible.has(id)) return reject('Choose an available step on this page.');
     if ([fromPort, toPort].some((port) => port !== undefined && !validPort(port)))
@@ -72,7 +72,10 @@ export function reviewQuickLinks(board: Board, from: string) {
     const end = copy(toPort);
     if (!['straight', 'curve', 'elbow'].includes(routing)) return reject('Choose a valid connector path.');
     if (!validWireDash(dash)) return reject('Choose a valid line pattern.');
-    if (!validBranchLabel(label)) return reject('Use 25 characters or fewer.');
+    const paint = connectorPaint(options);
+    if (!paint) return reject('Choose a valid line color, weight and tips.');
+    if (paint.dash === 'solid') delete paint.dash;
+    if (typeof label !== 'string' || !validBranchLabel(label)) return reject('Use 25 characters or fewer.');
     const text = normalize(label);
     for (const existing of outgoing.get(id) ?? []) {
       if (existing.hidden) return reject('Show the hidden connector to this step first.');
@@ -82,12 +85,12 @@ export function reviewQuickLinks(board: Board, from: string) {
     }
     const edge = {
       ...wire(source, ids.get(id)!, routing),
+      ...paint,
       text,
       fromPort: copy(start),
       toPort: copy(end),
       autoRoute: true,
     };
-    if (dash && dash !== 'solid') edge.dash = dash;
     return {
       ok: true as const,
       edge,
@@ -97,7 +100,7 @@ export function reviewQuickLinks(board: Board, from: string) {
           fromPort: start,
           toPort: end,
           label: text,
-          dash,
+          ...paint,
           routing,
           autoRoute: true,
           rule,

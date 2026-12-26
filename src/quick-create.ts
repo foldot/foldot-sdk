@@ -1,5 +1,6 @@
 import { measureTextWidth } from './text-layout';
-import { connectionPort } from './connector';
+import { connectionPort, wireEnds, type WirePaint } from './connector';
+import { nearestConnectionPoint } from './perimeter';
 import { isDiagramKind, shape, type Shape, type ConnectionSide, type Kind } from './contract';
 import { applyAppearance } from './paint';
 import { canvasOverviewBounds, rotatedBounds } from './viewport';
@@ -59,6 +60,56 @@ export function dropCard(origin: Shape, kind: Kind, fromPort: boolean, paint: Pa
   if (fromPort && matches) return quickCard(origin, kind);
   const fresh = shape(kind, 0, 0, { ...paint, page: origin.page });
   return matches ? applyAppearance(origin, fresh) : fresh;
+}
+
+// Stacked markers can hide one another. Keep existing anchors untouched and
+// try the closest free point along this side, toward the new branch first.
+export function quickStartPort(
+  origin: Shape,
+  side: ConnectionSide,
+  destination: { x: number; y: number },
+  paint: WirePaint,
+  wires: readonly Shape[],
+  routes: ReadonlyMap<string, { x: number; y: number; tx: number; ty: number }>,
+) {
+  const start = connectionPort(origin, side);
+  const marked = wireEnds(paint).startTip !== 'none';
+  const radius = marked ? (paint.weight ?? 2) * 3 : 0;
+  const occupied: { x: number; y: number; gap: number }[] = [];
+  for (const w of wires) {
+    if (w.from !== origin.id && w.to !== origin.id) continue;
+    const path = routes.get(w.id);
+    if (!path) continue;
+    const from = w.from === origin.id;
+    const tip = from ? wireEnds(w).startTip : wireEnds(w).endTip;
+    if (!marked && tip === 'none') continue;
+    occupied.push({
+      x: from ? path.x : path.tx,
+      y: from ? path.y : path.ty,
+      gap: radius + (tip === 'none' ? 0 : (w.weight ?? 2) * 3) + 8,
+    });
+  }
+  const clear = (p: { x: number; y: number }) =>
+    occupied.every((o) => Math.hypot(p.x - o.x, p.y - o.y) >= o.gap - 1e-6);
+  if (clear(start)) return side;
+  const dx = -start.normal.y,
+    dy = start.normal.x;
+  const sign = (destination.x - start.x) * dx + (destination.y - start.y) * dy < 0 ? -1 : 1;
+  const extent = (side === 'left' || side === 'right' ? origin.height : origin.width) / 2;
+  const step = Math.max(16, radius * 2 + 8);
+  for (let i = 1; i <= Math.min(occupied.length + 1, 12); i++) {
+    const at = Math.min(i * step, extent * 0.8);
+    for (const direction of [sign, -sign]) {
+      const point = nearestConnectionPoint(origin, {
+        x: start.x + dx * at * direction,
+        y: start.y + dy * at * direction,
+      });
+      const port = connectionPort(origin, point);
+      if (port.normal.x * start.normal.x + port.normal.y * start.normal.y > 0.5 && clear(port)) return point;
+    }
+    if (at >= extent * 0.8) break;
+  }
+  return side;
 }
 
 /** Align the first child, then fan out on the same side, nearest free slot first. */

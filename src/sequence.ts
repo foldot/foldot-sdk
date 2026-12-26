@@ -1,5 +1,5 @@
-import { ancestors, firstSheet, maxBoardShapes, wire, wireTips, type Shape } from './contract';
-import { connectionProblem, validBranchLabel, validWireDash, type ConnectionRule } from './connections';
+import { ancestors, firstSheet, maxBoardShapes, wire, type Shape } from './contract';
+import { connectionProblem, validBranchLabel, connectorPaint, type ConnectionRule } from './connections';
 import type { FlowLineStyle } from './wire-style';
 import { diagramPaths } from './connector';
 import { projectScene } from './projection';
@@ -72,22 +72,8 @@ export function planSequenceWithCards(
     !['straight', 'curve', 'elbow'].includes(routing)
   )
     return reject('Choose an order and a connector type.');
-  const { dash, stroke, weight, startTip, endTip } = options;
-  if (
-    !validWireDash(dash) ||
-    (stroke !== undefined && (typeof stroke !== 'string' || !/^#[a-f0-9]{6}$/i.test(stroke))) ||
-    (weight !== undefined && (!Number.isFinite(weight) || weight < 1 || weight > 40)) ||
-    (startTip !== undefined && !wireTips.includes(startTip)) ||
-    (endTip !== undefined && !wireTips.includes(endTip))
-  )
-    return reject('Choose a valid connector pattern, color, weight and tips.');
-  const paint = {
-    ...(dash ? { dash } : {}),
-    ...(stroke ? { stroke } : {}),
-    ...(weight ? { weight } : {}),
-    ...(startTip ? { startTip } : {}),
-    ...(endTip ? { endTip } : {}),
-  };
+  const paint = connectorPaint(options);
+  if (!paint) return reject('Choose a valid connector pattern, color, weight and tips.');
   const source = new Map(base.shapes.map((s) => [s.id, s]));
   for (const card of cards) source.set(card.id, card);
   const steps = selection.flatMap((id) => source.get(id) ?? []);

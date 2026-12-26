@@ -1,4 +1,4 @@
-import { arrowTip, tipPaint, wireMarkers, linkColor, wirePaint, type wirePath } from './connector';
+import { arrowTip, tipPaint, wireMarkers, linkColor, wirePaint, type WirePaint, type wirePath } from './connector';
 import { compoundPath } from './boolean';
 import { paintCSS, gradientGeometry } from './paint';
 import { useId } from 'react';
@@ -290,12 +290,14 @@ export function DiagramLine({
   wire,
   path,
   marker,
+  preview,
   selected = false,
   zoom = 1,
 }: {
-  wire: Shape;
+  wire: WirePaint;
   path: ReturnType<typeof wirePath>;
   marker: string;
+  preview?: 'quick' | 'drop' | 'drag';
   selected?: boolean;
   zoom?: number;
 }) {
@@ -313,6 +315,9 @@ export function DiagramLine({
       )}
       <path
         d={path.d}
+        data-quick-path={preview === 'quick' || preview === 'drop' ? '' : undefined}
+        data-connection-preview={preview === 'drag' || preview === 'drop' ? '' : undefined}
+        pointerEvents={preview ? 'none' : undefined}
         fill="none"
         strokeLinecap="round"
         strokeLinejoin="round"
