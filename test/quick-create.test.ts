@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shape } from '../src/contract';
-import { shapePickerView, quickCreateView, quickPosition, quickCard, dropCard } from '../src/quick-create';
+import {
+  revealStep,
+  labelArea,
+  shapePickerView,
+  quickCreateView,
+  quickPosition,
+  quickCard,
+  dropCard,
+} from '../src/quick-create';
 const source = shape('rect', 0, 0, {
   width: 120,
   height: 80,
@@ -252,4 +260,42 @@ test('compact landscape reserves the document bar before placing the picker', ()
   const fit = quickCreateView(source, { x: 60, y: 180 }, view, size, picker);
   assert.ok(fit);
   assert.ok(fit.top >= 76 && fit.top + picker.height <= size.height - 12);
+});
+
+test('reveal a continued label after resizing the host without changing zoom or document geometry', () => {
+  const card = { width: 156, height: 156 };
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 568, height: 320 },
+    { width: 844, height: 390 },
+    { width: 1360, height: 820 },
+  ]) {
+    const area = labelArea(size);
+    for (const z of [0.1, 1, 1.25, 2])
+      for (const point of [
+        { x: 900, y: 300 },
+        { x: -2000, y: -3000 },
+      ]) {
+        const view = { scrollX: 10, scrollY: 15, zoom: { value: z } };
+        const next = revealStep(view, size, card, point, 84);
+        assert.equal(next.zoom, view.zoom);
+        const x = (point.x + next.scrollX) * z,
+          y = (point.y + next.scrollY) * z;
+        const inset = (start: number, end: number) => Math.min((end - start) / 2, 78 * z + 84) - 1e-6;
+        assert.ok(Math.min(x - area.left, area.right - x) >= inset(area.left, area.right));
+        assert.ok(Math.min(y - area.top, area.bottom - y) >= inset(area.top, area.bottom));
+        assert.deepEqual(view, { scrollX: 10, scrollY: 15, zoom: { value: z } });
+      }
+  }
+  assert.deepEqual(card, { width: 156, height: 156 });
+});
+
+test('a visible label does not move, and free drops need less clearance than automatic placements', () => {
+  const view = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
+  const size = { width: 1280, height: 812 };
+  const card = { width: 100, height: 100 };
+  const point = { x: 1210, y: 200 };
+  assert.equal(revealStep(view, size, card, point, 12), view);
+  assert.deepEqual(revealStep(view, size, card, point, 56), { ...view, scrollX: -36 });
 });

@@ -90,6 +90,20 @@ export function ConnectionHandles({
             moved = true;
           }
         }
+        // The writing toolbar can continue in any direction. Do not leave
+        // a partial or covered target behind it on very short screens.
+        if (source && editing && viewport) {
+          const r = touch ? 22 : 12;
+          const px = (x - viewport.x) * zoom + dx;
+          const py = (y - viewport.y) * zoom + dy;
+          if (
+            px < r - 0.01 ||
+            py < r - 0.01 ||
+            px + r > viewport.width * zoom + 0.01 ||
+            py + r > viewport.height * zoom + 0.01
+          )
+            return null;
+        }
         const active = highlight === side;
         return (
           <g key={side} transform={`translate(${x + dx / zoom} ${y + dy / zoom}) scale(${1 / zoom})`}>

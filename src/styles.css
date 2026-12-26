@@ -10547,3 +10547,17 @@
 .pr-root[data-size-dock] .pr-inspector:has(.pr-origin) header {
   position: static;
 }
+
+/* Reuse the creation rail's space while writing on a short phone. */
+.pr-root[data-writing] > .pr-tools,
+.pr-root[data-writing='short'] > .pr-zoom {
+  display: none;
+}
+.pr-root[data-writing] > .pr-options {
+  left: var(--fd-edge-left);
+  right: var(--fd-edge-right);
+  bottom: var(--fd-edge-bottom);
+  width: max-content;
+  max-width: calc(100% - var(--fd-edge-left) - var(--fd-edge-right));
+  margin-inline: auto;
+}

@@ -64,6 +64,33 @@ export function shortcutLabel(
     .map((key) => (({ Ctrl: '⌘', Shift: '⇧', Alt: '⌥', Delete: '⌫' }) as Record<string, string>)[key] ?? key)
     .join('');
 }
+// Keep the textarea focused until click. A touch scroll or canceled press
+// must leave its text and composition in progress.
+export function ContinueButton({
+  label,
+  hint,
+  run,
+  children,
+}: {
+  label: string;
+  hint: 'Ctrl Enter' | 'Ctrl Shift Enter' | 'Ctrl Alt Enter';
+  run: () => void;
+  children: ReactNode;
+}) {
+  const chord = hint.split(' ').slice(1).join('+');
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label + ' · ' + shortcutLabel(hint)}
+      aria-keyshortcuts={'Control+' + chord + ' Meta+' + chord}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={run}
+    >
+      {children}
+    </button>
+  );
+}
 export function Action({
   children,
   run,
@@ -152,6 +179,11 @@ export function SelectionBar({
       bar.style.removeProperty('max-width');
       bar.removeAttribute('data-column');
       bar.removeAttribute('aria-orientation');
+      if (root.hasAttribute('data-writing')) {
+        bar.style.removeProperty('left');
+        bar.style.removeProperty('top');
+        return;
+      }
       const obstacles = canvasToolbarObstacles(root);
       const pos = canvasToolbarPosition(
         item,

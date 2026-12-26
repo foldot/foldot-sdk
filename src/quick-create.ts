@@ -4,6 +4,41 @@ import { isDiagramKind, shape, type Shape, type ConnectionSide, type Kind } from
 import { applyAppearance } from './paint';
 import { canvasOverviewBounds, rotatedBounds } from './viewport';
 
+type StepCamera = { scrollX: number; scrollY: number; zoom: { value: number } };
+type StepViewport = { width: number; height: number };
+
+export function labelArea(size: StepViewport) {
+  const compact = size.width <= 680;
+  return {
+    left: compact ? 0 : 72,
+    top: 72,
+    right: size.width,
+    bottom: size.height - (compact && size.height > 480 ? 132 : 72),
+  };
+}
+
+// A continued label and a resized editor both need the active step in view.
+// Leave room for the ports when possible, then prioritize the typing area.
+export function revealStep(
+  view: StepCamera,
+  size: StepViewport,
+  card: Pick<Shape, 'width' | 'height'>,
+  point: { x: number; y: number },
+  clearance: number,
+) {
+  const area = labelArea(size);
+  const z = view.zoom.value;
+  const inset = (center: number, length: number, start: number, end: number) => {
+    const min = start + clearance + (length * z) / 2;
+    const max = end - clearance - (length * z) / 2;
+    if (min > max) return (start + end) / 2 - center;
+    return Math.max(min, Math.min(max, center)) - center;
+  };
+  const dx = inset((point.x + view.scrollX) * z, card.width, area.left, area.right);
+  const dy = inset((point.y + view.scrollY) * z, card.height, area.top, area.bottom);
+  return dx || dy ? { ...view, scrollX: view.scrollX + dx / z, scrollY: view.scrollY + dy / z } : view;
+}
+
 /** A new card only inherits appearance and dimensions, never identity or behavior. */
 export function quickCard(origin: Shape, kind: Kind = origin.kind) {
   const { width, height, page, sides, innerRadius } = origin;

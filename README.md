@@ -994,6 +994,10 @@ The host rule receives the proposed positions. The plan snapshots each point, so
 
 `targets` includes the ID, title, layer name, frame path, kind and local coordinates of eligible steps on the same page. A successful plan exposes a temporary `edge` for preview. Use the ID from the successful apply result for the saved wire. The optional connection rule runs only on apply. A rejected rule or a stale review leaves the proposed link unsaved. Rebuild after a board change. A single undo removes the connector. The existing cards keep their identities and prototype relationships.
 
+### Continue from a label
+
+On the development branch, the formatting toolbar includes **Add next connected shape**, **Choose next shape** and, for a single incoming branch, **Add sibling branch**. A sticky note offers **Add next sticky note**. Each uses the same label merge and connection checks as the keyboard shortcuts. A host can reject an outgoing wire in `connectionRule` without losing the text the author just entered. Resizing the embed keeps the active label in view at the same zoom. Toolbar state stays local.
+
 ### Quick create on four sides
 
 On main, select one unlocked shape or sticky note. Hover over a connection port for a preview. Clicking creates an independent note or opens a shape picker for a connected step. **Alt/Option + Shift + an arrow key** chooses a side. On touch screens use **Quick create** in the selection toolbar. Open **Shapes and lines → More shapes** for the shape library.

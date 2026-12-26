@@ -365,7 +365,8 @@ try {
     const [links,set]=useState<string[]>([])
     return <>
       <div style={{width:830,height:530}}><Foldot board={tracks} editorRef={api} onWireSelectionChange={set}
-          connectionRule={({source,target})=>source.text==='Denied' && target.id==='b'?'Policy requires review':undefined}/></div>
+          connectionRule={({source,target})=>source.text==='Stop here'?'Connection needs approval':
+            source.text==='Denied' && target.id==='b'?'Policy requires review':undefined}/></div>
       <output aria-label="Selected wires">{links.join(',')}</output>
       <button onClick={()=>api.current!.selectWires(['west'])}>Choose west</button>
       <button onClick={()=>api.current!.selectWires(['west','missing','east','a','east'])}>Select links</button>
@@ -657,6 +658,17 @@ try {
     assert.equal(await tracks.locator('[data-wire]').count(), 3);
     await tracks.getByRole('button', { name: 'Undo', exact: true }).click();
     assert.equal(await tracks.locator('[data-wire]').count(), 2);
+    await tracks.locator('.pr-root').focus();
+    await tracks.keyboard.press('v');
+    await tracks.keyboard.press('Shift+1');
+    await tracks.locator('[data-shape=a]').dblclick();
+    const draft = tracks.getByLabel('Edit content', { exact: true });
+    await draft.fill('Stop here');
+    await tracks.getByRole('button', { name: 'Add next connected shape' }).click();
+    await tracks.getByText('Connection needs approval').waitFor();
+    await tracks.locator('[data-shape=a]').getByText('Stop here').waitFor();
+    assert.equal(await tracks.locator('[data-wire]').count(), 2);
+    assert.equal(await tracks.locator('[data-shape]').count(), 3);
     await tracks.close();
     const counter = await b.newPage({ offline: true });
     counter.setDefaultTimeout(5000);

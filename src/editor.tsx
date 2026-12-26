@@ -45,6 +45,8 @@ import {
   quickCard,
   quickPosition,
   quickCreateView,
+  revealStep,
+  labelArea,
   shapePickerView,
   dropCard,
   siblingBranch,
@@ -252,7 +254,9 @@ import {
   Link2,
   Search,
 } from 'lucide-react';
-import { Action, Btn, Swatches, SelectionBar, NavigationMenu, Overview, type Grid } from './controls';
+import {
+  Action, Btn, Swatches, SelectionBar, NavigationMenu, Overview, ContinueButton, type Grid,
+} from './controls';
 import { framePresets, inkColors, noteColors, noteSizes, paperGridSize, paperOrigin } from './paper';
 import {
   resizeFrom,
@@ -2405,7 +2409,8 @@ export function Foldot({
     } else insert([target]);
     // Only automatic placement needs to reserve a full set of ports.
     // A free drop should stay at the point the user chose.
-    revealStep(card, point, placement === 'auto');
+    const clearance = placement === 'auto' ? (touchTargets ? 84 : 56) : 12;
+    camera((v) => revealStep(v, size, card, point, clearance));
     if (connection)
       branchFrom({
         origin: connection.source.id,
@@ -2416,39 +2421,7 @@ export function Foldot({
     rememberKind(card.kind);
     setEd(target.id);
   }
-  const stepArea = {
-    left: size.width <= 680 ? 0 : 72,
-    top: 72,
-    right: size.width,
-    bottom: size.height - (size.width <= 680 ? 132 : 72),
-  };
-  function revealStep(card: Shape, point: Point, reservePorts = false) {
-    // The temporary picker view disappears on commit. Pan from the user's
-    // original zoom just enough to reveal the new label.
-    const z = view.zoom.value;
-    const inset = (center: number, length: number, start: number, end: number) => {
-      const min = start + (length * z) / 2,
-        max = end - (length * z) / 2;
-      if (min > max) return (start + end) / 2 - center;
-      return Math.max(min, Math.min(max, center)) - center;
-    };
-    // Leave an edge inset beyond the port and its full hit area, even
-    // when a keyboard repeat has no explicit source port.
-    const clearance = reservePorts ? (touchTargets ? 84 : 56) : 12;
-    const dx = inset(
-      (point.x + view.scrollX) * z,
-      card.width,
-      stepArea.left + clearance,
-      stepArea.right - clearance,
-    );
-    const dy = inset(
-      (point.y + view.scrollY) * z,
-      card.height,
-      stepArea.top + clearance,
-      stepArea.bottom - clearance,
-    );
-    if (dx || dy) camera((v) => ({ ...v, scrollX: v.scrollX + dx / z, scrollY: v.scrollY + dy / z }));
-  }
+  const stepArea = labelArea(size);
   function repeatStep(origin: Shape, side = direction) {
     if (!canRepeat(origin)) return;
     const { kind, width, height } = origin;
@@ -3436,6 +3409,14 @@ export function Foldot({
   function chooseFrame(value?: keyof typeof framePresets) {
     presetTo(value);
     mode('frame');
+  }
+  // Use the same blur and conflict check as the typing shortcuts. A canceled
+  // press or a swipe through the toolbar must never submit the label.
+  function continueLabel(action: 'same' | 'choose' | 'sibling') {
+    const field = inputText.current;
+    if (!field || field.dataset.composing || field.ownerDocument.activeElement !== field) return;
+    field.dataset.repeat = action;
+    root.current?.focus({ preventScroll: true });
   }
   function finishLabel() {
     const field = inputText.current;
@@ -4586,8 +4567,9 @@ export function Foldot({
     mark(undefined);
     guide({});
   }
-  const live = useRef({ scene, frames, fit, cam });
-  live.current = { scene, frames, fit, cam };
+  const writing = ed && portSource?.id === ed && (tool === 'select' || tool === 'pan') ? portSource : undefined;
+  const live = useRef({ scene, frames, fit, cam, writing, touchTargets });
+  live.current = { scene, frames, fit, cam, writing, touchTargets };
   const initialized = useRef(false);
   const wasEmpty = useRef(!scene.length);
   useLayoutEffect(() => {
@@ -4603,7 +4585,8 @@ export function Foldot({
       const area = viewportSize();
       if (!area.width || !area.height || (area === before && initialized.current)) return;
       const currentView = live.current;
-      if (!initialized.current || autoCamera.current === currentView.cam) {
+      const active = currentView.writing;
+      if (!initialized.current || (!active && autoCamera.current === currentView.cam)) {
         currentView.fit(
           area.width < 680 && currentView.frames.length ? [currentView.frames[0]] : currentView.scene,
           area,
@@ -4611,11 +4594,16 @@ export function Foldot({
         );
         initialized.current = true;
       } else if (before.width && before.height) {
-        camera((v) => ({
-          ...v,
-          scrollX: v.scrollX + (area.width - before.width) / 2 / v.zoom.value,
-          scrollY: v.scrollY + (area.height - before.height) / 2 / v.zoom.value,
-        }));
+        camera((v) => {
+          const resized = {
+            ...v,
+            scrollX: v.scrollX + (area.width - before.width) / 2 / v.zoom.value,
+            scrollY: v.scrollY + (area.height - before.height) / 2 / v.zoom.value,
+          };
+          if (!active) return resized;
+          const point = { x: active.x + active.width / 2, y: active.y + active.height / 2 };
+          return revealStep(resized, area, rotatedBounds(active), point, currentView.touchTargets ? 84 : 56);
+        });
       }
     };
     resize();
@@ -5745,6 +5733,13 @@ export function Foldot({
       data-design-dock={designFocus ? true : undefined}
       data-size-dock={(docked && sizing) || undefined}
       data-focus-mode={!interfaceVisible || undefined}
+      data-writing={
+        writing && size.width <= 800 && size.height <= 680
+          ? size.width > 680 || size.height <= 480
+            ? 'short'
+            : 'compact'
+          : undefined
+      }
       data-quick-dock={dockPicker && size.width <= 680 && size.height < 760 ? '' : undefined}
       tabIndex={0}
       ref={root}
@@ -6052,7 +6047,7 @@ export function Foldot({
                           : e.target.setSelectionRange(e.target.value.length, e.target.value.length);
                       }}
                       onKeyDown={(e) => {
-                        if (e.nativeEvent.isComposing) return;
+                        if (e.nativeEvent.isComposing || e.currentTarget.dataset.composing) return;
                         if (
                           flowStep?.id === s.id &&
                           e.altKey &&
@@ -6088,18 +6083,15 @@ export function Foldot({
                           if ((e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey) {
                             if (!sibling) return;
                             e.preventDefault();
-                            if (!e.repeat) {
-                              e.currentTarget.dataset.repeat = 'sibling';
-                              root.current?.focus({ preventScroll: true });
-                            }
+                            if (!e.repeat) continueLabel('sibling');
                             return;
                           }
                           const next = (e.metaKey || e.ctrlKey) && !e.altKey && canRepeat(s);
                           if (e.shiftKey && !next) return;
                           e.preventDefault();
                           if (next) {
-                            if (e.repeat) return;
-                            e.currentTarget.dataset.repeat = e.shiftKey ? 'choose' : 'same';
+                            if (!e.repeat) continueLabel(e.shiftKey ? 'choose' : 'same');
+                            return;
                           }
                           select([s.id]);
                           root.current?.focus({ preventScroll: true });
@@ -7251,7 +7243,8 @@ export function Foldot({
             mode('select');
             select([card.id]);
             const item = preview.find((s) => s.id === card.id)!;
-            revealStep(item, { x: item.x + item.width / 2, y: item.y + item.height / 2 });
+            const point = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
+            camera((v) => revealStep(v, size, item, point, 12));
             rememberKind(card.kind);
             if (!card.text && !ids.has(card.id)) setEd(card.id);
             else requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
@@ -8523,6 +8516,28 @@ export function Foldot({
             column={canReorder && run.direction === 'vertical'}
             keepRow={!!ed && (sibling?.side === 'left' || sibling?.side === 'right')}
           >
+            {writing && (
+              <>
+                <ContinueButton
+                  label={writing.kind === 'note' ? 'Add next sticky note' : 'Add next connected shape'}
+                  hint="Ctrl Enter"
+                  run={() => continueLabel('same')}
+                >
+                  <ArrowRight
+                    style={{ transform: 'rotate(' + (connectionSides.indexOf(direction ?? 'right') - 1) * 90 + 'deg)' }}
+                  />
+                </ContinueButton>
+                <ContinueButton label="Choose next shape" hint="Ctrl Shift Enter" run={() => continueLabel('choose')}>
+                  <Shapes />
+                </ContinueButton>
+                {sibling && (
+                  <ContinueButton label="Add sibling branch" hint="Ctrl Alt Enter" run={() => continueLabel('sibling')}>
+                    <GitFork />
+                  </ContinueButton>
+                )}
+                <em />
+              </>
+            )}
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
               <Settings2 />
             </Btn>
