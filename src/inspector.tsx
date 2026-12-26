@@ -146,8 +146,6 @@ export function Inspector({
     key:
       | 'x'
       | 'y'
-      | 'width'
-      | 'height'
       | 'size'
       | 'lineHeight'
       | 'letterSpacing'
@@ -165,28 +163,26 @@ export function Inspector({
     max = 999999,
   ) => {
     const v =
-      key === 'width' || key === 'height'
-        ? (displayed ?? s)[key]
-        : key === 'rowGap'
-          ? (s.rowGap ?? s.gap ?? 12)
-          : key === 'lineHeight'
-            ? (s.lineHeight ?? (s.kind === 'note' ? 1.4 : 1.25)) * 100
-            : key === 'letterSpacing'
-              ? (s.letterSpacing ?? (s.kind === 'text' ? -0.025 : -0.02)) * 100
-              : key === 'angle'
-                ? (s.angle * 180) / Math.PI
-                : key === 'opacity'
-                  ? (s.opacity ?? 1) * 100
-                  : (s[key] ??
-                    (key === 'weight'
-                      ? s.kind === 'path'
-                        ? 3
-                        : 2
-                      : key === 'gap'
-                        ? 12
-                        : key === 'padding'
-                          ? 16
-                          : 0));
+      key === 'rowGap'
+        ? (s.rowGap ?? s.gap ?? 12)
+        : key === 'lineHeight'
+          ? (s.lineHeight ?? (s.kind === 'note' ? 1.4 : 1.25)) * 100
+          : key === 'letterSpacing'
+            ? (s.letterSpacing ?? (s.kind === 'text' ? -0.025 : -0.02)) * 100
+            : key === 'angle'
+              ? (s.angle * 180) / Math.PI
+              : key === 'opacity'
+                ? (s.opacity ?? 1) * 100
+                : (s[key] ??
+                  (key === 'weight'
+                    ? s.kind === 'path'
+                      ? 3
+                      : 2
+                    : key === 'gap'
+                      ? 12
+                      : key === 'padding'
+                        ? 16
+                        : 0));
     const val = Math.round(v * 100) / 100;
     return (
       <label>
@@ -211,8 +207,6 @@ export function Inspector({
             }
             if (n !== val)
               update({
-                ...(key === 'width' && (s.sizingX || inLayout) ? { sizingX: 'fixed' as const } : {}),
-                ...(key === 'height' && (s.sizingY || inLayout) ? { sizingY: 'fixed' as const } : {}),
                 ...(key === 'weight' && ['rect', 'ellipse', 'compound'].includes(s.kind)
                   ? { stroke: s.stroke ?? s.ink }
                   : {}),
@@ -289,7 +283,7 @@ export function Inspector({
           <X />
         </button>
       </header>
-      {matchSize && !locked && (
+      {(matchSize || selection.length === 1) && !locked && (
         <SelectionSize key={JSON.stringify(selection.map((v) => v.id))} board={board} selection={selection} />
       )}
       {previewFlow && (
@@ -340,8 +334,7 @@ export function Inspector({
                     }}
                   >
                     <span>
-                      {appearanceLabels[field]}{' '}
-                      <small>{values}</small>
+                      {appearanceLabels[field]} <small>{values}</small>
                     </span>
                     <RotateCcw aria-label="Reset to design" role="img" />
                   </button>
@@ -714,12 +707,10 @@ export function Inspector({
         <>
           <hr />
           {s.parent && <NameField key={s.id} board={board} frame={s} field="name" />}
-          <b>Position and size</b>
+          <b>Position and appearance</b>
           <div className="pr-inspect-grid">
             {numeric('x', 'X')}
             {numeric('y', 'Y')}
-            {numeric('width', 'Width', 1)}
-            {numeric('height', 'Height', 1)}
             {s.kind !== 'frame' && numeric('angle', 'Angle')}
             {numeric('opacity', 'Opacity %', 0, 100)}
             {['button', 'rect', 'frame', 'image'].includes(s.kind) && numeric('radius', 'Radius', 0, 10000)}

@@ -1,7 +1,7 @@
 import { obstacleIndex, intersects } from './obstacles';
 import { alignmentUnits } from './alignment';
 import { constrainedEdits } from './constraints';
-import { firstSheet, validate, type Shape } from './contract';
+import { ancestors, firstSheet, validate, type Shape } from './contract';
 import { gridOrder } from './grid-order';
 import { linearOrder } from './linear-order';
 import { projectScene } from './projection';
@@ -93,11 +93,26 @@ function keepSpacing(units: Unit[], run: NonNullable<ReturnType<typeof orderOf>>
   }
 }
 
+// A single object is editable in its parent's layout. Alignment and gap
+// redistribution only apply to multiple free-layout siblings.
+function sizeScope(shapes: Shape[], selection: readonly string[]) {
+  if (selection.length !== 1) {
+    const scope = alignmentUnits(shapes, selection);
+    if (scope.ok && scope.units.length < 2) return fail('Select at least two objects or complete groups.');
+    return scope;
+  }
+  const byId = new Map(shapes.map((s) => [s.id, s]));
+  const item = byId.get(selection[0]);
+  if (!item || item.kind === 'wire' || item.kind === 'comment') return fail('Select a resizable object.');
+  if ([item, ...ancestors(item, byId)].some((s) => s.locked || s.hidden))
+    return fail('Show and unlock the object and its frames.');
+  return { ok: true as const, units: [[item]], parent: item.parent ? byId.get(item.parent) : undefined };
+}
+
 function prepareSizes(board: Board, selection: readonly string[]) {
   const base = board.get();
-  const scope = alignmentUnits(base.shapes, selection);
+  const scope = sizeScope(base.shapes, selection);
   if (!scope.ok) return scope;
-  if (scope.units.length < 2) return fail('Select at least two objects or complete groups.');
   const page = scope.units[0][0].page ?? firstSheet.id;
   const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
   const scene = projectScene(items);
@@ -129,6 +144,12 @@ export function planMatchSize(board: Board, selection: readonly string[], option
   if (!sizes.ok) return sizes;
   const { base, scope, items, scene, world, units, dimensions } = sizes;
   const { axis = 'both', reference = 'largest', proportional = false } = options;
+  const single = units.length === 1;
+  const inLayout =
+    single &&
+    !!scope.parent?.layout &&
+    scope.parent.layout !== 'free' &&
+    !['line', 'arrow', 'path'].includes(units[0].layers[0].kind);
   if (!['width', 'height', 'both'].includes(axis)) return fail('Choose width, height or both.');
   if (proportional && axis === 'both') return fail('Choose one dimension to keep proportions.');
   const relative =
@@ -200,14 +221,16 @@ export function planMatchSize(board: Board, selection: readonly string[], option
       const layer = world.get(s.id)!;
       const w = unit.layers.length === 1 && width !== undefined ? width : layer.width * sx,
         h = unit.layers.length === 1 && height !== undefined ? height : layer.height * sy;
-      const dx = (cx(layer) - cx(unit.before)) * (sx - 1) + (layer.width - w) / 2;
-      const dy = (cy(layer) - cy(unit.before)) * (sy - 1) + (layer.height - h) / 2;
+      // Numeric edits on one layer retain its authored position. Its parent
+      // may still reposition it as part of an auto-layout reflow.
+      const dx = single ? 0 : (cx(layer) - cx(unit.before)) * (sx - 1) + (layer.width - w) / 2;
+      const dy = single ? 0 : (cy(layer) - cy(unit.before)) * (sy - 1) + (layer.height - h) / 2;
       return {
         ...s,
         x: s.x + dx,
         y: s.y + dy,
-        ...(!resizeX ? {} : { width: w, ...(s.sizingX ? { sizingX: 'fixed' as const } : {}) }),
-        ...(!resizeY ? {} : { height: h, ...(s.sizingY ? { sizingY: 'fixed' as const } : {}) }),
+        ...(!resizeX ? {} : { width: w, ...(s.sizingX || inLayout ? { sizingX: 'fixed' as const } : {}) }),
+        ...(!resizeY ? {} : { height: h, ...(s.sizingY || inLayout ? { sizingY: 'fixed' as const } : {}) }),
         ...(s.points ? { points: s.points.map((p) => p.map((n, i) => n * (i % 2 ? sy : sx))) } : {}),
       };
     });
@@ -227,7 +250,7 @@ export function planMatchSize(board: Board, selection: readonly string[], option
     unit.x = unit.after.x;
     unit.y = unit.after.y;
   }
-  const run = orderOf(units);
+  const run = single ? undefined : orderOf(units);
   if (options.keepGaps && !run) return fail('Choose a row, a column or a regular grid to keep gaps.');
   const keep = options.keepGaps ?? !!run;
   if (keep && run) keepSpacing(units, run, key);
@@ -253,7 +276,7 @@ export function planMatchSize(board: Board, selection: readonly string[], option
   const result = new Map(projected.map((s) => [s.id, s]));
   const final = units.map((u) => bounds(u.layers.map((s) => result.get(s.id)!)));
   const extent = canvasOverviewBounds(final);
-  const frame = scope.parent && world.get(scope.parent.id);
+  const frame = scope.parent && result.get(scope.parent.id);
   const overflow =
     !!frame &&
     (extent.x < frame.x - 1e-6 ||

@@ -30,7 +30,8 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
   const revision = board.get();
   const ids = useMemo(() => selection.map((v) => v.id), [selection]);
   const sizes = useMemo(() => measureMatchSize(board, ids), [board, ids, revision]);
-  const [proportional, link] = useState(false);
+  const single = selection.length === 1;
+  const [proportional, link] = useState(single && selection[0].kind === 'image');
   const [draft, write] = useState<{ axis: Axis; text: string; base: typeof revision }>();
   const [error, warn] = useState<{ axis: Axis; reason: string }>();
   const [message, report] = useState<{ text: string; base: typeof revision }>();
@@ -131,7 +132,7 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
         {proportional ? <Link2 /> : <Unlink />}
       </button>
       <small className="pr-size-tip" id={hint}>
-        Try +16, −8 or 125% per object.
+        {single ? 'Try +16, −8 or 125%.' : 'Try +16, −8 or 125% per object.'}
       </small>
       {error && (
         <small id={notice} role="alert">

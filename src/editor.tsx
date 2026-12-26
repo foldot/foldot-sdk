@@ -1068,8 +1068,7 @@ export function Foldot({
         : undefined,
     [doc, selected, picked, ed, locked],
   );
-  const canAlign =
-    !!alignable?.ok &&
+  const canArrangeTools =
     interfaceVisible &&
     !play &&
     !drawing &&
@@ -1079,6 +1078,7 @@ export function Foldot({
     !temp.length &&
     !wireDrag &&
     (tool === 'select' || tool === 'pan');
+  const canAlign = !!alignable?.ok && canArrangeTools;
   const aligning = panel === 'align' && canAlign && alignable?.ok ? alignable : undefined;
   const keyMembers = useMemo(() => {
     if (!aligning || typeof anchor !== 'object') return;
@@ -1168,8 +1168,9 @@ export function Foldot({
   const [sizePlan, setSizePlan] = useState<{ seeds: string[]; keyId?: string }>();
   const sizeTrigger = useRef<HTMLElement | null>(null);
   const canMatchSize = canAlign && alignable?.ok && alignable.units.length > 1;
+  const canEditSize = canMatchSize || (!!only && !locked && !ed && canArrangeTools && shown(only));
   function focusWidth() {
-    if (!canMatchSize) return;
+    if (!canEditSize) return;
     flushSync(() => panelTo('properties'));
     root.current?.querySelector<HTMLInputElement>('.pr-selection-size input')?.focus();
   }
@@ -1664,7 +1665,20 @@ export function Foldot({
     if (frame.kind === 'frame' && (frame.instanceOf || all.shapes.some((s) => s.instanceOf === frame.id)))
       return frame;
   }, [phoneInspector, only, ids, all, paletteOpen]);
-  const sizing = panel === 'properties' && canMatchSize && !paletteOpen && !following;
+  // Auto-layout frames have their own viewport adjustment on desktop.
+  const layoutTarget =
+    panel === 'properties' &&
+    only?.kind === 'frame' &&
+    (only.colorMode || (only.layout && only.layout !== 'free'))
+      ? pickedScene[0]
+      : undefined;
+  const sizing =
+    panel === 'properties' &&
+    canEditSize &&
+    !paletteOpen &&
+    !designFocus &&
+    !following &&
+    !(size.width > 680 && layoutTarget);
   const docked = (phoneInspector && (paletteOpen || !!designFocus)) || (sizing && size.width <= 680);
   const [colorPreview, previewColors] = useState<ReadonlyMap<string, Shape>>();
   const painted = useMemo(() => {
@@ -1811,8 +1825,14 @@ export function Foldot({
     const visibleArt = only?.kind === 'frame' ? frames.filter((f) => visible(f)) : [];
     const neighbors = canvasOverviewBounds(visibleArt);
     const available = width - left - right;
-    const room = height - 98;
+    // Keep the rotation target below the document toolbar, including its
+    // touch hit area. In very short sheets leave room for the artwork too.
+    const top = sizing && only && only.kind !== 'frame'
+      ? Math.min(touchTargets ? 136 : 108, height - 60)
+      : 76;
+    const room = height - top - 22;
     const useContext =
+      !sizing &&
       !docked &&
       only &&
       visibleArt.includes(pickedScene[0]) &&
@@ -1823,7 +1843,7 @@ export function Foldot({
       const zoom = original.zoom.value;
       const x = (bounds.x + original.scrollX) * zoom;
       const y = (bounds.y + original.scrollY) * zoom;
-      if (x >= left && x + bounds.width * zoom <= width - right && y >= 76 && y + bounds.height * zoom <= height)
+      if (x >= left && x + bounds.width * zoom <= width - right && y >= top && y + bounds.height * zoom <= height)
         return;
     }
     const scale = Math.max(
@@ -1832,7 +1852,7 @@ export function Foldot({
     );
     const fit = {
       scrollX: (left + available / 2) / scale - bounds.x - bounds.width / 2,
-      scrollY: (76 + room / 2) / scale - bounds.y - bounds.height / 2,
+      scrollY: (top + room / 2) / scale - bounds.y - bounds.height / 2,
       zoom: { value: scale },
     };
     inspectorCamera.current = { original, fit };
@@ -1845,19 +1865,14 @@ export function Foldot({
     size.width,
     size.height,
     following,
+    sizing && only?.id,
     sizing && limits.width,
     sizing && limits.height,
   ]);
-  const layoutTarget =
-    panel === 'properties' &&
-    only?.kind === 'frame' &&
-    (only.colorMode || (only.layout && only.layout !== 'free'))
-      ? pickedScene[0]
-      : undefined;
   // Reserve room for the inspector on activation and reflow. Manual pans
   // and zooms stay independent while the inspector remains open.
   useLayoutEffect(() => {
-    if (!layoutTarget || drag.current || size.width < 680 || following) return;
+    if (!layoutTarget || drag.current || size.width <= 680 || following) return;
     const width = size.width - 288;
     const left = (layoutTarget.x + cam.scrollX) * z,
       top = (layoutTarget.y + cam.scrollY) * z;
@@ -4727,12 +4742,19 @@ export function Foldot({
         if (!e.repeat) openNames();
         return;
       }
+      if (
+        !drag.current &&
+        !menu &&
+        !mod &&
+        e.altKey &&
+        e.code === 'KeyQ' &&
+        (e.shiftKey ? canMatchSize : canEditSize)
+      ) {
+        e.preventDefault();
+        if (!e.repeat) (e.shiftKey ? openMatchSize : focusWidth)();
+        return;
+      }
       if (canAlign && !drag.current && !menu && !mod && e.altKey) {
-        if (e.code === 'KeyQ' && canMatchSize) {
-          e.preventDefault();
-          if (!e.repeat) (e.shiftKey ? openMatchSize : focusWidth)();
-          return;
-        }
         if (e.shiftKey && e.code === 'KeyV') {
           e.preventDefault();
           if (!e.repeat) aligning ? closeAlignment() : openAlignment();
@@ -7688,7 +7710,7 @@ export function Foldot({
             { label: 'Undo', hint: 'Ctrl Z', disabled: !board.canUndo(), run: () => historyStep(false) },
             { label: 'Redo', hint: 'Ctrl Shift Z', disabled: !board.canRedo(), run: () => historyStep(true) },
             { label: 'Rename layers', hint: 'Alt Shift X', disabled: !canName, run: () => openNames() },
-            { label: 'Edit selected dimensions', hint: 'Alt Q', disabled: !canMatchSize, run: focusWidth },
+            { label: 'Edit selected dimensions', hint: 'Alt Q', disabled: !canEditSize, run: focusWidth },
             { label: 'Match size', hint: 'Alt Shift Q', disabled: !canMatchSize, run: openMatchSize },
             { label: 'Alignment tools', hint: 'Alt Shift V', disabled: !canAlign, run: openAlignment },
             ...(canAlign

@@ -192,6 +192,12 @@ try {
   const halve=planMatchSize(list,['a','b','c'],{reference:{scale:0.5}})
   if(!halve.ok||!halve.apply().ok||list.query().some(s=>s.height!==stops[0].height/2))throw Error('Scale each missing')
   list.undo()
+  const oneSize=measureMatchSize(list,['b'])
+  const itemSize=planMatchSize(list,['b'],{axis:'width',reference:{scale:1.5},proportional:true})
+  if(!oneSize.ok||oneSize.width!==stops[1].width||!itemSize.ok||!itemSize.apply().ok)throw Error('Single layer sizing failed')
+  const editedLayer=list.query().find(s=>s.id==='b')!
+  if(editedLayer.x!==360||editedLayer.height!==stops[1].height*1.5)throw Error('Single layer sizing moved the anchor or lost the ratio')
+  list.undo()
   const reference: AlignmentReference={keyId:'b'}
   const alignment=planAlignment(list,['a','b','c'],{reference,horizontal:'center'})
   if(!alignment.ok||alignment.moves.length!==2||!alignment.apply().ok||list.query().some(s=>s.x!==360))throw Error('Alignment to key object')

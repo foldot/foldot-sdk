@@ -413,3 +413,137 @@ test('relative sizing refreshes from peer geometry and undo preserves the peer r
   peer.merge(board.snapshot());
   assert.deepEqual(peer.graph(), latest);
 });
+
+test('object dimensions scale Bézier controls and the rendered path without moving its origin', () => {
+  const curve = shape('path', 110, 140, {
+    id: 'curve',
+    width: 240,
+    height: 120,
+    angle: Math.PI / 6,
+    weight: 5,
+    z: 1,
+    points: [
+      [0, 120, 0, 0, 80, 0],
+      [240, 0, -80, 0, 0, 0],
+    ],
+  });
+  const board = boardOf(curve);
+  const original = board.graph();
+  const p = plan(board, { axis: 'width', reference: { width: 420 } }, [curve.id]);
+  assert.equal(p.keepGaps, false);
+  assert.ok(p.previewSVG().includes('M 0 120 C 140 120 280 0 420 0'));
+  assert.deepEqual(board.graph(), original);
+  assert.ok(p.apply().ok);
+  assert.deepEqual(get(board, curve.id), {
+    ...curve,
+    width: 420,
+    points: [
+      [0, 120, 0, 0, 140, 0],
+      [420, 0, -140, 0, 0, 0],
+    ],
+  });
+  board.undo();
+  assert.deepEqual(board.graph(), original);
+  const grow = plan(board, { axis: 'height', reference: { scale: 1.5 }, proportional: true }, [curve.id]);
+  assert.ok(grow.apply().ok);
+  assert.deepEqual(get(board, curve.id), {
+    ...curve,
+    width: 360,
+    height: 180,
+    points: [
+      [0, 180, 0, 0, 120, 0],
+      [360, 0, -120, 0, 0, 0],
+    ],
+  });
+  assert.deepEqual(new Board(board.graph()).graph(), board.graph());
+});
+
+test('object dimensions keep comments, connectors, other layers and manual sizing together through undo', () => {
+  const pin = { ...comment(0, 0, 'Pin'), id: 'pin', anchor: a.id, pin: { u: 1, v: 0.5 } };
+  const board = boardOf(a, b, wire(a, b), pin);
+  const original = board.graph();
+  const change = plan(board, { axis: 'width', reference: { delta: 80 } }, ['a']);
+  assert.ok(change.overlap);
+  assert.ok(change.apply().ok);
+  assert.deepEqual(get(board, 'a'), { ...a, width: 180 });
+  assert.deepEqual(get(board, 'b'), b);
+  assert.deepEqual(board.graph().relations, original.relations);
+  const projected = projectScene(board.get().shapes).find((s) => s.id === 'pin')!;
+  eq(projected.x, 180);
+  eq(projected.y, 70);
+  board.undo();
+  assert.deepEqual(board.graph(), original);
+  assert.ok(!board.canUndo());
+});
+
+test('object dimensions resolve fill and hug before changing just the requested axes', () => {
+  const frame = shape('frame', 45, 80, {
+    id: 'frame',
+    width: 360,
+    height: 300,
+    layout: 'vertical',
+    sizingY: 'hug',
+    padding: 20,
+    z: 1,
+  });
+  const child = { ...a, parent: frame.id, sizingX: 'fill' as const };
+  const board = boardOf(frame, child);
+  const original = board.graph();
+  assert.deepEqual(measureMatchSize(board, ['a']), { ok: true, count: 1, width: 320, height: 80 });
+  assert.deepEqual(measureMatchSize(board, ['frame']), { ok: true, count: 1, width: 360, height: 120 });
+  const tall = plan(board, { axis: 'height', reference: { delta: 20 } }, ['a']);
+  assert.ok(!tall.overflow);
+  assert.ok(tall.apply().ok);
+  assert.deepEqual(get(board, 'a'), { ...child, height: 100, sizingY: 'fixed' });
+  assert.deepEqual(measureMatchSize(board, ['frame']), { ok: true, count: 1, width: 360, height: 140 });
+  board.undo();
+  const grow = plan(board, { axis: 'width', reference: { scale: 0.5 }, proportional: true }, ['a']);
+  assert.ok(grow.apply().ok);
+  assert.deepEqual(get(board, 'a'), { ...child, width: 160, height: 40, sizingX: 'fixed', sizingY: 'fixed' });
+  board.undo();
+  assert.deepEqual(board.graph(), original);
+  assert.ok(plan(board, { axis: 'height', reference: { delta: 15 } }, ['frame']).apply().ok);
+  assert.equal(get(board, 'frame').height, 135);
+  assert.equal(get(board, 'frame').sizingY, 'fixed');
+});
+
+test('object dimensions do not apply stale changes, hidden parents, locked layers or invalid results', () => {
+  const frame = shape('frame', 0, 0, { id: 'frame', width: 320, height: 200 });
+  for (const state of [{ locked: true }, { hidden: true }]) {
+    const hidden = boardOf({ ...frame, ...state }, { ...a, parent: frame.id });
+    assert.ok(!measureMatchSize(hidden, ['a']).ok);
+    assert.ok(!planMatchSize(hidden, ['a'], { axis: 'width', reference: { delta: 1 } }).ok);
+    assert.ok(!planMatchSize(boardOf({ ...a, ...state }), ['a']).ok);
+  }
+  const edge = wire(a, b);
+  const board = boardOf(a, b, edge, comment(0, 0, 'Note'));
+  for (const key of [edge.id, 'missing', board.get().shapes.find((s) => s.kind === 'comment')!.id]) {
+    assert.ok(!measureMatchSize(board, [key]).ok);
+  }
+  assert.ok(!planMatchSize(board, ['a'], { axis: 'width', reference: { delta: -100 } }).ok);
+  const stale = plan(board, { axis: 'height', reference: { height: 90 } }, ['a']);
+  const peer = new Board(board.snapshot());
+  peer.update('a', { width: 125, text: 'Other editor' });
+  board.merge(peer.snapshot());
+  const latest = board.graph();
+  assert.ok(!stale.apply().ok);
+  assert.ok(plan(board, { axis: 'width', reference: { delta: 25 } }, ['a']).apply().ok);
+  peer.merge(board.snapshot());
+  assert.equal(get(peer, 'a').width, 150);
+  board.undo();
+  peer.merge(board.snapshot());
+  assert.deepEqual(peer.graph(), latest);
+});
+
+test('object dimensions propagate free-frame constraints once and preserve locked children', () => {
+  const frame = shape('frame', 120, 45, { id: 'canvas', width: 400, height: 200, z: 0 });
+  const child = { ...a, parent: frame.id, horizontal: 'end' as const, vertical: 'center' as const };
+  const board = boardOf(frame, child, { ...b, locked: true, parent: frame.id, horizontal: 'end' as const });
+  const before = board.graph();
+  assert.ok(plan(board, { reference: { scale: 1.5 } }, [frame.id]).apply().ok);
+  assert.deepEqual(get(board, 'canvas'), { ...frame, width: 600, height: 300 });
+  assert.deepEqual(get(board, 'a'), { ...child, x: 200, y: 80 });
+  assert.equal(get(board, 'b').x, b.x);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+});

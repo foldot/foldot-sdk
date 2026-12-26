@@ -196,6 +196,12 @@ function setWidth(board: Board, ids: string[], width: number) {
 
 For a custom inspector, refresh measurements on board changes and discard stale input. The built-in inspector uses **Alt/Option + Q** to focus Width. Each field commits once on Enter or blur. Use **Alt/Option + Shift + Q** for a preview.
 
+### Resize one layer
+
+Pass a single layer ID to `measureMatchSize` and `planMatchSize`. For example, `planMatchSize(board, ['curve'], { axis: 'width', reference: { scale: 1.75 }, proportional: true })` returns a plan for the selected curve. Check `plan.ok` and `plan.apply().ok`. The operation preserves the layer’s local X and Y and scales its vertices and Bézier handles. Use the displayed size of a fill or hug axis as the starting value. A changed axis becomes fixed.
+
+The single-layer plan accepts a visible, unlocked object including an auto-layout child. Its parent still controls placement. Keep `keepGaps` unset for one layer. A multiple selection still requires eligible siblings in a free layout. The built-in inspector defaults to proportional resizing for a single image. SDK callers choose `proportional` explicitly.
+
 ### Relative resizing
 
 On this branch, pass `reference: { delta: 16 }` to add 16 board units to each selected dimension, or `reference: { scale: 1.25 }` to scale each object to 125%. A negative delta subtracts. Use `axis: 'width'` or `'height'` to target one dimension, optionally with `proportional: true`. The default of `'both'` adjusts both dimensions together.
