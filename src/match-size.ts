@@ -87,14 +87,11 @@ function keepSpacing(units: Unit[], run: NonNullable<ReturnType<typeof orderOf>>
   }
 }
 
-export function planMatchSize(board: Board, selection: readonly string[], options: MatchSizeOptions = {}) {
+function prepareSizes(board: Board, selection: readonly string[]) {
   const base = board.get();
   const scope = alignmentUnits(base.shapes, selection);
   if (!scope.ok) return scope;
   if (scope.units.length < 2) return fail('Select at least two objects or complete groups.');
-  const { axis = 'both', reference = 'largest', proportional = false } = options;
-  if (!['width', 'height', 'both'].includes(axis)) return fail('Choose width, height or both.');
-  if (proportional && axis === 'both') return fail('Choose one dimension to keep proportions.');
   const page = scope.units[0][0].page ?? firstSheet.id;
   const items = base.shapes.filter((s) => (s.page ?? firstSheet.id) === page);
   const scene = projectScene(items);
@@ -106,6 +103,28 @@ export function planMatchSize(board: Board, selection: readonly string[], option
   // A single layer uses its inspector dimensions before rotation. A group
   // has no authored dimensions, so use its visible envelope.
   const dimensions = (u: Unit) => (u.layers.length === 1 ? world.get(u.layers[0].id)! : u.before);
+  return { ok: true as const, base, scope, items, scene, world, units, dimensions };
+}
+
+/** A missing dimension means the selected objects have different values on that axis. */
+export function measureMatchSize(board: Board, selection: readonly string[]) {
+  const sizes = prepareSizes(board, selection);
+  if (!sizes.ok) return sizes;
+  const { units, dimensions } = sizes;
+  function common(axis: 'width' | 'height') {
+    const value = dimensions(units[0])[axis];
+    return units.every((unit) => equal(dimensions(unit)[axis], value)) ? value : undefined;
+  }
+  return { ok: true as const, count: units.length, width: common('width'), height: common('height') };
+}
+
+export function planMatchSize(board: Board, selection: readonly string[], options: MatchSizeOptions = {}) {
+  const sizes = prepareSizes(board, selection);
+  if (!sizes.ok) return sizes;
+  const { base, scope, items, scene, world, units, dimensions } = sizes;
+  const { axis = 'both', reference = 'largest', proportional = false } = options;
+  if (!['width', 'height', 'both'].includes(axis)) return fail('Choose width, height or both.');
+  if (proportional && axis === 'both') return fail('Choose one dimension to keep proportions.');
   const key =
     typeof reference === 'object' && reference && 'keyId' in reference
       ? units.find((u) => u.layers.some((s) => s.id === reference.keyId))

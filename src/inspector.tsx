@@ -1,3 +1,4 @@
+import { SelectionSize } from './selection-size';
 import { flushSync } from 'react-dom';
 import { SelectionPalette, type PreviewColors } from './selection-palette';
 import { VariablePanel } from './variable-panel';
@@ -288,6 +289,9 @@ export function Inspector({
           <X />
         </button>
       </header>
+      {matchSize && !locked && (
+        <SelectionSize key={JSON.stringify(selection.map((v) => v.id))} board={board} selection={selection} />
+      )}
       {previewFlow && (
         <div className="pr-story-actions">
           <button title="Prototype from flow · Alt Shift P" onClick={previewFlow}>

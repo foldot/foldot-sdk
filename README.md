@@ -174,6 +174,28 @@ Pass the six dot IDs to preview three matches between Morning and Evening. Show 
 
 Choose `rows`, `columns`, `layers` (front to back) or `selection` order. The optional `start` and `reverse` control numbering. For a literal, case-sensitive replacement, pass `{ find: 'Signal', replacement: 'Beacon' }` instead of a pattern. Use editable layers from one page. The existing board format and visible labels stay unchanged.
 
+## Read and edit selected dimensions
+
+On this development branch, `measureMatchSize(board, ids)` returns `{ ok: true, count, width, height }` for an editable selection. Each mixed axis is `undefined`. For example, cards and images can share a width even if their heights differ. A complete group counts once and uses its visible bounds. A single object uses its dimensions before rotation. The measurement is read-only.
+
+```ts
+import { measureMatchSize, planMatchSize, type Board } from '@foldot/react'
+
+function setWidth(board: Board, ids: string[], width: number) {
+  const size = measureMatchSize(board, ids)
+  if (!size.ok) throw Error(size.reason)
+  if (size.width === width) return
+  const plan = planMatchSize(board, ids, {
+    axis: 'width', reference: { width }, proportional: true
+  })
+  if (!plan.ok) throw Error(plan.reason)
+  const change = plan.apply()
+  if (!change.ok) throw Error(change.reason)
+}
+```
+
+For a custom inspector, refresh measurements on board changes and discard stale input. The built-in inspector uses **Alt/Option + Q** to focus Width. Each field commits once on Enter or blur. Use **Alt/Option + Shift + Q** for a preview.
+
 ## Match size
 
 On this development branch, build the SDK and run `node examples/match-size.mjs --matched > print.foldot`. Omit `--matched` to open the original cards. [View the example](examples/match-size.mjs).

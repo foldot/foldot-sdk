@@ -1168,6 +1168,11 @@ export function Foldot({
   const [sizePlan, setSizePlan] = useState<{ seeds: string[]; keyId?: string }>();
   const sizeTrigger = useRef<HTMLElement | null>(null);
   const canMatchSize = canAlign && alignable?.ok && alignable.units.length > 1;
+  function focusWidth() {
+    if (!canMatchSize) return;
+    flushSync(() => panelTo('properties'));
+    root.current?.querySelector<HTMLInputElement>('.pr-selection-size input')?.focus();
+  }
   function openMatchSize() {
     if (!canMatchSize || !alignable?.ok) return;
     sizeTrigger.current = root.current?.querySelector('button[aria-label="Match size"]') ?? null;
@@ -1659,7 +1664,8 @@ export function Foldot({
     if (frame.kind === 'frame' && (frame.instanceOf || all.shapes.some((s) => s.instanceOf === frame.id)))
       return frame;
   }, [phoneInspector, only, ids, all, paletteOpen]);
-  const docked = phoneInspector && (paletteOpen || !!designFocus);
+  const sizing = panel === 'properties' && canMatchSize && !paletteOpen && !following;
+  const docked = (phoneInspector && (paletteOpen || !!designFocus)) || (sizing && size.width <= 680);
   const [colorPreview, previewColors] = useState<ReadonlyMap<string, Shape>>();
   const painted = useMemo(() => {
     if (!colorPreview) return batchSelection;
@@ -1788,13 +1794,18 @@ export function Foldot({
     else return false;
     return true;
   }
+  // Repeated edits should restore the original camera when the inspector closes.
+  const inspectorCamera = useRef<{ original: typeof view; fit: typeof view } | undefined>(undefined);
   // Fit the artwork above a phone sheet or beside the desktop palette.
   // Keep visible neighboring frames for comparison when they fit at a similar zoom.
   useLayoutEffect(() => {
-    if ((!paletteOpen && !designFocus) || panel !== 'properties' || following || !pickedScene.length) return;
+    if ((!paletteOpen && !designFocus && !sizing) || panel !== 'properties' || following || !pickedScene.length)
+      return;
+    const previous = inspectorCamera.current;
+    const original = previous?.fit === view ? previous.original : view;
     const width = docked ? size.width : size.width - 288;
     const height = docked ? size.height * 0.52 : size.height - 76;
-    if (width < 220 || height < 180) return;
+    if (width < 220 || height < 150) return;
     const left = docked ? 27 : 80,
       right = docked ? 27 : 36;
     const visibleArt = only?.kind === 'frame' ? frames.filter((f) => visible(f)) : [];
@@ -1808,15 +1819,35 @@ export function Foldot({
       neighbors.width * z * 0.75 < available &&
       neighbors.height * z * 0.75 < room;
     const bounds = designFocus ? canvasOverviewBounds([designFocus]) : useContext ? neighbors : limits;
-    const scale = Math.max(0.01, Math.min(docked ? 1.25 : z, available / bounds.width, room / bounds.height));
+    if (sizing && !docked) {
+      const zoom = original.zoom.value;
+      const x = (bounds.x + original.scrollX) * zoom;
+      const y = (bounds.y + original.scrollY) * zoom;
+      if (x >= left && x + bounds.width * zoom <= width - right && y >= 76 && y + bounds.height * zoom <= height)
+        return;
+    }
+    const scale = Math.max(
+      0.01,
+      Math.min(docked ? 1.25 : original.zoom.value, available / bounds.width, room / bounds.height),
+    );
     const fit = {
       scrollX: (left + available / 2) / scale - bounds.x - bounds.width / 2,
       scrollY: (76 + room / 2) / scale - bounds.y - bounds.height / 2,
       zoom: { value: scale },
     };
+    inspectorCamera.current = { original, fit };
     camera(fit);
-    return () => camera((current) => (current === fit ? cam : current));
-  }, [paletteOpen, docked, designFocus?.id, size.width, size.height, following]);
+    return () => camera((current) => (current === fit ? original : current));
+  }, [
+    paletteOpen,
+    docked,
+    designFocus?.id,
+    size.width,
+    size.height,
+    following,
+    sizing && limits.width,
+    sizing && limits.height,
+  ]);
   const layoutTarget =
     panel === 'properties' &&
     only?.kind === 'frame' &&
@@ -4697,9 +4728,9 @@ export function Foldot({
         return;
       }
       if (canAlign && !drag.current && !menu && !mod && e.altKey) {
-        if (e.shiftKey && e.code === 'KeyQ' && canMatchSize) {
+        if (e.code === 'KeyQ' && canMatchSize) {
           e.preventDefault();
-          if (!e.repeat) openMatchSize();
+          if (!e.repeat) (e.shiftKey ? openMatchSize : focusWidth)();
           return;
         }
         if (e.shiftKey && e.code === 'KeyV') {
@@ -5690,6 +5721,7 @@ export function Foldot({
       data-underlay={stageTone}
       data-palette-dock={(docked && paletteOpen) || undefined}
       data-design-dock={designFocus ? true : undefined}
+      data-size-dock={(docked && sizing) || undefined}
       data-focus-mode={!interfaceVisible || undefined}
       data-quick-dock={dockPicker && size.width <= 680 && size.height < 760 ? '' : undefined}
       tabIndex={0}
@@ -7656,6 +7688,7 @@ export function Foldot({
             { label: 'Undo', hint: 'Ctrl Z', disabled: !board.canUndo(), run: () => historyStep(false) },
             { label: 'Redo', hint: 'Ctrl Shift Z', disabled: !board.canRedo(), run: () => historyStep(true) },
             { label: 'Rename layers', hint: 'Alt Shift X', disabled: !canName, run: () => openNames() },
+            { label: 'Edit selected dimensions', hint: 'Alt Q', disabled: !canMatchSize, run: focusWidth },
             { label: 'Match size', hint: 'Alt Shift Q', disabled: !canMatchSize, run: openMatchSize },
             { label: 'Alignment tools', hint: 'Alt Shift V', disabled: !canAlign, run: openAlignment },
             ...(canAlign
@@ -8451,6 +8484,7 @@ export function Foldot({
         !sorting &&
         !paletteOpen &&
         !designFocus &&
+        !(sizing && (docked || size.height <= 520)) &&
         !port &&
         !armed &&
         !wireDrag &&

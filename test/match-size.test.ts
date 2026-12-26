@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Board, shape, wire, type Shape } from '../src/model';
-import { planMatchSize, type MatchSizeOptions } from '../src/match-size';
+import { measureMatchSize, planMatchSize, type MatchSizeOptions } from '../src/match-size';
 import { firstSheet } from '../src/contract';
 import { projectScene } from '../src/projection';
 import { canvasOverviewBounds, rotatedBounds } from '../src/viewport';
@@ -235,4 +235,51 @@ test('match size rejects an old plan and keeps a peer title after shared undo', 
   peer.merge(board.snapshot());
   assert.deepEqual(board.graph(), latest);
   assert.deepEqual(peer.graph(), latest);
+});
+
+test('measure match size reports mixed axes independently and keeps rotated dimensions on undo', () => {
+  const board = boardOf(a, { ...b, angle: Math.PI / 2, width: a.width }, c);
+  const before = board.get();
+  assert.deepEqual(measureMatchSize(board, ['a', 'b']), {
+    ok: true,
+    count: 2,
+    width: 100,
+    height: undefined,
+  });
+  assert.deepEqual(measureMatchSize(board, ids), { ok: true, count: 3, width: undefined, height: undefined });
+  assert.equal(before, board.get());
+  assert.equal(board.canUndo(), false);
+  const proposal = plan(board, { axis: 'height', reference: { height: 125.5 } });
+  assert.ok(proposal.apply().ok);
+  assert.deepEqual(measureMatchSize(board, ids), { ok: true, count: 3, width: undefined, height: 125.5 });
+  assert.equal(get(board, 'b').angle, Math.PI / 2);
+  board.undo();
+  assert.deepEqual(board.get(), before);
+});
+
+test('measure match size counts group envelopes and parent frames once, rejecting protected selections', () => {
+  const frame = shape('frame', 420, 0, { id: 'outer', width: 340, height: 260 });
+  const group = [
+    { ...a, group: 'pair' },
+    { ...b, group: 'pair' },
+  ];
+  const board = boardOf(...group, frame, { ...c, parent: frame.id });
+  const keys = [...ids, frame.id];
+  assert.deepEqual(measureMatchSize(board, keys), { ok: true, count: 2, width: 340, height: undefined });
+  assert.equal(measureMatchSize(board, ['a', frame.id]).ok, false);
+  assert.equal(measureMatchSize(board, ['c', frame.id]).ok, false);
+  assert.equal(measureMatchSize(boardOf(a, { ...b, locked: true }), ['a', 'b']).ok, false);
+  assert.equal(
+    measureMatchSize(
+      boardOf(
+        { ...frame, layout: 'horizontal' },
+        ...group.map((s) => ({ ...s, group: undefined, parent: frame.id })),
+      ),
+      ['a', 'b'],
+    ).ok,
+    false,
+  );
+  assert.ok(plan(board, { axis: 'width', reference: { width: 170 }, proportional: true }, keys).apply().ok);
+  assert.deepEqual(measureMatchSize(board, keys), { ok: true, count: 2, width: 170, height: undefined });
+  assert.equal(get(board, 'c').width, c.width);
 });
