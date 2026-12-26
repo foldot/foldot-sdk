@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { connectionSides, type ConnectionSide, type Shape } from './contract';
+import { connectionSides, type ConnectionSide, type ConnectionPort, type Shape } from './contract';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { dashChoices, Sample } from './line-settings';
 import { routes } from './route-controls';
@@ -7,8 +7,8 @@ import type { reviewQuickLinks } from './quick-link';
 
 type Review = ReturnType<typeof reviewQuickLinks>;
 export type QuickLinkRoute = {
-  fromPort?: ConnectionSide;
-  toPort?: ConnectionSide;
+  fromPort?: ConnectionPort;
+  toPort?: ConnectionPort;
   routing: NonNullable<Shape['routing']>;
   dash?: Shape['dash'];
 };
@@ -77,6 +77,7 @@ export function QuickPath({
 
 export function QuickLinkPicker({
   review,
+  editPoint,
   route,
   changeRoute,
   destination,
@@ -89,6 +90,7 @@ export function QuickLinkPicker({
   enabled,
 }: {
   review: Review;
+  editPoint: (end: 'fromPort' | 'toPort') => void;
   route: QuickLinkRoute;
   changeRoute: (route: QuickLinkRoute) => void;
   enabled: boolean;
@@ -239,8 +241,14 @@ export function QuickLinkPicker({
                   {key === 'fromPort' ? 'Start' : 'End'}
                   <select
                     aria-label={key === 'fromPort' ? 'Start side' : 'End side'}
-                    value={route[key] ?? ''}
-                    onChange={(e) => changeRoute({ ...route, [key]: e.currentTarget.value || undefined })}
+                    aria-keyshortcuts={key === 'fromPort' ? 'Alt+5' : 'Alt+6'}
+                    value={typeof route[key] === 'object' ? 'point' : String(route[key] ?? '')}
+                    onChange={(e) => {
+                      const value = e.currentTarget.value;
+                      if (value === 'custom') editPoint(key);
+                      else
+                        changeRoute({ ...route, [key]: (value || undefined) as ConnectionSide | undefined });
+                    }}
                   >
                     <option value="">Auto</option>
                     {connectionSides.map((side) => (
@@ -248,6 +256,14 @@ export function QuickLinkPicker({
                         {side[0].toUpperCase() + side.slice(1)}
                       </option>
                     ))}
+                    {typeof route[key] === 'object' && (
+                      <option value="point" disabled>
+                        Point
+                      </option>
+                    )}
+                    <option value="custom" disabled={!enabled}>
+                      {typeof route[key] === 'object' ? 'Edit point…' : 'Custom…'}
+                    </option>
                   </select>
                 </label>
               ))}

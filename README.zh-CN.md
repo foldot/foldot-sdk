@@ -43,7 +43,7 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 ## 搜索并连接已有步骤
 
-本开发分支提供 `reviewQuickLinks(board, sourceId)`。用 `review.targets` 列出同页可用的便签和图形，按标题、图层名和画框路径筛选。调用 `review.plan(targetId, { label: '退回', fromPort: 'bottom', toPort: 'bottom', routing: 'curve' })`，成功后可用 `plan.edge` 预览。确认时调用 `plan.apply(rule)`，以成功结果中的连线 ID 为准。起点和终点可分别选择图形的上、右、下、左侧，省略任意一端即自动选择。路径支持贝塞尔曲线（默认）、直线和折线。宿主规则仅在提交时运行，并接收预览中的两个端点。协作者更新画板后需要重新获取目标。撤销只移除新连线。
+本开发分支提供 `reviewQuickLinks(board, sourceId)`。用 `review.targets` 列出同页可用的便签和图形，按标题、图层名和画框路径筛选。调用 `review.plan(targetId, { label: '退回', fromPort: 'bottom', toPort: 'bottom', routing: 'curve' })`，成功后可用 `plan.edge` 预览。确认时调用 `plan.apply(rule)`，以成功结果中的连线 ID 为准。起点和终点可以分别选四边或传入精确位置，省略任意一端即自动选择。例如 `toPort: { u: 0.32, v: 1 }` 指向矩形底边从左数 32% 的位置。坐标从图形旋转前的左上角计算，两个值都必须是 0 到 1 之间的有限数字。用 `nearestConnectionPoint(shape, boardPoint)` 把画板上的指针位置换算为轮廓坐标。方案生成后，修改传入对象或预览里的坐标不会改变提交结果。路径支持贝塞尔曲线（默认）、直线和折线。宿主规则仅在提交时运行，并接收预览中的两个端点。协作者更新画板后需要重新获取目标。撤销只移除新连线。
 
 ## 逐处查找与替换
 

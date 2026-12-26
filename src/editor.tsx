@@ -1,4 +1,6 @@
 import { reviewQuickLinks } from './quick-link';
+import { nearestConnectionPoint } from './perimeter';
+import { PointFields, QuickPins, type PortKey } from './quick-pins';
 import { QuickLinkPicker, QuickPath, QuickPattern, pathShortcut, type QuickLinkRoute } from './quick-link-picker';
 import { FrameOverlay, GridDialog } from './grid-dialog';
 import { gridStops } from './layout-grids';
@@ -576,6 +578,8 @@ export function Foldot({
   const [destination, targetStep] = useState<string>();
   const [linkRoute, setLinkRoute] = useState<QuickLinkRoute>({ routing: 'curve' });
   const [linkError, reportLink] = useState('');
+  const [pointEdit, editPoint] = useState<{ key: PortKey; original: QuickLinkRoute }>();
+  const [pinView, freezePins] = useState<typeof center>();
   const labelInput = useRef<HTMLInputElement>(null);
   const [recentShapes, recentTo] = useState<Kind[]>([]);
   const [shapeShelf, shelfTo] = useState(false);
@@ -1363,7 +1367,7 @@ export function Foldot({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [dockPicker, labelValid, existing]);
+  }, [dockPicker, labelValid, existing, pointEdit]);
   const quickLink = useMemo(() => {
     if (!existing || !destination || !labelValid || !existing.current()) return;
     return existing.plan(destination, { ...linkRoute, label: caption });
@@ -1375,8 +1379,9 @@ export function Foldot({
     const path = previewRoutes.get(edge.id);
     if (!path) return;
     const card = ids.get(edge.to!)!;
+    const source = ids.get(edge.from!)!;
     const bounds = diagramBounds(new Map([[edge.id, path]]), [edge]);
-    return { path, card, bounds, edge, previewRoutes };
+    return { path, card, source, bounds, edge, previewRoutes };
   }, [quickLink, wires, ids, folded]);
   const sidePoint = useMemo(() => {
     if (existing) return;
@@ -1461,7 +1466,10 @@ export function Foldot({
     aligning?.parent && anchor === 'parent'
       ? canvasOverviewBounds([...pickedScene, ids.get(aligning.parent.id)!])
       : limits;
-  const cam = pickerView?.camera ?? (alignDock ? alignmentViewport(view, alignArea, size, alignSide) : view);
+  const cam =
+    (linkPreview && pinView) ??
+    pickerView?.camera ??
+    (alignDock ? alignmentViewport(view, alignArea, size, alignSide) : view);
   const z = cam.zoom.value;
   // A group can span different surfaces. Share one two-tone overlay rather than
   // scanning the whole scene for each selected item.
@@ -2244,6 +2252,8 @@ export function Foldot({
     if (existing) el?.querySelector<HTMLInputElement>('[role=combobox]')?.focus({ preventScroll: true });
     else buttons?.[index >= 0 ? index : changing ? buttons.length - 1 : 0]?.focus({ preventScroll: true });
     function close(e: Event) {
+      if (e.target instanceof Element && e.target.closest('[data-link-pin]') && root.current?.contains(e.target))
+        return;
       if (!el?.contains(e.target as Node)) context(undefined);
     }
     document.addEventListener('pointerdown', close, true);
@@ -2450,6 +2460,35 @@ export function Foldot({
     context(undefined);
     root.current?.focus({ preventScroll: true });
   }
+  const adjusting = existing?.current() && linkPreview ? pointEdit : undefined;
+  useLayoutEffect(() => {
+    if (adjusting || !pointEdit) return;
+    setLinkRoute(pointEdit.original);
+    editPoint(undefined);
+  }, [adjusting, pointEdit]);
+  function startPoint(key: PortKey) {
+    if (!linkPreview || !existing?.current() || pointEdit) return;
+    const { source, card, path } = linkPreview;
+    const value = linkRoute[key];
+    const point =
+      typeof value === 'object'
+        ? value
+        : key === 'fromPort'
+          ? nearestConnectionPoint(source, path)
+          : nearestConnectionPoint(card, { x: path.tx, y: path.ty });
+    editPoint({ key, original: linkRoute });
+    setLinkRoute({ ...linkRoute, [key]: point });
+    reportLink('');
+  }
+  function endPoint(accept: boolean) {
+    if (!adjusting) return;
+    if (!accept) setLinkRoute(adjusting.original);
+    flushSync(() => editPoint(undefined));
+    const selector = adjusting.key === 'fromPort' ? 'Start side' : 'End side';
+    root.current
+      ?.querySelector<HTMLSelectElement>('[data-quick-link] [aria-label="' + selector + '"]')
+      ?.focus({ preventScroll: true });
+  }
   function pickDestination(id?: string) {
     targetStep(id);
     reportLink('');
@@ -2480,7 +2519,7 @@ export function Foldot({
     return origin;
   }
   function connectExisting() {
-    if (!step || !quickLink?.ok || !linkPreview) return;
+    if (!step || !quickLink?.ok || !linkPreview || pointEdit || pinView) return;
     const origin = stepOrigin(step);
     if (!origin) {
       cancelContext();
@@ -8872,6 +8911,19 @@ export function Foldot({
           </div>
         </div>
       )}
+      {linkPreview && !adjusting && (
+        <QuickPins
+          preview={linkPreview}
+          view={cam}
+          touch={touchTargets}
+          freeze={freezePins}
+          edit={startPoint}
+          update={(key, point) => {
+            setLinkRoute((route) => ({ ...route, [key]: point }));
+            reportLink('');
+          }}
+        />
+      )}
       {(panel === 'order' || menu) && (
         <div
           className="pr-pop pr-context"
@@ -8886,7 +8938,14 @@ export function Foldot({
               : undefined
           }
           onKeyDownCapture={(e) => {
-            if (!step || e.nativeEvent.isComposing || (existing && !existing.current())) return;
+            if (!step || adjusting || pinView || e.nativeEvent.isComposing || (existing && !existing.current())) return;
+            if (existing && linkPreview && e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey &&
+                (e.code === 'Digit5' || e.code === 'Digit6')) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!e.repeat) startPoint(e.code === 'Digit5' ? 'fromPort' : 'toPort');
+              return;
+            }
             const routing = pathShortcut(e);
             const cycle = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'Digit4';
             if (!routing && !cycle) return;
@@ -8915,6 +8974,7 @@ export function Foldot({
           }}
           data-direction-picker={step?.side ? (size.height <= 620 ? 'short' : '') : undefined}
           data-next-shape={shapeMenu ? '' : undefined}
+          data-point-edit={adjusting ? '' : undefined}
           data-quick-link={existing ? (size.width > 480 && size.height < 520 ? 'beside' : '') : undefined}
           data-drop-picker={
             step && !step.side
@@ -9111,9 +9171,18 @@ export function Foldot({
                 )}
               </div>
             )}
+            {adjusting && (
+              <PointFields
+                end={adjusting.key}
+                point={linkRoute[adjusting.key]!}
+                update={(point) => setLinkRoute({ ...linkRoute, [adjusting.key]: point })}
+                done={endPoint}
+              />
+            )}
             {existing && (
               <QuickLinkPicker
                 review={existing}
+                editPoint={startPoint}
                 route={linkRoute}
                 changeRoute={(route) => {
                   setLinkRoute(route);

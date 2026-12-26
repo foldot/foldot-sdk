@@ -10247,3 +10247,58 @@
 .pr-root .pr-link-picker [role='option'] small {
   line-height: 20px;
 }
+
+/* Preview endpoints stay outside the document and use screen-sized hit areas. */
+.pr-root [data-link-pin] {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  touch-action: none;
+  cursor: grab;
+  display: grid;
+  place-items: center;
+}
+.pr-root [data-link-pin]::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--fd-ui-active);
+  background: var(--fd-ui-surface);
+  border-radius: 50%;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 1px var(--fd-ui-surface);
+}
+.pr-root [data-link-pin]:hover::before,
+.pr-root [data-link-pin]:active::before {
+  background: var(--fd-ui-active);
+  box-shadow: 0 0 0 2px var(--fd-ui-surface), 0 0 0 4px var(--fd-ui-active);
+}
+.pr-root [data-link-pin]:active { cursor: grabbing; }
+.pr-root .pr-pop.pr-context[data-direction-picker][data-point-edit] {
+  display: block;
+  width: min(268px, calc(100% - 24px));
+}
+.pr-root [data-point-edit] .pr-quick-label,
+.pr-root [data-point-edit] .pr-link-picker:not(.pr-point-fields) {
+  display: none;
+}
+.pr-root [data-point-edit] .pr-link-picker.pr-point-fields {
+  display: flex;
+  gap: var(--fd-space-2);
+}
+.pr-root .pr-point-fields section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fd-space-2);
+}
+.pr-root .pr-point-fields label {
+  display: grid;
+  gap: var(--fd-space-1);
+  font: var(--fd-type-label);
+}
+.pr-root .pr-point-fields small {
+  min-height: 32px;
+}
+.pr-root .pr-point-fields input[aria-invalid='true'] {
+  border-color: var(--fd-ui-error);
+}

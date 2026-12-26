@@ -1,4 +1,4 @@
-import { connectionSides, firstSheet, wire, type ConnectionSide, type Shape } from './contract';
+import { validPort, firstSheet, wire, type ConnectionPort, type Shape } from './contract';
 import { connectShapes, validBranchLabel, validWireDash, type ConnectionRule } from './connections';
 import { prototypeSource, sourcePath } from './storyboard';
 import type { Board } from './model';
@@ -56,16 +56,20 @@ export function reviewQuickLinks(board: Board, from: string) {
       dash,
     }: {
       label?: string;
-      fromPort?: ConnectionSide;
-      toPort?: ConnectionSide;
+      fromPort?: ConnectionPort;
+      toPort?: ConnectionPort;
       routing?: Shape['routing'];
       dash?: Shape['dash'];
     } = {},
   ) {
     if (!current()) return reject('The board changed. Review the destinations again.');
     if (!source || !available || !eligible.has(id)) return reject('Choose an available step on this page.');
-    if ([fromPort, toPort].some((side) => side !== undefined && !connectionSides.includes(side)))
-      return reject('Choose a valid connection side.');
+    if ([fromPort, toPort].some((port) => port !== undefined && !validPort(port)))
+      return reject('Choose a valid connection point.');
+    // Keep the approved positions independent of both the caller and the preview.
+    const copy = (port?: ConnectionPort) => (typeof port === 'object' ? { u: port.u, v: port.v } : port);
+    const start = copy(fromPort);
+    const end = copy(toPort);
     if (!['straight', 'curve', 'elbow'].includes(routing)) return reject('Choose a valid connector path.');
     if (!validWireDash(dash)) return reject('Choose a valid line pattern.');
     if (!validBranchLabel(label)) return reject('Use 25 characters or fewer.');
@@ -76,7 +80,13 @@ export function reviewQuickLinks(board: Board, from: string) {
       if (!before) return reject('Name the existing connector before adding a parallel link.');
       if (!text || text === before) return reject('Give the new connector a different label.');
     }
-    const edge = { ...wire(source, ids.get(id)!, routing), text, fromPort, toPort, autoRoute: true };
+    const edge = {
+      ...wire(source, ids.get(id)!, routing),
+      text,
+      fromPort: copy(start),
+      toPort: copy(end),
+      autoRoute: true,
+    };
     if (dash && dash !== 'solid') edge.dash = dash;
     return {
       ok: true as const,
@@ -84,8 +94,8 @@ export function reviewQuickLinks(board: Board, from: string) {
       apply(rule?: ConnectionRule) {
         if (!current()) return reject('The board changed. Review the destinations again.');
         return connectShapes(board, from, id, {
-          fromPort,
-          toPort,
+          fromPort: start,
+          toPort: end,
           label: text,
           dash,
           routing,

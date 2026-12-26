@@ -121,7 +121,13 @@ test('invalid route drafts leave no changes and automatic ends stay unbound', ()
   const board = make(card('a'), card('b', { x: 400 }));
   const before = board.graph();
   const r = reviewQuickLinks(board, 'a');
-  for (const invalid of [{ toPort: 'middle' }, { fromPort: 'x' }, { routing: 'arc' }, { dash: 'dotdot' }, { dash: null }]) {
+  for (const invalid of [
+    { toPort: 'middle' },
+    { fromPort: 'x' },
+    { routing: 'arc' },
+    { dash: 'dotdot' },
+    { dash: null },
+  ]) {
     assert.equal(r.plan('b', invalid as never).ok, false);
   }
   assert.deepEqual(board.graph(), before);
@@ -161,4 +167,58 @@ test('every pattern works with all three routes, host validation, undo and a gra
       board.destroy();
     }
   }
+});
+
+test('quick link accepts precise local positions and isolates the approved ports from callers and previews', () => {
+  const board = make(card('a', { angle: 1.2 }), shape('ellipse', 340, 220, { id: 'b' }));
+  const original = board.graph();
+  const fromPort = { u: 1, v: 0.275 },
+    toPort = { u: 0.2, v: 0.9 };
+  const plan = reviewQuickLinks(board, 'a').plan('b', { fromPort, toPort, label: 'Review', dash: 'dotted' });
+  assert.ok(plan.ok);
+  fromPort.v = 0;
+  toPort.u = 1;
+  assert.deepEqual(plan.edge.fromPort, { u: 1, v: 0.275 });
+  assert.deepEqual(plan.edge.toPort, { u: 0.2, v: 0.9 });
+  if (typeof plan.edge.toPort === 'object') plan.edge.toPort.v = 0;
+  const rejected = plan.apply((ctx) =>
+    typeof ctx.toPort === 'object' && ctx.toPort.v === 0.9 ? 'Reserved' : undefined,
+  );
+  assert.deepEqual(rejected, { ok: false, reason: 'Reserved' });
+  assert.deepEqual(board.graph(), original);
+  const result = plan.apply();
+  assert.ok(result.ok);
+  assert.deepEqual(result.edge.fromPort, { u: 1, v: 0.275 });
+  assert.deepEqual(result.edge.toPort, { u: 0.2, v: 0.9 });
+  const copy = new Board(board.graph());
+  assert.deepEqual(copy.query({ kind: 'wire' })[0].toPort, result.edge.toPort);
+  board.undo();
+  assert.deepEqual(board.graph(), original);
+  board.redo();
+  assert.deepEqual(board.graph(), copy.graph());
+  copy.destroy();
+  board.destroy();
+});
+
+test('quick link rejects malformed positions on either end without adding a wire', () => {
+  const board = make(card('a'), card('b', { x: 500 }));
+  const before = board.graph();
+  const review = reviewQuickLinks(board, 'a');
+  for (const port of [
+    null,
+    {},
+    [],
+    { u: 0 },
+    { u: 0, v: -0.1 },
+    { u: 0, v: 1.1 },
+    { u: NaN, v: 0 },
+    { u: 0, v: Infinity },
+    { u: 1, v: 0, extraneous: true },
+  ]) {
+    for (const field of ['fromPort', 'toPort']) {
+      assert.equal(review.plan('b', { [field]: port }).ok, false);
+    }
+  }
+  assert.deepEqual(board.graph(), before);
+  board.destroy();
 });

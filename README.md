@@ -896,7 +896,9 @@ export function returnLink(board: Board, sourceId: string) {
 }
 ~~~
 
-Choose each endpoint independently. `fromPort` and `toPort` accept `top`, `right`, `bottom` or `left` relative to the shape. Omit either for automatic attachment. The host rule sees the same two sides as the preview. `routing` accepts `curve` (default), `elbow` or `straight`. Straight lines ignore obstacle routing.
+Choose each endpoint independently. `fromPort` and `toPort` accept `top`, `right`, `bottom` or `left` relative to the shape. Or supply a point, for example `toPort: { u: 0.32, v: 1 }` for 32% across the bottom of a rectangle. Each coordinate must be a finite number between 0 and 1, measured from the unrotated top left. The connector meets the nearest point on the actual outline. Use `nearestConnectionPoint(shape, boardPoint)` to convert a pointer in board coordinates. Omit either port for automatic attachment.
+
+The host rule receives the proposed positions. The plan snapshots each point, so later changes to the caller's objects or to the preview cannot change the committed position. `routing` accepts `curve` (default), `elbow` or `straight`. Straight lines ignore obstacle routing.
 
 `targets` includes the ID, title, layer name, frame path, kind and local coordinates of eligible steps on the same page. A successful plan exposes a temporary `edge` for preview. Use the ID from the successful apply result for the saved wire. The optional connection rule runs only on apply. A rejected rule or a stale review leaves the proposed link unsaved. Rebuild after a board change. A single undo removes the connector. The existing cards keep their identities and prototype relationships.
 
