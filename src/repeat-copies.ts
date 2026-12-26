@@ -71,6 +71,7 @@ export function checkCopyRules(items: readonly Shape[], copies: readonly Shape[]
   const others = items.filter((w) => w.kind === 'wire' && page(w) === page(wires[0]));
   for (const edge of wires) {
     const problem = connectionProblem(rule, {
+      routing: edge.routing ?? 'curve',
       label: edge.text || undefined,
       source: ids.get(edge.from!)!,
       target: ids.get(edge.to!)!,

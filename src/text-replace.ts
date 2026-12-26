@@ -119,6 +119,7 @@ function checkCaptions(items: Shape[], changes: Map<string, Shape>, rule?: Conne
       throw Error('Give parallel connectors different labels.');
     if (rule) {
       const problem = connectionProblem(rule, {
+        routing: edge.routing ?? 'curve',
         source,
         target,
         previous: old,

@@ -18,6 +18,8 @@ export const validBranchLabel = (text: string) => Array.from(text.trim()).length
 export type ConnectionContext = {
   /** Text on the proposed connector, omitted when blank. */
   label?: string;
+  /** Effective path for the proposed connection, including the default for older documents. */
+  routing?: Shape['routing'];
   source: Readonly<Shape>;
   target: Readonly<Shape>;
   /** Other diagram edges on this page, excluding the one being changed. */
@@ -129,6 +131,8 @@ export function connectShapes(
         : previous?.to === to
           ? previous.toPort
           : undefined;
+  if (!previous && options.routing !== undefined && !['curve', 'straight', 'elbow'].includes(options.routing))
+    return reject('Choose a valid connector path.');
   if (options.rule) {
     const wires = data.shapes.filter((s) => s.kind === 'wire' && s !== previous && page(s) === page(source));
     const problem = connectionProblem(options.rule, {
@@ -139,6 +143,7 @@ export function connectShapes(
       fromPort,
       toPort,
       label: previous?.text || label || undefined,
+      routing: previous ? previous.routing ?? 'curve' : options.routing ?? 'curve',
     });
     if (problem) return reject(problem);
     if (board.get() !== data) return reject('Board changed. Try connecting again.');

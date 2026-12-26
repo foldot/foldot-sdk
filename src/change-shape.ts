@@ -82,6 +82,7 @@ export function changeShapes(
       const source = edits.get(edge.from!) ?? ids.get(edge.from!)!;
       const target = edits.get(edge.to!) ?? ids.get(edge.to!)!;
       const reason = connectionProblem(rule, {
+        routing: edge.routing ?? 'curve',
         label: edge.text || undefined,
         source,
         target,

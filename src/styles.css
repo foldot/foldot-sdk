@@ -8113,20 +8113,40 @@
   border-color: var(--fd-ui-error);
 }
 .pr-root .pr-quick-label small {
+  grid-column: 1 / -1;
   display: block;
   margin-top: var(--fd-space-1);
   font: var(--fd-type-label);
   color: var(--fd-ui-error);
 }
-.pr-root .pr-quick-label kbd {
-  position: absolute;
-  right: 12px;
-  top: calc(var(--fd-field-size) / 2);
-  transform: translateY(-50%);
-  pointer-events: none;
+/* Keep the route on the label row so the preview has the same space on a phone. */
+.pr-root [data-next-shape]:not([data-quick-link]) .pr-quick-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  align-items: center;
+  column-gap: var(--fd-space-2);
 }
-.pr-root .pr-quick-label:focus-within kbd {
-  visibility: hidden;
+.pr-root [data-next-shape]:not([data-quick-link]) .pr-quick-label input {
+  min-width: 0;
+  padding-inline: var(--fd-space-2);
+}
+.pr-root [data-drop-picker] .pr-quick-label .pr-step-title {
+  display: block;
+  padding: 0;
+}
+.pr-root .pr-context[data-drop-picker='short'] .pr-quick-choices button {
+  height: 44px;
+  padding: 0;
+}
+.pr-root [data-drop-picker='short'] hr {
+  display: none;
+}
+.pr-root [data-next-shape][data-drop-picker='landscape'] .pr-quick-label {
+  grid-template-columns: 1fr;
+  padding-bottom: var(--fd-space-1);
+}
+.pr-root [data-drop-picker='landscape'] .pr-quick-label .pr-step-title {
+  display: none;
 }
 .pr-root .pr-options select[aria-label='Font family'] {
   min-width: 112px;
@@ -10028,6 +10048,7 @@
   font: var(--fd-type-label);
   color: var(--fd-ui-muted);
 }
+.pr-root .pr-quick-label select,
 .pr-root .pr-link-route select {
   min-width: 0;
   height: var(--fd-field-size);

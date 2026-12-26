@@ -291,6 +291,7 @@ export function planConnectorFlow(
         const nodes = new Map(cards.map((s) => [s.id, s]));
         for (const wire of changed) {
           const reason = connectionProblem(rule, {
+            routing: wire.routing ?? 'curve',
             label: wire.text || undefined,
             source: wire === incoming ? a : nodes.get(wire.from!)!,
             target: wire === incoming ? nodes.get(entryId)! : b,

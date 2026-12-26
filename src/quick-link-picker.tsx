@@ -14,6 +14,37 @@ const pathNames = { curve: 'Bézier', straight: 'Straight', elbow: 'Elbow' };
 const kindName = (kind: string) =>
   kind === 'rect' ? 'Rectangle' : kind === 'note' ? 'Sticky note' : kind[0].toUpperCase() + kind.slice(1);
 
+export function pathShortcut(e: React.KeyboardEvent) {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return;
+  if (e.code === 'Digit1') return 'straight';
+  if (e.code === 'Digit2') return 'curve';
+  if (e.code === 'Digit3') return 'elbow';
+}
+
+export function QuickPath({
+  value,
+  change,
+}: {
+  value: QuickLinkRoute['routing'];
+  change: (routing: QuickLinkRoute['routing']) => void;
+}) {
+  return (
+    <select
+      aria-label="Connector path"
+      aria-keyshortcuts="Alt+1 Alt+2 Alt+3"
+      title="Straight · Alt 1, Bézier · Alt 2, Elbow · Alt 3"
+      value={value}
+      onChange={(e) => change(e.currentTarget.value as QuickLinkRoute['routing'])}
+    >
+      {routes.map((route) => (
+        <option key={route} value={route}>
+          {pathNames[route]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function QuickLinkPicker({
   review,
   route,
@@ -75,17 +106,9 @@ export function QuickLinkPicker({
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.nativeEvent.isComposing) return;
-        if (
-          e.altKey &&
-          !e.ctrlKey &&
-          !e.metaKey &&
-          !e.shiftKey &&
-          !stale &&
-          results.length &&
-          ['Digit1', 'Digit2', 'Digit3'].includes(e.code)
-        ) {
+        const routing = pathShortcut(e);
+        if (routing && !stale && results.length) {
           e.preventDefault();
-          const routing = e.code === 'Digit1' ? 'straight' : e.code === 'Digit2' ? 'curve' : 'elbow';
           changeRoute({ ...route, routing });
         } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
           e.preventDefault();
@@ -204,21 +227,7 @@ export function QuickLinkPicker({
               ))}
               <label>
                 Path
-                <select
-                  aria-label="Connector path"
-                  aria-keyshortcuts="Alt+1 Alt+2 Alt+3"
-                  title="Straight · Alt 1, Bézier · Alt 2, Elbow · Alt 3"
-                  value={route.routing}
-                  onChange={(e) =>
-                    changeRoute({ ...route, routing: e.currentTarget.value as QuickLinkRoute['routing'] })
-                  }
-                >
-                  {routes.map((route) => (
-                    <option key={route} value={route}>
-                      {pathNames[route]}
-                    </option>
-                  ))}
-                </select>
+                <QuickPath value={route.routing} change={(routing) => changeRoute({ ...route, routing })} />
               </label>
             </div>
           )}

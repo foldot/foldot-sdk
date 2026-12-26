@@ -348,6 +348,7 @@ export function planConnectorStep(
           {
             source: a,
             target: node,
+            routing: first.routing ?? 'curve',
             label: first.text || undefined,
             previous: edge,
             wires: [...others, last],
@@ -356,6 +357,7 @@ export function planConnectorStep(
           {
             source: node,
             target: b,
+            routing: last.routing ?? 'curve',
             label: last.text || undefined,
             wires: [...others, first],
             toPort: last.toPort,

@@ -182,3 +182,49 @@ test('a new connection refuses a changed board and preserves edits made inside a
   assert.equal(board.get().shapes.find((s) => s.id === b.id)?.text, 'Concurrent update');
   assert.equal(board.get().shapes.length, 4);
 });
+
+test('rules see the proposed route before creating a shape or changing an endpoint', () => {
+  const { board, a, b, c } = setup();
+  const original = board.graph();
+  const seen: string[] = [];
+  const permit: ConnectionRule = ({ routing }) => {
+    seen.push(routing!);
+    return routing === 'elbow' ? undefined : 'Use an elbow';
+  };
+  const fresh = shape('rect', 0, 300);
+  for (const routing of [undefined, 'straight'] as const) {
+    assert.deepEqual(connectShapes(board, a.id, fresh, { routing, rule: permit }), {
+      ok: false,
+      reason: 'Use an elbow',
+    });
+    assert.deepEqual(board.graph(), original);
+  }
+  const edge = connectShapes(board, a.id, fresh, { routing: 'elbow', rule: permit });
+  assert.ok(edge.ok);
+  const retarget = connectShapes(board, b.id, c.id, {
+    edgeId: edge.edge.id,
+    routing: 'straight',
+    rule: permit,
+  });
+  assert.ok(retarget.ok);
+  assert.equal(retarget.edge.routing, 'elbow');
+  assert.deepEqual(seen, ['curve', 'straight', 'elbow', 'elbow']);
+  board.destroy();
+});
+
+test('an invalid new path is rejected before calling the host or creating a card', () => {
+  const { board, a } = setup();
+  const original = board.graph();
+  let called = false;
+  const result = connectShapes(board, a.id, shape('diamond', 0, 300), {
+    routing: 'spline' as never,
+    rule: () => {
+      called = true;
+      return undefined;
+    },
+  });
+  assert.deepEqual(result, { ok: false, reason: 'Choose a valid connector path.' });
+  assert.equal(called, false);
+  assert.deepEqual(board.graph(), original);
+  board.destroy();
+});
