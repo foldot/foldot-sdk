@@ -1,0 +1,340 @@
+/* Interface geometry is local to each editor. Authored content keeps its original font and paint. */
+.pr-root[data-foldot-theme],
+.pr-viewer[data-foldot-theme] {
+  --fd-edge-top: calc(var(--fd-page-edge) + env(safe-area-inset-top, 0px));
+  --fd-edge-right: calc(var(--fd-page-edge) + env(safe-area-inset-right, 0px));
+  --fd-edge-bottom: calc(var(--fd-page-edge) + env(safe-area-inset-bottom, 0px));
+  --fd-edge-left: calc(var(--fd-page-edge) + env(safe-area-inset-left, 0px));
+  --fd-bar-size: calc(var(--fd-tool-size) + 2 * var(--fd-bar-padding));
+}
+.pr-root
+  :is(.pr-bar, .pr-pop, dialog, .pr-discussion, .pr-recover, .pr-toast, .pr-line-sheet, .pr-test-values),
+.pr-viewer header,
+.pr-key-tips {
+  font: var(--fd-type-control);
+  font-variant-numeric: tabular-nums;
+  color: var(--pr-ink, var(--fd-ui-ink));
+}
+.pr-root[data-foldot-theme='dark']
+  :is(.pr-bar, .pr-pop, dialog, .pr-discussion, .pr-test-values, .pr-flow-switch),
+.pr-viewer[data-foldot-theme='dark'] header {
+  color-scheme: dark;
+}
+.pr-root[data-foldot-theme='light']
+  :is(.pr-bar, .pr-pop, dialog, .pr-discussion, .pr-test-values, .pr-flow-switch),
+.pr-viewer[data-foldot-theme='light'] header {
+  color-scheme: light;
+}
+.pr-root button,
+.pr-viewer header button,
+.pr-root select,
+.pr-root .pr-color {
+  transition:
+    color var(--fd-motion-state),
+    box-shadow var(--fd-motion-state);
+}
+.pr-root
+  :is(.pr-bar, .pr-pop, dialog)
+  :is(button, input, select, textarea):not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+.pr-viewer header :is(button, select) {
+  min-height: var(--fd-hit-min);
+}
+.pr-root .pr-bar,
+.pr-root .pr-pop {
+  border-radius: var(--fd-radius-bar);
+  /* An inset outline preserves the hit area and avoids WebKit's inset shadow
+     compositing when rasterizing an SVG with embedded images. */
+  outline: var(--fd-edge-width) solid var(--pr-line);
+  outline-offset: calc(-1 * var(--fd-edge-width));
+  box-shadow: var(--fd-ui-float);
+}
+.pr-root .pr-bar:not(.pr-routing) {
+  gap: var(--fd-bar-gap);
+  padding: var(--fd-bar-padding);
+}
+.pr-root .pr-bar button,
+.pr-root .pr-pop button {
+  border-radius: var(--fd-radius-control);
+  gap: var(--fd-icon-gap);
+}
+.pr-root .pr-bar button:disabled,
+.pr-root .pr-pop button:disabled,
+.pr-viewer header button:disabled {
+  opacity: 0.55;
+  color: var(--fd-ui-muted);
+  cursor: not-allowed;
+}
+.pr-root .pr-bar button:enabled:active,
+.pr-root .pr-pop button:enabled:active {
+  transition-duration: var(--fd-motion-press);
+  background: var(--fd-ui-tint);
+  color: var(--pr-main);
+}
+.pr-root .pr-active,
+.pr-root .pr-active:hover,
+.pr-root .pr-pop button:is([aria-checked='true'], [aria-pressed='true']):not([style]) {
+  background: var(--fd-ui-tint);
+  color: var(--pr-main);
+  font-weight: 600;
+}
+
+.pr-root .pr-bar button:focus-visible,
+.pr-root .pr-pop :is(button, input, select, textarea, summary):focus-visible,
+.pr-root dialog :focus-visible,
+.pr-viewer header :focus-visible,
+.pr-root label.pr-color:focus-within {
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: var(--fd-focus-gap);
+}
+.pr-root .pr-bar .pr-color:focus-within {
+  position: relative;
+}
+
+.pr-root .pr-bar button:focus-visible {
+  box-shadow: none;
+}
+
+.pr-root .pr-pop hr,
+.pr-root .pr-bar em {
+  background: var(--pr-line);
+}
+.pr-root .pr-pop header,
+.pr-root dialog h2 {
+  font: var(--fd-type-panel);
+}
+
+.pr-root input::placeholder,
+.pr-root textarea::placeholder {
+  color: var(--fd-ui-muted);
+  opacity: 1;
+}
+
+.pr-player .pr-play {
+  background: var(--fd-ui-stage);
+}
+.pr-root.pr-player :is(button, select) {
+  min-height: var(--fd-field-size);
+}
+.pr-root.pr-player select.pr-flow-switch {
+  border-color: var(--fd-ui-control-edge);
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+}
+.pr-root.pr-player button.pr-test-toggle {
+  background: var(--fd-ui-surface);
+  color: var(--fd-ui-ink);
+  border-color: var(--fd-ui-control-edge);
+}
+.pr-root.pr-player button.pr-test-toggle[aria-expanded='true'] {
+  background: var(--fd-ui-tint);
+  color: var(--pr-main);
+}
+.pr-root :is(.pr-play > .pr-bar, .pr-test-values) {
+  color: var(--pr-ink);
+}
+.pr-root .pr-play > .pr-bar button {
+  min-width: var(--fd-tool-size);
+  height: var(--fd-tool-size);
+  padding: 0;
+}
+.pr-root .pr-play > .pr-bar span {
+  font: var(--fd-type-label);
+}
+
+@container (max-width: 680px) {
+  .pr-root .pr-bar:not(.pr-routing, .pr-tools),
+  .pr-root .pr-tools[data-bottom] {
+    --fd-tool-size: 44px;
+    --fd-field-size: 44px;
+    --fd-tool-icon: 20px;
+  }
+  .pr-root .pr-play > .pr-bar {
+    max-width: calc(100% - 16px);
+    bottom: 8px;
+  }
+}
+
+@media (any-pointer: coarse), (pointer: coarse) {
+  .pr-root
+    :is(.pr-pop, dialog, .pr-discussion, .pr-bar)
+    :is(button, summary, select, input[type='text'], input[type='number'], input[type='search']):not(
+      .pr-dot
+    ) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+.pr-root .pr-design-preview button.pr-screen-search,
+.pr-root .pr-play > .pr-bar button.pr-screen-search {
+  display: flex;
+  align-items: center;
+  gap: var(--fd-space-2);
+  width: auto;
+  padding-inline: 12px;
+  border-radius: var(--fd-radius-control);
+  background: var(--fd-ui-surface);
+  color: var(--fd-ui-ink);
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-root .pr-design-preview button.pr-screen-search:hover,
+.pr-root .pr-play > .pr-bar button.pr-screen-search:hover {
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+}
+
+.pr-root dialog.pr-screen-finder {
+  width: min(440px, calc(100vw - 24px), calc(100cqw - 24px));
+  border: none;
+  padding: 0;
+  max-height: calc(100dvh - 32px);
+  border-radius: var(--fd-radius-dialog);
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+  box-shadow: var(--fd-ui-overlay);
+  overflow: hidden;
+}
+.pr-root .pr-screen-finder[open] {
+  display: flex;
+  flex-direction: column;
+}
+.pr-screen-finder::backdrop {
+  background: rgb(16 35 57 / 32%);
+}
+.pr-root .pr-screen-finder :is(header, footer) {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 8px 16px;
+  gap: 4px;
+  border: 0;
+}
+.pr-root .pr-screen-finder footer {
+  border-top: 1px solid var(--fd-ui-divider);
+}
+.pr-root .pr-screen-finder h2 {
+  font: var(--fd-type-panel);
+  margin: 0 auto 0 0;
+  letter-spacing: normal;
+}
+.pr-root .pr-screen-finder button {
+  width: var(--fd-tool-size);
+  min-width: var(--fd-tool-size);
+  height: var(--fd-tool-size);
+  flex: none;
+  padding: 0;
+  border-radius: var(--fd-radius-control);
+  color: var(--fd-ui-ink);
+  background: var(--fd-ui-surface);
+}
+.pr-root .pr-screen-finder button:hover:not(:disabled) {
+  background: var(--fd-ui-hover);
+}
+.pr-root .pr-screen-finder svg {
+  width: var(--fd-tool-icon);
+  height: var(--fd-tool-icon);
+}
+.pr-root .pr-screen-finder label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 0 12px;
+  min-height: var(--fd-field-size);
+  border-radius: var(--fd-radius-control);
+  border: 1px solid var(--fd-ui-control-edge);
+  color: var(--fd-ui-muted);
+  cursor: text;
+}
+.pr-root .pr-screen-finder label:focus-within {
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: var(--fd-focus-gap);
+}
+.pr-root .pr-screen-finder input[type='search'] {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  font: var(--fd-type-control);
+  color: var(--fd-ui-ink);
+  padding: 0;
+  border: none;
+  outline: none;
+}
+.pr-root .pr-screen-finder nav {
+  display: grid;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 12px 12px;
+  scroll-padding: 4px;
+  gap: 4px;
+}
+.pr-root .pr-screen-finder nav button {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 12px;
+  font: var(--fd-type-control);
+}
+.pr-root .pr-screen-finder nav b,
+.pr-root .pr-screen-finder footer span {
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+  min-width: 24px;
+}
+.pr-root .pr-screen-finder nav span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-align: left;
+}
+.pr-root .pr-screen-finder footer span,
+.pr-root .pr-screen-finder nav span {
+  margin-right: auto;
+}
+.pr-root .pr-screen-finder nav button[aria-current='step'] {
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+  font-weight: 600;
+}
+.pr-root .pr-screen-finder p {
+  margin: 12px 4px;
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-control);
+}
+@container (max-width: 580px) {
+  .pr-root .pr-play > .pr-bar[data-long-flow] {
+    overflow: auto;
+    scrollbar-width: none;
+    scroll-padding-inline: 4px;
+  }
+  .pr-root .pr-play > .pr-bar button.pr-screen-search {
+    flex-shrink: 0;
+    padding-inline: 8px;
+  }
+  .pr-root .pr-play > .pr-bar button.pr-screen-search svg {
+    display: none;
+  }
+  .pr-root .pr-design-preview .pr-screen-steps nav {
+    max-height: none;
+  }
+}
+
+@container (max-width: 375px) {
+  .pr-root .pr-play > .pr-bar[data-long-flow] button.pr-screen-search {
+    width: var(--fd-tool-size);
+    padding: 0;
+  }
+  .pr-root .pr-play > .pr-bar[data-long-flow] button.pr-screen-search svg {
+    display: block;
+  }
+  .pr-root .pr-play > .pr-bar[data-long-flow] button.pr-screen-search span {
+    display: none;
+  }
+}

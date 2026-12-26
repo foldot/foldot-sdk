@@ -34,6 +34,10 @@ export default function App() {
 }
 ~~~
 
+## Standalone player styles
+
+On this development branch, apps that only render `Player` can import `@foldot/react/player.css`. It includes interface tokens, fonts, artwork, the screen finder and playback controls. Apps with the full editor should keep importing `@foldot/react/styles.css` once. It includes the player styles. Presentation data still comes from `presentationDocument`.
+
 ## Try the release planner
 
 Download the standalone HTML from [the SDK example release](https://github.com/foldot/foldot-sdk/releases/tag/v0.1.0-alpha.80) and open the HTML offline. Pick a task in the sidebar, click Done on the canvas and press Undo. Select Data to inspect the typed fields. The example uses a single board shared by the host UI, custom renderer, properties panel and command menu. Reloading resets the demo.

@@ -21,6 +21,9 @@ for (const file of [
   'NOTICE',
   'README.md',
   'src/styles.css',
+  'src/player.css',
+  'src/canvas-base.css',
+  'src/player-controls.css',
   'src/foldot-tokens.css',
   'src/ui-font.css',
 ])
@@ -30,9 +33,23 @@ writeFileSync(
   JSON.stringify(
     {
       ...pkg,
-      files: ['index.js', '*.d.ts', 'styles.css', 'foldot-tokens.css', 'ui-font.css', 'NOTICE'],
+      files: [
+        'index.js',
+        '*.d.ts',
+        'styles.css',
+        'player.css',
+        'canvas-base.css',
+        'player-controls.css',
+        'foldot-tokens.css',
+        'ui-font.css',
+        'NOTICE',
+      ],
       types: './index.d.ts',
-      exports: { '.': { types: './index.d.ts', default: './index.js' }, './styles.css': './styles.css' },
+      exports: {
+        '.': { types: './index.d.ts', default: './index.js' },
+        './styles.css': './styles.css',
+        './player.css': './player.css',
+      },
     },
     null,
     2,

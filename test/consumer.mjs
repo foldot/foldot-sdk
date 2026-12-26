@@ -29,6 +29,13 @@ try {
     ...['react', 'react-dom', '@types/react', '@types/react-dom'].map((name) => name + '@' + deps[name]),
     join(cwd, tar),
   );
+  const playerEntry = join(cwd, 'player.css');
+  writeFileSync(playerEntry, "@import '@foldot/react/player.css';");
+  run(resolve('node_modules/.bin/esbuild'), 'player.css', '--bundle', '--outfile=playback.css');
+  const playback = readFileSync(join(cwd, 'playback.css'), 'utf8');
+  assert.match(playback, /\.pr-screen-finder/);
+  assert.match(playback, /\.pr-diamond-body/);
+  assert.doesNotMatch(playback, /\.pr-frame-step|\.pr-quick-choices|\.pr-inspector/);
   copyFileSync('examples/extension.tsx', join(cwd, 'extension.tsx'));
   const prototype = execFileSync(process.execPath, ['examples/print-shop.mjs'], { encoding: 'utf8' });
   const pulp = execFileSync(process.execPath, ['examples/pulp.mjs'], { encoding: 'utf8' });
