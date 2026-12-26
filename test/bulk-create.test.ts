@@ -252,3 +252,237 @@ test('bulk create fails invalid input atomically and accepts exactly 500 cards',
   b.undo();
   assert.deepEqual(b.graph(), before);
 });
+
+const start = shape('rect', 40, 120, {
+  id: 'draft',
+  text: 'Draft',
+  fill: '#23466b',
+  ink: '#ffffff',
+  bold: true,
+  radius: 12,
+  width: 156,
+  height: 112,
+  z: 1,
+});
+test('extend flow adds a sequence from an existing card on each side in one reversible edit', () => {
+  for (const [direction, x, y] of [
+    ['right', 292, 120],
+    ['down', 40, 328],
+    ['left', -212, 120],
+    ['up', 40, -88],
+  ] as const) {
+    const b = fresh([start]);
+    const before = b.graph();
+    const p = preview(b, 'Review\nPublish', { fromId: start.id, direction });
+    const [review, publish] = p.cards;
+    assert.deepEqual([review.x, review.y], [x, y]);
+    assert.deepEqual([publish.x, publish.y], [x * 2 - start.x, y * 2 - start.y]);
+    assert.equal(review.kind, 'rect');
+    for (const k of ['height', 'width', 'fill', 'ink', 'radius', 'bold'] as const)
+      assert.equal(review[k], start[k]);
+    assert.deepEqual(
+      p.wires.map((w) => [w.from, w.to, w.routing]),
+      [
+        [start.id, review.id, 'curve'],
+        [review.id, publish.id, 'curve'],
+      ],
+    );
+    const svg = p.previewSVG();
+    assert.match(svg, /Draft/);
+    assert.deepEqual(b.graph(), before);
+    p.source!.text = 'Copy';
+    p.cards[0].width = 999;
+    p.wires[0].text = 'Changed';
+    assert.deepEqual(p.apply(), { ok: true, ids: [review.id, publish.id] });
+    assert.equal(vector(projectScene(b.query())).svg, svg);
+    assert.deepEqual(
+      b.query().find((s) => s.id === start.id),
+      start,
+    );
+    const saved = b.graph();
+    assert.deepEqual(new Board(saved).graph(), saved);
+    b.undo();
+    assert.deepEqual(b.graph(), before);
+    assert.equal(b.canUndo(), false);
+    b.redo();
+    assert.deepEqual(b.graph(), saved);
+  }
+});
+test('extend flow labels each new branch and joins at one new destination without replacing prior wires', () => {
+  const prior = shape('note', -400, 120, { id: 'prior', text: 'Brief', z: 0 });
+  const old = wire(prior, start);
+  const board = fresh([prior, start, old]);
+  const savedWire = board.query().find((s) => s.id === old.id);
+  assert.ok(savedWire);
+  const original = board.graph();
+  const p = preview(board, 'Yes | Print\nNo | Revise\nArchive', {
+    ...decision,
+    fromId: start.id,
+    direction: 'up',
+    kind: 'ellipse',
+    routing: 'elbow',
+  });
+  const [a, b, c] = p.cards;
+  assert.equal(p.source!.kind, 'rect');
+  assert.equal(p.source!.text, 'Draft');
+  assert.deepEqual(
+    p.cards.map((s) => s.text),
+    ['Print', 'Revise', 'Archive'],
+  );
+  assert.ok(p.cards.every((s) => s.kind === 'ellipse'));
+  assert.ok(a.x < b.x && a.y === b.y && c.y < a.y && c.x === start.x);
+  assert.deepEqual(
+    p.wires.map((w) => [w.from, w.to, w.text]),
+    [
+      [start.id, a.id, 'Yes'],
+      [start.id, b.id, 'No'],
+      [a.id, c.id, ''],
+      [b.id, c.id, ''],
+    ],
+  );
+  assert.ok(p.apply().ok);
+  assert.deepEqual(
+    board.query().find((s) => s.id === old.id),
+    savedWire,
+  );
+  assert.deepEqual(planFlowPrototype(board, prior.id).sources, [prior.id, start.id, a.id, b.id, c.id]);
+  assert.equal(planFlowPrototype(board, start.id).apply().length, 4);
+  assert.equal(board.graph().relations.filter((r) => r.kind === 'sourceWire').length, 4);
+  board.undo();
+  board.undo();
+  assert.deepEqual(board.graph(), original);
+});
+test('extend flow uses projected frame coordinates, reserves rotated obstacles and wraps by input order', () => {
+  const frame = shape('frame', 400, 210, { id: 'frame', width: 640, height: 500, page: 'other', z: 1 });
+  const item = { ...start, page: 'other', parent: frame.id, x: 110, y: 40, z: 2, angle: Math.PI / 2 };
+  const obstacle = shape('note', 240, 210, {
+    width: 100,
+    height: 172,
+    id: 'occupied',
+    page: 'other',
+    angle: Math.PI / 2,
+    locked: true,
+    z: 3,
+  });
+  const b = new Board({
+    version: 1,
+    title: 'Nested',
+    pages: [firstSheet, { id: 'other', name: 'Other' }],
+    shapes: [frame, item, obstacle],
+  });
+  const before = b.graph();
+  const p = preview(b, 'A\tB\tC', {
+    fromId: start.id,
+    split: 'cells',
+    columns: 2,
+    direction: 'left',
+    fill: '#000000',
+  });
+  assert.equal(p.source!.x, 510);
+  assert.equal(p.source!.y, 250);
+  assert.ok(p.moved);
+  const [a, next, c] = p.cards;
+  assert.ok(a.x + a.width <= 180);
+  assert.ok(next.x < a.x && next.x === c.x && c.y > next.y);
+  assert.ok(
+    p.cards.every((s) => !s.parent && s.page === 'other' && s.fill === '#000000' && s.ink === '#ffffff'),
+  );
+  assert.ok(p.wires.every((s) => s.page === 'other'));
+  assert.ok(p.apply().ok);
+  assert.deepEqual(
+    b.query().find((s) => s.id === start.id),
+    item,
+  );
+  b.undo();
+  assert.deepEqual(b.graph(), before);
+});
+test('extend flow checks every proposed connection and keeps earlier peer work on undo', () => {
+  const board = fresh([start]);
+  const peer = new Board(board.snapshot());
+  const initial = board.graph();
+  const options = { fromId: start.id, layout: 'branch' as const, labelBranches: true };
+  const input = 'Yes | Ship\nNo | Hold';
+  const seen: string[] = [];
+  const denied = preview(board, input, {
+    ...options,
+    rule: ({ source, label, wires }) => {
+      assert.equal(source.id, start.id);
+      assert.equal(wires.length, 1);
+      seen.push(label!);
+      return label === 'No' ? 'On hold' : undefined;
+    },
+  });
+  assert.deepEqual(seen, []);
+  assert.deepEqual(denied.apply(), { ok: false, reason: 'On hold' });
+  assert.deepEqual(seen, ['Yes', 'No']);
+  assert.deepEqual(board.graph(), initial);
+  const stale = preview(board, input, options);
+  peer.update(start.id, { text: 'Peer', x: 90 });
+  board.merge(peer.snapshot());
+  assert.ok(!stale.apply().ok);
+  const current = board.graph();
+  const ok = preview(board, input, options);
+  assert.match(ok.previewSVG(), /Peer/);
+  assert.ok(ok.apply().ok);
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  board.undo();
+  peer.merge(board.snapshot());
+  assert.deepEqual(peer.graph(), current);
+});
+test('extend flow refuses unsuitable sources, invalid layouts and invalid branch text without dropping input', () => {
+  const b = fresh([start]);
+  const opts = { fromId: start.id };
+  for (const options of [
+    { fromId: 'missing' },
+    { ...opts, page: 'elsewhere' },
+    { ...opts, layout: 'grid' },
+    { ...opts, layout: 'merge' },
+    { ...opts, layout: 'split-join' },
+    { ...opts, direction: 'reverse' },
+    { direction: 'up' },
+  ] as BulkCreateOptions[])
+    assert.ok(!planBulkCreate(b, 'Yes\nNo', options).ok);
+  for (const source of [
+    { ...start, hidden: true },
+    { ...start, locked: true },
+    { ...start, group: 'pair' },
+    shape('text', 40, 80, { id: 'draft' }),
+  ]) {
+    assert.ok(!planBulkCreate(fresh([source]), 'A', opts).ok);
+  }
+  assert.ok(!planBulkCreate(b, 'Yes | \nNo | Revise', { ...opts, layout: 'branch', labelBranches: true }).ok);
+  assert.ok(!planBulkCreate(fresh([{ ...start, x: 99999998 }]), 'Review', opts).ok);
+  assert.equal(b.canUndo(), false);
+  const solo = preview(b, 'Review', opts);
+  assert.equal(solo.cards.length, 1);
+  assert.equal(solo.wires.length, 1);
+  assert.ok(solo.apply().ok);
+});
+test('extend flow gives horizontal captions clearance on forks in all four directions', () => {
+  const board = fresh([start]);
+  for (const direction of ['left', 'right', 'up', 'down'] as const) {
+    const p = preview(
+      board,
+      '请交给产品负责人及项目经理重新确认 | Check\nConfirmed by the director | Send\nDone',
+      {
+        ...decision,
+        fromId: start.id,
+        direction,
+      },
+    );
+    const [a, b] = p.cards;
+    if (direction === 'left') assert.ok(start.x - a.x - a.width > 240);
+    if (direction === 'right') assert.ok(a.x - start.x - start.width > 240);
+    if (direction === 'up' || direction === 'down') assert.ok((b.x - a.x) / 2 > 240);
+    assert.equal(p.wires[1].text, 'Confirmed by the director');
+  }
+  assert.ok(
+    !planBulkCreate(board, 'x'.repeat(26) + ' | More\nNo | Done', {
+      fromId: start.id,
+      layout: 'branch',
+      labelBranches: true,
+    }).ok,
+  );
+  assert.equal(board.canUndo(), false);
+});

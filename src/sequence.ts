@@ -72,7 +72,8 @@ export function planSequenceWithCards(
     !['straight', 'curve', 'elbow'].includes(routing)
   )
     return reject('Choose an order and a connector type.');
-  const source = new Map((cards.length ? cards : base.shapes).map((s) => [s.id, s]));
+  const source = new Map(base.shapes.map((s) => [s.id, s]));
+  for (const card of cards) source.set(card.id, card);
   const steps = selection.flatMap((id) => source.get(id) ?? []);
   if (steps.length !== selection.length || !canPrototype(steps, source))
     return reject(

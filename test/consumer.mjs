@@ -154,6 +154,12 @@ try {
   if(!bulkPlan.ok||bulkPlan.wires.length!==4||!bulkPlan.previewSVG().includes('Store'))throw Error('No bulk decision preview')
   const batch=bulkPlan.apply()
   if(!batch.ok||batch.ids.length!==4||planFlowPrototype(emptyBatch,batch.ids[0]).sources.length!==4)throw Error('No linked bulk flow')
+  const addition:BulkCreateOptions={fromId:batch.ids[3],direction:'down',kind:'rect'}
+  const more=planBulkCreate(emptyBatch,'Pack\\nSend',addition)
+  if(!more.ok||more.source?.id!==batch.ids[3]||more.wires.length!==2||!more.apply().ok)throw Error('Cannot extend the flow')
+  if(planFlowPrototype(emptyBatch,batch.ids[0]).sources.length!==6)throw Error('Unreachable extra steps')
+  emptyBatch.undo()
+  if(emptyBatch.query().length!==8)throw Error('Extension undo changed the source')
   emptyBatch.undo()
   if(emptyBatch.query().length)throw Error('Bulk undo left steps')
   const margin:GuideEdit={type:'add',axis:'x',position:42.5}

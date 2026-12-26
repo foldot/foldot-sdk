@@ -20,8 +20,9 @@ const guides = [
     icon: StickyNote,
     summary: 'Type a series of notes or paste a list.',
     keywords:
-      'brainstorm bulk create multi-line spreadsheet cells paragraphs list bullets quick add quick create stickies connect in order sequence snake rows columns branch and rejoin merge choice labels',
+      'brainstorm bulk create extend flow add steps from list multi-line spreadsheet cells paragraphs list bullets quick add quick create stickies connect in order sequence snake rows columns branch and rejoin merge choice labels',
     steps: [
+      'Select a note or diagram shape and choose Extend flow or press Alt Shift J. Paste only the new steps. Choose a direction and Sequence, Branch from selection or Branch and rejoin. Use label | title to name branch connectors. Add steps keeps the original in place. Undo removes the entire addition.',
       'Open Sticky note → Bulk create or press Alt Shift Z. Paste lines, paragraphs or spreadsheet cells. Choose Branch and rejoin for a decision. Try a decision fills in a working example. Check Preview prototype next and press Ctrl Enter to create the entire flow in one step.',
       'Press N and click the canvas. Type an idea and press Enter. Click the plus on a selected note’s edge for a new note on that side.',
       'While typing, use Add next sticky note or press Ctrl Enter. Use Choose next shape or press Ctrl Shift Enter to change direction or start a connected shape. Use Shift Enter for a line break in the same note.',

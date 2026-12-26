@@ -7,6 +7,7 @@ import { gridStops } from './layout-grids';
 import { Rulers, GuideDialog } from './rulers';
 import { snapGuide } from './guides';
 import { ShapeShelf } from './shape-shelf';
+import { canExtendFlow } from './bulk-create';
 import { BulkDialog } from './bulk-dialog';
 import { SimilarDialog } from './similar-dialog';
 import { ListFilter } from 'lucide-react';
@@ -117,7 +118,7 @@ import { FileImportError, importerFor, readBoardFile, type FileImporters } from 
 import { Distances, GapLines } from './measure';
 import { exportWidgets } from './export-widgets';
 import { constrainedEdits } from './constraints';
-import { ActionMenu } from './controls';
+import { ActionMenu, shortcutLabel } from './controls';
 import { topic, layoutTopics } from './topics';
 import { foldedTopics, topicBranch } from './contract';
 import { Network, GitBranch, FoldVertical, UnfoldVertical } from 'lucide-react';
@@ -2877,9 +2878,13 @@ export function Foldot({
     context(undefined);
     setDesignNotes({ ids: [flowStep.id], connected: true });
   }
-  const [bulk, setBulk] = useState<{ point: Point; page: string }>();
+  const extendSource = stepSource && canExtendFlow(stepSource, ids) ? stepSource : undefined;
+  const [bulk, setBulk] = useState<{ point: Point; page: string; fromId?: string }>();
   const bulkTrigger = useRef<HTMLElement | null>(null);
-  function openBulk(at?: Point) {
+  function extendFlow() {
+    if (extendSource) openBulk(undefined, extendSource.id);
+  }
+  function openBulk(at?: Point, fromId?: string) {
     if (
       !board.isReady() ||
       play ||
@@ -2896,7 +2901,8 @@ export function Foldot({
       panel === 'note' ? (root.current?.querySelector<HTMLElement>('[data-flyout="note"]') ?? null) : null;
     panelTo('');
     context(undefined);
-    setBulk({ point: at ?? ctx.center, page: current.id });
+    if (fromId) bulkTrigger.current = root.current?.querySelector('[data-extend-flow]') ?? null;
+    setBulk({ point: at ?? ctx.center, page: current.id, fromId });
   }
   function closeBulk() {
     flushSync(() => setBulk(undefined));
@@ -4709,6 +4715,11 @@ export function Foldot({
           if (!e.repeat) toggleLayout();
           return;
         }
+      }
+      if (!menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyJ' && extendSource) {
+        e.preventDefault();
+        if (!e.repeat) extendFlow();
+        return;
       }
       if (!menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyZ') {
         e.preventDefault();
@@ -7129,6 +7140,7 @@ export function Foldot({
           theme={theme}
           point={bulk.point}
           page={bulk.page}
+          fromId={bulk.fromId}
           initialFill={colorNote}
           kinds={nextShapes}
           rule={connectionRule}
@@ -7137,7 +7149,9 @@ export function Foldot({
             setBulk(undefined);
             mode('select');
             follow(undefined);
-            const ids = prototype === 'flow' ? [cards[0].id] : cards.map((s) => s.id);
+            const ids = prototype === 'flow'
+              ? [cards[0].id]
+              : cards.filter((s) => s.id !== bulk.fromId).map((s) => s.id);
             select(ids);
             fit(cards);
             if (prototype) setDesignNotes({ ids, connected: prototype === 'flow' });
@@ -7674,6 +7688,7 @@ export function Foldot({
               run: () => setInterfaceVisible(!interfaceVisible),
             },
             { label: 'Bulk create', hint: 'Alt Shift Z', run: () => openBulk() },
+            { label: 'Extend flow', hint: 'Alt Shift J', disabled: !extendSource, run: extendFlow },
             { label: 'Layers', hint: 'Alt O', run: toggle('layers') },
             { label: 'Find and replace', hint: 'Ctrl F', run: toggle('find') },
             { label: 'Components', run: toggle('library') },
@@ -8609,6 +8624,18 @@ export function Foldot({
                 <Plus />
               </Btn>
             )}
+            {extendSource && (
+              <button
+                data-extend-flow=""
+                type="button"
+                aria-label="Extend flow"
+                title={'Extend flow · ' + shortcutLabel('Alt Shift J')}
+                aria-keyshortcuts="Alt+Shift+J"
+                onClick={extendFlow}
+              >
+                <ListPlus />
+              </button>
+            )}
             {sibling && !ed && (
               <Btn label="Add sibling branch" run={addSibling}>
                 <GitFork />
@@ -9464,6 +9491,12 @@ export function Foldot({
                       <Action run={nextStep} hint="Alt Shift N">
                         <MoveUpRight />
                         Connect to new shape
+                      </Action>
+                    )}
+                    {extendSource && (
+                      <Action run={extendFlow} hint="Alt Shift J">
+                        <ListPlus />
+                        Extend flow
                       </Action>
                     )}
                     {menu.layers.length > 1 && (

@@ -1,5 +1,9 @@
 import { ancestors, firstSheet, foldedTopics, maxBoardShapes, shape, type Shape } from './contract';
-import { isStepKind } from './change-shape';
+import { prototypeSource } from './storyboard';
+import { validBranchLabel } from './connections';
+import { wireCaptionSize } from './connector';
+import { quickCard } from './quick-create';
+import { canChangeShape, isStepKind } from './change-shape';
 import type { StepKind } from './insert-step';
 import { planSequenceWithCards, type SequencePattern, type SequenceOptions } from './sequence';
 import { noteColors } from './paper';
@@ -10,6 +14,10 @@ import { canvasOverviewBounds, rotatedBounds } from './viewport';
 
 export type BulkLayout = 'grid' | 'row' | 'column' | SequencePattern;
 export type BulkCreateOptions = Pick<SequenceOptions, 'routing' | 'rule'> & {
+  /** An existing step replaces the first card of a chain, branch or split-join. */
+  fromId?: string;
+  /** Direction on the page from the existing step. */
+  direction?: 'right' | 'down' | 'left' | 'up';
   page?: string;
   center?: { x: number; y: number };
   split?: 'lines' | 'paragraphs' | 'cells';
@@ -30,6 +38,10 @@ export function connectedLayout(layout: BulkLayout): layout is SequencePattern {
   return !independent.includes(layout);
 }
 
+export function canExtendFlow(s: Shape, ids: ReadonlyMap<string, Shape>) {
+  return canChangeShape(s) && !s.to && prototypeSource(s, ids);
+}
+
 function parse(text: string, options: BulkCreateOptions) {
   const { split = 'lines', removeMarkers = false } = options;
   if (typeof text !== 'string' || !['lines', 'paragraphs', 'cells'].includes(split))
@@ -47,7 +59,7 @@ function parse(text: string, options: BulkCreateOptions) {
   return { ok: true as const, lines };
 }
 
-/** Preview a batch at the requested center. New cards and wires share one
+/** Preview a batch at the requested center or extend an existing step. New cards and wires share one
  * commit. No preference or draft text is stored in the board. */
 export function planBulkCreate(board: Board, text: string, options: BulkCreateOptions = {}) {
   if (
@@ -64,15 +76,24 @@ export function planBulkCreate(board: Board, text: string, options: BulkCreateOp
   const { lines } = parsed,
     n = lines.length;
   const pages = base.pages ?? [firstSheet];
+  const { fromId, direction = 'right' } = options;
+  const from = fromId === undefined ? undefined : base.shapes.find((s) => s.id === fromId);
+  if (fromId !== undefined && (!from || !canExtendFlow(from, new Map(base.shapes.map((s) => [s.id, s])))))
+    return reject('Select an available, unlocked note or shape to extend.');
   const {
-    layout = 'grid',
-    kind = 'note',
-    page = pages[0]?.id,
+    layout = from ? 'chain' : 'grid',
+    kind = from && isStepKind(from.kind) ? from.kind : 'note',
+    page = from ? (from.page ?? firstSheet.id) : pages[0]?.id,
     fill = noteColors[0],
     center = { x: 0, y: 0 },
     routing = 'curve',
     rule,
   } = options;
+  if (from && (from.page ?? firstSheet.id) !== page) return reject('The starting step is on another page.');
+  if (from && !['chain', 'branch', 'split-join'].includes(layout))
+    return reject('Extend a sequence, a branch or a branch with a shared end.');
+  if (!['right', 'down', 'left', 'up'].includes(direction) || (!from && options.direction !== undefined))
+    return reject('Choose a direction from an existing step.');
   if (!pages.some((s) => s.id === page)) return reject('Choose an existing page.');
   if (
     !center ||
@@ -88,81 +109,134 @@ export function planBulkCreate(board: Board, text: string, options: BulkCreateOp
   const connected = connectedLayout(layout);
   const fork = layout === 'branch' || layout === 'split-join',
     join = layout === 'merge' || layout === 'split-join';
-  const minimum = layout === 'split-join' ? 4 : fork || join ? 3 : connected ? 2 : 1;
+  const minimum = (layout === 'split-join' ? 4 : fork || join ? 3 : connected ? 2 : 1) - Number(!!from);
   if (n < minimum) return reject('Enter at least ' + minimum + ' items for this layout.');
-  const columns = options.columns ?? Math.ceil(Math.sqrt(n));
+  const columns = options.columns ?? (from && layout === 'chain' ? n : Math.ceil(Math.sqrt(n)));
   if (
     (layout === 'grid' || layout === 'chain') &&
     (!Number.isSafeInteger(columns) || columns < 1 || columns > 500)
   )
     return reject('Use 1 to 500 columns.');
-  const z = Date.now(),
-    size = 192,
-    step = connected ? 320 : 216;
+  const z = Date.now();
+  const items = base.shapes.filter(
+    (s) => (s.page ?? firstSheet.id) === page && s.kind !== 'wire' && s.kind !== 'comment',
+  );
+  const ids = new Map(items.map((s) => [s.id, s]));
+  const scene = projectScene(items);
+  const source = from && scene.find((s) => s.id === from.id);
+  const width = source?.width ?? 192,
+    height = source?.height ?? 192;
+  const vertical = direction === 'down' || direction === 'up';
+  const reverse = direction === 'left' || direction === 'up';
+  const along = vertical ? height : width,
+    across = vertical ? width : height;
+  const gap = source ? 96 : connected ? 128 : 24;
   const labels = new Map<string, string>();
   const rgb = [1, 3, 5].map((k) => parseInt(fill.slice(k, k + 2), 16));
   const ink = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114 < 128 ? '#ffffff' : '#171717';
   const cards: Shape[] = [];
   // Place children in rows between a centered start and/or finish.
-  const branches = n - Number(fork) - Number(join);
-  for (const [i, line] of lines.entries()) {
-    const first = fork && i === 0,
+  const firstIsNew = fork && !source;
+  const branches = n - Number(firstIsNew) - Number(join);
+  // Captions stay horizontal at the midpoint of each wire. Leave room
+  // between the columns, or between adjacent midpoints on a vertical fork.
+  const measure = source && fork && options.labelBranches ? wireCaptionSize() : undefined;
+  let captionWidth = 0;
+  const entries = lines.map((line, i) => {
+    const first = firstIsNew && i === 0,
       last = join && i === n - 1;
     const bar = options.labelBranches && (fork || join) && !first && !last ? line.indexOf('|') : -1;
+    const label = bar === -1 ? undefined : line.slice(0, bar).trim();
     const title = bar === -1 ? line : line.slice(bar + 1).trim();
+    return { first, last, label, title };
+  });
+  if (measure) {
+    for (const { label } of entries) {
+      if (!label) continue;
+      if (!validBranchLabel(label)) return reject('Keep each branch label to 25 characters or fewer.');
+      captionWidth = Math.max(captionWidth, 2 * measure(label).rx);
+    }
+  }
+  const stride = Math.max(across + (fork || join ? 64 : gap), vertical ? 2 * (captionWidth + 12) : 0);
+  const clearance = Math.max(gap, vertical ? stride / 2 - width + 24 : captionWidth + 40);
+  for (const [i, { first, last, label, title }] of entries.entries()) {
     if (!title || Array.from(title).length > 256)
       return reject('Keep item ' + (i + 1) + ' between 1 and 256 characters.');
     let x, y;
     if (fork || join) {
-      x = first ? 0 : last ? 1 + Number(fork) : Number(fork);
-      y = first || last ? (branches - 1) / 2 : i - Number(fork);
+      x = first ? 0 : last ? 1 + Number(firstIsNew) : Number(firstIsNew);
+      y = first || last ? (branches - 1) / 2 : i - Number(firstIsNew);
     } else {
       const cols = layout === 'row' ? n : layout === 'column' ? 1 : columns;
       y = Math.floor(i / cols);
       x = layout === 'chain' && y % 2 ? cols - 1 - (i % cols) : i % cols;
     }
     const type = first && options.decision ? 'diamond' : kind;
-    const card = shape(type, x * step, y * (fork || join ? 256 : step), {
-      width: size,
-      height: size,
-      z: z + i,
-      fill,
-      ink,
-      text: title,
-      ...(page === firstSheet.id ? {} : { page }),
-      ...(type === 'note' ? {} : { size: 22, fitText: true }),
-    });
-    if (bar >= 0) labels.set(card.id, line.slice(0, bar).trim());
+    const main = x * (along + gap);
+    const cross = y * stride;
+    const card = source
+      ? quickCard(source, type)
+      : shape(type, 0, 0, {
+          width,
+          height,
+          fill,
+          ink,
+          ...(page === firstSheet.id ? {} : { page }),
+          ...(type === 'note' ? {} : { size: 22 }),
+        });
+    if (source && options.fill !== undefined) {
+      card.fill = fill;
+      card.ink = ink;
+      delete card.gradient;
+      delete card.outline;
+    }
+    card.x = vertical ? cross : main;
+    card.y = vertical ? main : cross;
+    card.z = z + i;
+    card.text = title;
+    if (type !== 'note') card.fitText = true;
+    if (label !== undefined) labels.set(card.id, label);
     cards.push(card);
   }
   const box = canvasOverviewBounds(cards);
-  let x = center.x - box.width / 2;
-  const y = center.y - box.height / 2;
-  // Move the whole batch past occupied intervals, without disturbing existing work.
-  const items = base.shapes.filter(
-    (s) => (s.page ?? firstSheet.id) === page && s.kind !== 'wire' && s.kind !== 'comment',
-  );
-  const ids = new Map(items.map((s) => [s.id, s]));
+  const start = source && rotatedBounds(source);
+  // Work in the direction of travel. The first card is centered on the
+  // source for a chain. A fork is centered across all its branches.
+  const length = vertical ? box.height : box.width;
+  const breadth = vertical ? box.width : box.height;
+  const axis = vertical ? 'y' : 'x',
+    side = vertical ? 'x' : 'y';
+  const extent = vertical ? 'height' : 'width',
+    span = vertical ? 'width' : 'height';
+  const leading = start
+    ? (reverse ? -start[axis] : start[axis] + start[extent]) + clearance
+    : center.x - length / 2;
+  const offset = start
+    ? start[side] + start[span] / 2 - (fork ? breadth : across) / 2
+    : center.y - breadth / 2;
   const folded = foldedTopics(items);
-  const occupied = projectScene(items)
+  const occupied = scene
     .filter((s) => !s.hidden && !folded.has(s.id) && !ancestors(s, ids).some((p) => p.hidden))
     .map(rotatedBounds)
-    .filter((b) => b.y + b.height + 24 > y && b.y < y + box.height + 24)
-    .sort((a, b) => a.x - b.x);
-  const initial = x;
+    .filter((b) => b[side] + b[span] + 24 > offset && b[side] < offset + breadth + 24)
+    .map((b) => ({ at: reverse ? -b[axis] - b[extent] : b[axis], size: b[extent] }))
+    .sort((a, b) => a.at - b.at);
+  let position = leading;
   for (const b of occupied) {
-    if (b.x >= x + box.width + 24) break;
-    x = Math.max(x, b.x + b.width + 24);
+    if (b.at >= position + length + 24) break;
+    position = Math.max(position, b.at + b.size + 24);
   }
   for (const card of cards) {
-    card.x += x;
-    card.y += y;
+    card[axis] = reverse ? -position - card[axis] - along : position + card[axis];
+    card[side] += offset;
+    if (Math.max(Math.abs(card.x), Math.abs(card.y)) >= 1e8)
+      return reject('These steps would exceed the board limits. Choose another direction or position.');
   }
   const selection = cards.map((s) => s.id);
   const sequence = connected
     ? planSequenceWithCards(
         board,
-        selection,
+        source ? [source.id, ...selection] : selection,
         { pattern: layout, order: 'selection', labels, routing, rule },
         cards,
       )
@@ -172,7 +246,8 @@ export function planBulkCreate(board: Board, text: string, options: BulkCreateOp
     ok: true as const,
     cards: structuredClone(cards),
     wires: sequence?.added ?? [],
-    moved: x !== initial,
+    source: source && structuredClone(source),
+    moved: position !== leading,
     previewSVG: () => (sequence ? sequence.previewSVG() : renderVector(cards).svg),
     apply() {
       if (board.get() !== base) return reject('The board changed. Refresh the preview before creating.');

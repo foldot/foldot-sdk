@@ -79,6 +79,22 @@ function preview(board: Board, text: string) {
 
 `layout` 可选 `grid`、`row`、`column`、`chain`、`branch`、`merge`、`split-join`。用 `split` 指定按行、空行分段或按制表符和换行分隔单元格，分别对应 `lines`、`paragraphs`、`cells`。默认在第一页创建便签网格。用 `page` 和 `center` 指定页面与中心点。遇到已有对象时整批右移，通过 `moved` 返回。最多可创建 500 张卡片，整批一次撤销。编辑器在 250 张以内提供图像预览。
 
+### 从现有节点续画
+
+传入一个未锁定、未编组的便签或图形 ID。清单里只写新增步骤。下面的例子在订单流程末尾向下接上打包和发货两个步骤。
+
+```ts
+import { planBulkCreate, type Board } from '@foldot/react'
+
+function extend(board: Board, fromId: string) {
+  return planBulkCreate(board, 'Pack\nSend', { fromId, direction: 'down', kind: 'rect' })
+}
+```
+
+先检查 `extend(board, fromId)` 返回的 `plan.ok`。`plan.source` 是起点在画布上的投影副本。预览图展示起点和拟新增的部分，`cards` 和 `wires` 只包含新对象。用户确认后调用 `plan.apply()`，成功结果里的 `ids` 按输入顺序列出新增卡片的 ID。画板变化后需要重新预览，任一连线被规则拒绝都会取消整批写入。
+
+默认向右接成 `chain`，方向可选 `right`、`down`、`left`、`up`。`columns` 指定连续添加多少步后折返。`branch` 至少需要两项，`split-join` 再多写一行作为共同终点。新卡片沿用起点的显示尺寸和外观，可用 `kind` 和 `fill` 覆盖。新增卡片放在起点所在页的顶层，位置由方向决定，忽略 `center`。原有连线保留，`planFlowPrototype(board, fromId)` 会同时沿原有和新增路径生成原型。
+
 ## 把便签变成判断节点
 
 构建本开发分支，运行 `node examples/gallery-check.mjs --zh --decision > gallery.foldot`。去掉 `--decision` 可生成原来的四张便签。[查看示例](examples/gallery-check.mjs)。

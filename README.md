@@ -94,6 +94,22 @@ Pass one card per line. In the branch rows, `Pickup | Choose a store` gives the 
 
 Use `grid`, `row` or `column` for independent cards. Use `chain`, `branch`, `merge` or `split-join` for flows. Set `split` to `lines`, `paragraphs` or `cells`. The default is a grid of sticky notes on the first page. Supply `page` and `center` in canvas coordinates to place the batch. The planner shifts it right if needed and reports `moved`. Up to 500 cards can be committed in one undo step. The editor caps its image preview at 250.
 
+### Extend an existing flow
+
+Pass the ID of an unlocked, ungrouped note or diagram shape. Include only new steps in the text. This example extends the last step of an order flow.
+
+```ts
+import { planBulkCreate, type Board } from '@foldot/react'
+
+function extend(board: Board, fromId: string) {
+  return planBulkCreate(board, 'Pack\nSend', { fromId, direction: 'down', kind: 'rect' })
+}
+```
+
+Check `plan.ok` on the result of `extend(board, fromId)`. The detached `plan.source` holds the projected starting card. The SVG shows that card and the proposed addition. Only new objects appear in `cards` and `wires`. After confirmation, check `plan.apply()` for success and read the new card IDs from `ids` in input order. A board change requires a fresh plan. A rejected connection prevents the entire edit.
+
+The default is a `chain` to the right. Choose `right`, `down`, `left` or `up`. Set `columns` to wrap the chain after that many new steps. Use `branch` for two or more alternatives, or `split-join` with one extra line for a shared destination. The starting card supplies the page, dimensions and appearance. Override `kind` or `fill` for the new top-level cards. Placement follows the chosen direction and ignores `center`. Existing routes stay connected. Use `planFlowPrototype(board, fromId)` to follow them along with the new paths.
+
 ## Turn a sticky note into a decision
 
 On this development branch, build the SDK and run `node examples/gallery-check.mjs --decision > gallery.foldot`. Omit `--decision` for the original notes. [See the example](examples/gallery-check.mjs).

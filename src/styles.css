@@ -10561,3 +10561,76 @@
   max-width: calc(100% - var(--fd-edge-left) - var(--fd-edge-right));
   margin-inline: auto;
 }
+
+.pr-root .pr-bulk-source {
+  display: flex;
+  align-items: baseline;
+  gap: var(--fd-space-2);
+  font: var(--fd-type-control);
+  color: var(--fd-ui-muted);
+  min-width: 0;
+}
+.pr-root .pr-bulk-source strong {
+  color: var(--fd-ui-ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.pr-root .pr-bulk .pr-bulk-directions {
+  display: grid;
+  gap: var(--fd-space-1);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: var(--fd-space-1);
+  border-radius: var(--fd-radius-bar);
+  background: var(--fd-ui-stage);
+}
+.pr-root .pr-bulk .pr-bulk-directions button {
+  min-height: var(--fd-field-size);
+  justify-content: center;
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-bulk .pr-bulk-directions button:hover {
+  background: var(--fd-ui-hover);
+  color: var(--fd-ui-ink);
+}
+.pr-root .pr-bulk .pr-bulk-directions button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--fd-ui-active);
+  background: var(--fd-ui-tint);
+  color: var(--fd-ui-active);
+}
+
+/* Keep the diagram and its expand button visible before the optional
+   settings on narrow screens. Keep document artwork at its own scale. */
+.pr-root .pr-bulk[data-extend] .pr-bulk-entry {
+  row-gap: var(--fd-space-2);
+}
+.pr-root .pr-bulk[data-extend] .pr-bulk-layout {
+  grid-template-columns: minmax(0, 1fr) 104px;
+}
+@container (max-width: 720px) {
+  .pr-root .pr-bulk[data-extend]:not([data-expanded]) .pr-step-picture {
+    grid-row: 2;
+  }
+  .pr-root .pr-bulk[data-extend] .pr-bulk-layout {
+    grid-template-columns: minmax(0, 1fr) 88px;
+  }
+}
+@media (max-height: 620px) {
+  .pr-root .pr-bulk[data-extend] .pr-bulk-entry {
+    row-gap: var(--fd-space-1);
+  }
+  .pr-root .pr-bulk[data-extend] textarea {
+    height: 96px;
+  }
+  .pr-root .pr-bulk[data-extend]:not([data-expanded]) .pr-step-picture {
+    grid-row: 2;
+  }
+}
+@media (max-height: 480px) {
+  @container (min-width: 560px) {
+    .pr-root .pr-bulk[data-extend]:not([data-expanded]) .pr-step-body {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--fd-space-2);
+    }
+  }
+}
