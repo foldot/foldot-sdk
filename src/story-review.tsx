@@ -179,7 +179,7 @@ export function StoryReview({
                   </div>
                   {plan.changes.length > 0 && (
                     <ul>
-                      {plan.changes.map(({ screen, field, before, after, kept }, i) => (
+                      {plan.changes.map(({ screen, field, before, after, kept, destination }, i) => (
                         <li key={i}>
                           <div className="pr-story-row">
                             <span>
@@ -195,12 +195,27 @@ export function StoryReview({
                                     : 'Update'}
                             </b>
                           </div>
-                          <div className="pr-story-diff">
-                            {before !== undefined && <Value value={before} />}
-                            {after !== undefined && before !== undefined && <ArrowRight size={15} />}
-                            {after !== undefined && <Value value={after} />}
-                            {kept && <span>{kept}</span>}
-                          </div>
+                          {destination ? (
+                            <dl className="pr-story-route">
+                              <dt>From</dt>
+                              <dd>
+                                <strong>{destination.oldLabel}</strong>
+                                <span>{destination.oldTitle}</span>
+                              </dd>
+                              <dt>To</dt>
+                              <dd>
+                                <strong>{destination.newLabel}</strong>
+                                <span>{destination.newTitle}</span>
+                              </dd>
+                            </dl>
+                          ) : (
+                            <div className="pr-story-diff">
+                              {before !== undefined && <Value value={before} />}
+                              {after !== undefined && before !== undefined && <ArrowRight size={15} />}
+                              {after !== undefined && <Value value={after} />}
+                              {kept && <span>{kept}</span>}
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ul>

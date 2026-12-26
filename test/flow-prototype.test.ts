@@ -319,8 +319,11 @@ test('parallel review protects custom buttons and detects changed counts per des
   );
   assert.equal(actions()[0].id, yes.id);
   assert.equal(actions()[1].id, edit.id);
-  assert.ok(!b.query().some((s) => s.id === later.id));
   const tail = actions()[2];
+  assert.equal(tail.id, later.id);
+  assert.equal(tail.sourceWire, 'other');
+  assert.equal(tail.to, revise);
+  assert.deepEqual(reviewPrototype(b, first).changes, []);
   b.update(edit.id, { text: 'My changes' });
   b.update('edge2', { text: 'Update' });
   b.update('other', { text: 'Schedule' });

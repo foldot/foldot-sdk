@@ -49,7 +49,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,planMatchSize,type MatchSizeOptions,planAlignment,type AlignmentReference,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -216,6 +216,15 @@ try {
   if(!changedChoices.ok||!changedChoices.previewSVG().includes('Today')||!changedChoices.apply().ok)throw Error('Cannot revise choices')
   const revisedChoices=planFlowPrototype(list,'a').preview.filter(s=>s.kind==='button'&&s.text!=='Restart')
   if(revisedChoices.map(x=>x.text).join(',')!=='Today,This week')throw Error('Revised order')
+  const [switchRoot]=planFlowPrototype(list,'a').apply()
+  const firstAction=list.query({parent:switchRoot}).find(s=>s.sourceWire)!
+  const targets=list.query({kind:'wire'})
+  list.update(firstAction.sourceWire!,{to:targets.find(w=>w.id!==firstAction.sourceWire)!.to})
+  const redirects=reviewPrototype(list,switchRoot)
+  const redirect=redirects.changes.find(c=>c.destination)?.destination
+  if(!redirect||redirect.buttonId!==firstAction.id||redirect.wireId!==firstAction.sourceWire)throw Error('Missing navigation preview')
+  redirects.apply()
+  if(list.query({parent:switchRoot}).find(s=>s.id===firstAction.id)?.to!==redirect.to)throw Error('Destination changed identity')
   list.destroy()
   // The first row grows from 116 to 192. Keep the 84-unit gap below it.
   const grid=gridOrder([...stops,shape('note',0,200,{id:'last'})])

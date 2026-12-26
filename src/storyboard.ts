@@ -437,10 +437,11 @@ function matchActions(actions: Shape[], existing: Shape[], former: Map<string, M
     return button && unmatched.delete(button) ? button : undefined;
   };
   // Resolve durable identities before any caption match, including a
-  // simultaneous swap of two parallel labels after saving and reopening.
+  // simultaneous swap of labels or destinations after saving and reopening.
+  // A redirected wire keeps the same button across destination changes.
   const matches = actions.map((action) => {
     const button = action.sourceWire ? byWire.get(action.sourceWire) : undefined;
-    return button && button.to === action.to && unmatched.delete(button) ? button : undefined;
+    return button && unmatched.delete(button) ? button : undefined;
   });
   for (const [i, action] of actions.entries())
     matches[i] ??= take(action, former.get(action.to!)?.get(action.text));
@@ -466,6 +467,17 @@ function matchActions(actions: Shape[], existing: Shape[], former: Map<string, M
 export type PrototypeChange = {
   screen: string;
   field: 'Title' | 'Accent' | 'Number' | 'Button' | 'Screen' | 'Navigation';
+  /** Stable identities and visible destinations for a proposed button retarget. */
+  destination?: {
+    buttonId: string;
+    wireId: string;
+    from: string;
+    to: string;
+    oldTitle: string;
+    newTitle: string;
+    oldLabel: string;
+    newLabel: string;
+  };
   before?: string;
   after?: string;
   kept?: string;
@@ -621,6 +633,7 @@ function comparePrototype(
   const connected = traceSources(sources, noteIds)
     .nodes.filter((s) => !known.has(s.id))
     .map((s) => s.id);
+  const missingScreens = new Set(connected);
   const template = design && additionalNotes.length ? prepareScreen(base.shapes, design) : undefined;
   // Keep the established numbering of note-only prototypes made before
   // flow tracing, even when a branch points to a different visual row.
@@ -676,6 +689,14 @@ function comparePrototype(
     formerByFrame.set(from, destinations);
   }
   const map = new Map(frames.map((f) => [f.id, originals.get(f.sourceNote!) ?? f]));
+  const targetFrames = new Map([...map.values()].map((f) => [f.id, f]));
+  function destinationTitle(id: string) {
+    const target = targetFrames.get(id);
+    if (!target) return 'Other screen';
+    const title = existingByFrame.get(id)?.find((s) => s.storySlot?.role === 'title' && !s.hidden);
+    const name = title ? label(title.text) : !byId.has(id) ? label(byId.get(target.sourceNote!)?.text ?? '') : '';
+    return name ? target.text + ' · ' + name : target.text;
+  }
   const changes: PrototypeChange[] = [];
   const links: Shape[] = [];
   const edits: Shape[] = [];
@@ -811,6 +832,19 @@ function comparePrototype(
     }
     const actions = desired.filter((s) => s.kind === 'button');
     const existing = children.filter((s) => s.storySlot?.role === 'action').sort((a, b) => a.y - b.y);
+    // A redirected wire may lead outside the current set. Until the author
+    // includes that screen, a synthetic Restart or a partial stack would
+    // destroy the link needed to recognize the same button on the next review.
+    if (
+      missingScreens.size &&
+      existing.some((button) => {
+        const wire = button.sourceWire && byId.get(button.sourceWire);
+        return wire && wire.from === frame.sourceNote && wire.to && missingScreens.has(wire.to) && !wire.hidden;
+      })
+    ) {
+      changes.push({ screen, field: 'Navigation', kept: 'Include the new destination first' });
+      continue;
+    }
     const { matches, unmatched } = matchActions(actions, existing, formerByFrame.get(frame.id) ?? new Map());
     const sameSet = actions.length === existing.length && !unmatched.size;
     // Reflow only an unmodified generated button stack. Untagged layers and
@@ -830,21 +864,21 @@ function comparePrototype(
           button[k as keyof Shape] === baseline[k as keyof Shape],
       );
     });
+    const canRedirect = (button: Shape) =>
+      canEdit(button) &&
+      !!button.to &&
+      button.text === button.storySlot!.value &&
+      !button.marks?.length &&
+      !button.interaction &&
+      !button.condition &&
+      !button.assignment &&
+      !references.has(button.id);
     // A one-for-one change does not require reflow. Preserve the designed
     // button's ID and paint when only its generated destination changed.
     if (!sameSet && !untouched && actions.length === 1 && existing.length === 1) {
       const button = existing[0],
         next = actions[0];
-      if (
-        canEdit(button) &&
-        button.to &&
-        button.text === button.storySlot!.value &&
-        !button.marks?.length &&
-        !button.interaction &&
-        !button.condition &&
-        !button.assignment &&
-        !references.has(button.id)
-      ) {
+      if (button.to && canRedirect(button)) {
         edits.push({
           ...button,
           to: next.to,
@@ -936,10 +970,47 @@ function comparePrototype(
         }
         continue;
       }
+      // Only a durable source match can pair different destinations.
+      // Keep a protected action intact, including its caption and source link.
+      const redirect = old.to !== action.to;
+      if (redirect) {
+        if (!canRedirect(old)) {
+          changes.push({
+            screen,
+            field: 'Navigation',
+            before: old.hidden ? undefined : old.text,
+            kept: old.hidden ? 'Hidden button' : 'Custom or protected button',
+          });
+          continue;
+        }
+        const oldTitle = destinationTitle(old.to!);
+        const newTitle = destinationTitle(action.to!);
+        changes.push({
+          screen,
+          field: 'Navigation',
+          before: old.text + ' → ' + oldTitle,
+          after: action.text + ' → ' + newTitle,
+          destination: {
+            buttonId: old.id,
+            wireId: action.sourceWire!,
+            from: old.to!,
+            to: action.to!,
+            oldTitle,
+            newTitle,
+            oldLabel: old.text,
+            newLabel: action.text,
+          },
+        });
+        if (!reflow) {
+          edits.push({ ...old, to: action.to, text: action.text, storySlot: action.storySlot });
+          continue;
+        }
+      }
       if (reflow) {
         const z = slot ?? nextZ++;
         const fresh = actionButton(layout, action.to!, action.text, i, actions.length, action.sourceWire);
         if (
+          redirect ||
           old.text !== action.text ||
           old.y !== fresh.y ||
           old.fill !== fresh.fill ||
@@ -980,7 +1051,7 @@ function comparePrototype(
         }
         edits.push({ ...old, text: action.text, storySlot: action.storySlot, sourceWire: action.sourceWire });
       }
-      if (old.storySlot!.value !== action.text)
+      if (!redirect && old.storySlot!.value !== action.text)
         changes.push({ screen, field: 'Button', before: old.text, after: action.text });
     }
     if (reflow)

@@ -4426,13 +4426,14 @@
 }
 .pr-story-review header,
 .pr-story-review footer {
-  padding: 16px 21px;
+  padding: 16px 24px;
   flex: none;
 }
 .pr-story-review h2 {
-  margin: 0 0 3px;
-  font-size: 19px;
-  letter-spacing: -0.03em;
+  margin: 0 0 var(--fd-space-1);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
 }
 .pr-story-review p {
   margin: 0;
@@ -4458,7 +4459,7 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 17px 22px 22px;
+  padding: 16px 24px 24px;
 }
 .pr-story-review ul {
   padding: 0;
@@ -10301,4 +10302,31 @@
 }
 .pr-root .pr-point-fields input[aria-invalid='true'] {
   border-color: var(--fd-ui-error);
+}
+
+.pr-root .pr-story-route {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--fd-space-2);
+  margin: var(--fd-space-2) 0 0;
+  align-items: baseline;
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-control);
+}
+.pr-story-route dt {
+  font: var(--fd-type-label);
+}
+.pr-story-route dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fd-space-1) var(--fd-space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pr-story-route dd:last-child {
+  color: var(--fd-ui-ink);
+}
+.pr-story-route dd:last-child span {
+  color: var(--fd-ui-active);
+  font-weight: 600;
 }

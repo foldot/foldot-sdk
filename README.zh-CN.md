@@ -211,6 +211,10 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 定位原型按钮的来源连线
 
+本开发分支中，分支改接其他节点时，按钮仍跟随原连线。用 `reviewPrototype(...).changes` 中的 `destination` 预览变化。`buttonId` 和 `wireId` 标识按钮和连线，`from` 和 `to` 分别是原目标屏幕和新目标屏幕的 ID。`oldLabel`、`newLabel`、`oldTitle`、`newTitle` 分别提供按钮文字和目标名称。重命名和改接同时发生时计为一项变化。
+
+有评论或受保护的按钮保留原状。目标尚未生成屏幕时，保留来源屏幕的原按钮组。将 `plan.connected` 中要新增的节点 ID 作为第三个参数重新调用 `reviewPrototype`，核对后再应用。
+
 新生成的按钮通过 `sourceWire` 指向同页来源连线。在 `foldot.board/1` 图中它是关系。完整复制会重新映射，演示和只读数据会移除。没有实际连线的直接跳转、隐式顺序与自动 Restart 按钮不会生成该关系。
 
 用 `reviewPrototype(board, frameId)` 查看 `changes` 和 `linkable`，确认后调用 `plan.apply({ linkChoices: true })`，会应用审阅列表并给能匹配的旧按钮补关联。请使用配套的编辑器与协作服务。兼容副本可通过 **Save without choice links** 导出。

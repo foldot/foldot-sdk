@@ -248,3 +248,175 @@ test('an immediate review keeps a renamed button ID when a new parallel path goe
   assert.equal(reviewPrototype(board, first).count, 0);
   board.destroy();
 });
+
+test('swapping branch destinations keeps the right button, design, focus order and source after reopening', () => {
+  const board = fixture();
+  const [root] = planFlowPrototype(board, decision.id).apply();
+  const original = stack(board, root);
+  board.update(original[0].id, { fill: '#673C63', x: 29, y: original[0].y - 5 });
+  const [first, second] = snapshot(board).choices;
+  assert.ok(
+    snapshot(board, [
+      { ...first, target: second.target },
+      { ...second, target: first.target, label: 'Pickup' },
+    ]).apply().ok,
+  );
+  const copy = new Board(board.graph());
+  const before = copy.graph();
+  const [one, two] = stack(copy, root);
+  const update = reviewPrototype(copy, root);
+  assert.equal(update.count, 2);
+  assert.deepEqual(
+    update.changes.map((c) => [
+      c.destination?.buttonId,
+      c.destination?.wireId,
+      c.destination?.from,
+      c.destination?.to,
+    ]),
+    [
+      [one.id, west.id, one.to, two.to],
+      [two.id, east.id, two.to, one.to],
+    ],
+  );
+  assert.deepEqual(copy.graph(), before);
+  update.apply();
+  const after = stack(copy, root);
+  assert.deepEqual(after[0], { ...one, to: two.to });
+  assert.deepEqual(after[1], {
+    ...two,
+    to: one.to,
+    text: 'Pickup',
+    storySlot: { role: 'action', value: 'Pickup' },
+  });
+  assert.deepEqual(reviewPrototype(copy, root).changes, []);
+  const saved = copy.graph();
+  copy.undo();
+  assert.deepEqual(copy.graph(), before);
+  copy.redo();
+  assert.deepEqual(copy.graph(), saved);
+  board.destroy();
+  copy.destroy();
+});
+
+test('a redirected source keeps its button through a simultaneous reorder and creation of a parallel choice', () => {
+  const board = fixture();
+  const [root] = planFlowPrototype(board, decision.id).apply();
+  const [one, two] = stack(board, root);
+  const [first, second] = snapshot(board).choices;
+  assert.ok(
+    snapshot(board, [
+      second,
+      { ...first, target: second.target },
+      { target: first.target, label: 'New' },
+    ]).apply().ok,
+  );
+  const changes = reviewPrototype(board, root);
+  assert.equal(changes.changes.filter((c) => c.destination).length, 1);
+  changes.apply();
+  const updated = stack(board, root);
+  assert.equal(updated.length, 3);
+  assert.deepEqual(
+    updated.slice(0, 2).map((s) => [s.id, s.sourceWire, s.to]),
+    [
+      [two.id, east.id, two.to],
+      [one.id, west.id, two.to],
+    ],
+  );
+  assert.equal(updated[2].text, 'New');
+  assert.equal(updated[2].to, one.to);
+  assert.deepEqual(reviewPrototype(board, root).changes, []);
+  board.destroy();
+});
+
+test('review keeps protected redirects and their comments while updating an independent sibling', () => {
+  for (const protect of ['locked', 'hidden', 'comment', 'interaction', 'caption']) {
+    const board = fixture();
+    const [root] = planFlowPrototype(board, decision.id).apply();
+    const [first, second] = snapshot(board).choices;
+    const [one, two] = stack(board, root);
+    if (protect === 'comment')
+      board.edit([
+        shape('comment', 100, 100, {
+          id: 'annotation',
+          text: 'Check this',
+          anchor: one.id,
+          pin: { u: 0.2, v: 0.7 },
+        }),
+      ]);
+    else if (protect === 'caption') board.update(one.id, { text: 'Hand edited' });
+    else if (protect === 'interaction')
+      board.update(one.id, { interaction: { action: 'overlay', position: 'center' } });
+    else board.update(one.id, { [protect]: true });
+    const before = stack(board, root).find((s) => s.id === one.id)!;
+    assert.ok(
+      snapshot(board, [
+        { ...first, target: second.target },
+        { ...second, target: first.target },
+      ]).apply().ok,
+    );
+    const plan = reviewPrototype(board, root);
+    assert.ok(
+      plan.changes.some((c) => c.kept && c.field === 'Navigation'),
+      protect,
+    );
+    assert.equal(plan.count, 1);
+    plan.apply();
+    assert.deepEqual(
+      stack(board, root).find((s) => s.id === one.id),
+      before,
+    );
+    assert.equal(stack(board, root).find((s) => s.id === two.id)!.to, one.to);
+    if (protect === 'comment') assert.equal(board.query({ kind: 'comment' })[0].anchor, one.id);
+    assert.equal(reviewPrototype(board, root).count, 0);
+    board.destroy();
+  }
+});
+
+test('a pending redirect refuses stale review and survives peer sync and author undo', () => {
+  const board = fixture();
+  const [root] = planFlowPrototype(board, decision.id).apply();
+  const [one, two] = stack(board, root);
+  board.update(west.id, { to: b.id });
+  const peer = new Board(board.snapshot());
+  const draft = reviewPrototype(board, root);
+  peer.update(one.id, { fill: '#5A2941' });
+  board.merge(peer.snapshot());
+  assert.throws(() => draft.apply(), /board changed/);
+  const next = reviewPrototype(board, root);
+  next.apply();
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  assert.equal(stack(peer, root)[0].to, two.to);
+  assert.equal(stack(peer, root)[0].fill, '#5A2941');
+  board.undo();
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  assert.equal(stack(peer, root)[0].to, one.to);
+  assert.equal(stack(peer, root)[0].fill, '#5A2941');
+  board.destroy();
+  peer.destroy();
+});
+
+test('retargeting to a new step defers the stack until that screen is included', () => {
+  const board = fixture();
+  const [root] = planFlowPrototype(board, decision.id).apply();
+  const [one, two] = stack(board, root);
+  const missing = shape('rect', 2000, 80, { text: 'Pickup' });
+  board.edit([missing, { ...west, to: missing.id }]);
+  const before = board.graph();
+  const incomplete = reviewPrototype(board, root);
+  assert.ok(incomplete.connected.includes(missing.id));
+  assert.ok(incomplete.changes.some((c) => c.kept === 'Include the new destination first'));
+  incomplete.apply();
+  assert.deepEqual(board.graph(), before);
+  const ready = reviewPrototype(board, root, [missing.id]);
+  const dest = ready.changes.find((c) => c.destination)?.destination;
+  assert.equal(dest?.buttonId, one.id);
+  ready.apply();
+  assert.deepEqual(stack(board, root), [{ ...one, to: dest!.to }, two]);
+  assert.equal(board.query({ kind: 'frame' }).find((f) => f.id === dest!.to)?.sourceNote, missing.id);
+  assert.deepEqual(reviewPrototype(board, root).changes, []);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.destroy();
+});

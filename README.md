@@ -310,6 +310,10 @@ export function inspectChoiceLinks(board: Board, frameId: string) {
 }
 ~~~
 
+On the development branch, a redirect keeps the button linked to its original connector. For a linked button changing destinations, `reviewPrototype(...).changes` includes a `destination` with `wireId`, `buttonId`, `from` and `to` frame IDs, plus `oldLabel`, `newLabel`, `oldTitle` and `newTitle`. Check these fields before applying. A label change and a redirect on the same button count as one change.
+
+A protected or annotated button is kept. If the target lacks a screen, the existing button stack stays in place. Rebuild the plan with the selected IDs from `plan.connected` as the third argument. A stale plan refuses to apply. [Try the two-desk example](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/docs/guide.md#redirect-linked-choices).
+
 Show the change list and number of eligible buttons before confirmation. Calling `apply` with `linkChoices: true` also links unchanged legacy buttons. It includes the other displayed changes. A stale plan must be rebuilt. New choices use the wire ID before matching labels. Direct navigation, implicit steps and Restart have no wire ID. Keep SDK and server builds aligned. Older readers can use a native copy exported with **Save without choice links**.
 
 ## Edit choices
