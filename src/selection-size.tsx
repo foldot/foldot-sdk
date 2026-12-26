@@ -24,6 +24,29 @@ function adjustment(
   return { [axis]: n };
 }
 
+const show = (n: number) => String(+n.toFixed(4) || n);
+
+// Resolve only the field estimate here. The board plan validates layout and
+// commits the geometry after Enter or blur, never on individual keystrokes.
+function estimateSize(axis: Axis, text: string, width: number, height: number, proportional: boolean) {
+  const change = adjustment(text, axis);
+  if (!change) return;
+  const base = axis === 'width' ? width : height;
+  const n = 'scale' in change ? base * change.scale : 'delta' in change ? base + change.delta : change[axis];
+  if (n === undefined || !Number.isFinite(n) || n <= 0 || n >= 1e8) return;
+  if (proportional) {
+    const other = (axis === 'width' ? height : width) * (n / base);
+    if (!Number.isFinite(other) || other <= 0 || other >= 1e8) return;
+    const pair = axis === 'width' ? [n, other] : [other, n];
+    return { n, label: pair.map(show).join(' × ') + ' px' };
+  }
+  const label =
+    'delta' in change || 'scale' in change
+      ? (axis === 'width' ? 'Width' : 'Height') + ' → ' + show(n) + ' px'
+      : undefined;
+  return { n, label };
+}
+
 export function SelectionSize({ board, selection }: { board: Board; selection: readonly Shape[] }) {
   const notice = useId();
   const hint = useId();
@@ -68,18 +91,27 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
     }
   }
 
+  const pending = single && draft && draft.base === revision ? draft : undefined;
+  const estimate =
+    pending && sizes.width !== undefined && sizes.height !== undefined
+      ? estimateSize(pending.axis, pending.text, sizes.width, sizes.height, proportional)
+      : undefined;
+
   return (
     <div className="pr-selection-size" role="group" aria-label="Size per object">
       {(['width', 'height'] as const).map((axis) => {
         const value = sizes[axis];
-        const text =
-          draft?.axis === axis ? draft.text : value === undefined ? '' : String(+value.toFixed(4) || value);
+        const text = draft?.axis === axis ? draft.text : value === undefined ? '' : show(value);
         const invalid = error?.axis === axis;
+        const numeric = pending?.axis === axis ? (estimate?.n ?? value) : value;
         return (
           <label key={axis}>
             {axis === 'width' ? 'Width' : 'Height'}
             <input
               type="text"
+              role={single ? 'spinbutton' : undefined}
+              aria-valuenow={single ? numeric : undefined}
+              aria-valuetext={pending?.axis === axis ? estimate?.label : undefined}
               inputMode="text"
               enterKeyHint="done"
               placeholder="Mixed"
@@ -132,7 +164,7 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
         {proportional ? <Link2 /> : <Unlink />}
       </button>
       <small className="pr-size-tip" id={hint}>
-        {single ? 'Try +16, −8 or 125%.' : 'Try +16, −8 or 125% per object.'}
+        {estimate?.label ?? (single ? 'Try +16, −8 or 125%.' : 'Try +16, −8 or 125% per object.')}
       </small>
       {error && (
         <small id={notice} role="alert">
