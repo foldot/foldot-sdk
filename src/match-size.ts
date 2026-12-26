@@ -1,3 +1,5 @@
+import { equal as sameValue } from './values';
+import type { DocumentData } from './contract';
 import { obstacleIndex, intersects } from './obstacles';
 import { alignmentUnits } from './alignment';
 import { constrainedEdits } from './constraints';
@@ -141,6 +143,23 @@ function prepareSizes(board: Board, selection: readonly string[]) {
   // has no authored dimensions, so use its visible envelope.
   const dimensions = (u: Unit) => (u.layers.length === 1 ? world.get(u.layers[0].id)! : u.before);
   return { ok: true as const, base, scope, items, scene, world, units, dimensions };
+}
+
+// A numeric draft is just input. Rebuild its plan against the current
+// board only when the free layer and its placement context still match.
+// Layout, frame and selection edits can depend on other children or gaps.
+export function sizeDraftCurrent(base: DocumentData, current: DocumentData, ids: readonly string[]) {
+  if (base === current) return true;
+  if (ids.length !== 1) return false;
+  const before = base.shapes.find((s) => s.id === ids[0]);
+  if (!before || before.kind === 'frame' || before.group) return false;
+  const latest = new Map(current.shapes.map((s) => [s.id, s]));
+  if (!sameValue(before, latest.get(before.id))) return false;
+  if (!before.parent) return true;
+  const previous = new Map(base.shapes.map((s) => [s.id, s]));
+  return ancestors(before, previous).every(
+    (frame) => (!frame.layout || frame.layout === 'free') && sameValue(frame, latest.get(frame.id)),
+  );
 }
 
 /** A missing dimension means the selected objects have different values on that axis. */

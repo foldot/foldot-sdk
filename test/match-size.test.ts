@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Board, shape, wire, type Shape } from '../src/model';
-import { measureMatchSize, planMatchSize, type MatchSizeOptions } from '../src/match-size';
+import { measureMatchSize, planMatchSize, sizeDraftCurrent, type MatchSizeOptions } from '../src/match-size';
 import { firstSheet } from '../src/contract';
 import { projectScene } from '../src/projection';
 import { canvasOverviewBounds, rotatedBounds } from '../src/viewport';
@@ -663,4 +663,50 @@ test('resize origin rejects ambiguous and stale requests and preserves peer chan
   board.undo();
   peer.merge(board.snapshot());
   assert.deepEqual(peer.graph(), latest);
+});
+
+test('a numeric draft survives a peer edit outside its free layer but old plans remain invalid', () => {
+  const board = boardOf(a, b, wire(a, b));
+  const before = board.get();
+  const peer = new Board(board.snapshot());
+  const opts = { axis: 'width' as const, reference: { delta: 35 }, origin: 'right' as const };
+  const old = plan(board, opts, ['a']);
+  peer.update('b', { y: 97, text: 'Reviewed' });
+  board.merge(peer.snapshot());
+  const latest = board.graph();
+  assert.equal(sizeDraftCurrent(before, board.get(), ['a']), true);
+  assert.equal(sizeDraftCurrent(before, board.get(), ['b']), false);
+  assert.equal(sizeDraftCurrent(before, board.get(), ['a', 'b']), false);
+  assert.ok(!old.apply().ok);
+  assert.ok(plan(board, opts, ['a']).apply().ok);
+  eq(get(board, 'a').x, -35);
+  assert.equal(get(board, 'b').text, 'Reviewed');
+  board.undo();
+  assert.deepEqual(board.graph(), latest);
+});
+
+test('numeric drafts reject changed content, a moved parent, managed layouts and deleted layers', () => {
+  const parent = shape('frame', 10, 20, { id: 'parent', width: 320, height: 200 });
+  const child = { ...a, parent: parent.id };
+  const base = boardOf(parent, child, b).get();
+  const changed = { ...base, shapes: [parent, child, { ...b, y: 90 }] };
+  assert.ok(sizeDraftCurrent(base, changed, ['a']));
+  assert.ok(!sizeDraftCurrent(base, changed, ['parent']));
+  for (const shapes of [
+    [parent, b],
+    [parent, { ...child, text: 'Other' }, b],
+    [parent, { ...child, width: 300 }, b],
+    [parent, { ...child, locked: true }, b],
+    [{ ...parent, x: 80 }, child, b],
+    [{ ...parent, locked: true }, child, b],
+  ])
+    assert.ok(!sizeDraftCurrent(base, { ...base, shapes }, ['a']));
+  const managed = { ...parent, layout: 'horizontal' as const };
+  assert.ok(
+    !sizeDraftCurrent(
+      { ...base, shapes: [managed, child, b] },
+      { ...base, shapes: [managed, child, { ...b, y: 15 }] },
+      ['a'],
+    ),
+  );
 });

@@ -1,6 +1,12 @@
 import { Link2, Unlink } from 'lucide-react';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { measureMatchSize, planMatchSize, resizeOrigins, type ResizeOrigin } from './match-size';
+import {
+  measureMatchSize,
+  planMatchSize,
+  resizeOrigins,
+  sizeDraftCurrent,
+  type ResizeOrigin,
+} from './match-size';
 import type { Board, Shape } from './model';
 
 type Axis = 'width' | 'height';
@@ -208,6 +214,10 @@ export function SelectionSize({
   const canAnchor = single && !inLayout;
   const [proportional, link] = useState(single && selection[0].kind === 'image');
   const [draft, write] = useState<{ axis: Axis; text: string; base: typeof revision }>();
+  const validDraft = useMemo(
+    () => !!draft && sizeDraftCurrent(draft.base, revision, ids),
+    [draft?.base, revision, ids],
+  );
   const [error, warn] = useState<{ axis: Axis; reason: string }>();
   const [message, report] = useState<{ text: string; base: typeof revision }>();
   if (!sizes.ok) return null;
@@ -221,7 +231,7 @@ export function SelectionSize({
   function commit(axis: Axis) {
     if (draft?.axis !== axis) return;
     write(undefined);
-    if (draft.base !== board.get()) {
+    if (!sizeDraftCurrent(draft.base, board.get(), ids)) {
       warn({ axis, reason: 'The board changed. Check the sizes and enter a new value.' });
       return;
     }
@@ -248,7 +258,7 @@ export function SelectionSize({
     }
   }
 
-  const pending = single && draft && draft.base === revision ? draft : undefined;
+  const pending = single && validDraft ? draft : undefined;
   const estimate =
     pending && sizes.width !== undefined && sizes.height !== undefined
       ? estimateSize(pending.axis, pending.text, sizes.width, sizes.height, proportional)
