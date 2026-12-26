@@ -214,7 +214,23 @@ function placeRow(board: Board, ids: string[]) {
 }
 ```
 
-按距离移动时传入 `{ mode: 'offset', x: -12, y: 32 }`。省略某一轴可保持该轴原值。方案提供移动前后的参考点 `before`、`after`，偏移量 `dx`、`dy`，发生变化的根图层 ID 列表 `changed`，以及是否超出父画框的标志 `overflow`。确认后检查 `confirm().ok`。画板发生变化后重新计算方案。整组移动只需一次撤销，画框内的子图层只跟随一次。请在同一个自由布局中选择完整且未锁定的组或图层。
+按距离移动时传入 `{ mode: 'offset', x: -12, y: 32 }`。省略某一轴可保持该轴原值。方案提供移动前后的参考点 `before`、`after`，偏移量 `dx`、`dy`，发生变化的根图层 ID 列表 `changed`，以及是否超出父画框的标志 `overflow`。确认后检查 `confirm().ok`。画板发生变化后重新计算方案。整组移动只需一次撤销，画框内的子图层只跟随一次。请选择同一页内的自由布局图层，编组需要完整选中并解锁。
+
+### 跨画框统一位置
+
+选中不同父画框中的图层时，整体参考点使用页面坐标。`measureSelectionPosition(board, ids, origin)` 成功后，`frames` 列出每个画框内选区的局部坐标和尺寸。页面顶层项没有父画框 ID。
+
+```ts
+import { planSelectionMove, type Board } from '@foldot/react'
+
+function matchLeftMargins(board: Board, ids: string[]) {
+  const plan = planSelectionMove(board, ids, { mode: 'each-frame', x: 40 })
+  if (!plan.ok) throw Error(plan.reason)
+  return { frames: plan.moves, changed: plan.changed, confirm: plan.apply }
+}
+```
+
+`each-frame` 模式要求选区的根图层都在画框中。同一画框内的选中图层一起平移。`moves` 提供每个父画框的 ID、位移量、移动前后的位置和是否越界。顶层 `dx`、`dy` 表示整体参考点的位移。省略 Y 保持各自的纵坐标。需要跨画框平移相同距离时，使用 `offset`。
 
 ## 统一尺寸
 

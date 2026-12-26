@@ -1083,7 +1083,8 @@ export function Foldot({
     !temp.length &&
     !wireDrag &&
     (tool === 'select' || tool === 'pan');
-  const canAlign = !!alignable?.ok && (alignable.units.length > 1 || !!alignable.parent) && canArrangeTools;
+  const canAlign = !!alignable?.ok && !alignable.mixed &&
+    (alignable.units.length > 1 || !!alignable.parent) && canArrangeTools;
   const canPosition = !!alignable?.ok && picked.length > 1 && canArrangeTools;
   function focusPosition() {
     if (!canPosition) return;
@@ -1849,7 +1850,17 @@ export function Foldot({
       visibleArt.includes(pickedScene[0]) &&
       neighbors.width * z * 0.75 < available &&
       neighbors.height * z * 0.75 < room;
-    const bounds = designFocus ? canvasOverviewBounds([designFocus]) : useContext ? neighbors : limits;
+    // Across frames the shared margins are easiest to compare in context.
+    // Only fit the parents if the selected layers remain legible.
+    const parents = sizing && alignable?.ok && alignable.mixed
+      ? pickedScene.flatMap((s) => (s.parent && ids.get(s.parent)) || s)
+      : [];
+    const contextBounds = parents.length && canvasOverviewBounds([...parents, ...pickedScene]);
+    const fitParents = contextBounds &&
+      Math.min(available / contextBounds.width, room / contextBounds.height) >=
+        0.72 * Math.min(original.zoom.value, available / limits.width, room / limits.height);
+    const bounds = designFocus ? canvasOverviewBounds([designFocus]) : useContext ? neighbors :
+      contextBounds && fitParents ? contextBounds : limits;
     if (sizing && !docked) {
       const zoom = original.zoom.value;
       const x = (bounds.x + original.scrollX) * zoom;

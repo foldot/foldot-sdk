@@ -213,6 +213,20 @@ try {
   const anchored=planMatchSize(list,['b'],{axis:'width',reference:{delta:40},origin:fixed})
   if(fixed!=='right'||!anchored.ok||!anchored.apply().ok||list.query().find(s=>s.id==='b')?.x!==320)throw Error('Right edge moved')
   list.undo()
+  const posterSet=new Board()
+  const coverFrame=shape('frame',0,0,{text:'Cover'})
+  const secondFrame=shape('frame',450,0,{text:'Back'})
+  const front=shape('text',36,32,{parent:coverFrame.id})
+  const back=shape('text',24,32,{parent:secondFrame.id})
+  posterSet.edit([coverFrame,secondFrame,front,back])
+  const headerIds=[front.id,back.id]
+  const headers=measureSelectionPosition(posterSet,headerIds)
+  if(!headers.ok||headers.frames.length!==2)throw Error('Frame references missing')
+  const matchTitles=planSelectionMove(posterSet,headerIds,{mode:'each-frame',x:24})
+  if(!matchTitles.ok||matchTitles.moves.length!==2||matchTitles.changed.length!==1||!matchTitles.apply().ok||posterSet.query({parent:coverFrame.id})[0].x!==24)throw Error('Did not match title positions')
+  posterSet.undo()
+  if(posterSet.query({parent:coverFrame.id})[0].x!==36)throw Error('Frame position undo failed')
+  posterSet.destroy()
   const moveIds=['a','b','c']
   const originalCenter=measureSelectionPosition(list,moveIds,'center')
   const moveOptions:SelectionMoveOptions={mode:'offset',x:-24,y:36,origin:'center'}

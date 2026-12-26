@@ -3,7 +3,12 @@ import type { Board, Shape } from './model';
 import type { DocumentData } from './contract';
 import type { ResizeOrigin } from './match-size';
 import { OriginPicker, pointLabel } from './selection-size';
-import { measureSelectionPosition, planSelectionMove, positionDraftCurrent } from './selection-position';
+import {
+  measureSelectionPosition,
+  planSelectionMove,
+  positionDraftCurrent,
+  type SelectionMoveOptions,
+} from './selection-position';
 
 type Axis = 'x' | 'y';
 type Draft = { base: DocumentData; x?: string; y?: string };
@@ -16,7 +21,9 @@ function coordinate(text?: string) {
 export function SelectionPosition({ board, selection }: { board: Board; selection: readonly Shape[] }) {
   const ids = useMemo(() => selection.map((s) => s.id), [selection]);
   const [origin, choose] = useState<ResizeOrigin>('top-left');
-  const [relative, offset] = useState(false);
+  const [mode, setMode] = useState<NonNullable<SelectionMoveOptions['mode']>>('absolute');
+  const relative = mode === 'offset';
+  const perFrame = mode === 'each-frame';
   const [draft, write] = useState<Draft>();
   const [failure, warn] = useState('');
   const [overflow, report] = useState<DocumentData>();
@@ -35,12 +42,17 @@ export function SelectionPosition({ board, selection }: { board: Board; selectio
     const el = group.current,
       inspector = el?.closest('.pr-inspector');
     if (!el || !inspector || el.querySelector('.pr-origin')) return;
-    const box = el.getBoundingClientRect(),
+    if (el.querySelector('.pr-frame-positions')?.contains(document.activeElement)) return;
+    const box = el.querySelector('.pr-position-fields')!.getBoundingClientRect(),
       area = inspector.getBoundingClientRect();
     const header = inspector.querySelector('header')!;
     const top = area.top + (getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0) + 8;
     const bottom = area.bottom - 4;
-    if (box.bottom > bottom) inspector.scrollTop += box.bottom - bottom;
+    // Show the reference rows with the fields if both fit, especially on touch.
+    const rows = el.querySelector('.pr-frame-positions');
+    const end = rows?.getBoundingClientRect().bottom ?? box.bottom;
+    const last = end - box.top <= bottom - top ? end : box.bottom;
+    if (last > bottom) inspector.scrollTop += last - bottom;
     else if (box.top < top) inspector.scrollTop += box.top - top;
   }
   useLayoutEffect(() => {
@@ -49,20 +61,40 @@ export function SelectionPosition({ board, selection }: { board: Board; selectio
     const observer = new ResizeObserver(() => {
       if (el.contains(document.activeElement)) reveal();
     });
-    observer.observe(el);
+    observer.observe(el.querySelector('.pr-position-fields')!);
     return () => observer.disconnect();
   }, []);
-  if (!current.ok) return null;
-  const mode = relative ? 'offset' : 'absolute';
   const x = coordinate(draft?.x),
     y = coordinate(draft?.y);
+  const proposal = useMemo(
+    () => (draft && !stale ? planSelectionMove(board, ids, { x, y, origin, mode }) : undefined),
+    [board, ids, revision, draft, stale, x, y, origin, mode],
+  );
+  const multiple = current.ok && current.frames.length > 1;
+  const canMatch = multiple && current.frames.every((entry) => entry.parent);
+  useLayoutEffect(() => {
+    if (!canMatch && perFrame) {
+      setMode('absolute');
+      write(undefined);
+      warn('');
+    }
+  }, [canMatch, perFrame]);
+  if (!current.ok) return null;
+  const common = (axis: Axis) => {
+    if (!perFrame) return display(current[axis]);
+    const start = current.frames[0][axis];
+    return current.frames.every((f) => Math.abs(f[axis] - start) < 1e-6) ? display(start) : '';
+  };
   const invalid = (axis: Axis) => draft?.[axis] !== undefined && !Number.isFinite(axis === 'x' ? x : y);
   const error = stale
     ? 'Selection moved or changed. Refresh before applying.'
     : invalid('x') || invalid('y')
       ? 'Enter a number for each edited coordinate.'
-      : failure;
-  const reference = (current.parent ? 'Frame' : 'Page') + ' · ' + pointLabel(origin);
+      : failure || (proposal && !proposal.ok ? proposal.reason : '');
+  const reference = perFrame
+    ? current.frames.length + ' frames · ' + pointLabel(origin)
+    : (current.parent ? 'Frame' : 'Page') + ' · ' + pointLabel(origin);
+  const outside = proposal?.ok ? proposal.moves.filter((m) => m.overflow).length : 0;
   function edit(axis: Axis, value: string) {
     warn('');
     write({ ...draft, base: draft?.base ?? revision, [axis]: value });
@@ -83,7 +115,8 @@ export function SelectionPosition({ board, selection }: { board: Board; selectio
       warn('Selection changed. Check its position.');
       return;
     }
-    const plan = planSelectionMove(board, ids, { x, y, origin, mode });
+    const plan = proposal;
+    if (!plan) return;
     if (!plan.ok) {
       warn(plan.reason);
       return;
@@ -99,9 +132,12 @@ export function SelectionPosition({ board, selection }: { board: Board; selectio
   }
   const dx = x === undefined ? 0 : relative ? x : x - current.x;
   const dy = y === undefined ? 0 : relative ? y : y - current.y;
-  const summary = relative
-    ? pointLabel(origin) + ' → ' + display(current.x + dx) + ', ' + display(current.y + dy)
-    : 'Move by X ' + display(dx) + ' · Y ' + display(dy);
+  const summary =
+    perFrame && proposal?.ok
+      ? proposal.changed.length + (proposal.changed.length === 1 ? ' layer' : ' layers') + ' will move'
+      : relative
+        ? pointLabel(origin) + ' → ' + display(current.x + dx) + ', ' + display(current.y + dy)
+        : 'Move by X ' + display(dx) + ' · Y ' + display(dy);
   return (
     <div
       ref={group}
@@ -125,78 +161,135 @@ export function SelectionPosition({ board, selection }: { board: Board; selectio
         }
       }}
     >
-      <div className="pr-position-modes">
-        {(['Move to', 'Move by'] as const).map((name, i) => (
-          <button
-            type="button"
-            key={name}
-            aria-pressed={relative === !!i}
-            disabled={!!draft && relative !== !!i}
-            onClick={() => {
-              offset(!!i);
-              first.current?.focus();
-            }}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      {(['x', 'y'] as const).map((axis) => {
-        const name = axis.toUpperCase();
-        const value = draft?.[axis] ?? (relative ? '0' : display(current[axis]));
-        return (
-          <label key={axis}>
-            {name}
-            <input
-              ref={axis === 'x' ? first : undefined}
-              type="text"
-              role="spinbutton"
-              aria-label={name}
-              aria-keyshortcuts={axis === 'x' ? 'Alt+X' : undefined}
-              aria-valuenow={Number.isFinite(coordinate(value)) ? coordinate(value) : undefined}
-              aria-describedby={hint}
-              aria-invalid={invalid(axis) || undefined}
-              value={value}
-              enterKeyHint="done"
-              onChange={(e) => edit(axis, e.currentTarget.value)}
-              onFocus={(e) => e.currentTarget.select()}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  if (!e.repeat) commit();
-                }
-                if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  const n = coordinate(value);
-                  if (n !== undefined && Number.isFinite(n))
-                    edit(axis, display(n + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1)));
-                }
+      <div className="pr-position-fields" data-reference={!relative || undefined}>
+        <div className="pr-position-modes">
+          {(['absolute', 'offset', 'each-frame'] as const).map(
+            (key) =>
+              (key !== 'each-frame' || canMatch) && (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={mode === key}
+                  disabled={!!draft && mode !== key}
+                  onClick={() => {
+                    setMode(key);
+                    report(undefined);
+                    if (key !== 'each-frame') first.current?.focus();
+                    else requestAnimationFrame(reveal);
+                  }}
+                >
+                  {key === 'each-frame' ? 'Per frame' : key === 'absolute' ? 'Move to' : 'Move by'}
+                </button>
+              ),
+          )}
+        </div>
+        {(['x', 'y'] as const).map((axis) => {
+          const name = axis.toUpperCase();
+          const value = draft?.[axis] ?? (relative ? '0' : common(axis));
+          return (
+            <label key={axis}>
+              {name}
+              <input
+                ref={axis === 'x' ? first : undefined}
+                type="text"
+                role="spinbutton"
+                aria-label={name}
+                aria-keyshortcuts={axis === 'x' ? 'Alt+X' : undefined}
+                aria-valuenow={Number.isFinite(coordinate(value)) ? coordinate(value) : undefined}
+                aria-describedby={hint}
+                aria-invalid={invalid(axis) || undefined}
+                value={value}
+                placeholder={perFrame ? 'Mixed' : undefined}
+                enterKeyHint="done"
+                onChange={(e) => edit(axis, e.currentTarget.value)}
+                onFocus={(e) => e.currentTarget.select()}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!e.repeat) commit();
+                  }
+                  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const n = coordinate(value);
+                    if (n !== undefined && Number.isFinite(n))
+                      edit(axis, display(n + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1)));
+                  }
+                }}
+              />
+            </label>
+          );
+        })}
+        {!relative && (
+          <OriginPicker position value={origin} choose={(point) => choose(point ?? 'top-left')} />
+        )}
+        <small id={hint} data-caution={outside || undefined} role={error ? 'alert' : 'status'}>
+          {error ||
+            (outside
+              ? 'Outside ' + outside + (outside === 1 ? ' frame' : ' frames')
+              : draft
+                ? summary
+                : overflow === revision
+                  ? 'Selection extends outside the frame.'
+                  : reference)}
+        </small>
+        {draft && (
+          <div className="pr-position-actions">
+            <button
+              type="button"
+              onClick={() => {
+                clear();
+                first.current?.focus();
               }}
-            />
-          </label>
-        );
-      })}
-      {!relative && <OriginPicker position value={origin} choose={(point) => choose(point ?? 'top-left')} />}
-      <small id={hint} role={error ? 'alert' : 'status'}>
-        {error ||
-          (draft ? summary : overflow === revision ? 'Selection extends outside the frame.' : reference)}
-      </small>
-      {draft && (
-        <div className="pr-position-actions">
-          <button
-            type="button"
-            onClick={() => {
-              clear();
-              first.current?.focus();
-            }}
-          >
-            Cancel
-          </button>
-          <button type="button" disabled={!stale && (invalid('x') || invalid('y'))} onClick={commit}>
-            {stale ? 'Refresh' : 'Move'}
-          </button>
+            >
+              Cancel
+            </button>
+            <button type="button" disabled={!stale && !proposal?.ok} onClick={commit}>
+              {stale ? 'Refresh' : 'Move'}
+            </button>
+          </div>
+        )}
+      </div>
+      {multiple && (
+        <div
+          className="pr-frame-positions"
+          data-pair={(perFrame && current.frames.length === 2 && !draft) || undefined}
+          role="group"
+          aria-label="Frame positions"
+        >
+          <small>{perFrame ? 'Use a position from' : 'Local positions'}</small>
+          {current.frames.map((f, i) => {
+            const move = proposal?.ok ? proposal.moves[i] : undefined;
+            const label = f.name;
+            const value = display(f.x) + ', ' + display(f.y);
+            const target =
+              move && (move.dx || move.dy) ? display(move.after.x) + ', ' + display(move.after.y) : '';
+            const row = (
+              <>
+                <span title={label}>{label}</span>
+                <span>{value}</span>
+                {target && <span data-caution={move?.overflow || undefined}>→ {target}</span>}
+              </>
+            );
+            return perFrame ? (
+              <button
+                type="button"
+                key={f.parent}
+                aria-description="Use this frame’s current position"
+                disabled={stale}
+                onClick={() => {
+                  write({ base: revision, x: String(f.x), y: String(f.y) });
+                  warn('');
+                  first.current?.focus();
+                }}
+              >
+                {row}
+              </button>
+            ) : (
+              <div key={f.parent ?? ''}>{row}</div>
+            );
+          })}
         </div>
       )}
     </div>

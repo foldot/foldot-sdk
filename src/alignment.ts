@@ -31,14 +31,19 @@ export function positionUnits(items: readonly Shape[], selection: readonly strin
     roots.push(item);
   }
   const first = roots[0];
-  if (!first || roots.some((s) => s.parent !== first.parent || page(s) !== page(first)))
-    return fail('Select layers in the same free layout.');
-  const parent = first.parent ? ids.get(first.parent) : undefined;
-  if (parent?.layout && parent.layout !== 'free') return fail('The parent frame controls these positions.');
+  if (!first || roots.some((s) => page(s) !== page(first))) return fail('Select layers on the same page.');
+  const mixed = roots.some((s) => s.parent !== first.parent);
+  const parent = !mixed && first.parent ? ids.get(first.parent) : undefined;
   const groups = new Map<string, Shape[]>();
   const units: Shape[][] = [];
   for (const s of roots) {
+    if (s.parent) {
+      const frame = ids.get(s.parent);
+      if (!frame || frame.kind !== 'frame' || (frame.layout && frame.layout !== 'free'))
+        return fail('The parent frame controls these positions.');
+    }
     const group = s.group && groups.get(s.group);
+    if (group && group[0].parent !== s.parent) return fail('Keep group members in one frame.');
     if (group) group.push(s);
     else {
       const members = [s];
@@ -51,11 +56,12 @@ export function positionUnits(items: readonly Shape[], selection: readonly strin
     items.some((s) => s.group && groups.has(s.group) && page(s) === page(first) && !wanted.has(s.id))
   )
     return fail('Select every member of each group.');
-  return { ok: true as const, units, parent };
+  return { ok: true as const, units, parent, mixed };
 }
 
 export function alignmentUnits(items: readonly Shape[], selection: readonly string[]) {
   const scope = positionUnits(items, selection);
+  if (scope.ok && scope.mixed) return fail('Select layers in the same free layout.');
   if (scope.ok && scope.units.length === 1 && !scope.parent)
     return fail('Choose at least two objects or a child inside a frame.');
   return scope;

@@ -268,7 +268,23 @@ function placeRow(board: Board, ids: string[]) {
 }
 ```
 
-For distances, pass `{ mode: 'offset', x: -12, y: 32 }`. Omit either axis to keep it unchanged. The plan reports `before`, `after`, `dx`, `dy`, affected root IDs in `changed` and whether the result extends beyond the parent. Check `confirm().ok`. Rebuild stale plans after a board change. One edit moves the selection. A frame carries its children once. Use complete, unlocked groups and layers in a shared free layout.
+For distances, pass `{ mode: 'offset', x: -12, y: 32 }`. Omit either axis to keep it unchanged. The plan reports `before`, `after`, `dx`, `dy`, affected root IDs in `changed` and whether the result extends beyond the parent. Check `confirm().ok`. Rebuild stale plans after a board change. One edit moves the selection. A frame carries its children once. Use complete, unlocked groups and free layouts on one page.
+
+### Match positions across frames
+
+When selected layers have different parents, the overall reference uses page coordinates. `measureSelectionPosition(board, ids, origin).frames` on a successful result gives the position of each frame’s selected bounds in local coordinates. A page-level entry has no parent ID.
+
+```ts
+import { planSelectionMove, type Board } from '@foldot/react'
+
+function matchLeftMargins(board: Board, ids: string[]) {
+  const plan = planSelectionMove(board, ids, { mode: 'each-frame', x: 40 })
+  if (!plan.ok) throw Error(plan.reason)
+  return { frames: plan.moves, changed: plan.changed, confirm: plan.apply }
+}
+```
+
+In `each-frame` mode every selected root must have a parent frame. Each frame’s selection translates as one unit. Inspect `moves` for per-parent IDs, deltas, before and after positions and overflow. The top-level `dx` and `dy` describe the change to the combined reference point. Existing membership, paths and styles stay intact. Omit Y to preserve vertical positions. Use `offset` to move all layers by the same amount.
 
 ## Match size
 

@@ -10770,7 +10770,7 @@
   }
 }
 
-.pr-root .pr-position {
+.pr-root .pr-position-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--fd-space-2);
@@ -10778,7 +10778,7 @@
   border-top: 1px solid var(--fd-ui-divider);
   padding-block: var(--fd-space-2);
 }
-.pr-root .pr-position:has(.pr-origin-trigger) {
+.pr-root .pr-position-fields[data-reference] {
   grid-template-columns: repeat(2, minmax(0, 1fr)) var(--fd-field-size);
 }
 .pr-position-modes,
@@ -10834,7 +10834,7 @@
   background: var(--fd-ui-tint);
 }
 @media (max-height: 500px) {
-  .pr-root .pr-position {
+  .pr-root .pr-position-fields {
     gap: var(--fd-space-1);
     padding-block: var(--fd-space-1);
   }
@@ -10850,4 +10850,75 @@
 }
 .pr-root .pr-position small {
   overflow-wrap: anywhere;
+}
+
+.pr-root .pr-position {
+  min-width: 0;
+}
+.pr-root .pr-position-modes:has(button:nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pr-root .pr-inspector .pr-position-modes:has(button:nth-child(3)) button {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pr-root .pr-frame-positions {
+  display: grid;
+  gap: var(--fd-space-1);
+  font: var(--fd-type-label);
+  font-variant-numeric: tabular-nums;
+}
+.pr-root .pr-frame-positions > small {
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-inspector .pr-frame-positions > :is(button, div) {
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: left;
+  align-items: center;
+  gap: 0 var(--fd-space-2);
+  font: var(--fd-type-label);
+  padding: var(--fd-space-1) var(--fd-space-2);
+  color: var(--fd-ui-ink);
+  height: auto;
+}
+.pr-root .pr-inspector .pr-frame-positions > button {
+  min-height: var(--fd-field-size);
+  color: var(--fd-ui-active);
+}
+.pr-root .pr-inspector .pr-frame-positions > button:hover {
+  background: var(--fd-ui-tint);
+}
+.pr-root .pr-frame-positions span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pr-root .pr-frame-positions span:nth-child(3) {
+  grid-column: 1 / -1;
+  text-align: right;
+  color: var(--fd-ui-active);
+}
+.pr-root .pr-position small[data-caution],
+.pr-root .pr-frame-positions span[data-caution] {
+  color: var(--fd-ui-caution);
+}
+
+@media (max-height: 620px) {
+  .pr-root .pr-frame-positions[data-pair] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pr-root .pr-inspector .pr-frame-positions[data-pair] button {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .pr-root .pr-frame-positions[data-pair] small {
+    grid-column: 1 / -1;
+  }
+}
+.pr-root .pr-frame-positions span:not(:first-child) {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }

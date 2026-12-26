@@ -141,6 +141,7 @@ export function Inspector({
   extensions?: Record<string, Extension>;
 }) {
   const { board, selection, insert } = ctx;
+  const selectionKey = JSON.stringify(selection.map((item) => item.id));
   const s = selection[0];
   if (!s) return null;
   const update = (patch: Partial<Shape>) => board.update(s.id, patch);
@@ -288,7 +289,7 @@ export function Inspector({
       </header>
       {(matchSize || selection.length === 1) && !locked && (
         <SelectionSize
-          key={JSON.stringify(selection.map((v) => v.id))}
+          key={'size-' + selectionKey}
           board={board}
           selection={selection}
           inLayout={!!parent?.layout && parent.layout !== 'free'}
@@ -296,7 +297,7 @@ export function Inspector({
       )}
       {canPosition && !locked && (
         <SelectionPosition
-          key={JSON.stringify(selection.map((v) => v.id))}
+          key={'position-' + selectionKey}
           board={board}
           selection={selection}
         />
@@ -482,7 +483,7 @@ export function Inspector({
       )}
       {!locked && (selection.length > 1 || s.kind === 'frame') && (
         <SelectionPalette
-          key={JSON.stringify(selection.map((v) => v.id))}
+          key={'palette-' + selectionKey}
           ctx={ctx}
           preview={previewColors}
           onOpen={onPaletteOpen}
@@ -582,54 +583,58 @@ export function Inspector({
               <hr />
             </>
           )}
-          <b>Align</b>
-          {openAlignment && (
-            <button onClick={openAlignment} title="Alignment tools · Alt Shift V">
-              Alignment tools
-            </button>
-          )}
-          {!align && <p>Select unlocked objects in a free layout.</p>}
-          <div className="pr-inspect-grid">
-            {(
-              [
-                ['Left', { horizontal: 'left' }],
-                ['Right', { horizontal: 'right' }],
-                ['Center', { horizontal: 'center' }],
-                ['Middle', { vertical: 'middle' }],
-                ['Top', { vertical: 'top' }],
-                ['Bottom', { vertical: 'bottom' }],
-              ] as const
-            ).map(([title, options]) => (
-              <button key={title} disabled={!align} onClick={() => align?.(options)}>
-                {title}
-              </button>
-            ))}
-          </div>
-          {matchSize && (
-            <button onClick={matchSize} title="Match size · Alt Shift Q">
-              Match size
-            </button>
-          )}
-          <b>Distribute spacing</b>
-          <div className="pr-inspect-grid">
-            {(['horizontal', 'vertical'] as const).map((axis) => {
-              const changes = free ? alignSelection(selection, axis) : [];
-              return (
-                <button
-                  key={axis}
-                  disabled={!changes.length}
-                  title={
-                    changes.length
-                      ? 'Keep the outer edges fixed'
-                      : 'Choose three or more objects with room between them'
-                  }
-                  onClick={() => board.edit(changes)}
-                >
-                  {axis === 'horizontal' ? 'Horizontal' : 'Vertical'}
+          {(!canPosition || free) && (
+            <>
+              <b>Align</b>
+              {openAlignment && (
+                <button onClick={openAlignment} title="Alignment tools · Alt Shift V">
+                  Alignment tools
                 </button>
-              );
-            })}
-          </div>
+              )}
+              {!align && <p>Select unlocked objects in a free layout.</p>}
+              <div className="pr-inspect-grid">
+                {(
+                  [
+                    ['Left', { horizontal: 'left' }],
+                    ['Right', { horizontal: 'right' }],
+                    ['Center', { horizontal: 'center' }],
+                    ['Middle', { vertical: 'middle' }],
+                    ['Top', { vertical: 'top' }],
+                    ['Bottom', { vertical: 'bottom' }],
+                  ] as const
+                ).map(([title, options]) => (
+                  <button key={title} disabled={!align} onClick={() => align?.(options)}>
+                    {title}
+                  </button>
+                ))}
+              </div>
+              {matchSize && (
+                <button onClick={matchSize} title="Match size · Alt Shift Q">
+                  Match size
+                </button>
+              )}
+              <b>Distribute spacing</b>
+              <div className="pr-inspect-grid">
+                {(['horizontal', 'vertical'] as const).map((axis) => {
+                  const changes = free ? alignSelection(selection, axis) : [];
+                  return (
+                    <button
+                      key={axis}
+                      disabled={!changes.length}
+                      title={
+                        changes.length
+                          ? 'Keep the outer edges fixed'
+                          : 'Choose three or more objects with room between them'
+                      }
+                      onClick={() => board.edit(changes)}
+                    >
+                      {axis === 'horizontal' ? 'Horizontal' : 'Vertical'}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
           {free && (
             <>
               <b>{grid ? 'Grid gaps' : 'Exact spacing'}</b>
