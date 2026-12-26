@@ -16,7 +16,7 @@ import { TextCursorInput } from 'lucide-react';
 import { Scaling } from 'lucide-react';
 import { MatchSizeDialog } from './match-size-dialog';
 import { AlignHorizontalJustifyStart } from 'lucide-react';
-import { alignmentUnits, planAlignment, type AlignmentReference, type AlignmentOptions } from './alignment';
+import { positionUnits, planAlignment, type AlignmentReference, type AlignmentOptions } from './alignment';
 import { alignActions, AlignmentTools, alignmentViewport } from './alignment-tools';
 import { Tags } from 'lucide-react';
 import { ConnectorLabelDialog } from './connector-label-dialog';
@@ -1069,7 +1069,7 @@ export function Foldot({
   const alignable = useMemo(
     () =>
       !ed && !locked && picked.length > 0 && (picked.length > 1 || picked[0].parent)
-        ? alignmentUnits(doc.shapes, selected)
+        ? positionUnits(doc.shapes, selected)
         : undefined,
     [doc, selected, picked, ed, locked],
   );
@@ -1083,7 +1083,13 @@ export function Foldot({
     !temp.length &&
     !wireDrag &&
     (tool === 'select' || tool === 'pan');
-  const canAlign = !!alignable?.ok && canArrangeTools;
+  const canAlign = !!alignable?.ok && (alignable.units.length > 1 || !!alignable.parent) && canArrangeTools;
+  const canPosition = !!alignable?.ok && picked.length > 1 && canArrangeTools;
+  function focusPosition() {
+    if (!canPosition) return;
+    flushSync(() => panelTo('properties'));
+    root.current?.querySelector<HTMLInputElement>('.pr-position input')?.focus();
+  }
   const aligning = panel === 'align' && canAlign && alignable?.ok ? alignable : undefined;
   const keyMembers = useMemo(() => {
     if (!aligning || typeof anchor !== 'object') return;
@@ -1679,7 +1685,7 @@ export function Foldot({
       : undefined;
   const sizing =
     panel === 'properties' &&
-    canEditSize &&
+    (canEditSize || canPosition) &&
     !paletteOpen &&
     !designFocus &&
     !following &&
@@ -1871,6 +1877,8 @@ export function Foldot({
     size.height,
     following,
     sizing && only?.id,
+    sizing && canPosition && limits.x,
+    sizing && canPosition && limits.y,
     sizing && limits.width,
     sizing && limits.height,
   ]);
@@ -4767,6 +4775,11 @@ export function Foldot({
       if (!drag.current && !menu && mod && e.altKey && !e.shiftKey && e.code === 'KeyA' && canMatch) {
         e.preventDefault();
         if (!e.repeat) openSimilar();
+        return;
+      }
+      if (!drag.current && !menu && !mod && e.altKey && !e.shiftKey && e.code === 'KeyX' && canPosition) {
+        e.preventDefault();
+        if (!e.repeat) focusPosition();
         return;
       }
       if (!drag.current && !menu && !mod && e.altKey && e.shiftKey && e.code === 'KeyX' && canName) {
@@ -7754,6 +7767,7 @@ export function Foldot({
             { label: 'Undo', hint: 'Ctrl Z', disabled: !board.canUndo(), run: () => historyStep(false) },
             { label: 'Redo', hint: 'Ctrl Shift Z', disabled: !board.canRedo(), run: () => historyStep(true) },
             { label: 'Rename layers', hint: 'Alt Shift X', disabled: !canName, run: () => openNames() },
+            { label: 'Move selection', hint: 'Alt X', disabled: !canPosition, run: focusPosition },
             { label: 'Edit selected dimensions', hint: 'Alt Q', disabled: !canEditSize, run: focusWidth },
             { label: 'Match size', hint: 'Alt Shift Q', disabled: !canMatchSize, run: openMatchSize },
             { label: 'Alignment tools', hint: 'Alt Shift V', disabled: !canAlign, run: openAlignment },
@@ -7846,6 +7860,7 @@ export function Foldot({
       {panel === 'properties' && picked.length > 0 && (
         <Inspector
           layoutGrids={canGrid ? openLayoutGrids : undefined}
+          canPosition={canPosition}
           matchSize={canMatchSize ? openMatchSize : undefined}
           align={canAlign ? applyAlignment : undefined}
           openAlignment={canAlign ? openAlignment : undefined}

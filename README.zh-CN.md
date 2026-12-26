@@ -198,6 +198,24 @@ function previewNames(board: Board, ids: string[]) {
 
 `order` 可选 `rows`、`columns`、`layers`（从前到后）或 `selection`。用 `start` 指定起始编号，用 `reverse` 反转顺序。也可以传入 `{ find: '信号', replacement: '潮汐' }` 做区分大小写的纯文本替换。一次处理同一页上的可编辑图层，作品中的文字和画板格式保持不变。
 
+## 精确移动选区
+
+本开发分支使用与画板“移动选区”相同的可视边界。顶层对象使用页面坐标，画框内的对象使用父画框坐标。可从 `resizeOrigins` 的九个参考点中选择一个，默认是左上角 `top-left`。
+
+```ts
+import { measureSelectionPosition, planSelectionMove, type Board } from '@foldot/react'
+
+function placeRow(board: Board, ids: string[]) {
+  const center = measureSelectionPosition(board, ids, 'center')
+  if (!center.ok) throw Error(center.reason)
+  const plan = planSelectionMove(board, ids, { origin: 'center', x: 400, y: 245.5 })
+  if (!plan.ok) throw Error(plan.reason)
+  return { center, destination: plan.after, overflow: plan.overflow, confirm: plan.apply }
+}
+```
+
+按距离移动时传入 `{ mode: 'offset', x: -12, y: 32 }`。省略某一轴可保持该轴原值。方案提供移动前后的参考点 `before`、`after`，偏移量 `dx`、`dy`，发生变化的根图层 ID 列表 `changed`，以及是否超出父画框的标志 `overflow`。确认后检查 `confirm().ok`。画板发生变化后重新计算方案。整组移动只需一次撤销，画框内的子图层只跟随一次。请在同一个自由布局中选择完整且未锁定的组或图层。
+
 ## 统一尺寸
 
 在本开发分支构建 SDK，运行 `node examples/match-size.mjs --zh --matched > print.foldot`。去掉 `--matched` 可以得到调整前的画板。[查看示例](examples/match-size.mjs)

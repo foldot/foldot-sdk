@@ -15,7 +15,7 @@ const page = (s: Shape) => s.page ?? firstSheet.id;
 const fraction = { left: 0, top: 0, center: 0.5, middle: 0.5, right: 1, bottom: 1 };
 
 /** Treat a selected group as a rigid unit. A frame already carries its descendants. */
-export function alignmentUnits(items: readonly Shape[], selection: readonly string[]) {
+export function positionUnits(items: readonly Shape[], selection: readonly string[]) {
   const wanted = new Set(selection);
   if (!wanted.size || wanted.size !== selection.length) return fail('Choose distinct layers.');
   const ids = new Map(items.map((s) => [s.id, s]));
@@ -51,8 +51,14 @@ export function alignmentUnits(items: readonly Shape[], selection: readonly stri
     items.some((s) => s.group && groups.has(s.group) && page(s) === page(first) && !wanted.has(s.id))
   )
     return fail('Select every member of each group.');
-  if (units.length === 1 && !parent) return fail('Choose at least two objects or a child inside a frame.');
   return { ok: true as const, units, parent };
+}
+
+export function alignmentUnits(items: readonly Shape[], selection: readonly string[]) {
+  const scope = positionUnits(items, selection);
+  if (scope.ok && scope.units.length === 1 && !scope.parent)
+    return fail('Choose at least two objects or a child inside a frame.');
+  return scope;
 }
 
 /** Compute translations from projected, rotated bounds. Store deltas in

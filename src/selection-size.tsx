@@ -53,11 +53,20 @@ function estimateSize(axis: Axis, text: string, width: number, height: number, p
   return { n, label };
 }
 
-function pointLabel(point?: ResizeOrigin) {
+export function pointLabel(point?: ResizeOrigin) {
   return point ? point[0].toUpperCase() + point.slice(1).replace('-', ' ') : 'Keep X and Y';
 }
 
-function OriginPicker({ value, choose }: { value?: ResizeOrigin; choose: (next?: ResizeOrigin) => void }) {
+export function OriginPicker({
+  value,
+  choose,
+  position = false,
+}: {
+  value?: ResizeOrigin;
+  choose: (next?: ResizeOrigin) => void;
+  position?: boolean;
+}) {
+  const title = position ? 'Position reference' : 'Resize origin';
   const panel = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -70,19 +79,23 @@ function OriginPicker({ value, choose }: { value?: ResizeOrigin; choose: (next?:
     const bottom = grid.current.getBoundingClientRect().bottom;
     const room = inspector.getBoundingClientRect().bottom;
     // Scroll only this inspector, never a host page containing the editor.
-    if (bottom > room - 4) {
+    if (position) {
+      const top = inspector.getBoundingClientRect().top;
+      const box = grid.current.getBoundingClientRect();
+      inspector.scrollTop += Math.min(0, box.top - top - 8) + Math.max(0, box.bottom - room + 8);
+    } else if (bottom > room - 4) {
       const fields = trigger.current?.closest('.pr-selection-size');
       const top = fields?.getBoundingClientRect().top ?? bottom;
       const offset = top - inspector.getBoundingClientRect().top;
       inspector.scrollTop += Math.max(offset - 8, bottom - room + 4);
     }
     grid.current.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus({ preventScroll: true });
-  }, [open, cursor]);
+  }, [open, cursor, position]);
 
   function close() {
     toggle(false);
     trigger.current?.focus({ preventScroll: true });
-    trigger.current?.closest('.pr-inspector')?.scrollTo({ top: 0 });
+    if (!position) trigger.current?.closest('.pr-inspector')?.scrollTo({ top: 0 });
   }
   return (
     <>
@@ -90,8 +103,8 @@ function OriginPicker({ value, choose }: { value?: ResizeOrigin; choose: (next?:
         ref={trigger}
         type="button"
         className="pr-origin-trigger"
-        aria-label="Resize origin"
-        title={'Resize origin · ' + label}
+        aria-label={title}
+        title={title + ' · ' + label}
         aria-expanded={open}
         aria-controls={open ? panel : undefined}
         data-fixed={value ? '' : undefined}
@@ -142,7 +155,7 @@ function OriginPicker({ value, choose }: { value?: ResizeOrigin; choose: (next?:
         >
           <div
             role="group"
-            aria-label="Fixed point"
+            aria-label={position ? 'Reference point' : 'Fixed point'}
             onKeyDown={(e) => {
               const keys: Record<string, number> = {
                 ArrowLeft: cursor % 3 ? cursor - 1 : cursor + 2,
@@ -176,18 +189,20 @@ function OriginPicker({ value, choose }: { value?: ResizeOrigin; choose: (next?:
             ))}
           </div>
           <div>
-            <b>Resize origin</b>
-            <span>Fix a point as you resize.</span>
-            <button
-              type="button"
-              aria-pressed={!value}
-              onClick={() => {
-                choose();
-                close();
-              }}
-            >
-              Keep X and Y
-            </button>
+            <b>{title}</b>
+            <span>{position ? 'Choose where X and Y are measured.' : 'Fix a point as you resize.'}</span>
+            {!position && (
+              <button
+                type="button"
+                aria-pressed={!value}
+                onClick={() => {
+                  choose();
+                  close();
+                }}
+              >
+                Keep X and Y
+              </button>
+            )}
           </div>
         </div>
       )}

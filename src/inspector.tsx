@@ -1,3 +1,4 @@
+import { SelectionPosition } from './selection-position-controls';
 import { SelectionSize } from './selection-size';
 import { flushSync } from 'react-dom';
 import { SelectionPalette, type PreviewColors } from './selection-palette';
@@ -91,6 +92,7 @@ function CustomPanel({
 export function Inspector({
   layoutGrids,
   matchSize,
+  canPosition,
   align,
   openAlignment,
   ctx,
@@ -117,6 +119,7 @@ export function Inspector({
   align?: (options: AlignmentOptions) => void;
   openAlignment?: () => void;
   matchSize?: () => void;
+  canPosition?: boolean;
   layoutGrids?: () => void;
   previewColors: PreviewColors;
   onPaletteOpen: (open: boolean) => void;
@@ -289,6 +292,13 @@ export function Inspector({
           board={board}
           selection={selection}
           inLayout={!!parent?.layout && parent.layout !== 'free'}
+        />
+      )}
+      {canPosition && !locked && (
+        <SelectionPosition
+          key={JSON.stringify(selection.map((v) => v.id))}
+          board={board}
+          selection={selection}
         />
       )}
       {previewFlow && (

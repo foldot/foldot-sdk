@@ -252,6 +252,24 @@ if (!result.ok) throw Error(result.reason)
 
 Use the same imports as above. A relative plan has no shared target width or height. Its `width` and `height` are undefined. Inspect `previewSVG()`, `overflow` and `overlap` before applying. A nonpositive result for any object rejects the whole plan. Rebuild after a peer edit. Geometry uses the existing board fields and a single undo step.
 
+## Position a selection
+
+On this development branch, use the same visual bounds as the editor’s **Move selection** command. Coordinates are local to the parent frame, or the page for top-level layers. Choose any of the nine `resizeOrigins` points. The default is `top-left`.
+
+```ts
+import { measureSelectionPosition, planSelectionMove, type Board } from '@foldot/react'
+
+function placeRow(board: Board, ids: string[]) {
+  const center = measureSelectionPosition(board, ids, 'center')
+  if (!center.ok) throw Error(center.reason)
+  const plan = planSelectionMove(board, ids, { origin: 'center', x: 400, y: 245.5 })
+  if (!plan.ok) throw Error(plan.reason)
+  return { center, destination: plan.after, overflow: plan.overflow, confirm: plan.apply }
+}
+```
+
+For distances, pass `{ mode: 'offset', x: -12, y: 32 }`. Omit either axis to keep it unchanged. The plan reports `before`, `after`, `dx`, `dy`, affected root IDs in `changed` and whether the result extends beyond the parent. Check `confirm().ok`. Rebuild stale plans after a board change. One edit moves the selection. A frame carries its children once. Use complete, unlocked groups and layers in a shared free layout.
+
 ## Match size
 
 On this development branch, build the SDK and run `node examples/match-size.mjs --matched > print.foldot`. Omit `--matched` to open the original cards. [View the example](examples/match-size.mjs).
