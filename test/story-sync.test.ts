@@ -316,3 +316,102 @@ test('export checks isolate named prototypes and surface unavailable screens wit
   );
   board.destroy();
 });
+
+test('select a title separately from its accent, button and protected layers, then resume after a handoff', () => {
+  const { board, first, second, a, b, ab, slot, get } = setup();
+  board.update(slot(second, 'title').id, { text: 'Local' });
+  board.edit([
+    { ...a, text: 'New title', fill: '#DE5777' },
+    { ...b, text: 'New date' },
+    { ...ab, text: 'Select' },
+  ]);
+  const original = board.graph(),
+    plan = reviewPrototype(board, first.id);
+  const title = plan.groups.find((g) => g.indices.some((i) => plan.changes[i].after === 'New title'))!;
+  const accent = plan.groups.find((g) => g.indices.some((i) => plan.changes[i].field === 'Accent'))!;
+  assert.ok(title && accent);
+  assert.equal(plan.groups.flatMap((g) => g.indices).length, plan.count);
+  assert.ok(plan.groups.every((g) => g.indices.every((i) => !plan.changes[i].kept)));
+  let writes = 0;
+  const stop = board.subscribe(() => writes++);
+  assert.throws(() => plan.apply({ groups: ['missing', title.id] }), /current review/);
+  assert.throws(() => plan.apply({ groups: null as never }), /current review/);
+  plan.apply({ groups: [] });
+  assert.equal(writes, 0);
+  assert.deepEqual(board.graph(), original);
+  const accepted = title.id;
+  title.id = 'changed';
+  title.indices.length = 0;
+  const frames = plan.apply({ groups: [accepted, accepted] });
+  stop();
+  assert.equal(writes, 1);
+  assert.ok(frames.includes(first.id));
+  assert.equal(slot(first, 'title').text, 'New title');
+  assert.notEqual(slot(first, 'accent').fill, '#DE5777');
+  assert.equal(slot(second, 'title').text, 'Local');
+  assert.equal(slot(first, 'action').text, 'Pick a date');
+  assert.throws(() => plan.apply({ groups: [accent.id] }), /board changed/);
+  const copy = new Board(board.graph());
+  const pending = reviewPrototype(copy, first.id);
+  assert.equal(pending.count, plan.count - 1);
+  assert.equal(prototypeUpdates(copy, [first.id])[0].changes, pending.count);
+  assert.ok(pending.changes.some((c) => c.kept === 'Edited manually'));
+  pending.apply();
+  assert.equal(reviewPrototype(copy, first.id).count, 0);
+  board.undo();
+  assert.deepEqual(board.graph(), original);
+  board.redo();
+  assert.equal(get(first.id).id, first.id);
+  board.destroy();
+  copy.destroy();
+});
+
+test('adding a screen, growing a button stack and its links stay atomic with partial selection', () => {
+  const { board, a, c, extra, first, slot, children } = setup();
+  board.edit([{ ...a, text: 'Pick a route' }, wire(a, c), wire(a, extra)]);
+  const original = board.graph();
+  const plan = reviewPrototype(board, first.id, [extra.id]);
+  const layout = plan.groups.find((g) => g.indices.some((i) => plan.changes[i].field === 'Screen'))!;
+  const title = plan.groups.find((g) => g.indices.some((i) => plan.changes[i].field === 'Title'))!;
+  assert.ok(layout.indices.length >= 3);
+  const existing = plan.apply({ groups: [title.id] });
+  assert.equal(existing.length, 3);
+  assert.equal(board.query({ kind: 'frame' }).length, 3);
+  assert.equal(slot(first, 'title').text, 'Pick a route');
+  assert.equal(children(first).filter((s) => s.kind === 'button').length, 1);
+  board.undo();
+  assert.deepEqual(board.graph(), original);
+  const next = reviewPrototype(board, first.id, [extra.id]);
+  const accepted = next.groups.find((g) => g.indices.some((i) => next.changes[i].field === 'Screen'))!;
+  assert.equal(next.apply({ groups: [accepted.id] }).length, 4);
+  const added = board.query({ kind: 'frame' }).find((f) => f.sourceNote === extra.id)!;
+  assert.ok(children(first).some((s) => s.to === added.id));
+  assert.equal(children(first).filter((s) => s.kind === 'button').length, 3);
+  assert.equal(slot(first, 'title').text, a.text);
+  assert.doesNotThrow(() => fromGraph(board.graph()));
+  board.undo();
+  assert.deepEqual(board.graph(), original);
+  board.destroy();
+});
+
+test('selecting a removal also reflows the remaining stack without changing an unchecked title', () => {
+  const { board, a, c, first, children, slot } = setup();
+  const extra = { ...wire(a, c), text: 'Skip' };
+  board.edit([extra]);
+  reviewPrototype(board, first.id).apply();
+  const kept = children(first).find((s) => s.kind === 'button' && s.text === 'Skip')!;
+  const original = children(first).find((s) => s.kind === 'button' && s.id !== kept.id)!;
+  board.edit([{ ...a, text: 'Only one route' }], [original.sourceWire!]);
+  const before = board.graph(),
+    plan = reviewPrototype(board, first.id);
+  const removal = plan.groups.find((g) => g.indices.some((i) => plan.changes[i].after === undefined))!;
+  assert.ok(removal);
+  plan.apply({ groups: [removal.id] });
+  assert.equal(slot(first, 'action').id, kept.id);
+  assert.equal(slot(first, 'title').text, a.text);
+  assert.equal(children(first).filter((s) => s.kind === 'button').length, 1);
+  assert.equal(reviewPrototype(board, first.id).count, 1);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.destroy();
+});

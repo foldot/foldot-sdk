@@ -38,6 +38,7 @@ export function StoryReview({
   );
   const [design, choose] = useState(() => linkedScreenDesign(revision.shapes, frameId));
   const [error, warn] = useState('');
+  const [selection, chooseGroups] = useState<Set<string>>();
   const stale = revision !== board.get();
   const screens = prototypeSources(revision.shapes, frameId) ?? [];
   const page = screens[0]?.page ?? firstSheet.id;
@@ -57,6 +58,16 @@ export function StoryReview({
   }, [revision, extra, board, frameId, design, renames]);
   const plan = preview.plan;
   const connected = plan?.connected ?? [];
+  const groups = plan?.groups ?? [];
+  const byRow = new Map(groups.flatMap((g) => g.indices.map((index) => [index, g] as const)));
+  const selected = groups.filter((g) => !selection || selection.has(g.id));
+  const count = selected.reduce((total, group) => total + group.indices.length, 0);
+  const pick = (id: string) => {
+    const next = new Set(selected.map((g) => g.id));
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    chooseGroups(next);
+  };
 
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -65,18 +76,20 @@ export function StoryReview({
   }, []);
   const refresh = () => {
     read(board.get());
+    // After a partial selection, newly proposed groups need an explicit choice.
+    // Keep the user's selections by identity instead of by list position.
     link(false);
     setRenames(undefined);
     include([]);
     choose(linkedScreenDesign(board.get().shapes, frameId));
     warn('');
   };
-  const ready = !!plan && (plan.count > 0 || (linkChoices && plan.linkable > 0));
+  const ready = !!plan && (count > 0 || (linkChoices && plan.linkable > 0));
   function apply() {
     if (!plan || !ready || stale) return;
     try {
-      plan.apply({ linkChoices });
-      applied(plan.frames);
+      const frames = plan.apply({ linkChoices, groups: selected.map((g) => g.id) });
+      applied(frames);
     } catch (e) {
       warn(e instanceof Error ? e.message : 'Could not apply these changes.');
     }
@@ -89,7 +102,12 @@ export function StoryReview({
       onCut={(e) => e.stopPropagation()}
       onCopy={(e) => e.stopPropagation()}
       aria-label={label}
-      onKeyDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.nativeEvent.isComposing || (!e.ctrlKey && !e.metaKey) || e.key !== 'Enter') return;
+        e.preventDefault();
+        if (!e.repeat) apply();
+      }}
       onCancel={close}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
@@ -114,7 +132,7 @@ export function StoryReview({
           <p role="status">The board changed. Refresh to review the latest sources.</p>
         ) : (
           <>
-            <p>Review the changes before updating. Your source objects stay as they are.</p>
+            <p>Choose which changes to apply. Unchecked changes stay available for review.</p>
             {!!plan?.linkable && (
               <label className="pr-link-choices">
                 <input type="checkbox" checked={linkChoices} onChange={(e) => link(e.target.checked)} />
@@ -165,59 +183,101 @@ export function StoryReview({
             ) : (
               plan && (
                 <>
-                  <div className="pr-story-tally" role="status">
-                    <strong>
-                      {plan.count === 0
-                        ? linkChoices && plan.linkable
-                          ? 'Ready to link source connectors'
-                          : 'No changes to apply'
-                        : plan.count === 1
-                          ? '1 change'
-                          : plan.count + ' changes'}
+                  <div className="pr-story-tally">
+                    {groups.length > 1 && (
+                      <label className="pr-review-check">
+                        <input
+                          type="checkbox"
+                          aria-label="Select all changes"
+                          checked={selected.length === groups.length}
+                          ref={(el) => {
+                            if (el) el.indeterminate = selected.length > 0 && selected.length < groups.length;
+                          }}
+                          onChange={(e) => chooseGroups(e.target.checked ? undefined : new Set())}
+                        />
+                      </label>
+                    )}
+                    <strong aria-live="polite">
+                      {count !== plan.count
+                        ? count + ' of ' + plan.count + ' selected'
+                        : plan.count === 0
+                          ? linkChoices && plan.linkable
+                            ? 'Ready to link source connectors'
+                            : 'No changes to apply'
+                          : plan.count === 1
+                            ? '1 change'
+                            : plan.count + ' changes'}
                     </strong>
                     {plan.changes.length > plan.count && <span>{plan.changes.length - plan.count} kept</span>}
                   </div>
                   {plan.changes.length > 0 && (
                     <ul>
-                      {plan.changes.map(({ screen, field, before, after, kept, destination }, i) => (
-                        <li key={i}>
-                          <div className="pr-story-row">
-                            <span>
-                              {screen} · {field}
-                            </span>
-                            <b data-kept={!!kept} data-removed={after === undefined && !kept}>
-                              {kept
-                                ? 'Keep'
-                                : before === undefined
-                                  ? 'Add'
-                                  : after === undefined
-                                    ? 'Remove'
-                                    : 'Update'}
-                            </b>
-                          </div>
-                          {destination ? (
-                            <dl className="pr-story-route">
-                              <dt>From</dt>
-                              <dd>
-                                <strong>{destination.oldLabel}</strong>
-                                <span>{destination.oldTitle}</span>
-                              </dd>
-                              <dt>To</dt>
-                              <dd>
-                                <strong>{destination.newLabel}</strong>
-                                <span>{destination.newTitle}</span>
-                              </dd>
-                            </dl>
-                          ) : (
-                            <div className="pr-story-diff">
-                              {before !== undefined && <Value value={before} />}
-                              {after !== undefined && before !== undefined && <ArrowRight size={15} />}
-                              {after !== undefined && <Value value={after} />}
-                              {kept && <span>{kept}</span>}
+                      {plan.changes.map(({ screen, field, before, after, kept, destination }, i) => {
+                        const group = byRow.get(i);
+                        const selectable = group && (groups.length > 1 || !!selection || !!plan.linkable);
+                        const later = !!group && !!selection && !selection.has(group.id);
+                        const caption = destination?.oldLabel ?? after ?? before ?? '';
+                        return (
+                          <li
+                            key={i}
+                            className={selectable ? 'pr-pick-change' : undefined}
+                            data-later={later || undefined}
+                          >
+                            {selectable && (
+                              <label className="pr-review-check">
+                                <input
+                                  type="checkbox"
+                                  checked={!later}
+                                  aria-label={screen + ' · ' + field + ' · ' + caption}
+                                  onChange={() => pick(group.id)}
+                                />
+                              </label>
+                            )}
+                            <div className="pr-story-row">
+                              <span>
+                                {screen} · {field}
+                              </span>
+                              <b data-kept={!!kept} data-removed={after === undefined && !kept}>
+                                {later
+                                  ? 'Later'
+                                  : kept
+                                    ? 'Keep'
+                                    : before === undefined
+                                      ? 'Add'
+                                      : after === undefined
+                                        ? 'Remove'
+                                        : 'Update'}
+                              </b>
                             </div>
-                          )}
-                        </li>
-                      ))}
+                            {destination ? (
+                              <dl className="pr-story-route">
+                                <dt>From</dt>
+                                <dd>
+                                  <strong>{destination.oldLabel}</strong>
+                                  <span>{destination.oldTitle}</span>
+                                </dd>
+                                <dt>To</dt>
+                                <dd>
+                                  <strong>{destination.newLabel}</strong>
+                                  <span>{destination.newTitle}</span>
+                                </dd>
+                              </dl>
+                            ) : (
+                              <div className="pr-story-diff">
+                                {before !== undefined && <Value value={before} />}
+                                {after !== undefined && before !== undefined && <ArrowRight size={15} />}
+                                {after !== undefined && <Value value={after} />}
+                                {kept && <span>{kept}</span>}
+                              </div>
+                            )}
+                            {group && group.indices.length > 1 && (
+                              <small className="pr-review-together">
+                                {group.indices.length} changes apply together
+                              </small>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </>
@@ -234,7 +294,13 @@ export function StoryReview({
             Refresh preview
           </button>
         ) : (
-          <button className="pr-story-apply" onClick={apply} disabled={!ready}>
+          <button
+            className="pr-story-apply"
+            onClick={apply}
+            disabled={!ready}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            title="Apply selected changes · Ctrl/⌘ Enter"
+          >
             Apply changes
           </button>
         )}

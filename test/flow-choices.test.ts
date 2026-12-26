@@ -420,3 +420,34 @@ test('retargeting to a new step defers the stack until that screen is included',
   assert.deepEqual(board.graph(), before);
   board.destroy();
 });
+
+test('keep parallel caption swaps together while applying independent destination changes separately', () => {
+  const board = fixture();
+  const [root] = planFlowPrototype(board, decision.id).apply();
+  const [one, two] = stack(board, root);
+  board.edit([
+    { ...west, to: b.id },
+    { ...east, to: a.id },
+  ]);
+  const preview = reviewPrototype(board, root);
+  assert.equal(preview.groups.length, 2);
+  const group = preview.groups.find((g) =>
+    g.indices.some((i) => preview.changes[i].destination?.wireId === west.id),
+  )!;
+  preview.apply({ groups: [group.id] });
+  assert.deepEqual(stack(board, root), [{ ...one, to: two.to }, two]);
+  const rest = reviewPrototype(board, root);
+  assert.equal(rest.count, 1);
+  assert.equal(rest.changes[0].destination?.wireId, east.id);
+  rest.apply();
+  board.edit([
+    { ...west, to: b.id, text: east.text },
+    { ...east, to: a.id, text: west.text },
+  ]);
+  const swap = reviewPrototype(board, root);
+  assert.equal(swap.groups.length, 1);
+  assert.equal(swap.groups[0].indices.length, 2);
+  swap.apply({ groups: [swap.groups[0].id] });
+  assert.deepEqual(reviewPrototype(board, root).changes, []);
+  board.destroy();
+});

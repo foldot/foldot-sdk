@@ -223,7 +223,11 @@ try {
   const redirects=reviewPrototype(list,switchRoot)
   const redirect=redirects.changes.find(c=>c.destination)?.destination
   if(!redirect||redirect.buttonId!==firstAction.id||redirect.wireId!==firstAction.sourceWire)throw Error('Missing navigation preview')
-  redirects.apply()
+  const selectedGroup=redirects.groups.find(g=>g.indices.some(i=>redirects.changes[i].destination))
+  if(!selectedGroup)throw Error('Missing selectable group')
+  redirects.apply({groups:[]})
+  if(list.query({parent:switchRoot}).find(s=>s.id===firstAction.id)?.to===redirect.to)throw Error('Unchecked changes applied')
+  redirects.apply({groups:[selectedGroup.id]})
   if(list.query({parent:switchRoot}).find(s=>s.id===firstAction.id)?.to!==redirect.to)throw Error('Destination changed identity')
   list.destroy()
   // The first row grows from 116 to 192. Keep the 84-unit gap below it.

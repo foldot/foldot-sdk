@@ -211,6 +211,10 @@ function previewNames(board: Board, ids: string[]) {
 
 ## 定位原型按钮的来源连线
 
+本开发分支的 `reviewPrototype` 返回 `groups`。每组的 `indices` 对应 `changes` 的零基下标。将勾选组的 ID 传入 `plan.apply({ groups: ids })`，即可一次应用并撤销。空数组保留待处理变化，省略参数时默认应用全部可更新项。返回值为实际保留和新建的屏幕 ID。
+
+新增屏幕和依赖它的跳转、按钮重排和标签互换等操作按组生效。受保护行不参与选择。勾选状态保留在当前窗口，接手人重新审核时会根据当前来源计算剩余改动。协作者修改文档后需重新获取方案。
+
 本开发分支中，分支改接其他节点时，按钮仍跟随原连线。用 `reviewPrototype(...).changes` 中的 `destination` 预览变化。`buttonId` 和 `wireId` 标识按钮和连线，`from` 和 `to` 分别是原目标屏幕和新目标屏幕的 ID。`oldLabel`、`newLabel`、`oldTitle`、`newTitle` 分别提供按钮文字和目标名称。重命名和改接同时发生时计为一项变化。
 
 有评论或受保护的按钮保留原状。目标尚未生成屏幕时，保留来源屏幕的原按钮组。将 `plan.connected` 中要新增的节点 ID 作为第三个参数重新调用 `reviewPrototype`，核对后再应用。

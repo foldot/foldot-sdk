@@ -10330,3 +10330,54 @@
   color: var(--fd-ui-active);
   font-weight: 600;
 }
+
+/* Prototype review uses one checkbox per diff. Linked rows share the same selection. */
+.pr-root .pr-story-review .pr-review-check {
+  padding: 0;
+  width: var(--fd-field-size);
+  height: var(--fd-field-size);
+  justify-content: center;
+  flex: none;
+  border-radius: var(--fd-radius-control);
+}
+.pr-story-review .pr-review-check:hover {
+  background: var(--fd-ui-hover);
+}
+.pr-story-review .pr-review-check input {
+  cursor: pointer;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+.pr-story-review .pr-story-tally:has(.pr-review-check) {
+  margin: var(--fd-space-2) 0 0;
+  justify-content: flex-start;
+  gap: var(--fd-space-1);
+}
+.pr-story-review .pr-story-tally > span {
+  margin-left: auto;
+}
+.pr-story-review .pr-pick-change {
+  position: relative;
+  padding-left: calc(var(--fd-field-size) + var(--fd-space-1));
+}
+.pr-story-review .pr-pick-change > .pr-review-check {
+  position: absolute;
+  left: 0;
+  top: var(--fd-space-1);
+}
+.pr-story-review .pr-review-together {
+  display: block;
+  margin-top: var(--fd-space-1);
+  color: var(--fd-ui-muted);
+  font: var(--fd-type-label);
+}
+
+.pr-root .pr-story-review [data-later] .pr-story-row b {
+  background: var(--fd-ui-hover);
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-story-review [data-later] .pr-story-route dd:last-child span {
+  color: var(--fd-ui-muted);
+  font-weight: 500;
+}

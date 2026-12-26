@@ -310,6 +310,27 @@ export function inspectChoiceLinks(board: Board, frameId: string) {
 }
 ~~~
 
+### Apply selected changes
+
+On this branch, `reviewPrototype` exposes `groups`. Each group has an ID and zero-based `indices` into `changes`. Use one selection per group. Several rows can belong together, including additions with dependent navigation, button reflow and label swaps. Protected rows do not have a group. Rebuild the plan after a peer edit.
+
+~~~ts
+import { reviewPrototype, type Board } from '@foldot/react'
+
+export function reviewSelected(board: Board, frameId: string) {
+  const plan = reviewPrototype(board, frameId)
+  return {
+    choices: plan.groups.map(({ id, indices }) => ({
+      id,
+      rows: indices.map(index => plan.changes[index]),
+    })),
+    apply: (ids: readonly string[]) => plan.apply({ groups: ids }),
+  }
+}
+~~~
+
+Passing an empty array leaves changes pending. Omitting `groups` applies all eligible updates as before. Legacy connector linking remains a separate opt-in. `apply` returns the IDs of the resulting screens, excluding skipped additions. The selection does not enter the board graph or sync history. A later review rebuilds the outstanding differences from the source objects.
+
 On the development branch, a redirect keeps the button linked to its original connector. For a linked button changing destinations, `reviewPrototype(...).changes` includes a `destination` with `wireId`, `buttonId`, `from` and `to` frame IDs, plus `oldLabel`, `newLabel`, `oldTitle` and `newTitle`. Check these fields before applying. A label change and a redirect on the same button count as one change.
 
 A protected or annotated button is kept. If the target lacks a screen, the existing button stack stays in place. Rebuild the plan with the selected IDs from `plan.connected` as the third argument. A stale plan refuses to apply. [Try the two-desk example](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/docs/guide.md#redirect-linked-choices).

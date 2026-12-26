@@ -701,6 +701,23 @@ function comparePrototype(
   const links: Shape[] = [];
   const edits: Shape[] = [];
   const removed: string[] = [];
+  // Keep the public diff independent of the transaction. A group can span
+  // multiple rows and include layout edits with no separate visible row.
+  const rows = new Map<string, number[]>();
+  const owner = new Map<string, string>();
+  const newScreens = 'new-screens';
+  function propose(group: string, change: PrototypeChange) {
+    const indices = rows.get(group) ?? [];
+    indices.push(changes.length);
+    rows.set(group, indices);
+    changes.push(change);
+  }
+  function stage(group: string, ...items: Shape[]) {
+    for (const item of items) {
+      owner.set(item.id, group);
+      edits.push(item);
+    }
+  }
   const canEdit = (s: Shape) => {
     if (s.locked || s.hidden || s.library || s.component || s.displayVariable) return false;
     if (!s.instanceOf) return true;
@@ -767,8 +784,8 @@ function comparePrototype(
       const created = [place(layout), ...children.map((s) => ({ ...s, z: nextZ++ }))];
       if (base.shapes.length + additions.length + created.length > maxBoardShapes) throw capacityError();
       additions.push(...created);
-      edits.push(...created);
-      changes.push({
+      stage(newScreens, ...created);
+      propose(newScreens, {
         screen,
         field: 'Screen',
         after: desired.find((s) => s.storySlot?.role === 'title')!.text,
@@ -810,7 +827,8 @@ function comparePrototype(
         continue;
       }
       const autoSize = (text: string) => (text.length > 36 ? 16 : text.length > 24 ? 20 : 26);
-      edits.push({
+      const group = next.role === 'index' && additionalNotes.length ? newScreens : 'layer:' + old.id;
+      stage(group, {
         ...old,
         storySlot: next,
         ...(paint ? { fill: next.value } : { text: next.value }),
@@ -823,7 +841,7 @@ function comparePrototype(
           old.size === autoSize(prior.value) && { size: slot.size }),
         ...(inkChange && { ink: slot.ink }),
       });
-      changes.push({
+      propose(group, {
         screen,
         field,
         before: inkChange ? old.ink : value,
@@ -847,6 +865,8 @@ function comparePrototype(
     }
     const { matches, unmatched } = matchActions(actions, existing, formerByFrame.get(frame.id) ?? new Map());
     const sameSet = actions.length === existing.length && !unmatched.size;
+    const needsScreen = (action: Shape) => !!action.to && !byId.has(action.to);
+    const stack = actions.some(needsScreen) ? newScreens : 'stack:' + frame.id;
     // Reflow only an unmodified generated button stack. Untagged layers and
     // custom interactions are never deleted to make space.
     const untouched = existing.every((button, i) => {
@@ -879,7 +899,7 @@ function comparePrototype(
       const button = existing[0],
         next = actions[0];
       if (button.to && canRedirect(button)) {
-        edits.push({
+        stage(stack, {
           ...button,
           to: next.to,
           text: next.text,
@@ -888,7 +908,7 @@ function comparePrototype(
         });
         const title = (id: string) =>
           byId.get(id)?.text ?? [...map.values()].find((s) => s.id === id)?.text;
-        changes.push({
+        propose(stack, {
           screen,
           field: 'Navigation',
           before: button.text + ' → ' + title(button.to),
@@ -932,7 +952,7 @@ function comparePrototype(
     const reordered = sameSet && matches.some((button, i) => button !== existing[i]);
     const reflow = (!sameSet || reordered) && existing.length > 0 && untouched && !obstructed;
     if (reordered && reflow) {
-      changes.push({
+      propose(stack, {
         screen,
         field: 'Navigation',
         before: existing.map((b) => b.text).join(' → '),
@@ -940,8 +960,8 @@ function comparePrototype(
       });
     }
     if (reflow && grow) {
-      edits.push(layout);
-      changes.push({
+      stage(stack, layout);
+      propose(stack, {
         screen,
         field: 'Screen',
         before: frame.height + ' px high',
@@ -955,6 +975,12 @@ function comparePrototype(
         kept: obstructed ? 'Not enough clear space' : 'Custom or removed buttons',
       });
     // Keep focus order in the player aligned with the visual stack.
+    // Splitting a label swap would temporarily duplicate a choice. Keep
+    // that stack together, just as for moving, adding or deleting a button.
+    const captions = new Set(existing.map((button) => button.text));
+    const exchange = actions.some(
+      (action, i) => matches[i] && matches[i]!.text !== action.text && captions.has(action.text),
+    );
     const slots = existing.map((b) => b.z).sort((a, b) => a - b);
     const uniqueSlots = new Set(slots).size === slots.length;
     for (const [i, action] of actions.entries()) {
@@ -962,16 +988,17 @@ function comparePrototype(
       const slot = uniqueSlots ? slots[i] : undefined;
       if (!old) {
         if (reflow) {
-          edits.push({
+          stage(stack, {
             ...actionButton(layout, action.to!, action.text, i, actions.length, action.sourceWire),
             z: slot ?? nextZ++,
           });
-          changes.push({ screen, field: 'Button', after: action.text });
+          propose(stack, { screen, field: 'Button', after: action.text });
         }
         continue;
       }
       // Only a durable source match can pair different destinations.
       // Keep a protected action intact, including its caption and source link.
+      const group = reflow || exchange || needsScreen(action) ? stack : 'button:' + old.id;
       const redirect = old.to !== action.to;
       if (redirect) {
         if (!canRedirect(old)) {
@@ -985,7 +1012,7 @@ function comparePrototype(
         }
         const oldTitle = destinationTitle(old.to!);
         const newTitle = destinationTitle(action.to!);
-        changes.push({
+        propose(group, {
           screen,
           field: 'Navigation',
           before: old.text + ' → ' + oldTitle,
@@ -1002,7 +1029,7 @@ function comparePrototype(
           },
         });
         if (!reflow) {
-          edits.push({ ...old, to: action.to, text: action.text, storySlot: action.storySlot });
+          stage(group, { ...old, to: action.to, text: action.text, storySlot: action.storySlot });
           continue;
         }
       }
@@ -1017,7 +1044,7 @@ function comparePrototype(
           old.z !== z ||
           old.sourceWire !== action.sourceWire
         )
-          edits.push({ ...fresh, id: old.id, z });
+          stage(stack, { ...fresh, id: old.id, z });
       } else if (
         !old.sourceWire &&
         action.sourceWire &&
@@ -1049,31 +1076,42 @@ function comparePrototype(
           });
           continue;
         }
-        edits.push({ ...old, text: action.text, storySlot: action.storySlot, sourceWire: action.sourceWire });
+        stage(group, { ...old, text: action.text, storySlot: action.storySlot, sourceWire: action.sourceWire });
       }
       if (!redirect && old.storySlot!.value !== action.text)
-        changes.push({ screen, field: 'Button', before: old.text, after: action.text });
+        propose(group, { screen, field: 'Button', before: old.text, after: action.text });
     }
     if (reflow)
       for (const button of unmatched) {
+        owner.set(button.id, stack);
         removed.push(button.id);
-        changes.push({ screen, field: 'Button', before: button.text });
+        propose(stack, { screen, field: 'Button', before: button.text });
       }
   }
   if (base.shapes.length - removed.length + edits.filter((s) => !byId.has(s.id)).length > maxBoardShapes)
     throw capacityError();
+  const frameIds = frames.map((f) => map.get(f.id)!.id);
   return {
     changes,
+    /** Indivisible edits, each referencing zero-based indices in changes. Protected rows have no group. */
+    groups: Array.from(rows, ([id, indices]) => ({ id, indices: [...indices] })),
     /** Unrepresented reachable steps. Replan with the chosen IDs to add them. */
     connected,
     count: changes.filter((c) => !c.kept).length,
-    frames: frames.map((f) => map.get(f.id)!.id),
+    frames: [...frameIds],
     additions: structuredClone(additions),
     linkable: links.length,
-    apply({ linkChoices = false } = {}) {
+    apply({ linkChoices = false, groups }: { linkChoices?: boolean; groups?: readonly string[] } = {}) {
       if (board.get() !== base) throw Error('The board changed. Review the latest sources before applying.');
-      const updates = linkChoices ? [...edits, ...links] : edits;
-      if (updates.length || removed.length) board.edit(updates, removed);
+      if (groups !== undefined && (!Array.isArray(groups) || groups.some((id) => !rows.has(id))))
+        throw Error('Choose changes from the current review.');
+      const selected = groups && new Set(groups);
+      const include = (id: string) => !selected || selected.has(owner.get(id)!);
+      const updates = edits.filter((item) => include(item.id));
+      const deletions = removed.filter(include);
+      if (linkChoices) updates.push(...links);
+      if (updates.length || deletions.length) board.edit(updates, deletions);
+      return frameIds.filter((id) => byId.has(id) || include(id));
     },
   };
 }
