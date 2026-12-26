@@ -153,5 +153,5 @@ export { planFlowLayout, type FlowLayoutPlan, type FlowLayoutOptions } from './f
 export { planCopies, type CopyStep, type RepeatOptions } from './repeat-copies';
 export { planConnectorLabels, type ConnectorLabelOptions } from './connector-labels';
 export { planAlignment, type AlignmentOptions, type AlignmentReference } from './alignment';
-export { measureMatchSize, planMatchSize, type MatchSizeOptions } from './match-size';
+export { measureMatchSize, planMatchSize, resizeOrigins, type MatchSizeOptions, type ResizeOrigin } from './match-size';
 export { planLayerNames, type LayerNameOptions } from './layer-names';

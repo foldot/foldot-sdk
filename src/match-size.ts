@@ -3,13 +3,29 @@ import { alignmentUnits } from './alignment';
 import { constrainedEdits } from './constraints';
 import { ancestors, firstSheet, validate, type Shape } from './contract';
 import { gridOrder } from './grid-order';
+import { resizeShift } from './interaction';
 import { linearOrder } from './linear-order';
 import { projectScene } from './projection';
 import { renderVector } from './scene';
 import { canvasOverviewBounds, rotatedBounds, type CanvasViewport as Box } from './viewport';
 import type { Board } from './model';
 
+export const resizeOrigins = [
+  'top-left',
+  'top',
+  'top-right',
+  'left',
+  'center',
+  'right',
+  'bottom-left',
+  'bottom',
+  'bottom-right',
+] as const;
+export type ResizeOrigin = (typeof resizeOrigins)[number];
+
 export type MatchSizeOptions = {
+  /** Keep this local point fixed on one freely positioned object. Omit for unchanged X and Y. */
+  origin?: ResizeOrigin;
   axis?: 'width' | 'height' | 'both';
   /** Delta adds board units to each object. Scale multiplies each object's own dimensions. */
   reference?:
@@ -150,6 +166,10 @@ export function planMatchSize(board: Board, selection: readonly string[], option
     !!scope.parent?.layout &&
     scope.parent.layout !== 'free' &&
     !['line', 'arrow', 'path'].includes(units[0].layers[0].kind);
+  const origin = options.origin === undefined ? -1 : resizeOrigins.indexOf(options.origin);
+  if (options.origin !== undefined && origin < 0) return fail('Choose a valid resize origin.');
+  if (origin >= 0 && (!single || (scope.parent?.layout && scope.parent.layout !== 'free')))
+    return fail('Choose one freely positioned object to fix a point.');
   if (!['width', 'height', 'both'].includes(axis)) return fail('Choose width, height or both.');
   if (proportional && axis === 'both') return fail('Choose one dimension to keep proportions.');
   const relative =
@@ -221,8 +241,8 @@ export function planMatchSize(board: Board, selection: readonly string[], option
       const layer = world.get(s.id)!;
       const w = unit.layers.length === 1 && width !== undefined ? width : layer.width * sx,
         h = unit.layers.length === 1 && height !== undefined ? height : layer.height * sy;
-      // Numeric edits on one layer retain its authored position. Its parent
-      // may still reposition it as part of an auto-layout reflow.
+      // Start a single layer at its authored position. Apply a fixed point
+      // below once the resulting layout dimensions are known.
       const dx = single ? 0 : (cx(layer) - cx(unit.before)) * (sx - 1) + (layer.width - w) / 2;
       const dy = single ? 0 : (cy(layer) - cy(unit.before)) * (sy - 1) + (layer.height - h) / 2;
       return {
@@ -264,6 +284,24 @@ export function planMatchSize(board: Board, selection: readonly string[], option
       if (s === old && equal(x, old.x) && equal(y, old.y)) continue;
       edits.push({ ...s, x: equal(x, old.x) ? old.x : x, y: equal(y, old.y) ? old.y : y });
     }
+  }
+  if (origin >= 0 && edits.length) {
+    const next = edits[0];
+    const before = world.get(next.id)!;
+    // A wrapping grid can grow or shrink its hug height when only width changes.
+    const after =
+      next.sizingX === 'hug' || next.sizingY === 'hug'
+        ? projectScene(items.map((s) => (s.id === next.id ? next : s))).find((s) => s.id === next.id)!
+        : next;
+    const shift = resizeShift(
+      before.angle,
+      after.width - before.width,
+      after.height - before.height,
+      1 - (origin % 3),
+      1 - Math.floor(origin / 3),
+    );
+    if (!equal(shift.x, 0)) next.x += shift.x;
+    if (!equal(shift.y, 0)) next.y += shift.y;
   }
   const all = constrainedEdits(items, edits);
   try {

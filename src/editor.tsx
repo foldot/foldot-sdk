@@ -1828,9 +1828,9 @@ export function Foldot({
     // Keep the rotation target below the document toolbar, including its
     // touch hit area. In very short sheets leave room for the artwork too.
     const top = sizing && only && only.kind !== 'frame'
-      ? Math.min(touchTargets ? 136 : 108, height - 60)
+      ? Math.min(touchTargets ? 136 : 108, height - 44)
       : 76;
-    const room = height - top - 22;
+    const room = height - top - (sizing && docked && height < 180 ? 16 : 22);
     const useContext =
       !sizing &&
       !docked &&

@@ -1,6 +1,6 @@
 import { Link2, Unlink } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
-import { measureMatchSize, planMatchSize } from './match-size';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { measureMatchSize, planMatchSize, resizeOrigins, type ResizeOrigin } from './match-size';
 import type { Board, Shape } from './model';
 
 type Axis = 'width' | 'height';
@@ -47,13 +47,165 @@ function estimateSize(axis: Axis, text: string, width: number, height: number, p
   return { n, label };
 }
 
-export function SelectionSize({ board, selection }: { board: Board; selection: readonly Shape[] }) {
+function pointLabel(point?: ResizeOrigin) {
+  return point ? point[0].toUpperCase() + point.slice(1).replace('-', ' ') : 'Keep X and Y';
+}
+
+function OriginPicker({ value, choose }: { value?: ResizeOrigin; choose: (next?: ResizeOrigin) => void }) {
+  const panel = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const [open, toggle] = useState(false);
+  const [cursor, move] = useState(0);
+  const label = pointLabel(value);
+  useLayoutEffect(() => {
+    const inspector = trigger.current?.closest('.pr-inspector');
+    if (!open || !grid.current || !inspector) return;
+    const bottom = grid.current.getBoundingClientRect().bottom;
+    const room = inspector.getBoundingClientRect().bottom;
+    // Scroll only this inspector, never a host page containing the editor.
+    if (bottom > room - 4) {
+      const fields = trigger.current?.closest('.pr-selection-size');
+      const top = fields?.getBoundingClientRect().top ?? bottom;
+      const offset = top - inspector.getBoundingClientRect().top;
+      inspector.scrollTop += Math.max(offset - 8, bottom - room + 4);
+    }
+    grid.current.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus({ preventScroll: true });
+  }, [open, cursor]);
+
+  function close() {
+    toggle(false);
+    trigger.current?.focus({ preventScroll: true });
+    trigger.current?.closest('.pr-inspector')?.scrollTo({ top: 0 });
+  }
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className="pr-origin-trigger"
+        aria-label="Resize origin"
+        title={'Resize origin · ' + label}
+        aria-expanded={open}
+        aria-controls={open ? panel : undefined}
+        data-fixed={value ? '' : undefined}
+        onMouseDown={(event) => {
+          if (open) event.preventDefault();
+        }}
+        onClick={() => {
+          if (open) return close();
+          move(value ? resizeOrigins.indexOf(value) : 0);
+          toggle(true);
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75">
+          {resizeOrigins.map((point, i) => (
+            <circle
+              key={point}
+              cx={4 + (i % 3) * 8}
+              cy={4 + Math.floor(i / 3) * 8}
+              r={point === value ? 3.2 : 1.5}
+              fill={point === value ? 'currentColor' : 'none'}
+            />
+          ))}
+        </svg>
+      </button>
+      {open && (
+        <div
+          id={panel}
+          className="pr-origin"
+          ref={grid}
+          // WebKit may focus the editor root on mouse down and remove the
+          // reset button before it receives its click.
+          onMouseDown={(e) => e.preventDefault()}
+          onBlur={(e) => {
+            if (
+              e.relatedTarget &&
+              e.relatedTarget !== trigger.current &&
+              !e.currentTarget.contains(e.relatedTarget)
+            )
+              toggle(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              close();
+            }
+          }}
+        >
+          <div
+            role="group"
+            aria-label="Fixed point"
+            onKeyDown={(e) => {
+              const keys: Record<string, number> = {
+                ArrowLeft: cursor % 3 ? cursor - 1 : cursor + 2,
+                ArrowRight: cursor % 3 === 2 ? cursor - 2 : cursor + 1,
+                ArrowUp: (cursor + 6) % 9,
+                ArrowDown: (cursor + 3) % 9,
+                Home: 0,
+                End: 8,
+              };
+              if (!Object.hasOwn(keys, e.key)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              move(keys[e.key]);
+            }}
+          >
+            {resizeOrigins.map((point, i) => (
+              <button
+                key={point}
+                type="button"
+                aria-label={pointLabel(point)}
+                title={pointLabel(point)}
+                tabIndex={i === cursor ? 0 : -1}
+                aria-pressed={point === value}
+                onClick={() => {
+                  choose(point);
+                  close();
+                }}
+              >
+                <span aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <div>
+            <b>Resize origin</b>
+            <span>Fix a point as you resize.</span>
+            <button
+              type="button"
+              aria-pressed={!value}
+              onClick={() => {
+                choose();
+                close();
+              }}
+            >
+              Keep X and Y
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function SelectionSize({
+  board,
+  selection,
+  inLayout,
+}: {
+  board: Board;
+  selection: readonly Shape[];
+  inLayout: boolean;
+}) {
   const notice = useId();
   const hint = useId();
   const revision = board.get();
   const ids = useMemo(() => selection.map((v) => v.id), [selection]);
   const sizes = useMemo(() => measureMatchSize(board, ids), [board, ids, revision]);
   const single = selection.length === 1;
+  const [origin, setOrigin] = useState<ResizeOrigin>();
+  const canAnchor = single && !inLayout;
   const [proportional, link] = useState(single && selection[0].kind === 'image');
   const [draft, write] = useState<{ axis: Axis; text: string; base: typeof revision }>();
   const [error, warn] = useState<{ axis: Axis; reason: string }>();
@@ -78,7 +230,12 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
       warn({ axis, reason: 'Enter a size or an adjustment like +16, −8 or 125%.' });
       return;
     }
-    const plan = planMatchSize(board, ids, { axis, reference, proportional });
+    const plan = planMatchSize(board, ids, {
+      axis,
+      reference,
+      proportional,
+      origin: canAnchor ? origin : undefined,
+    });
     if (!plan.ok) {
       warn({ axis, reason: plan.reason });
       return;
@@ -163,8 +320,14 @@ export function SelectionSize({ board, selection }: { board: Board; selection: r
       >
         {proportional ? <Link2 /> : <Unlink />}
       </button>
+      {canAnchor && <OriginPicker value={origin} choose={setOrigin} />}
       <small className="pr-size-tip" id={hint}>
-        {estimate?.label ?? (single ? 'Try +16, −8 or 125%.' : 'Try +16, −8 or 125% per object.')}
+        {estimate?.label ??
+          (canAnchor && origin
+            ? 'Fixed point · ' + pointLabel(origin)
+            : single
+              ? 'Try +16, −8 or 125%.'
+              : 'Try +16, −8 or 125% per object.')}
       </small>
       {error && (
         <small id={notice} role="alert">

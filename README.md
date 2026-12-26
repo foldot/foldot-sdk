@@ -200,6 +200,10 @@ For a custom inspector, refresh measurements on board changes and discard stale 
 
 Pass a single layer ID to `measureMatchSize` and `planMatchSize`. For example, `planMatchSize(board, ['curve'], { axis: 'width', reference: { scale: 1.75 }, proportional: true })` returns a plan for the selected curve. Check `plan.ok` and `plan.apply().ok`. The operation preserves the layer’s local X and Y and scales its vertices and Bézier handles. Use the displayed size of a fill or hug axis as the starting value. A changed axis becomes fixed.
 
+Set `origin` to hold a point in place on one freely positioned object. For example, `planMatchSize(board, ['step'], { axis: 'width', reference: { delta: 40 }, origin: 'right' })` widens a step by 40 while keeping its right midpoint fixed. Points follow the object's rotation. Check both `plan.ok` and `plan.apply().ok` before using the result.
+
+The exported `resizeOrigins` array lists all nine `ResizeOrigin` values in row order, from `top-left` through `center` to `bottom-right`. The four edge midpoints are `top`, `left`, `right` and `bottom`. Omit `origin` for the original position rules. Multiple selections and children positioned by auto layout reject explicit origins. The point choice stays local to Properties and only the resulting geometry enters the document.
+
 The single-layer plan accepts a visible, unlocked object including an auto-layout child. Its parent still controls placement. Keep `keepGaps` unset for one layer. A multiple selection still requires eligible siblings in a free layout. The built-in inspector defaults to proportional resizing for a single image. SDK callers choose `proportional` explicitly.
 
 ### Relative resizing

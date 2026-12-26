@@ -10497,3 +10497,53 @@
     font-size: 16px;
   }
 }
+
+.pr-root .pr-selection-size:has(.pr-origin-trigger) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(2, var(--fd-field-size));
+}
+.pr-root .pr-inspector .pr-selection-size button:is([data-fixed], [aria-expanded='true']) {
+  color: var(--fd-ui-active);
+  background: var(--fd-ui-tint);
+}
+.pr-root .pr-origin {
+  grid-column: 1/-1;
+  display: flex;
+  gap: var(--fd-space-3);
+  align-items: center;
+}
+.pr-root .pr-origin > div {
+  display: grid;
+  gap: var(--fd-space-1);
+  font: var(--fd-type-label);
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-origin [role='group'] {
+  grid-template-columns: repeat(3, var(--fd-field-size));
+}
+.pr-root .pr-inspector .pr-origin button {
+  font: var(--fd-type-label);
+  background: var(--fd-ui-hover);
+}
+.pr-root .pr-origin button span {
+  width: var(--fd-space-2);
+  height: var(--fd-space-2);
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.pr-root .pr-origin button[aria-pressed='true'] span {
+  background: currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: var(--fd-focus-gap);
+}
+.pr-root .pr-inspector .pr-origin b {
+  text-transform: none;
+  color: var(--fd-ui-ink);
+  font: var(--fd-type-control);
+}
+.pr-root .pr-inspector .pr-origin button:focus-visible {
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: var(--fd-focus-gap);
+}
+.pr-root[data-size-dock] .pr-inspector:has(.pr-origin) header {
+  position: static;
+}

@@ -547,3 +547,120 @@ test('object dimensions propagate free-frame constraints once and preserve locke
   board.undo();
   assert.deepEqual(board.graph(), before);
 });
+
+test('resize origin keeps every local anchor fixed through rotation, nested placement and undo', () => {
+  const frame = shape('frame', 824, -96, { id: 'frame', width: 700, height: 500, z: 0 });
+  for (const angle of [0, Math.PI / 2, -Math.PI / 3, 2.34]) {
+    for (const origin of [
+      'top-left',
+      'top',
+      'top-right',
+      'left',
+      'center',
+      'right',
+      'bottom-left',
+      'bottom',
+      'bottom-right',
+    ] as const) {
+      const step = { ...a, x: 210, y: 105, angle, parent: frame.id };
+      const u = origin.includes('left') ? 0 : origin.includes('right') ? 1 : 0.5;
+      const v = origin.includes('top') ? 0 : origin.includes('bottom') ? 1 : 0.5;
+      const pin = { ...comment(0, 0, 'Fixed'), id: 'pin', anchor: step.id, pin: { u, v } };
+      const board = boardOf(frame, step, pin);
+      const before = board.graph();
+      const position = () => projectScene(board.get().shapes).find((s) => s.id === 'pin')!;
+      const original = position();
+      const update = plan(board, { origin, reference: { width: 144.5, height: 37.25 } }, ['a']);
+      assert.notEqual(update.previewSVG(), update.previewSVG(true));
+      assert.deepEqual(board.graph(), before);
+      assert.ok(update.apply().ok);
+      eq(position().x, original.x);
+      eq(position().y, original.y);
+      const resized = get(board, 'a');
+      assert.deepEqual([resized.width, resized.height, resized.angle], [144.5, 37.25, angle]);
+      assert.deepEqual(board.graph().relations, before.relations);
+      board.undo();
+      assert.deepEqual(board.graph(), before);
+      assert.ok(!board.canUndo());
+    }
+  }
+});
+
+test('resize origin moves a free frame once and keeps its end-constrained child in place', () => {
+  const frame = shape('frame', 240, 400, { id: 'page', width: 440, height: 300, z: 0 });
+  const child = {
+    ...a,
+    parent: frame.id,
+    x: 300,
+    y: 170,
+    horizontal: 'end' as const,
+    vertical: 'end' as const,
+  };
+  const board = boardOf(frame, child);
+  const before = board.graph();
+  const proposal = plan(board, { reference: { scale: 1.25 }, origin: 'bottom-right' }, ['page']);
+  assert.ok(proposal.apply().ok);
+  assert.deepEqual(get(board, 'page'), { ...frame, x: 130, y: 325, width: 550, height: 375 });
+  assert.deepEqual(get(board, 'a'), { ...child, x: 410, y: 245 });
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+});
+
+test('resize origin follows the actual height of a wrapping frame and excludes its placed children', () => {
+  const frame = shape('frame', 20, 160, {
+    id: 'grid',
+    layout: 'grid',
+    padding: 10,
+    gap: 10,
+    width: 260,
+    height: 600,
+    sizingY: 'hug',
+    z: 0,
+  });
+  const board = boardOf(frame, { ...a, parent: 'grid' }, { ...b, width: 100, parent: 'grid' });
+  const before = board.graph();
+  const info = () => projectScene(board.get().shapes).find((s) => s.id === 'grid')!;
+  const previous = info();
+  assert.equal(previous.height, 140);
+  const options = { origin: 'bottom' as const, axis: 'width' as const, reference: { width: 155 } };
+  assert.ok(!planMatchSize(board, ['a'], options).ok);
+  assert.ok(plan(board, options, ['grid']).apply().ok);
+  const current = info();
+  assert.equal(current.height, 230);
+  eq(current.y + current.height, previous.y + previous.height);
+  eq(current.x + current.width / 2, previous.x + previous.width / 2);
+  assert.equal(get(board, 'grid').sizingY, 'hug');
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+});
+
+test('resize origin rejects ambiguous and stale requests and preserves peer changes through undo', () => {
+  const board = boardOf(a, b, wire(a, b));
+  const peer = new Board(board.snapshot());
+  const opts = {
+    origin: 'right' as const,
+    axis: 'width' as const,
+    reference: { delta: 100 },
+    proportional: true,
+  };
+  assert.ok(!planMatchSize(board, ['a', 'b'], opts).ok);
+  for (const origin of ['top left', '', false, null, 4])
+    assert.ok(!planMatchSize(board, ['a'], { ...opts, origin: origin as never }).ok);
+  assert.ok(plan(board, { ...opts, reference: { delta: 0 } }, ['a']).apply().ok);
+  assert.ok(!board.canUndo());
+  const stale = plan(board, opts, ['a']);
+  peer.update('a', { text: 'Reviewed', x: 15 });
+  board.merge(peer.snapshot());
+  const latest = board.graph();
+  assert.ok(!stale.apply().ok);
+  const next = plan(board, opts, ['a']);
+  assert.ok(!next.overlap);
+  assert.ok(next.apply().ok);
+  peer.merge(board.snapshot());
+  assert.deepEqual(board.graph(), peer.graph());
+  assert.deepEqual(board.graph().relations, latest.relations);
+  assert.deepEqual(get(peer, 'a'), { ...a, text: 'Reviewed', width: 200, height: 160, x: -85, y: -10 });
+  board.undo();
+  peer.merge(board.snapshot());
+  assert.deepEqual(peer.graph(), latest);
+});

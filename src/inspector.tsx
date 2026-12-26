@@ -284,7 +284,12 @@ export function Inspector({
         </button>
       </header>
       {(matchSize || selection.length === 1) && !locked && (
-        <SelectionSize key={JSON.stringify(selection.map((v) => v.id))} board={board} selection={selection} />
+        <SelectionSize
+          key={JSON.stringify(selection.map((v) => v.id))}
+          board={board}
+          selection={selection}
+          inLayout={!!parent?.layout && parent.layout !== 'free'}
+        />
       )}
       {previewFlow && (
         <div className="pr-story-actions">

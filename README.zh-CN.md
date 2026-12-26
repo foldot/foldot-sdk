@@ -175,6 +175,8 @@ function previewNames(board: Board, ids: string[]) {
 
 单个对象也可以用 `measureMatchSize` 和 `planMatchSize`。例如 `planMatchSize(board, ['curve'], { axis: 'width', reference: { scale: 1.75 }, proportional: true })` 会给出按原尺寸等比放大到 175% 的方案，保留本地 X、Y，缩放路径顶点与贝塞尔控制柄。检查 `plan.ok` 后调用 `plan.apply()` 并检查执行结果。单选时省略 `keepGaps`。自动布局按当前显示尺寸计算，实际变动的轴转为固定，位置仍由父画框决定。属性面板默认锁定单张图片的宽高比，SDK 调用方通过 `proportional` 明确指定。
 
+在单个可自由定位的图层上，可用 `planMatchSize(board, ['step'], { axis: 'width', reference: { delta: 40 }, origin: 'right' })` 向左加宽 40，保持右边中点不动。定位点随图层旋转。先检查 `plan.ok`，执行时检查 `plan.apply().ok`。导出的 `resizeOrigins` 按行列出九个 `ResizeOrigin` 值，四角为 `top-left`、`top-right`、`bottom-left`、`bottom-right`，边中点为 `top`、`left`、`right`、`bottom`，中心为 `center`。省略 `origin` 时沿用原定位规则。多选和自动布局中的子项不接受该参数。面板选择不会写入画板，只有实际几何变更会同步。
+
 按原尺寸批量调整时，使用 `planMatchSize(board, ids, { axis: 'width', reference: { delta: 16 } })` 给每个对象加宽 16，负数表示减小。传入 `{ reference: { scale: 1.25 } }` 可将每个对象的宽高放大到原来的 125%。相对调整没有统一的目标宽高，计划中的 `width` 和 `height` 均为 `undefined`。任何对象的结果非正都会拒绝整批修改，协作更新后应重新预览。
 
 调用 `planMatchSize(board, ['draft', 'proof', 'press'], { reference: { keyId: 'proof' }, axis: 'both', keepGaps: true })` 以校样为基准统一宽高。也可以分别取最大值、最小值或设置精确尺寸。只改宽或高时，`proportional: true` 让另一轴等比缩放。
