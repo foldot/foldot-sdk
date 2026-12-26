@@ -868,9 +868,11 @@ On this development branch, the React editor previews the selected shape at a fr
 
 ### Choose a path before adding a step
 
-On this development branch, use the path selector in Quick create or after dragging a port to empty space. **Alt/Option + 1, 2 or 3** previews a straight, Bézier or elbow connector. The editor keeps the chosen path on the active chain. A sibling starts with the incoming path. A new selection starts with Bézier. Previewing and canceling leave the document alone.
+On this development branch, use the path selector in Quick create or after dragging a port to empty space. **Alt/Option + 1, 2 or 3** previews a straight, Bézier or elbow connector. Choose the adjacent line sample or use **Alt/Option + 4** to cycle patterns. The editor keeps the path and pattern on the active chain. A sibling starts with the incoming path and pattern. A new selection starts with a solid Bézier curve. Previewing and canceling leave the document alone.
 
-A host's `connectionRule` receives the effective `routing` on a proposed connection. For example, use `({ routing }) => routing === 'straight' ? 'Choose a curve or elbow' : undefined`. A rejected creation saves neither the new card nor its connector. An endpoint change reports the retained path. Legacy connectors without a path report `curve`. The field is optional for existing callers that construct their own contexts. This callback is for connection proposals. It does not enforce a document policy on style edits, imports or remote updates.
+Both `connectShapes` and `reviewQuickLinks(...).plan` accept a `dash` option. Choose `solid`, `dotted`, `short-dash`, `dashed`, `long-dash` or `dash-dot` independently of the path. A plain new wire omits the default pattern in the document.
+
+A host's `connectionRule` receives the effective `routing` and `dash` on a proposed connection. For example, use `({ routing }) => routing === 'straight' ? 'Choose a curve or elbow' : undefined`. A rejected creation saves neither the new card nor its connector. An endpoint change reports the retained path. Legacy connectors without a path or pattern report `curve` and `solid`. Both fields are optional for existing callers that construct their own contexts. This callback is for connection proposals. It does not enforce a document policy on style edits, imports or remote updates.
 
 ### Connect to an existing step
 
@@ -885,7 +887,7 @@ export function returnLink(board: Board, sourceId: string) {
     destinations: review.targets,
     connect(id: string, rule?: ConnectionRule) {
       const plan = review.plan(id, {
-        label: 'Revise', fromPort: 'bottom', toPort: 'bottom', routing: 'curve',
+        label: 'Revise', fromPort: 'bottom', toPort: 'bottom', routing: 'curve', dash: 'long-dash',
       })
       if (!plan.ok) return plan
       return plan.apply(rule)

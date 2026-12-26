@@ -117,6 +117,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Preview straight path in Quick create', 'Alt 1'],
     ['Preview Bézier path in Quick create', 'Alt 2'],
     ['Preview elbow path in Quick create', 'Alt 3'],
+    ['Cycle line pattern in Quick create', 'Alt 4'],
     ['Connect to the previewed step', 'Ctrl Enter'],
     ['Quick create to the right', 'Alt Shift →'],
     ['Quick create to the left', 'Alt Shift ←'],

@@ -631,9 +631,11 @@ export function insertReview(board: Board, edgeId: string, rule?: ConnectionRule
 
 ## 创建图形时选择连线路径
 
-本开发分支的快速创建和拖放面板都能预览路径。**Alt/Option + 1、2、3** 分别选择直线、贝塞尔曲线、折线。继续创建时沿用当前路径，添加同级分支时沿用入线的路径，重新选择其他图形后恢复默认曲线。
+本开发分支的快速创建和拖放面板都能预览路径。**Alt/Option + 1、2、3** 分别选择直线、贝塞尔曲线、折线。点击路径旁的线型样例或按 **Alt/Option + 4** 切换线型。继续创建时沿用当前路径和线型，添加同级分支时沿用入线的路径和线型，重新选择其他图形后恢复默认实线曲线。
 
-宿主可通过 `connectionRule` 的可选字段 `routing` 检查本次操作实际使用的路径。例如 `({ routing }) => routing === 'straight' ? '请选择曲线或折线' : undefined`。预览不会调用规则。拒绝创建时，图形和连线都不会写入文档。重连时报告保留的路径，旧连线缺少路径时按 `curve` 处理。样式修改、导入和远程更新不受这个回调约束。
+`connectShapes` 和 `reviewQuickLinks(...).plan` 都可以传入 `dash`。实线、点线、短虚线、虚线、长虚线和点划线分别对应 `solid`、`dotted`、`short-dash`、`dashed`、`long-dash` 和 `dash-dot`。新建实线时省略默认值。
+
+宿主可通过 `connectionRule` 的可选字段 `routing` 和 `dash` 检查本次操作实际使用的路径和线型。例如 `({ routing }) => routing === 'straight' ? '请选择曲线或折线' : undefined`。预览不会调用规则。拒绝创建时，图形和连线都不会写入文档。重连时报告保留的路径，旧连线缺少路径时按 `curve` 处理。样式修改、导入和远程更新不受这个回调约束。
 
 ## 四向快速创建
 

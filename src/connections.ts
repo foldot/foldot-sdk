@@ -12,6 +12,10 @@ import {
   type Shape,
 } from './contract';
 import type { Board } from './model';
+import { patterns } from './connector';
+
+export const validWireDash = (dash: Shape['dash']) =>
+  dash === undefined || (typeof dash === 'string' && Object.hasOwn(patterns, dash));
 
 export const validBranchLabel = (text: string) => Array.from(text.trim()).length <= 25;
 
@@ -20,6 +24,8 @@ export type ConnectionContext = {
   label?: string;
   /** Effective path for the proposed connection, including the default for older documents. */
   routing?: Shape['routing'];
+  /** Effective stroke pattern, including the default for a plain wire. */
+  dash?: Shape['dash'];
   source: Readonly<Shape>;
   target: Readonly<Shape>;
   /** Other diagram edges on this page, excluding the one being changed. */
@@ -55,6 +61,7 @@ export function connectShapes(
     label?: string;
     rule?: ConnectionRule;
     routing?: Shape['routing'];
+    dash?: Shape['dash'];
     autoRoute?: boolean;
     /** Pass null to release an existing side back to automatic placement. */
     fromPort?: ConnectionPort | null;
@@ -133,6 +140,8 @@ export function connectShapes(
           : undefined;
   if (!previous && options.routing !== undefined && !['curve', 'straight', 'elbow'].includes(options.routing))
     return reject('Choose a valid connector path.');
+  if (!previous && !validWireDash(options.dash)) return reject('Choose a valid line pattern.');
+  const dash = (previous ? previous.dash : options.dash) ?? 'solid';
   if (options.rule) {
     const wires = data.shapes.filter((s) => s.kind === 'wire' && s !== previous && page(s) === page(source));
     const problem = connectionProblem(options.rule, {
@@ -143,12 +152,14 @@ export function connectShapes(
       fromPort,
       toPort,
       label: previous?.text || label || undefined,
+      dash,
       routing: previous ? previous.routing ?? 'curve' : options.routing ?? 'curve',
     });
     if (problem) return reject(problem);
     if (board.get() !== data) return reject('Board changed. Try connecting again.');
   }
   const edge = previous ? { ...previous, from, to } : wire(source, target, options.routing);
+  if (!previous && dash !== 'solid') edge.dash = dash;
   if (label) edge.text = label;
   if (!previous && options.autoRoute) edge.autoRoute = true;
   if (fromPort) edge.fromPort = typeof fromPort === 'object' ? { ...fromPort } : fromPort;

@@ -120,6 +120,7 @@ function checkCaptions(items: Shape[], changes: Map<string, Shape>, rule?: Conne
     if (rule) {
       const problem = connectionProblem(rule, {
         routing: edge.routing ?? 'curve',
+        dash: edge.dash ?? 'solid',
         source,
         target,
         previous: old,

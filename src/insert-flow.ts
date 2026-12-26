@@ -292,6 +292,7 @@ export function planConnectorFlow(
         for (const wire of changed) {
           const reason = connectionProblem(rule, {
             routing: wire.routing ?? 'curve',
+            dash: wire.dash ?? 'solid',
             label: wire.text || undefined,
             source: wire === incoming ? a : nodes.get(wire.from!)!,
             target: wire === incoming ? nodes.get(entryId)! : b,

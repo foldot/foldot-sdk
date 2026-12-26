@@ -121,7 +121,7 @@ test('invalid route drafts leave no changes and automatic ends stay unbound', ()
   const board = make(card('a'), card('b', { x: 400 }));
   const before = board.graph();
   const r = reviewQuickLinks(board, 'a');
-  for (const invalid of [{ toPort: 'middle' }, { fromPort: 'x' }, { routing: 'arc' }]) {
+  for (const invalid of [{ toPort: 'middle' }, { fromPort: 'x' }, { routing: 'arc' }, { dash: 'dotdot' }, { dash: null }]) {
     assert.equal(r.plan('b', invalid as never).ok, false);
   }
   assert.deepEqual(board.graph(), before);
@@ -132,4 +132,33 @@ test('invalid route drafts leave no changes and automatic ends stay unbound', ()
   assert.equal(result.edge.toPort, undefined);
   assert.equal(result.edge.fromPort, undefined);
   board.destroy();
+});
+
+test('every pattern works with all three routes, host validation, undo and a graph round trip', () => {
+  const source = card('brief');
+  const target = card('proof', { x: 420, y: 180 });
+  for (const routing of ['straight', 'curve', 'elbow'] as const) {
+    for (const dash of ['solid', 'dotted', 'short-dash', 'dashed', 'long-dash', 'dash-dot'] as const) {
+      const board = make(source, target);
+      const before = board.graph();
+      const plan = reviewQuickLinks(board, source.id).plan(target.id, { dash, routing, label: 'Preview' });
+      assert.ok(plan.ok);
+      assert.equal(plan.edge.dash ?? 'solid', dash);
+      assert.equal(plan.edge.routing, routing);
+      assert.deepEqual(
+        plan.apply((ctx) => (ctx.dash === dash && ctx.routing === routing ? 'Reserved pattern' : undefined)),
+        { ok: false, reason: 'Reserved pattern' },
+      );
+      assert.deepEqual(board.graph(), before);
+      const result = plan.apply();
+      assert.ok(result.ok);
+      assert.equal(result.edge.dash, plan.edge.dash);
+      const copy = new Board(board.graph());
+      assert.equal(copy.query({ kind: 'wire' })[0].dash ?? 'solid', dash);
+      board.undo();
+      assert.deepEqual(board.graph(), before);
+      copy.destroy();
+      board.destroy();
+    }
+  }
 });

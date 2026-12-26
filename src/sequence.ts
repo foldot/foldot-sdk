@@ -165,6 +165,7 @@ export function planSequenceWithCards(
         for (const edge of added) {
           const reason = connectionProblem(rule, {
             routing: edge.routing ?? 'curve',
+            dash: edge.dash ?? 'solid',
             label: edge.text || undefined,
             source: source.get(edge.from!)!,
             target: source.get(edge.to!)!,

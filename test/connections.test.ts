@@ -228,3 +228,49 @@ test('an invalid new path is rejected before calling the host or creating a card
   assert.deepEqual(board.graph(), original);
   board.destroy();
 });
+
+test('a created step and patterned wire commit together and keep the pattern when reversed', () => {
+  const { board, a } = setup();
+  const before = board.graph();
+  const target = shape('rect', 0, 300);
+  const seen: string[] = [];
+  const check: ConnectionRule = ({ dash }) => {
+    seen.push(dash!);
+    return dash === 'dash-dot' ? undefined : 'Use the review pattern';
+  };
+  assert.equal(connectShapes(board, a.id, target, { rule: check }).ok, false);
+  assert.deepEqual(board.graph(), before);
+  const result = connectShapes(board, a.id, target, { dash: 'dash-dot', rule: check });
+  assert.ok(result.ok);
+  const reversed = connectShapes(board, target.id, a.id, {
+    edgeId: result.edge.id,
+    dash: 'dotted',
+    rule: check,
+  });
+  assert.ok(reversed.ok);
+  assert.equal(reversed.edge.dash, 'dash-dot');
+  assert.deepEqual(seen, ['solid', 'dash-dot', 'dash-dot']);
+  board.undo();
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+  board.destroy();
+});
+
+test('unsupported pattern values cannot enter a connection or reach a host callback', () => {
+  const { board, a, b } = setup();
+  const original = board.graph();
+  let calls = 0;
+  for (const dash of ['unknown', 'constructor', 'toString', null, ['solid'], 0]) {
+    const result = connectShapes(board, a.id, b.id, {
+      dash: dash as never,
+      rule: () => {
+        calls++;
+        return undefined;
+      },
+    });
+    assert.deepEqual(result, { ok: false, reason: 'Choose a valid line pattern.' });
+  }
+  assert.equal(calls, 0);
+  assert.deepEqual(board.graph(), original);
+  board.destroy();
+});

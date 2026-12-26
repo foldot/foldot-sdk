@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { connectionSides, type ConnectionSide, type Shape } from './contract';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { dashChoices, Sample } from './line-settings';
 import { routes } from './route-controls';
 import type { reviewQuickLinks } from './quick-link';
 
@@ -9,6 +10,7 @@ export type QuickLinkRoute = {
   fromPort?: ConnectionSide;
   toPort?: ConnectionSide;
   routing: NonNullable<Shape['routing']>;
+  dash?: Shape['dash'];
 };
 const pathNames = { curve: 'Bézier', straight: 'Straight', elbow: 'Elbow' };
 const kindName = (kind: string) =>
@@ -19,6 +21,34 @@ export function pathShortcut(e: React.KeyboardEvent) {
   if (e.code === 'Digit1') return 'straight';
   if (e.code === 'Digit2') return 'curve';
   if (e.code === 'Digit3') return 'elbow';
+}
+
+export function QuickPattern({
+  value = 'solid',
+  change,
+}: {
+  value: Shape['dash'];
+  change: (dash: Shape['dash']) => void;
+}) {
+  const label = dashChoices.find(([dash]) => dash === value)?.[1];
+  return (
+    <span className="pr-quick-pattern" title={'Line pattern · ' + label + ' · Alt 4'}>
+      <Sample dash={value} color="currentColor" width={36} />
+      <ChevronDown aria-hidden="true" />
+      <select
+        aria-label="Line pattern"
+        aria-keyshortcuts="Alt+4"
+        value={value}
+        onChange={(e) => change(e.currentTarget.value as Shape['dash'])}
+      >
+        {dashChoices.map(([dash, name]) => (
+          <option value={dash} key={dash}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
 }
 
 export function QuickPath({
@@ -106,11 +136,7 @@ export function QuickLinkPicker({
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.nativeEvent.isComposing) return;
-        const routing = pathShortcut(e);
-        if (routing && !stale && results.length) {
-          e.preventDefault();
-          changeRoute({ ...route, routing });
-        } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
           e.preventDefault();
           if (ready && !e.repeat) submit();
         } else if (e.key === 'Escape') {

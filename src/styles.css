@@ -8120,13 +8120,16 @@
   color: var(--fd-ui-error);
 }
 /* Keep the route on the label row so the preview has the same space on a phone. */
-.pr-root [data-next-shape]:not([data-quick-link]) .pr-quick-label {
+.pr-root [data-next-shape] .pr-quick-label {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px;
+  grid-template-columns: minmax(0, 1fr) 88px 60px;
   align-items: center;
   column-gap: var(--fd-space-2);
 }
-.pr-root [data-next-shape]:not([data-quick-link]) .pr-quick-label input {
+.pr-root [data-quick-link] .pr-quick-label {
+  grid-template-columns: minmax(0, 1fr) 60px;
+}
+.pr-root [data-next-shape] .pr-quick-label input {
   min-width: 0;
   padding-inline: var(--fd-space-2);
 }
@@ -8142,7 +8145,7 @@
   display: none;
 }
 .pr-root [data-next-shape][data-drop-picker='landscape'] .pr-quick-label {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr) 60px;
   padding-bottom: var(--fd-space-1);
 }
 .pr-root [data-drop-picker='landscape'] .pr-quick-label .pr-step-title {
@@ -10047,6 +10050,46 @@
   gap: var(--fd-space-1);
   font: var(--fd-type-label);
   color: var(--fd-ui-muted);
+}
+.pr-root .pr-quick-pattern {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fd-ui-ink);
+  height: var(--fd-field-size);
+  border-radius: var(--fd-radius-control);
+  box-shadow: inset 0 0 0 1px var(--fd-ui-control-edge);
+}
+.pr-root .pr-quick-pattern:hover {
+  background: var(--fd-ui-hover);
+}
+.pr-root .pr-quick-pattern:has(:focus-visible) {
+  outline: 2px solid var(--fd-ui-keyboard);
+  outline-offset: 2px;
+}
+.pr-root .pr-quick-pattern svg:first-child {
+  width: 36px;
+  height: 14px;
+}
+.pr-root .pr-quick-pattern svg:nth-child(2) {
+  width: 16px;
+  height: 16px;
+}
+.pr-root .pr-quick-label .pr-quick-pattern select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+@media (forced-colors: active) {
+  .pr-root .pr-quick-pattern {
+    outline: 1px solid ButtonText;
+  }
+  .pr-root .pr-quick-pattern:has(:focus-visible) {
+    outline-color: Highlight;
+  }
 }
 .pr-root .pr-quick-label select,
 .pr-root .pr-link-route select {

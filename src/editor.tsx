@@ -1,5 +1,5 @@
 import { reviewQuickLinks } from './quick-link';
-import { QuickLinkPicker, QuickPath, pathShortcut, type QuickLinkRoute } from './quick-link-picker';
+import { QuickLinkPicker, QuickPath, QuickPattern, pathShortcut, type QuickLinkRoute } from './quick-link-picker';
 import { FrameOverlay, GridDialog } from './grid-dialog';
 import { gridStops } from './layout-grids';
 import { Rulers, GuideDialog } from './rulers';
@@ -569,7 +569,7 @@ export function Foldot({
     origin: string;
     side?: ConnectionSide;
     child: string;
-    routing: QuickLinkRoute['routing'];
+    style: QuickLinkRoute;
   }>();
   const [quickKind, previewKind] = useState<Kind>();
   const [quickLabel, labelQuick] = useState('');
@@ -1632,7 +1632,7 @@ export function Foldot({
       from: a.id,
       to: b.id,
       autoRoute: wire ? wire.autoRoute : true,
-      routing: wire ? wire.routing : pathFrom(fixed.id),
+      routing: wire ? wire.routing : styleFrom(fixed.id).routing,
       fromPort: draft.side === 'start' ? draft.hit?.port : (draft.source?.port ?? wire?.fromPort),
       toPort: draft.side === 'start' ? wire?.toPort : draft.hit?.port,
     };
@@ -2159,12 +2159,13 @@ export function Foldot({
     to: string | Shape,
     edgeId?: string,
     ports: { fromPort?: ConnectionPort | null; toPort?: ConnectionPort | null; label?: string } = {},
-    routing = nextRouting,
+    { routing, dash }: QuickLinkRoute = { routing: nextRouting ?? 'curve' },
   ) {
     const result = connectShapes(board, from, to, {
       edgeId,
       rule: currentRule.current,
       routing,
+      dash,
       ...ports,
       autoRoute: true,
     });
@@ -2178,13 +2179,13 @@ export function Foldot({
   function bindSide(which: 'fromPort' | 'toPort', side: ConnectionPort | null) {
     if (activeWire) changeConnection(activeWire.from!, activeWire.to!, activeWire.id, { [which]: side });
   }
-  function finishConnection(source: Snap, dest: Snap, routing: Shape['routing']) {
+  function finishConnection(source: Snap, dest: Snap, style: QuickLinkRoute) {
     const result = changeConnection(
       source.id,
       dest.id,
       undefined,
       { fromPort: source.port, toPort: dest.port },
-      routing,
+      style,
     );
     mode('select');
     if (result) chooseWire(result.id);
@@ -2253,18 +2254,18 @@ export function Foldot({
     };
   }, [shapeMenu]);
   // Continue the latest branch locally. A different selection starts with the default path.
-  function pathFrom(id: string) {
-    if (tool === 'connect') return nextRouting ?? 'curve';
-    if (lastBranch && (lastBranch.child === id || lastBranch.origin === id)) return lastBranch.routing;
-    return 'curve';
+  function styleFrom(id: string): QuickLinkRoute {
+    if (tool === 'connect') return { routing: nextRouting ?? 'curve' };
+    if (lastBranch && (lastBranch.child === id || lastBranch.origin === id)) return lastBranch.style;
+    return { routing: 'curve' };
   }
-  function offerStep(proposal: NewStep, routing = pathFrom(proposal.source.id)) {
+  function offerStep(proposal: NewStep, style = styleFrom(proposal.source.id)) {
     const { point, side } = proposal;
     hoverPort(undefined);
     if (!side || !menu?.step) {
       previewKind(undefined);
       labelQuick('');
-      setLinkRoute({ routing });
+      setLinkRoute(style);
     }
     const x = (point.x + cam.scrollX) * z,
       y = (point.y + cam.scrollY) * z;
@@ -2335,14 +2336,14 @@ export function Foldot({
     placement: 'auto' | 'drop',
     connection?: Pick<NewStep, 'source' | 'side'>,
     label?: string,
-    routing = linkRoute.routing,
+    style = linkRoute,
   ) {
     const target = place({ ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 });
     const separateNote =
       !label && connection?.side && card.kind === 'note' && ids.get(connection.source.id)?.kind === 'note';
     if (connection && !separateNote) {
       const { source } = connection;
-      if (!changeConnection(source.id, target, undefined, { fromPort: source.port, label }, routing)) return;
+      if (!changeConnection(source.id, target, undefined, { fromPort: source.port, label }, style)) return;
       mode('select');
       select([target.id]);
     } else insert([target]);
@@ -2350,7 +2351,12 @@ export function Foldot({
     // A free drop should stay at the point the user chose.
     revealStep(card, point, placement === 'auto');
     if (connection)
-      branchFrom({ origin: connection.source.id, side: connection.side, child: target.id, routing });
+      branchFrom({
+        origin: connection.source.id,
+        side: connection.side,
+        child: target.id,
+        style: { routing: style.routing, dash: style.dash },
+      });
     rememberKind(card.kind);
     setEd(target.id);
   }
@@ -2402,7 +2408,7 @@ export function Foldot({
         ? undefined
         : { source: { id: origin.id, port: side }, side },
       undefined,
-      pathFrom(origin.id),
+      styleFrom(origin.id),
     );
   }
   function incomingBranch(child: Shape) {
@@ -2434,7 +2440,7 @@ export function Foldot({
         side,
         sibling: { id: edge.id, child: only.id },
       },
-      edge.routing ?? 'curve',
+      { routing: edge.routing ?? 'curve', dash: edge.dash },
     );
     previewKind(only.kind);
   }
@@ -2451,7 +2457,8 @@ export function Foldot({
   function toggleExisting(open: boolean) {
     if (!menu || !step?.side) return;
     const review = open ? reviewQuickLinks(board, step.source.id) : undefined;
-    if (open && !step.existing) setLinkRoute({ fromPort: step.side, routing: linkRoute.routing });
+    if (open && !step.existing)
+      setLinkRoute({ fromPort: step.side, routing: linkRoute.routing, dash: linkRoute.dash });
     pickDestination(review?.targets[0]?.id);
     context({ ...menu, step: { ...step, existing: review } });
   }
@@ -2593,13 +2600,15 @@ export function Foldot({
     card.y = point.y - card.height / 2;
     if (!caption && !freeDrop && !dragPoint && quickOrigin.kind === 'note' && card.kind === 'note')
       return { card, point };
+    const style = step ? linkRoute : styleFrom(quickOrigin.id);
     const edge: Shape = {
       ...card,
       kind: 'wire',
       from: quickOrigin.id,
       to: card.id,
       fromPort: step?.source.port ?? sidePreview ?? wireDrag?.source?.port,
-      routing: step ? linkRoute.routing : pathFrom(quickOrigin.id),
+      routing: style.routing,
+      dash: style.dash,
       autoRoute: true,
       weight: undefined,
     };
@@ -2611,26 +2620,13 @@ export function Foldot({
       undefined,
       draftBlocks ?? obstacleIndex(scene, shown),
     );
-    const width = wireWidth(edge, path.length, z);
-    return {
-      card,
-      point,
-      path,
-      width,
-      dashes: wireDashes(
-        freeDrop || dragPoint ? 'short-dash' : undefined,
-        width,
-        path.length,
-        'none',
-        'open',
-      ),
-    };
+    return { card, point, path, edge };
   }, [
     existing,
     quickOrigin,
     caption,
     sidePreview,
-    linkRoute.routing,
+    linkRoute,
     lastBranch,
     tool,
     nextRouting,
@@ -2644,12 +2640,11 @@ export function Foldot({
     draftBlocks,
     wireDrag?.source?.port,
     colorNote,
-    z,
   ]);
-  const previewPath = linkPreview?.path ?? quickPreview?.path;
-  const previewWidth = linkPreview
-    ? wireWidth(linkPreview.edge, linkPreview.path.length, z)
-    : quickPreview?.width;
+  const previewStep = linkPreview ?? quickPreview;
+  const previewPath = previewStep?.path;
+  const previewWidth = previewPath && wireWidth(previewStep.edge, previewPath.length, z);
+  const dragPath = !quickPreview && !step && wireDrag?.side === 'new' ? dragPreview(wireDrag) : undefined;
   const [reviewFrame, setReviewFrame] = useState<string>();
   const designRoot = useMemo(() => {
     if (!only) return;
@@ -3642,7 +3637,7 @@ export function Foldot({
     hoverPort(undefined);
     if (armed && !startPort && e.button === 0 && !space.current) {
       const hit = dropAt(at, armed.id);
-      if (hit) finishConnection(armed, hit, pathFrom(armed.id));
+      if (hit) finishConnection(armed, hit, styleFrom(armed.id));
       else offerAtDrop(armed, a);
       armPort(undefined);
       dragWire(undefined);
@@ -3691,7 +3686,7 @@ export function Foldot({
             armPort(source);
             return;
           }
-          if (draft.hit) finishConnection(source, draft.hit, pathFrom(source.id));
+          if (draft.hit) finishConnection(source, draft.hit, styleFrom(source.id));
           else offerAtDrop(source, draft.point);
         },
       );
@@ -6538,12 +6533,12 @@ export function Foldot({
                 highlight={starting.port}
               />
             )}
-            {previewPath && (
+            {previewPath && previewWidth !== undefined && (
               <path
                 data-quick-path=""
                 data-connection-preview={step && !step.side ? '' : undefined}
                 d={previewPath.d}
-                {...quickPreview?.dashes}
+                {...wireDashes(previewStep.edge.dash, previewWidth, previewPath.length, 'none', 'open')}
                 fill="none"
                 stroke="var(--fd-ui-selection)"
                 markerEnd={'url(#' + arrow + '-preview)'}
@@ -6569,13 +6564,21 @@ export function Foldot({
                 {caption}
               </text>
             )}
-            {!quickPreview && !step && wireDrag?.side === 'new' && (
+            {dragPath && wireDrag && (
               <path
                 data-connection-preview=""
-                d={dragPreview(wireDrag)?.d}
+                d={dragPath.d}
                 fill="none"
                 stroke={selectedLinkColor}
-                strokeDasharray={wireDrag.hit ? undefined : `${5 / z} ${4 / z}`}
+                {...(wireDrag.hit
+                  ? wireDashes(
+                      wireDrag.source && styleFrom(wireDrag.source.id).dash,
+                      2 / z,
+                      dragPath.length,
+                      'none',
+                      'open',
+                    )
+                  : { strokeDasharray: `${5 / z} ${4 / z}` })}
                 strokeWidth={2 / z}
                 markerEnd={'url(#' + arrow + '-selected)'}
               />
@@ -8882,17 +8885,32 @@ export function Foldot({
                 }
               : undefined
           }
-          onKeyDown={(e) => {
-            if (!step || existing || e.nativeEvent.isComposing) return;
+          onKeyDownCapture={(e) => {
+            if (!step || e.nativeEvent.isComposing || (existing && !existing.current())) return;
             const routing = pathShortcut(e);
-            if (routing) {
+            const cycle = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'Digit4';
+            if (!routing && !cycle) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.repeat) return;
+            if (routing) setLinkRoute({ ...linkRoute, routing });
+            else {
+              const index = dashChoices.findIndex(([dash]) => dash === (linkRoute.dash ?? 'solid'));
+              setLinkRoute({ ...linkRoute, dash: dashChoices[(index + 1) % dashChoices.length][0] });
+            }
+            reportLink('');
+          }}
+          onKeyDown={(e) => {
+            if (!step || e.nativeEvent.isComposing || !(e.target instanceof HTMLSelectElement)) return;
+            if (e.key === 'Escape') {
               e.preventDefault();
               e.stopPropagation();
-              setLinkRoute({ routing });
-            } else if (e.target instanceof HTMLSelectElement && e.key === 'Escape') {
+              if (existing) toggleExisting(false);
+              else cancelContext();
+            } else if (existing && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
               e.preventDefault();
               e.stopPropagation();
-              cancelContext();
+              if (!e.repeat && !linkError) connectExisting();
             }
           }}
           data-direction-picker={step?.side ? (size.height <= 620 ? 'short' : '') : undefined}
@@ -9043,7 +9061,7 @@ export function Foldot({
                     aria-invalid={!labelValid}
                     aria-describedby={labelValid ? undefined : arrow + '-quick-limit'}
                     placeholder={
-                      !existing && quickOrigin?.kind === 'note' ? 'Label to link notes' : 'Connector label'
+                      existing ? 'Connector label' : quickOrigin?.kind === 'note' ? 'Link notes' : 'Label'
                     }
                     value={quickLabel}
                     onChange={(e) => {
@@ -9071,11 +9089,21 @@ export function Foldot({
                     }}
                   />
                 ) : (
-                  <span className="pr-step-title">Connect to new shape</span>
+                  <span className="pr-step-title">Connector</span>
                 )}
                 {!existing && (
-                  <QuickPath value={linkRoute.routing} change={(routing) => setLinkRoute({ routing })} />
+                  <QuickPath
+                    value={linkRoute.routing}
+                    change={(routing) => setLinkRoute({ ...linkRoute, routing })}
+                  />
                 )}
+                <QuickPattern
+                  value={linkRoute.dash}
+                  change={(dash) => {
+                    setLinkRoute({ ...linkRoute, dash });
+                    reportLink('');
+                  }}
+                />
                 {hasQuickLabel && !labelValid && !existing && (
                   <small id={arrow + '-quick-limit'} role="alert">
                     Use 25 characters or fewer.

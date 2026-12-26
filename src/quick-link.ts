@@ -1,5 +1,5 @@
 import { connectionSides, firstSheet, wire, type ConnectionSide, type Shape } from './contract';
-import { connectShapes, validBranchLabel, type ConnectionRule } from './connections';
+import { connectShapes, validBranchLabel, validWireDash, type ConnectionRule } from './connections';
 import { prototypeSource, sourcePath } from './storyboard';
 import type { Board } from './model';
 
@@ -53,11 +53,13 @@ export function reviewQuickLinks(board: Board, from: string) {
       fromPort,
       toPort,
       routing = 'curve',
+      dash,
     }: {
       label?: string;
       fromPort?: ConnectionSide;
       toPort?: ConnectionSide;
       routing?: Shape['routing'];
+      dash?: Shape['dash'];
     } = {},
   ) {
     if (!current()) return reject('The board changed. Review the destinations again.');
@@ -65,6 +67,7 @@ export function reviewQuickLinks(board: Board, from: string) {
     if ([fromPort, toPort].some((side) => side !== undefined && !connectionSides.includes(side)))
       return reject('Choose a valid connection side.');
     if (!['straight', 'curve', 'elbow'].includes(routing)) return reject('Choose a valid connector path.');
+    if (!validWireDash(dash)) return reject('Choose a valid line pattern.');
     if (!validBranchLabel(label)) return reject('Use 25 characters or fewer.');
     const text = normalize(label);
     for (const existing of outgoing.get(id) ?? []) {
@@ -74,6 +77,7 @@ export function reviewQuickLinks(board: Board, from: string) {
       if (!text || text === before) return reject('Give the new connector a different label.');
     }
     const edge = { ...wire(source, ids.get(id)!, routing), text, fromPort, toPort, autoRoute: true };
+    if (dash && dash !== 'solid') edge.dash = dash;
     return {
       ok: true as const,
       edge,
@@ -83,6 +87,7 @@ export function reviewQuickLinks(board: Board, from: string) {
           fromPort,
           toPort,
           label: text,
+          dash,
           routing,
           autoRoute: true,
           rule,

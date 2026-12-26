@@ -65,7 +65,7 @@ export function presetOf({ startTip, endTip }: SharedStyle) {
     return startTip === pair.startTip && endTip === pair.endTip;
   })?.[0];
 }
-function Sample({
+export function Sample({
   dash,
   color,
   startTip = 'none',

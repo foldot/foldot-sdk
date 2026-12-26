@@ -72,6 +72,7 @@ export function checkCopyRules(items: readonly Shape[], copies: readonly Shape[]
   for (const edge of wires) {
     const problem = connectionProblem(rule, {
       routing: edge.routing ?? 'curve',
+      dash: edge.dash ?? 'solid',
       label: edge.text || undefined,
       source: ids.get(edge.from!)!,
       target: ids.get(edge.to!)!,
