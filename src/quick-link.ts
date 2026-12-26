@@ -1,4 +1,4 @@
-import { firstSheet, wire, type ConnectionSide, type Shape } from './contract';
+import { connectionSides, firstSheet, wire, type ConnectionSide, type Shape } from './contract';
 import { connectShapes, validBranchLabel, type ConnectionRule } from './connections';
 import { prototypeSource, sourcePath } from './storyboard';
 import type { Board } from './model';
@@ -51,15 +51,20 @@ export function reviewQuickLinks(board: Board, from: string) {
     {
       label = '',
       fromPort,
+      toPort,
       routing = 'curve',
     }: {
       label?: string;
       fromPort?: ConnectionSide;
+      toPort?: ConnectionSide;
       routing?: Shape['routing'];
     } = {},
   ) {
     if (!current()) return reject('The board changed. Review the destinations again.');
     if (!source || !available || !eligible.has(id)) return reject('Choose an available step on this page.');
+    if ([fromPort, toPort].some((side) => side !== undefined && !connectionSides.includes(side)))
+      return reject('Choose a valid connection side.');
+    if (!['straight', 'curve', 'elbow'].includes(routing)) return reject('Choose a valid connector path.');
     if (!validBranchLabel(label)) return reject('Use 25 characters or fewer.');
     const text = normalize(label);
     for (const existing of outgoing.get(id) ?? []) {
@@ -68,13 +73,20 @@ export function reviewQuickLinks(board: Board, from: string) {
       if (!before) return reject('Name the existing connector before adding a parallel link.');
       if (!text || text === before) return reject('Give the new connector a different label.');
     }
-    const edge = { ...wire(source, ids.get(id)!, routing), text, fromPort, autoRoute: true };
+    const edge = { ...wire(source, ids.get(id)!, routing), text, fromPort, toPort, autoRoute: true };
     return {
       ok: true as const,
       edge,
       apply(rule?: ConnectionRule) {
         if (!current()) return reject('The board changed. Review the destinations again.');
-        return connectShapes(board, from, id, { fromPort, label: text, routing, autoRoute: true, rule });
+        return connectShapes(board, from, id, {
+          fromPort,
+          toPort,
+          label: text,
+          routing,
+          autoRoute: true,
+          rule,
+        });
       },
     };
   }

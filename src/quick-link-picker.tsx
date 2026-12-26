@@ -1,25 +1,40 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { connectionSides, type ConnectionSide, type Shape } from './contract';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { routes } from './route-controls';
 import type { reviewQuickLinks } from './quick-link';
 
 type Review = ReturnType<typeof reviewQuickLinks>;
+export type QuickLinkRoute = {
+  fromPort?: ConnectionSide;
+  toPort?: ConnectionSide;
+  routing: NonNullable<Shape['routing']>;
+};
+const pathNames = { curve: 'Bézier', straight: 'Straight', elbow: 'Elbow' };
 const kindName = (kind: string) =>
   kind === 'rect' ? 'Rectangle' : kind === 'note' ? 'Sticky note' : kind[0].toUpperCase() + kind.slice(1);
 
 export function QuickLinkPicker({
   review,
+  route,
+  changeRoute,
   destination,
   choose,
   error,
+  labelErrorId,
   submit,
   back,
   reload,
   enabled,
 }: {
   review: Review;
+  route: QuickLinkRoute;
+  changeRoute: (route: QuickLinkRoute) => void;
   enabled: boolean;
   destination?: string;
   choose: (id?: string) => void;
   error?: string;
+  labelErrorId?: string;
   submit: () => void;
   back: () => void;
   reload: () => void;
@@ -54,11 +69,28 @@ export function QuickLinkPicker({
   return (
     <div
       className="pr-link-picker"
+      data-stale={stale || undefined}
       role="group"
       aria-label="Connect to existing step"
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (!e.nativeEvent.isComposing && e.key === 'Escape') {
+        if (e.nativeEvent.isComposing) return;
+        if (
+          e.altKey &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.shiftKey &&
+          !stale &&
+          results.length &&
+          ['Digit1', 'Digit2', 'Digit3'].includes(e.code)
+        ) {
+          e.preventDefault();
+          const routing = e.code === 'Digit1' ? 'straight' : e.code === 'Digit2' ? 'curve' : 'elbow';
+          changeRoute({ ...route, routing });
+        } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          e.preventDefault();
+          if (ready && !e.repeat) submit();
+        } else if (e.key === 'Escape') {
           e.preventDefault();
           back();
         }
@@ -81,7 +113,7 @@ export function QuickLinkPicker({
             value={query}
             onChange={(e) => search(e.currentTarget.value)}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
+              if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey) return;
               if (e.key === 'Enter') {
                 e.preventDefault();
                 if (ready && !e.repeat) submit();
@@ -95,53 +127,106 @@ export function QuickLinkPicker({
               }
             }}
           />
-          <div
-            ref={list}
-            id={id}
-            role="listbox"
-            aria-label="Existing steps"
-            style={{ maxHeight: Math.max(1, Math.min(3, results.length)) * 56 }}
-          >
-            {results.slice(start, start + batch).map((t, i) => (
-              <div
-                title={[t.title, t.frame, t.name].filter(Boolean).join(' · ')}
-                role="option"
-                id={id + '-' + (start + i)}
-                key={t.id}
-                aria-selected={t.id === destination}
-                aria-setsize={results.length}
-                aria-posinset={start + i + 1}
-                onClick={() => choose(t.id)}
-              >
-                <span>{t.title}</span>
-                <small>
-                  {[
-                    t.frame,
-                    t.name !== t.title ? t.name : '',
-                    kindName(t.kind),
-                    Math.round(t.x) + ', ' + Math.round(t.y),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              </div>
-            ))}
-          </div>
-          {results.length > batch && (
-            <div className="pr-link-pages">
-              <button type="button" disabled={!start} onClick={() => choose(results[start - batch].id)}>
-                Previous
-              </button>
+          <div className="pr-link-results">
+            {results.length > batch && (
               <button
                 type="button"
+                aria-label="Previous"
+                title="Previous results"
+                disabled={!start}
+                onClick={() => choose(results[start - batch].id)}
+              >
+                <ChevronLeft />
+              </button>
+            )}
+            <div
+              ref={list}
+              id={id}
+              role="listbox"
+              aria-label="Existing steps"
+              style={{ maxHeight: Math.max(1, Math.min(3, results.length - start)) * 56 }}
+            >
+              {results.slice(start, start + batch).map((t, i) => (
+                <div
+                  title={[t.title, t.frame, t.name].filter(Boolean).join(' · ')}
+                  role="option"
+                  id={id + '-' + (start + i)}
+                  key={t.id}
+                  aria-selected={t.id === destination}
+                  aria-setsize={results.length}
+                  aria-posinset={start + i + 1}
+                  onClick={() => choose(t.id)}
+                >
+                  <span>{t.title}</span>
+                  <small>
+                    {[
+                      t.frame,
+                      t.name !== t.title ? t.name : '',
+                      kindName(t.kind),
+                      Math.round(t.x) + ', ' + Math.round(t.y),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </div>
+              ))}
+            </div>
+            {results.length > batch && (
+              <button
+                type="button"
+                aria-label="Next"
+                title="Next results"
                 disabled={start + batch >= results.length}
                 onClick={() => choose(results[start + batch].id)}
               >
-                Next
+                <ChevronRight />
               </button>
+            )}
+          </div>
+          {results.length > 0 && (
+            <div className="pr-link-route" role="group" aria-label="Connector settings">
+              {(['fromPort', 'toPort'] as const).map((key) => (
+                <label key={key}>
+                  {key === 'fromPort' ? 'Start' : 'End'}
+                  <select
+                    aria-label={key === 'fromPort' ? 'Start side' : 'End side'}
+                    value={route[key] ?? ''}
+                    onChange={(e) => changeRoute({ ...route, [key]: e.currentTarget.value || undefined })}
+                  >
+                    <option value="">Auto</option>
+                    {connectionSides.map((side) => (
+                      <option key={side} value={side}>
+                        {side[0].toUpperCase() + side.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <label>
+                Path
+                <select
+                  aria-label="Connector path"
+                  aria-keyshortcuts="Alt+1 Alt+2 Alt+3"
+                  title="Straight · Alt 1, Bézier · Alt 2, Elbow · Alt 3"
+                  value={route.routing}
+                  onChange={(e) =>
+                    changeRoute({ ...route, routing: e.currentTarget.value as QuickLinkRoute['routing'] })
+                  }
+                >
+                  {routes.map((route) => (
+                    <option key={route} value={route}>
+                      {pathNames[route]}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           )}
-          {error ? (
+          {labelErrorId ? (
+            <small id={labelErrorId} role="alert">
+              Use 25 characters or fewer.
+            </small>
+          ) : error ? (
             <small role="alert">{error}</small>
           ) : (
             <small role="status">
@@ -165,7 +250,12 @@ export function QuickLinkPicker({
             Refresh
           </button>
         ) : (
-          <button type="button" disabled={!ready} onClick={submit}>
+          <button
+            type="button"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            disabled={!ready}
+            onClick={submit}
+          >
             Connect
           </button>
         )}

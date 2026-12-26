@@ -878,13 +878,17 @@ export function returnLink(board: Board, sourceId: string) {
   return {
     destinations: review.targets,
     connect(id: string, rule?: ConnectionRule) {
-      const plan = review.plan(id, { label: 'Revise', fromPort: 'bottom' })
+      const plan = review.plan(id, {
+        label: 'Revise', fromPort: 'bottom', toPort: 'bottom', routing: 'curve',
+      })
       if (!plan.ok) return plan
       return plan.apply(rule)
     },
   }
 }
 ~~~
+
+Choose each endpoint independently. `fromPort` and `toPort` accept `top`, `right`, `bottom` or `left` relative to the shape. Omit either for automatic attachment. The host rule sees the same two sides as the preview. `routing` accepts `curve` (default), `elbow` or `straight`. Straight lines ignore obstacle routing.
 
 `targets` includes the ID, title, layer name, frame path, kind and local coordinates of eligible steps on the same page. A successful plan exposes a temporary `edge` for preview. Use the ID from the successful apply result for the saved wire. The optional connection rule runs only on apply. A rejected rule or a stale review leaves the proposed link unsaved. Rebuild after a board change. A single undo removes the connector. The existing cards keep their identities and prototype relationships.
 

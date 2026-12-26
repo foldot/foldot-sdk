@@ -1,5 +1,5 @@
 import { reviewQuickLinks } from './quick-link';
-import { QuickLinkPicker } from './quick-link-picker';
+import { QuickLinkPicker, type QuickLinkRoute } from './quick-link-picker';
 import { FrameOverlay, GridDialog } from './grid-dialog';
 import { gridStops } from './layout-grids';
 import { Rulers, GuideDialog } from './rulers';
@@ -145,7 +145,7 @@ import { type Presentation } from './presentation';
 import { PresentationExport } from './presentation-export';
 import { Player } from './player';
 import { linkedFrame } from './linked-frame';
-import { Visual, box } from './visual';
+import { Visual, box, placement } from './visual';
 import { Spline } from 'lucide-react';
 import { createPath, moveControl, toggleSmooth } from './vertices';
 import { pathData, controls, segmentMidpoint } from './curves';
@@ -569,6 +569,7 @@ export function Foldot({
   const [quickKind, previewKind] = useState<Kind>();
   const [quickLabel, labelQuick] = useState('');
   const [destination, targetStep] = useState<string>();
+  const [linkRoute, setLinkRoute] = useState<QuickLinkRoute>({ routing: 'curve' });
   const [linkError, reportLink] = useState('');
   const labelInput = useRef<HTMLInputElement>(null);
   const [recentShapes, recentTo] = useState<Kind[]>([]);
@@ -1359,8 +1360,8 @@ export function Foldot({
   }, [step?.side, labelValid, changing, existing]);
   const quickLink = useMemo(() => {
     if (!existing || !destination || !labelValid || !existing.current()) return;
-    return existing.plan(destination, { label: caption, fromPort: step?.side, routing: step?.routing });
-  }, [existing, destination, labelValid, caption, step, all]);
+    return existing.plan(destination, { ...linkRoute, label: caption });
+  }, [existing, destination, labelValid, caption, linkRoute, all]);
   const linkPreview = useMemo(() => {
     if (!quickLink?.ok) return;
     const edge = quickLink.edge;
@@ -2417,6 +2418,7 @@ export function Foldot({
   function toggleExisting(open: boolean) {
     if (!menu || !step?.side) return;
     const review = open ? reviewQuickLinks(board, step.source.id) : undefined;
+    if (open && !step.existing) setLinkRoute({ fromPort: step.side, routing: step.routing ?? 'curve' });
     pickDestination(review?.targets[0]?.id);
     context({ ...menu, step: { ...step, existing: review } });
   }
@@ -6142,8 +6144,11 @@ export function Foldot({
               aria-hidden="true"
               data-link-target={linkPreview.card.id}
               className="pr-link-target"
-              style={{ ...box(linkPreview.card), outlineOffset: 4 / z, outlineWidth: 1.5 / z }}
-            />
+              data-underlay={selectionSurface(linkPreview.card, scene, stageTone, z, shown)}
+              style={placement(linkPreview.card)}
+            >
+              <SelectionRing zoom={z} />
+            </div>
           )}
           {quickPreview && (
             <div
@@ -8836,13 +8841,13 @@ export function Foldot({
           onMouseDown={
             shapeMenu
               ? (e) => {
-                  if (!(e.target as HTMLElement).closest('input')) e.preventDefault();
+                  if (!(e.target as HTMLElement).closest('input,select')) e.preventDefault();
                 }
               : undefined
           }
           data-direction-picker={step?.side ? (size.height <= 620 ? 'short' : '') : undefined}
           data-next-shape={shapeMenu ? '' : undefined}
-          data-quick-link={existing ? '' : undefined}
+          data-quick-link={existing ? (size.width > 480 && size.height < 520 ? 'beside' : '') : undefined}
           data-drop-picker={
             step && !step.side ? (size.width > 680 && size.height <= 480 ? 'landscape' : '') : undefined
           }
@@ -9006,7 +9011,7 @@ export function Foldot({
                   }}
                 />
                 {!existing && <kbd aria-hidden="true">L</kbd>}
-                {!labelValid && (
+                {!labelValid && !existing && (
                   <small id={arrow + '-quick-limit'} role="alert">
                     Use 25 characters or fewer.
                   </small>
@@ -9016,8 +9021,14 @@ export function Foldot({
             {existing && (
               <QuickLinkPicker
                 review={existing}
+                route={linkRoute}
+                changeRoute={(route) => {
+                  setLinkRoute(route);
+                  reportLink('');
+                }}
                 destination={destination}
                 choose={pickDestination}
+                labelErrorId={labelValid ? undefined : arrow + '-quick-limit'}
                 error={linkError || (quickLink && !quickLink.ok ? quickLink.reason : undefined)}
                 enabled={!!linkPreview}
                 submit={connectExisting}

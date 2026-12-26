@@ -250,6 +250,7 @@ export function detourFor(
       b,
       blocks.map(orient),
       frame,
+      pad,
       w.routing === 'elbow',
     );
   }
@@ -297,10 +298,11 @@ function portTurns(
   b: Shape,
   walls: Rect[],
   frame: Shape | undefined,
+  clearance: number,
   elbow: boolean,
 ): Point[] | null | undefined {
   if (from.x > to.x || (from.x === to.x && from.y > to.y)) {
-    const reverse = portTurns(to, from, into, out, b, a, walls, frame, elbow);
+    const reverse = portTurns(to, from, into, out, b, a, walls, frame, clearance, elbow);
     return reverse ? reverse.reverse() : reverse;
   }
   const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -340,6 +342,31 @@ function portTurns(
   )
     return null;
   if (walls.some((r) => crosses(from, first, r) || crosses(last, to, r))) return null;
+  // In a row of equal cards the middle card's keep-out area extends
+  // half a stroke beyond the leads. Try one common lane before adding
+  // two tiny bends on each side of that card.
+  if (
+    out.x === into.x &&
+    out.y === into.y &&
+    ((out.x === 0 && first.y === last.y) || (out.y === 0 && first.x === last.x)) &&
+    gap === 20 &&
+    walls.some((r) => crosses(first, last, r))
+  ) {
+    const extend = (p: Point) => ({
+      x: p.x + out.x * (clearance - gap),
+      y: p.y + out.y * (clearance - gap),
+    });
+    const left = extend(first),
+      right = extend(last);
+    if (
+      (!limit ||
+        [left, right].every(
+          (p) => p.x >= limit.left && p.x <= limit.right && p.y >= limit.top && p.y <= limit.bottom,
+        )) &&
+      !walls.some((r) => crosses(first, left, r) || crosses(left, right, r) || crosses(right, last, r))
+    )
+      return [left, right];
+  }
   const obstacles = [startBox, endBox, ...walls];
   let best: Point[] | undefined,
     cost = Infinity;

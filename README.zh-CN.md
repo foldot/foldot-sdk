@@ -43,7 +43,7 @@ main 的包名为 `@foldot/react`，主组件为 `Foldot`，类型为 `FoldotPro
 
 ## 搜索并连接已有步骤
 
-本开发分支提供 `reviewQuickLinks(board, sourceId)`。用 `review.targets` 列出同页可用的便签和图形，按标题、图层名和画框路径筛选。调用 `review.plan(targetId, { label: '退回', fromPort: 'bottom' })`，成功后可用 `plan.edge` 预览。确认时调用 `plan.apply(rule)`，以成功结果中的连线 ID 为准。宿主规则仅在提交时运行。协作者更新画板后需要重新获取目标。撤销只移除新连线。
+本开发分支提供 `reviewQuickLinks(board, sourceId)`。用 `review.targets` 列出同页可用的便签和图形，按标题、图层名和画框路径筛选。调用 `review.plan(targetId, { label: '退回', fromPort: 'bottom', toPort: 'bottom', routing: 'curve' })`，成功后可用 `plan.edge` 预览。确认时调用 `plan.apply(rule)`，以成功结果中的连线 ID 为准。起点和终点可分别选择图形的上、右、下、左侧，省略任意一端即自动选择。路径支持贝塞尔曲线（默认）、直线和折线。宿主规则仅在提交时运行，并接收预览中的两个端点。协作者更新画板后需要重新获取目标。撤销只移除新连线。
 
 ## 逐处查找与替换
 

@@ -225,12 +225,20 @@ export const Visual = memo(function Visual({
   }
   return diagramLabel(s);
 });
-export function box(s: Shape) {
+// Selection overlays only need placement. Repainting the shape would cover its label.
+export function placement(s: Shape) {
   return {
     left: s.x,
     top: s.y,
     width: s.width,
     height: s.height,
+    transform: 'rotate(' + s.angle + 'rad)',
+  };
+}
+
+export function box(s: Shape) {
+  return {
+    ...placement(s),
     fontSize: s.size,
     lineHeight: s.lineHeight,
     letterSpacing: s.letterSpacing === undefined ? undefined : s.letterSpacing + 'em',
@@ -257,7 +265,6 @@ export function box(s: Shape) {
             ['text', 'line', 'arrow', 'path', 'image', 'diamond'].includes(s.kind)
           ? 'transparent'
           : paintCSS(s),
-    transform: 'rotate(' + s.angle + 'rad)',
   };
 }
 

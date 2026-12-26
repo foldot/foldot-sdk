@@ -88,3 +88,48 @@ test('a peer edit invalidates the local quick link without leaking a preview or 
   b.destroy();
   peer.destroy();
 });
+
+test('both sides and path are previewed, checked by the host, saved and undone as one wire', () => {
+  const a = card('a', { angle: Math.PI / 2 }),
+    b = card('b', { x: 300, y: 200 });
+  for (const routing of ['curve', 'straight', 'elbow'] as const) {
+    const board = make(a, b),
+      before = board.graph();
+    const review = reviewQuickLinks(board, 'a');
+    const result = review.plan('b', { routing, fromPort: 'bottom', toPort: 'left', label: 'Return' });
+    assert.ok(result.ok);
+    const ends = (edge: Shape) => [edge.fromPort, edge.toPort, edge.routing];
+    assert.deepEqual(ends(result.edge), ['bottom', 'left', routing]);
+    assert.deepEqual(
+      result.apply(({ toPort }) => (toPort === 'left' ? 'Reserved' : undefined)),
+      { ok: false, reason: 'Reserved' },
+    );
+    assert.deepEqual(board.graph(), before);
+    const done = result.apply();
+    assert.ok(done.ok);
+    assert.deepEqual(ends(done.edge), ends(result.edge));
+    const copy = new Board(board.graph());
+    assert.deepEqual(ends(copy.query({ kind: 'wire' })[0]), ends(result.edge));
+    board.undo();
+    assert.deepEqual(board.graph(), before);
+    copy.destroy();
+    board.destroy();
+  }
+});
+
+test('invalid route drafts leave no changes and automatic ends stay unbound', () => {
+  const board = make(card('a'), card('b', { x: 400 }));
+  const before = board.graph();
+  const r = reviewQuickLinks(board, 'a');
+  for (const invalid of [{ toPort: 'middle' }, { fromPort: 'x' }, { routing: 'arc' }]) {
+    assert.equal(r.plan('b', invalid as never).ok, false);
+  }
+  assert.deepEqual(board.graph(), before);
+  const plan = r.plan('b');
+  assert.ok(plan.ok);
+  const result = plan.apply();
+  assert.ok(result.ok);
+  assert.equal(result.edge.toPort, undefined);
+  assert.equal(result.edge.fromPort, undefined);
+  board.destroy();
+});

@@ -125,7 +125,8 @@ export function shapePickerView(
   const top = 84;
   // In portrait place the picker below the preview. On a wider canvas use
   // the side farther from the flow and keep the selection still if it fits.
-  const below = compact && size.height - picker.height > top + 64;
+  const below =
+    compact && (dockRight ? size.width <= 480 || size.height >= 520 : size.height - picker.height > top + 64);
   const leftSide =
     !dockRight && !below && (box.x + box.width / 2 + view.scrollX) * view.zoom.value > size.width / 2;
   const left = leftSide ? minX + picker.width + gap : minX;
