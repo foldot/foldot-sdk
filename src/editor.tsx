@@ -6941,6 +6941,12 @@ export function Foldot({
                     strokeWidth={Math.max(14 / z, thickness)}
                     strokeLinecap="butt"
                     fill="none"
+                    role={route.detour === null ? 'img' : undefined}
+                    aria-label={
+                      route.detour === null
+                        ? 'Connector route blocked. Move a shape or add a waypoint.'
+                        : undefined
+                    }
                     style={{
                       pointerEvents: selectable ? 'stroke' : 'none',
                       cursor: 'pointer',
