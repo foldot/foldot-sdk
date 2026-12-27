@@ -56,7 +56,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,incomingConnectorStyle,type FlowLineStyle,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,planFramedStep,type FramedStepOptions,type StepOrder,reviewFrameMove,type FramePlacement,measureSelectionPosition,planSelectionMove,type SelectionMoveOptions,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,planStepRemoval,type StepRemoval,planStepMove,type StepMove,stepDestinations,type StepDestination,stepConnections,type StepConnection,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,incomingConnectorStyle,type FlowLineStyle,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,planFramedStep,type FramedStepOptions,type StepOrder,reviewFrameMove,type FramePlacement,measureSelectionPosition,planSelectionMove,type SelectionMoveOptions,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,planStepRemoval,type StepRemoval,planStepMove,type StepMove,type RoutePointMode,type RoutePointReview,stepDestinations,type StepDestination,stepConnections,type StepConnection,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -380,6 +380,15 @@ try {
      ordering.query().find(s=>s.id==='east')?.to!=='finish')throw Error('Move step')
   ordering.undo()
   if(ordering.query().find(s=>s.id==='east')?.to!=='c')throw Error('Move history')
+  const keepManual:RoutePointMode='keep'
+  ordering.edit([{...ordering.query().find(s=>s.id==='west')!,bend:48}])
+  const reviewed=planStepMove(ordering,'b','third',{routePoints:keepManual})
+  const routeSummary:RoutePointReview|undefined=reviewed.points
+  if(!reviewed.ok || routeSummary?.total!==1 || reviewed.edges[0].waypoints?.length!==1 || !reviewed.apply().ok)
+    throw Error('Manual route point did not survive')
+  ordering.undo()
+  const resetManual=planStepRemoval(ordering,'b',{routePoints:'reset'})
+  if(!resetManual.ok || resetManual.points?.mode!=='reset'||resetManual.edge.bend!==undefined)throw Error('Reset preview')
   ordering.destroy()
   const branches:StepConnection[]=stepConnections(tracks.query(),'b')
   if(branches.length!==2||branches[0].edgeId!=='east'||branches[0].direction!=='after'||branches[1].edgeId!=='west'||branches[1].direction!=='before')throw Error('Missing connected steps')

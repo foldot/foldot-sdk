@@ -780,6 +780,26 @@ export function previewExisting(
 
 候选对象限同一页可见、未锁定、未编组的独立便签或流程图形。已连线、有直接导航、属于组件或原型生成图层的对象除外，隐藏连线也计入。共享自动布局里的同级对象可以在对话框里重排，其他自动布局内的卡片需先移出。复核扩容和避让提案后再提交。画板过期或规则拒绝时，原图保持不变。数据格式不变。
 
+## 保留手动调整的连线
+
+在本开发分支打开[印刷路线](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/print-routes.foldot)，用同一张 Review 卡片分别预览移动与移除。查询目标和生成预览时都传入 `routePoints`。省略参数时，SDK 仍按原有行为排除手动路线。
+
+~~~ts
+import { planStepMove, planStepRemoval, stepDestinations, type Board } from '@foldot/react'
+
+export function reviewPrintRoutes(board: Board) {
+  const options = { routePoints: 'keep' } as const
+  const destinations = stepDestinations(board.get().shapes, 'by', options)
+  const move = planStepMove(board, 'by', 'print-line', options)
+  const remove = planStepRemoval(board, 'by', options)
+  return { destinations, move, remove }
+}
+~~~
+
+先检查 `plan.ok`，比较 `previewSVG()` 和 `points`，用户确认后只调用其中一个方案的 `apply()`。画板一旦更新，两个方案都会过期。`RoutePointReview` 提供模式 `mode`、总数 `total` 和被覆盖的点数 `covered`。编辑器默认使用 `'keep'`。如需比较重置后的路线，用 `'reset'` 重新生成方案并单独确认。宿主的连线规则仍通过规划函数传入。
+
+原来的两段线按行进顺序合并，目标连线按选定位置拆开。手调的贝塞尔弯曲手柄转换为途经点。未被图形遮住的点保留页面坐标，点之间的曲线重新计算。保留途经点的线段采用手动布线。预览会提示被覆盖后将移除的点数。如果单条线超过 32 个点，或存在被自动布线等设置隐藏的控制点，保留方案会被阻止。重置只清除本次改动连线上的手调点。
+
 ## 移动已连接的步骤
 
 在本开发分支打开[订单示例](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/order-prototype.foldot)，把 Inspect 拖到 Pack → Dispatch 这条连线上。React 宿主可以按连线 ID 指定目标，先显示预览，再由用户确认调用 `confirm`。检查返回值，画板变化后重新生成方案。
@@ -799,7 +819,7 @@ export function moveInspection(board: Board, rule?: ConnectionRule) {
 
 每个 `StepDestination` 包含连线 ID、两端名称和标签。规划时会检查目标连线及关联原型按钮。自由布局可指定 `percent`（5 至 95），自动布局用 `slot` 指定从起点算起的第几个间隙。原位置接回去，新位置接入两条线。每条线保留 ID、标签和起点样式，终点端口与箭头跟随目标。确认时，宿主规则逐条检查改动后的整组连线。任一规则拒绝或预览过期都不会提交此次移动。
 
-仅处理一条入线和一条出线的步骤。自动布局内限同一画框。需先处理手动弯折、隐藏分支、锁定对象移位或自定义导航。原型画面位置、内容和编号不变。符合条件的三个按钮随流程更新，一次撤销恢复。
+仅处理一条入线和一条出线的步骤。自动布局内限同一画框。需先处理隐藏分支、锁定对象移位或自定义导航。原型画面位置、内容和编号不变。符合条件的三个按钮随流程更新，一次撤销恢复。
 
 ## 移除步骤并重新连接
 
@@ -817,7 +837,7 @@ export function previewRemoval(board: Board, rule?: ConnectionRule) {
 
 预览只在本地生成。用户确认时，`apply()` 才调用连线规则。`previous` 是原入线，`wires` 排除原来的两条线。提交失败时显示 `reason`，画板变化后重新预览。保留入线的 ID、起点端口和样式，沿用出线的终点端口与结束标记。一次撤销恢复整个操作。
 
-只处理一条入线、一条出线的可见步骤。先解决标签冲突、重复路线、手动折点和锁定对象移位问题。如果关联原型的按钮仍与流程对应，按钮会跳过该屏，`detachedScreen` 标明保留在画布上的原画面。原型起点、多原型共用的步骤和自定义导航需单独核对。
+只处理一条入线、一条出线的可见步骤。先解决标签冲突、重复路线和锁定对象移位问题。如果关联原型的按钮仍与流程对应，按钮会跳过该屏，`detachedScreen` 标明保留在画布上的原画面。原型起点、多原型共用的步骤和自定义导航需单独核对。
 
 ## 从选中节点查找连线
 

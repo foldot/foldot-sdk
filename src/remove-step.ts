@@ -1,17 +1,24 @@
-import { ancestors, firstSheet, foldedTopics, isDiagramKind, type Shape } from './contract';
+import { ancestors, firstSheet, foldedTopics, isDiagramKind, validate, type Shape } from './contract';
 import { connectionProblem, type ConnectionRule } from './connections';
 import { inletOffsets, wireEnds, wirePath } from './connector';
 import { autoRouting, obstacleIndex } from './obstacles';
 import { projectScene } from './projection';
 import { renderVector } from './scene';
+import {
+  hasRoutePoints,
+  transferRoutePoints,
+  type RoutePointMode,
+  type RoutePointReview,
+} from './step-route';
 import type { Board } from './model';
 
 const reject = (reason: string) => ({ ok: false as const, reason });
-type Rejected = ReturnType<typeof reject>;
+type Rejected = ReturnType<typeof reject> & { points?: RoutePointReview };
 export type StepRemoval =
   | Rejected
   | {
       ok: true;
+      points?: RoutePointReview;
       step: Shape;
       source: Shape;
       target: Shape;
@@ -94,7 +101,7 @@ function screenEdits(page: Shape[], step: Shape, edge: Shape, outgoing: Shape, t
 export function planStepRemoval(
   board: Board,
   stepId: string,
-  { rule }: { rule?: ConnectionRule } = {},
+  { rule, routePoints }: { rule?: ConnectionRule; routePoints?: RoutePointMode } = {},
 ): StepRemoval {
   const base = board.get();
   const step = base.shapes.find((s) => s.id === stepId);
@@ -129,8 +136,6 @@ export function planStepRemoval(
     )
   )
     return reject('Detach groups, components or direct interactions before removing this step.');
-  if ([first, last].some((w) => w.waypoints?.length || w.bend))
-    return reject('Reset manual bends and waypoints before reconnecting.');
   if (caption(first) && caption(last) && caption(first) !== caption(last))
     return reject('The lines have different labels. Keep one label before reconnecting.');
   const edge = { ...first, to: target.id, toPort: last.toPort, endTip: wireEnds(last).endTip };
@@ -146,8 +151,9 @@ export function planStepRemoval(
   const items = page.filter((s) => s.kind !== 'wire' && s.kind !== 'comment');
   const after = projectScene(items.filter((s) => s !== step));
   const world = new Map(after.map((s) => [s.id, s]));
+  const before = step.parent || hasRoutePoints(first) || hasRoutePoints(last) ? projectScene(items) : [];
   if (step.parent) {
-    for (const old of projectScene(items)) {
+    for (const old of before) {
       const now = world.get(old.id);
       if (
         now &&
@@ -165,6 +171,27 @@ export function planStepRemoval(
     world,
     visible,
   );
+  const transfer = transferRoutePoints({
+    mode: routePoints,
+    first,
+    last,
+    wires,
+    before: new Map(before.filter(visible).map((s) => [s.id, s])),
+    after: world,
+    offsets,
+    joined: edge,
+  });
+  if (transfer.reason) return { ...reject(transfer.reason), points: transfer.points };
+  if (transfer.points) {
+    try {
+      validate({ version: 1, title: base.title, shapes: [edge] });
+    } catch {
+      return {
+        ...reject('The new line exceeds board limits. Reset the points or move the steps closer.'),
+        points: transfer.points,
+      };
+    }
+  }
   const route = wirePath(
     edge,
     projectedSource,
@@ -179,6 +206,7 @@ export function planStepRemoval(
     ok: true,
     ...structuredClone({ step, source, target, edge }),
     detachedScreen: story.detachedScreen,
+    points: transfer.points,
     previewSVG: () => renderVector(preview, new Map([[edge.id, route]])).svg,
     apply() {
       if (board.get() !== base) return stale();

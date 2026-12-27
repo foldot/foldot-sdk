@@ -1,6 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, X } from 'lucide-react';
 import type { ConnectionRule } from './connections';
+import { RoutePointChoice } from './route-point-choice';
+import type { RoutePointMode } from './step-route';
 import type { Board } from './model';
 import { planStepMove, stepDestinations } from './move-step';
 import type { Shape } from './contract';
@@ -21,8 +23,12 @@ export function MoveStepDialog({
   close: (moved?: Shape) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [routePoints, setRoutePoints] = useState<RoutePointMode>('keep');
   const [revision, refresh] = useState(() => board.get());
-  const destinations = useMemo(() => stepDestinations(revision.shapes, stepId), [revision, stepId]);
+  const destinations = useMemo(
+    () => stepDestinations(revision.shapes, stepId, { routePoints: 'keep' }),
+    [revision, stepId],
+  );
   const [selected, choose] = useState(() => edgeId ?? destinations[0]?.edgeId ?? '');
   const [percent, position] = useState(initialPercent ?? 50);
   const [slot, setSlot] = useState<number>();
@@ -30,8 +36,11 @@ export function MoveStepDialog({
   const stale = revision !== board.get();
   const line = destinations.find((d) => d.edgeId === selected);
   const plan = useMemo(
-    () => (stale || !line ? undefined : planStepMove(board, stepId, selected, { percent, slot, rule })),
-    [board, revision, stale, line, stepId, selected, percent, slot, rule],
+    () =>
+      stale || !line
+        ? undefined
+        : planStepMove(board, stepId, selected, { percent, slot, rule, routePoints }),
+    [board, revision, stale, line, stepId, selected, percent, slot, rule, routePoints],
   );
   const picture = useMemo(
     () =>
@@ -45,7 +54,7 @@ export function MoveStepDialog({
       (!line
         ? destinations.length
           ? 'Choose a different connection.'
-          : 'No available connections. Check for locked steps or manual bends.'
+          : 'No available connections. Check for locked steps or extra branches.'
         : plan && !plan.ok
           ? plan.reason
           : '');
@@ -71,6 +80,7 @@ export function MoveStepDialog({
   return (
     <dialog
       className="pr-insert-step pr-move-step"
+      data-points={plan?.points ? '' : undefined}
       ref={dialog}
       aria-label="Move step"
       onCancel={(e) => {
@@ -95,6 +105,7 @@ export function MoveStepDialog({
           e.preventDefault();
           if (stale) {
             refresh(board.get());
+            setRoutePoints('keep');
             setSlot(undefined);
             warn('');
             dialog.current?.querySelector<HTMLButtonElement>('footer button')?.focus();
@@ -127,6 +138,7 @@ export function MoveStepDialog({
                 value={line?.edgeId ?? ''}
                 onChange={(e) => {
                   choose(e.currentTarget.value);
+                  setRoutePoints('keep');
                   warn('');
                   position(50);
                   setSlot(undefined);
@@ -184,6 +196,15 @@ export function MoveStepDialog({
             >
               Reset position
             </button>
+          )}
+          {plan?.points && (
+            <RoutePointChoice
+              points={plan.points}
+              change={(mode) => {
+                setRoutePoints(mode);
+                warn('');
+              }}
+            />
           )}
           {message ? (
             <p role="alert">{message}</p>

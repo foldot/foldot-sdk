@@ -1,5 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { RoutePointChoice } from './route-point-choice';
+import type { RoutePointMode } from './step-route';
 import type { Board } from './model';
 import type { Shape } from './contract';
 import type { ConnectionRule } from './connections';
@@ -19,12 +21,13 @@ export function RemoveStepDialog({
   close: (targetId?: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [routePoints, setRoutePoints] = useState<RoutePointMode>('keep');
   const [revision, refresh] = useState(() => board.get());
   const [warning, warn] = useState('');
   const stale = revision !== board.get();
   const plan = useMemo(
-    () => (stale ? undefined : planStepRemoval(board, stepId, { rule })),
-    [board, revision, stepId, rule, stale],
+    () => (stale ? undefined : planStepRemoval(board, stepId, { rule, routePoints })),
+    [board, revision, stepId, rule, stale, routePoints],
   );
   const image = useMemo(
     () =>
@@ -42,6 +45,7 @@ export function RemoveStepDialog({
     : warning || (plan && !plan.ok ? plan.reason : '');
   return (
     <dialog
+      data-points={plan?.points ? '' : undefined}
       ref={dialog}
       className="pr-insert-step pr-remove-step"
       aria-label="Remove and reconnect"
@@ -60,6 +64,7 @@ export function RemoveStepDialog({
           if (stale) {
             warn('');
             refresh(board.get());
+            setRoutePoints('keep');
             dialog.current?.querySelector<HTMLButtonElement>('footer button')?.focus({ preventScroll: true });
             return;
           }
@@ -92,6 +97,15 @@ export function RemoveStepDialog({
                 Undo restores the step and both lines.
               </p>
             </>
+          )}
+          {plan?.points && (
+            <RoutePointChoice
+              points={plan.points}
+              change={(mode) => {
+                setRoutePoints(mode);
+                warn('');
+              }}
+            />
           )}
           {issue && <p role="alert">{issue}</p>}
         </div>

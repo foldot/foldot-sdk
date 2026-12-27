@@ -1,3 +1,9 @@
+import {
+  transferRoutePoints,
+  type RoutePointMode,
+  type RoutePointReview,
+  hasRoutePoints,
+} from './step-route';
 import type { Board } from './model';
 import { ancestors, firstSheet, foldedTopics, isDiagramKind, validate, type Shape } from './contract';
 import { connectionProblem, type ConnectionRule } from './connections';
@@ -24,13 +30,13 @@ const linked = (s: Shape) =>
   s.layoutLink ||
   s.sourceNote;
 const pageOf = (s: Shape) => s.page ?? firstSheet.id;
-const manual = (w: Shape) => !!(w.bend || w.waypoints?.length);
 
 export type StepDestination = { edgeId: string; from: string; to: string; label: string };
 export type StepMove =
-  | ReturnType<typeof reject>
+  | (ReturnType<typeof reject> & { points?: RoutePointReview })
   | {
       ok: true;
+      points?: RoutePointReview;
       card: Shape;
       /** Old gap, new incoming line, new outgoing line. IDs follow the source. */
       edges: [Shape, Shape, Shape];
@@ -41,7 +47,7 @@ export type StepMove =
       apply: () => { ok: true } | ReturnType<typeof reject>;
     };
 
-function routeIndex(shapes: readonly Shape[], stepId: string) {
+function routeIndex(shapes: readonly Shape[], stepId: string, routePoints?: RoutePointMode) {
   const step = shapes.find((s) => s.id === stepId);
   if (!step || !(step.kind === 'note' || isDiagramKind(step.kind)))
     return reject('Choose a sticky note or diagram shape.');
@@ -73,12 +79,12 @@ function routeIndex(shapes: readonly Shape[], stepId: string) {
     )
   )
     return reject('Choose unlocked steps without groups, components or direct navigation.');
-  if (manual(first) || manual(last))
-    return reject('Reset manual bends and waypoints before moving this step.');
+  if (!routePoints && (hasRoutePoints(first) || hasRoutePoints(last)))
+    return reject('Choose whether to keep or reset manual route points.');
   const parent = step.parent ? ids.get(step.parent) : undefined;
   const automatic = parent?.layout && parent.layout !== 'free';
   const destinations = wires.filter((w) => {
-    if (w === first || w === last || manual(w) || !available(w)) return false;
+    if (w === first || w === last || (!routePoints && hasRoutePoints(w)) || !available(w)) return false;
     const a = ids.get(w.from!)!,
       b = ids.get(w.to!)!;
     if (!a || !b || !available(a) || !available(b)) return false;
@@ -90,8 +96,12 @@ function routeIndex(shapes: readonly Shape[], stepId: string) {
 }
 
 /** Candidate lines in paint order. Keep parallel paths distinct by ID. */
-export function stepDestinations(shapes: readonly Shape[], stepId: string): StepDestination[] {
-  const index = routeIndex(shapes, stepId);
+export function stepDestinations(
+  shapes: readonly Shape[],
+  stepId: string,
+  { routePoints }: { routePoints?: RoutePointMode } = {},
+): StepDestination[] {
+  const index = routeIndex(shapes, stepId, routePoints);
   if (!index.ok) return [];
   return index.destinations.map((w) => ({
     edgeId: w.id,
@@ -146,14 +156,19 @@ export function planStepMove(
   board: Board,
   stepId: string,
   edgeId: string,
-  { percent = 50, slot, rule }: { percent?: number; slot?: number; rule?: ConnectionRule } = {},
+  {
+    percent = 50,
+    slot,
+    rule,
+    routePoints,
+  }: { percent?: number; slot?: number; rule?: ConnectionRule; routePoints?: RoutePointMode } = {},
 ): StepMove {
   const base = board.get();
-  const index = routeIndex(base.shapes, stepId);
+  const index = routeIndex(base.shapes, stepId, routePoints);
   if (!index.ok) return index;
   const { page, ids, wires, step, first, last, left, right, folded } = index;
   const line = index.destinations.find((s) => s.id === edgeId);
-  if (!line) return reject('Choose a different unlocked line without manual bends in a compatible layout.');
+  if (!line) return reject('Choose an available line in a compatible layout and check its routing settings.');
   if (!Number.isFinite(percent) || percent < 5 || percent > 95)
     return reject('Choose a position between 5% and 95%.');
   const a = ids.get(line.from!)!,
@@ -180,7 +195,8 @@ export function planStepMove(
   const items = page.filter((s) => s.kind !== 'wire' && s.kind !== 'comment');
   const visible = (s: Shape) => !folded.has(s.id) && ![s, ...ancestors(s, ids)].some((f) => f.hidden);
   const scene = projectScene(items).filter(visible);
-  let world = new Map(scene.map((s) => [s.id, s]));
+  const before = new Map(scene.map((s) => [s.id, s]));
+  let world = before;
   const peers = ancestors(b, ids);
   const parent = ancestors(a, ids).find((f) => peers.includes(f));
   const frame = parent && world.get(parent.id);
@@ -217,7 +233,15 @@ export function planStepMove(
       inletOffsets(wires, world, visible).get(line.id),
       autoRouting(line) ? obstacleIndex(scene) : undefined,
     );
-    const mark = traceWire(path, line.routing, path.bend, undefined, percent, true, path.detour);
+    const mark = traceWire(
+      path,
+      line.routing,
+      path.bend,
+      autoRouting(line) ? undefined : line.waypoints,
+      percent,
+      true,
+      path.detour,
+    );
     const point = freeCenter(
       { x: mark.mx, y: mark.my },
       rotatedBounds(card),
@@ -229,15 +253,33 @@ export function planStepMove(
     card.parent = frame?.id;
     card.x = point.x - card.width / 2 - (frame?.x ?? 0);
     card.y = point.y - card.height / 2 - (frame?.y ?? 0);
+    if ([first, last, line].some(hasRoutePoints)) world = new Map(before);
     world.set(card.id, { ...card, x: card.x + (frame?.x ?? 0), y: card.y + (frame?.y ?? 0) });
   }
+  const offsets = inletOffsets(proposed, world, visible);
+  const transfer = transferRoutePoints({
+    mode: routePoints,
+    first,
+    last,
+    wires,
+    before,
+    after: world,
+    offsets,
+    joined: edges[0],
+    split: {
+      line,
+      cut: layout ? (100 * (layout.slot - 0.5)) / layout.slots : percent,
+      incoming: edges[1],
+      outgoing: edges[2],
+    },
+  });
+  if (transfer.reason) return { ...reject(transfer.reason), points: transfer.points };
   const pending = [card, ...edits, ...edges, ...buttons];
   try {
     validate({ version: 1, title: base.title, shapes: pending });
   } catch {
-    return reject('This move falls outside the board limits.');
+    return { ...reject('This move falls outside the board limits.'), points: transfer.points };
   }
-  const offsets = inletOffsets(proposed, world, visible);
   const blocks = edges.some(autoRouting) ? obstacleIndex(world.values(), visible) : undefined;
   const paths = new Map(
     edges.map((w) => [
@@ -256,6 +298,7 @@ export function planStepMove(
     ...structuredClone({ card, edges, preview }),
     layout,
     redirects: buttons.length,
+    points: transfer.points,
     previewSVG: () => renderVector(preview, paths).svg,
     apply() {
       if (board.get() !== base) return stale();

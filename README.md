@@ -978,6 +978,26 @@ export function previewExisting(
 
 Candidates are visible, unlocked, ungrouped cards on the same page with no attached wires or direct navigation. Hidden wires count. The planner excludes component sources, instances, generated layers and cards in unrelated auto layouts. A shared auto-layout frame may reorder a candidate already inside it. Check the same placement and expansion fields as for a new card. A stale board, rejected connection or missing object leaves the original graph untouched. The schema and storage format do not change.
 
+### Keep manual route points
+
+On this development branch, use [Print routes](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/print-routes.foldot) to preview two alternatives for the same Review card. Pass `routePoints` to both the candidate query and the planner. Omitting it keeps the original SDK behavior of excluding manual routes.
+
+~~~ts
+import { planStepMove, planStepRemoval, stepDestinations, type Board } from '@foldot/react'
+
+export function reviewPrintRoutes(board: Board) {
+  const options = { routePoints: 'keep' } as const
+  const destinations = stepDestinations(board.get().shapes, 'by', options)
+  const move = planStepMove(board, 'by', 'print-line', options)
+  const remove = planStepRemoval(board, 'by', options)
+  return { destinations, move, remove }
+}
+~~~
+
+Use `plan.ok` to check availability. Compare `previewSVG()` and `points` before calling one plan’s `apply()`. Both plans expire on a board change. A `RoutePointReview` reports `mode`, `total` and `covered`. The editor defaults to `'keep'`. To compare a fresh path, build a separate plan with `'reset'` and request confirmation again. Include your connection rule on the planner when required.
+
+Keep joins the two old legs in travel order. The destination splits at the chosen position. A curve bend becomes a waypoint at its displayed midpoint handle. Uncovered points retain page coordinates, even when ports shift. Curves between points are recalculated. A segment with retained points uses manual routing. The planner reports covered points that will be removed and rejects more than 32 points on one wire or hidden manual controls. Reset clears bends and waypoints on the affected lines only.
+
 ### Move a connected step
 
 On this development branch, drag Inspect onto Pack → Dispatch in [Order review](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/order-prototype.foldot). A React host can choose a destination by ID and preview the same change. Connect the returned `confirm` to an explicit user action. Check its result and rebuild a stale plan.
@@ -997,7 +1017,7 @@ export function moveInspection(board: Board, rule?: ConnectionRule) {
 
 Each `StepDestination` has an edge ID, endpoint names and a label. The planner checks the selected candidate, including any generated actions. Use `percent` (5–95) for free placement or `slot` (one-based, from the source) in an automatic layout. The preview shows the old gap closed and both new legs. Each wire retains its ID, label and source styling. Destination ports and tips stay with their objects. On confirmation the host rule sees each changed wire against the other proposed connections. A rejection or a new revision prevents the whole move.
 
-A step needs one input and one output. Automatic layout children move within their current frame. Resolve manual bends, hidden branches, locked layout changes and customized navigation first. Generated screens keep their artwork, positions and numbering. An eligible move updates three buttons in the same undo entry.
+A step needs one input and one output. Automatic layout children move within their current frame. Resolve hidden branches, locked layout changes and customized navigation first. Generated screens keep their artwork, positions and numbering. An eligible move updates three buttons in the same undo entry.
 
 ### Remove and reconnect
 
@@ -1015,7 +1035,7 @@ export function previewRemoval(board: Board, rule?: ConnectionRule) {
 
 The preview is local. Only `apply()` checks the connection rule, with both old legs excluded from `wires` and the incoming wire as `previous`. Check its result and show `reason` on failure. Rebuild a stale plan. The surviving edge keeps its ID, source port and style, with the destination port and end marker from the outgoing edge. One undo restores the graph.
 
-Choose a single visible step with exactly one line in and one out. Resolve conflicting labels, duplicate routes, manual bends and locked layout changes first. For a matching generated prototype, `detachedScreen` identifies the artwork that stays on the canvas. The incoming button now skips that screen. Shared start screens and customized navigation require a separate review.
+Choose a single visible step with exactly one line in and one out. Resolve conflicting labels, duplicate routes and locked layout changes first. For a matching generated prototype, `detachedScreen` identifies the artwork that stays on the canvas. The incoming button now skips that screen. Shared start screens and customized navigation require a separate review.
 
 ### Choose a connector from a step
 

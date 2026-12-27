@@ -4624,7 +4624,7 @@ export function Foldot({
       !join &&
       wires.length >= 3 &&
       (item.kind === 'note' || diagramShape(item.kind))
-        ? new Set(stepDestinations(all.shapes, item.id).map((d) => d.edgeId))
+        ? new Set(stepDestinations(all.shapes, item.id, { routePoints: 'keep' }).map((d) => d.edgeId))
         : undefined;
     let moveTarget: { id: string; percent: number } | undefined;
     const joinMany =

@@ -10675,3 +10675,55 @@
     max-height: calc(100dvh - 24px);
   }
 }
+
+.pr-root .pr-route-points {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: var(--fd-space-2);
+}
+.pr-root .pr-route-points .pr-step-review {
+  font: var(--fd-type-control);
+}
+@container (max-width: 440px) {
+  .pr-root .pr-insert-step[data-points] .pr-step-body {
+    gap: var(--fd-space-2);
+  }
+  .pr-root .pr-insert-step[data-points] .pr-step-picture {
+    height: clamp(88px, 17dvh, 144px);
+  }
+}
+@media (max-height: 480px) {
+  .pr-root dialog.pr-insert-step[data-points],
+  .pr-root .pr-insert-step[data-points] form {
+    max-height: calc(100dvh - 24px);
+  }
+  .pr-root .pr-insert-step[data-points] .pr-step-body {
+    gap: var(--fd-space-1);
+    padding-bottom: var(--fd-space-1);
+  }
+  @container (min-width: 500px) {
+    .pr-root .pr-move-step[data-points] .pr-step-body:has(.pr-step-picture) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+      column-gap: var(--fd-space-3);
+    }
+    .pr-root .pr-move-step[data-points] .pr-step-picture {
+      grid-row: 1;
+      height: 68px;
+    }
+    .pr-root .pr-move-step[data-points] .pr-step-body:has(.pr-step-picture) .pr-route-points {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    .pr-root .pr-move-step[data-points] .pr-step-track {
+      grid-row: 2;
+    }
+    .pr-root .pr-move-step[data-points] .pr-route-points {
+      grid-column: 1 / -1;
+    }
+    .pr-root .pr-remove-step[data-points] .pr-step-picture {
+      height: 56px;
+    }
+  }
+}
