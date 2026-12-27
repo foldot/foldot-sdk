@@ -44,7 +44,7 @@ import { FlowDialog } from './flow-dialog';
 import { connectorFlowCandidates, planConnectorFlow, type FlowInsertion } from './insert-flow';
 import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
 import { StepButton } from './step-button';
-import type { StepKind } from './insert-step';
+import { stepConnections, type StepKind } from './insert-step';
 import { BetweenHorizontalStart } from 'lucide-react';
 import { validBranchLabel } from './connections';
 import {
@@ -629,7 +629,12 @@ export function Foldot({
   const [following, follow] = useState<string>();
   const [wireIds, setWireIds] = useState<string[]>([]);
   const [addingWires, setAddingWires] = useState(false);
-  const [insertEdge, setInsertEdge] = useState<{ id: string; percent?: number; existingId?: string }>();
+  const [insertEdge, setInsertEdge] = useState<{
+    id: string;
+    percent?: number;
+    existingId?: string;
+    stepId?: string;
+  }>();
   const [joinFlow, setJoinFlow] = useState<{ id: string; percent?: number; entry?: string }>();
   const [flowDrop, showFlowDrop] = useState<{ id: string; base: DocumentData; plan?: FlowInsertion }>();
   const highlightedFlow = flowDrop?.base === all ? flowDrop.id : undefined;
@@ -657,6 +662,11 @@ export function Foldot({
   }
   function closeInsertStep() {
     flushSync(() => setInsertEdge(undefined));
+    if (insertEdge?.stepId) {
+      const trigger = root.current?.querySelector<HTMLButtonElement>('[data-insert-between]');
+      (trigger ?? root.current)?.focus({ preventScroll: true });
+      return;
+    }
     const trigger =
       insertEdge?.percent === undefined
         ? null
@@ -3033,6 +3043,7 @@ export function Foldot({
   const [story, reviewStory] = useState<{
     frameId: string;
     renames?: ChoiceRename[];
+    newStep?: string;
     exportTrigger?: HTMLButtonElement;
   }>();
   function closeStory() {
@@ -3168,6 +3179,17 @@ export function Foldot({
     panelTo('');
     context(undefined);
     setDesignNotes({ ids: [flowStep.id], connected: true });
+  }
+  const connectedStep = stepSource && isStepKind(stepSource.kind) ? stepSource.id : undefined;
+  const adjacent = useMemo(
+    () => connectedStep ? stepConnections(all.shapes, connectedStep) : [],
+    [all, connectedStep],
+  );
+  function insertBetween() {
+    if (!connectedStep || !adjacent.length || drag.current || board.get() !== all) return;
+    context(undefined);
+    panelTo('');
+    setInsertEdge({ id: adjacent[0].edgeId, stepId: connectedStep });
   }
   const extendSource = stepSource && canExtendFlow(stepSource, ids) ? stepSource : undefined;
   const [bulk, setBulk] = useState<{ point: Point; page: string; fromId?: string }>();
@@ -5191,11 +5213,14 @@ export function Foldot({
         e.altKey &&
         e.shiftKey &&
         key === 'enter' &&
-        activeWire &&
+        (activeWire || adjacent.length) &&
         !menu
       ) {
         e.preventDefault();
-        if (!e.repeat) openInsertStep(true);
+        if (!e.repeat) {
+          if (activeWire) openInsertStep(true);
+          else insertBetween();
+        }
         return;
       }
       if (!play && !drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyN' && activeWire) {
@@ -6816,6 +6841,7 @@ export function Foldot({
                     d={path}
                     stroke="transparent"
                     strokeWidth={Math.max(14 / z, thickness)}
+                    strokeLinecap="butt"
                     fill="none"
                     style={{
                       pointerEvents: selectable ? 'stroke' : 'none',
@@ -7563,16 +7589,17 @@ export function Foldot({
         <StepDialog
           board={board}
           id={insertEdge.id}
+          stepId={insertEdge.stepId}
           choices={nextShapes}
           initialPercent={insertEdge.percent}
           initialCard={insertEdge.existingId}
-          useFlow={(percent) => {
+          useFlow={(percent, id) => {
             setInsertEdge(undefined);
-            setJoinFlow({ id: insertEdge.id, percent });
+            setJoinFlow({ id, percent });
           }}
           rule={connectionRule}
           close={closeInsertStep}
-          inserted={({ card, preview }) => {
+          inserted={({ card, preview }, reviewFrame) => {
             setInsertEdge(undefined);
             mode('select');
             select([card.id]);
@@ -7580,7 +7607,8 @@ export function Foldot({
             const point = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
             camera((v) => revealStep(v, size, item, point, 12));
             rememberKind(card.kind);
-            if (!card.text && !ids.has(card.id)) setEd(card.id);
+            if (reviewFrame) reviewStory({ frameId: reviewFrame, newStep: card.id });
+            else if (!card.text && !ids.has(card.id)) setEd(card.id);
             else requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
           }}
         />
@@ -7870,6 +7898,9 @@ export function Foldot({
               label: 'Draw ' + route + ' connector',
               run: () => mode('connect', route),
             })),
+            ...(adjacent.length
+              ? [{ label: 'Insert between steps', hint: 'Alt Shift Enter', run: insertBetween }]
+              : []),
             ...(sibling ? [{ label: 'Add sibling branch', hint: 'Ctrl Alt Enter', run: addSibling }] : []),
             ...(stepSource && canRepeat(stepSource)
               ? [
@@ -8113,6 +8144,7 @@ export function Foldot({
           board={board}
           frameId={story.frameId}
           renames={story.renames}
+          newStep={story.newStep}
           close={closeStory}
           applied={(screens) => {
             if (story.exportTrigger) {
@@ -8889,6 +8921,18 @@ export function Foldot({
               <Btn label="Match size" run={openMatchSize}>
                 <Scaling />
               </Btn>
+            )}
+            {adjacent.length > 0 && (
+              <button
+                type="button"
+                data-insert-between=""
+                aria-label="Insert between steps"
+                aria-keyshortcuts="Alt+Shift+Enter"
+                title={'Insert between steps · ' + shortcutLabel('Alt Shift Enter')}
+                onClick={insertBetween}
+              >
+                <BetweenHorizontalStart />
+              </button>
             )}
             {canMatch && (
               <Btn label="Select similar" run={openSimilar}>
@@ -9824,6 +9868,12 @@ export function Foldot({
                       <Action run={openChange} hint="Alt Shift S">
                         <Shapes />
                         Change shape
+                      </Action>
+                    )}
+                    {adjacent.length > 0 && (
+                      <Action run={insertBetween} hint="Alt Shift Enter">
+                        <BetweenHorizontalStart />
+                        Insert between steps
                       </Action>
                     )}
                     {stepSource && (

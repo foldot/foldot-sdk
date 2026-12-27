@@ -4,7 +4,13 @@ import type { StepClearance } from './step-clearance';
 import { connectorFlowCandidates } from './insert-flow';
 import type { Board } from './model';
 import type { ConnectionRule } from './connections';
-import { connectorStepCandidates, planConnectorStep, type StepKind, type ConnectorStep } from './insert-step';
+import {
+  connectorStepCandidates,
+  planConnectorStep,
+  stepConnections,
+  type StepKind,
+  type ConnectorStep,
+} from './insert-step';
 
 type Position = 'keep' | 'move';
 
@@ -80,7 +86,8 @@ function FramePosition({
 
 export function StepDialog({
   board,
-  id,
+  id: initialId,
+  stepId,
   choices,
   initialPercent = 50,
   initialCard,
@@ -91,16 +98,22 @@ export function StepDialog({
 }: {
   board: Board;
   id: string;
+  stepId?: string;
   choices: readonly [StepKind, string, LucideIcon, string][];
   initialPercent?: number;
   initialCard?: string;
-  useFlow: (percent: number) => void;
+  useFlow: (percent: number, id: string) => void;
   rule?: ConnectionRule;
   close: () => void;
-  inserted: (plan: ConnectorStep) => void;
+  inserted: (plan: ConnectorStep, reviewFrame?: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [revision, refresh] = useState(board.get);
+  const [selectedId, selectEdge] = useState(initialId);
+  const links = useMemo(() => (stepId ? stepConnections(revision.shapes, stepId) : []), [revision, stepId]);
+  // If the chosen connection disappears, never switch the draft to a different branch.
+  const selected = links.find((link) => link.edgeId === selectedId);
+  const id = stepId && !selected ? '' : selectedId;
   const edge = revision.shapes.find((s) => s.id === id);
   const source = revision.shapes.find((s) => s.id === edge?.from);
   const [kind, pick] = useState<StepKind>(source?.kind === 'note' ? 'note' : 'rect');
@@ -108,6 +121,28 @@ export function StepDialog({
   const [existingId, chooseCard] = useState(initialCard);
   const [query, filter] = useState('');
   const reuse = existingId !== undefined;
+  const [reviewNext, setReviewNext] = useState(false);
+  // Only offer a direct review for one unambiguous, editable linked prototype.
+  const linkedFrame = useMemo(() => {
+    if (!stepId || !edge || reuse) return;
+    const frames = new Map(revision.shapes.filter((s) => s.kind === 'frame').map((s) => [s.id, s]));
+    const roots = new Set<string>();
+    for (const button of revision.shapes) {
+      if (button.sourceWire !== edge.id || !button.parent || button.hidden || button.locked) continue;
+      const screen = frames.get(button.parent);
+      if (!screen || screen.sourceNote !== edge.from || screen.hidden || screen.locked) continue;
+      roots.add(screen.storyRoot ?? screen.id);
+    }
+    if (roots.size !== 1) return;
+    const [id] = roots;
+    if (
+      [...frames.values()].some(
+        (f) => (f.id === id || f.storyRoot === id) && (f.hidden || f.locked || f.parent),
+      )
+    )
+      return;
+    return frames.get(id)?.sourceNote ? id : undefined;
+  }, [stepId, revision, edge, reuse]);
   const hasFlow = useMemo(
     () => !!edge && connectorFlowCandidates(revision.shapes, edge).length > 0,
     [revision, edge],
@@ -157,7 +192,7 @@ export function StepDialog({
   const avoidOverlap = placement === 'move';
   const plan = useMemo(
     () =>
-      stale || (reuse && !valid)
+      stale || !id || (reuse && !valid)
         ? undefined
         : planConnectorStep(board, id, {
             ...(reuse ? { existingId } : { kind }),
@@ -181,7 +216,8 @@ export function StepDialog({
     const ids = new Set(review.overlaps.map((s) => s.id));
     return revision.shapes.filter((s) => ids.has(s.id)).map((s) => s.name || s.text || s.kind);
   }, [review, revision]);
-  const needsConsent = (fixed.length > 0 && !expand) || (!!review && !placement);
+  const nameRequired = !!linkedFrame && reviewNext && !text.trim();
+  const needsConsent = nameRequired || (fixed.length > 0 && !expand) || (!!review && !placement);
   const picture = useMemo(() => {
     if (!plan?.ok) return;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(plan.previewSVG(stepText));
@@ -189,34 +225,61 @@ export function StepDialog({
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    el.querySelector<HTMLElement>('.pr-step-name input, .pr-step-name select, .pr-step-shape input')?.focus();
+    const target =
+      stepId && links.length > 1
+        ? '.pr-step-connection select'
+        : '.pr-step-name input, .pr-step-name select, .pr-step-shape input';
+    el.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
     return () => el.close();
   }, []);
   const message = stale
     ? 'The board changed. Refresh to see the latest connection.'
-    : issue ||
-      (reuse && existingId && !valid
-        ? 'That step is no longer available. Choose another.'
-        : plan && !plan.ok
-          ? plan.reason
-          : '');
+    : !id
+      ? links.length
+        ? 'That connection changed. Choose another.'
+        : 'No editable connections remain.'
+      : issue ||
+        (nameRequired && 'Name the new step before reviewing screens.') ||
+        (reuse && existingId && !valid
+          ? 'That step is no longer available. Choose another.'
+          : plan && !plan.ok
+            ? plan.reason
+            : '');
   return (
     <dialog
       ref={dialog}
       className="pr-insert-step"
       data-free={(!gap && !stale) || undefined}
+      data-between={stepId ? '' : undefined}
+      data-linked={linkedFrame && !stale ? '' : undefined}
       aria-label="Insert step"
       onCancel={(e) => {
         e.preventDefault();
         close();
       }}
-      onKeyDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key !== 'Enter') return;
+        if (e.nativeEvent.isComposing || e.repeat) {
+          e.preventDefault();
+          return;
+        }
+        if (stepId && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          dialog.current?.querySelector('form')?.requestSubmit();
+        }
+      }}
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
           if (stale) {
             refresh(board.get());
+            if (stepId) {
+              setReviewNext(false);
+              chooseCard(undefined);
+              filter('');
+            }
             setSlot(undefined);
             resetApproval();
             return;
@@ -227,7 +290,10 @@ export function StepDialog({
             warn(result.reason);
             return;
           }
-          inserted(reuse ? plan : { ...plan, card: { ...plan.card, text } });
+          inserted(
+            reuse ? plan : { ...plan, card: { ...plan.card, text } },
+            reviewNext && text.trim() ? linkedFrame : undefined,
+          );
         }}
       >
         <header>
@@ -239,9 +305,10 @@ export function StepDialog({
               disabled={stale}
               onClick={() => {
                 if (!reuse && hasFlow && !candidates.length) {
-                  useFlow(percent);
+                  useFlow(percent, id);
                   return;
                 }
+                setReviewNext(false);
                 chooseCard(reuse ? undefined : '');
                 filter('');
                 resetApproval();
@@ -255,6 +322,40 @@ export function StepDialog({
           </button>
         </header>
         <div className="pr-step-body">
+          {stepId && (
+            <label className="pr-step-connection">
+              <span className="pr-existing-choice">
+                <select
+                  aria-label="Connection"
+                  title={selected && [selected.label, selected.peer].filter(Boolean).join(' · ')}
+                  value={id}
+                  disabled={stale || !links.length}
+                  onChange={(e) => {
+                    selectEdge(e.currentTarget.value);
+                    setReviewNext(false);
+                    position(50);
+                    setSlot(undefined);
+                    chooseCard(undefined);
+                    filter('');
+                    resetApproval();
+                  }}
+                >
+                  {!id && (
+                    <option value="" disabled>
+                      Choose a connection
+                    </option>
+                  )}
+                  {links.map((item, i) => (
+                    <option key={item.edgeId} value={item.edgeId}>
+                      {i + 1}. {item.label && item.label + ' · '}
+                      {item.direction === 'after' ? 'To' : 'From'} {item.peer}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown aria-hidden="true" />
+              </span>
+            </label>
+          )}
           <div className="pr-step-picture">
             {picture ? (
               <img src={picture} alt="Preview of two connectors and the inserted step" />
@@ -278,7 +379,7 @@ export function StepDialog({
                     type="button"
                     className="pr-choose-flow"
                     disabled={stale}
-                    onClick={() => useFlow(percent)}
+                    onClick={() => useFlow(percent, id)}
                   >
                     Insert a connected flow
                     <ArrowRight aria-hidden="true" />
@@ -503,6 +604,16 @@ export function StepDialog({
               />
             </label>
           ) : null}
+          {linkedFrame && !stale && (
+            <label className="pr-step-review">
+              <input
+                type="checkbox"
+                checked={reviewNext}
+                onChange={(e) => setReviewNext(e.currentTarget.checked)}
+              />
+              Review screens next
+            </label>
+          )}
           {message ? (
             <p role="alert">{message}</p>
           ) : (
@@ -540,7 +651,12 @@ export function StepDialog({
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <button type="submit" disabled={!stale && (!plan?.ok || needsConsent)}>
+          <button
+            type="submit"
+            disabled={!stale && (!plan?.ok || needsConsent)}
+            title={stepId ? 'Confirm · Ctrl/⌘ Enter' : undefined}
+            aria-keyshortcuts={stepId ? 'Control+Enter Meta+Enter' : undefined}
+          >
             {stale ? 'Refresh preview' : 'Insert step'}
             <ArrowRight />
           </button>

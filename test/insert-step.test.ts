@@ -3,7 +3,7 @@ import { nearestWirePoint, wireLabelPercent } from '../src/waypoints';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board, shape, wire, toGraph, reviewDocument } from '../src/model';
-import { planConnectorStep } from '../src/insert-step';
+import { planConnectorStep, stepConnections } from '../src/insert-step';
 import { createsCycle } from '../src/connections';
 import { projectScene, vector, frameScene } from '../src/scene';
 import { diagramPaths } from '../src/connector';
@@ -314,4 +314,52 @@ test('the picked section follows the actual detour rather than the line between 
     board.query().find((s) => s.id === 'wall'),
     ids.get('wall'),
   );
+});
+
+test('step connections preserve parallel routes, captions and incoming direction', () => {
+  const { start, end, link } = example();
+  const second = { ...link, id: 'rush', text: 'Rush print', z: 8 };
+  const other = shape('note', -320, 0, { id: 'other', text: 'First\ncheck' });
+  const previous = { ...wire(other, start), id: 'previous' };
+  const board = load([other, start, end, previous, { ...link, z: 7 }, second]);
+  const before = board.graph();
+  const links = stepConnections(board.query(), start.id);
+  assert.deepEqual(
+    links.map((l) => [l.direction, l.peer, l.label]),
+    [
+      ['after', 'Ship', 'Ready'],
+      ['after', 'Ship', 'Rush print'],
+      ['before', 'First check', ''],
+    ],
+  );
+  const chosen = links.find((l) => l.edgeId === 'rush')!;
+  assert.equal(chosen.peerId, end.id);
+  const plan = planConnectorStep(board, chosen.edgeId, { text: 'Check stock' });
+  assert.ok(plan.ok);
+  assert.deepEqual(board.graph(), before);
+  assert.ok(plan.apply().ok);
+  const current = board.query();
+  assert.equal(current.find((s) => s.id === link.id)?.to, end.id);
+  assert.equal(current.find((s) => s.id === 'rush')?.to, plan.card.id);
+  assert.equal(current.find((s) => s.id === 'rush')?.text, 'Rush print');
+  assert.equal(current.find((s) => s.from === plan.card.id)?.to, end.id);
+  board.undo();
+  assert.deepEqual(board.graph(), before);
+});
+test('step connections exclude unavailable links, ancestors, targets and other pages', () => {
+  const { start, end, link } = example();
+  const frame = shape('frame', 0, 0, { id: 'outer' });
+  for (const prop of ['hidden', 'locked'] as const) {
+    assert.deepEqual(stepConnections([start, end, { ...link, [prop]: true }], start.id), []);
+    assert.deepEqual(stepConnections([start, { ...end, [prop]: true }, link], start.id), []);
+    assert.deepEqual(
+      stepConnections([{ ...frame, [prop]: true }, start, { ...end, parent: frame.id }, link], start.id),
+      [],
+    );
+    assert.deepEqual(stepConnections([{ ...start, [prop]: true }, end, link], start.id), []);
+  }
+  assert.deepEqual(stepConnections([start, end, { ...link, page: 'elsewhere' }], start.id), []);
+  assert.deepEqual(stepConnections([start, { ...end, page: 'elsewhere' }, link], start.id), []);
+  assert.deepEqual(stepConnections([start, link], start.id), []);
+  assert.deepEqual(stepConnections([start, end, link], 'unknown'), []);
 });

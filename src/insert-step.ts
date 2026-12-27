@@ -41,6 +41,45 @@ export type ConnectorStep = {
 const reject = (reason: string): Rejected => ({ ok: false, reason });
 const pageOf = (s: Shape) => s.page ?? firstSheet.id;
 
+export type StepConnection = {
+  edgeId: string;
+  peerId: string;
+  peer: string;
+  label: string;
+  direction: 'after' | 'before';
+};
+
+/** Visible, editable links touching a step. Preserve parallel links by ID.
+ * These are candidates. The selected route still needs a placement plan. */
+export function stepConnections(shapes: readonly Shape[], stepId: string) {
+  const step = shapes.find((s) => s.id === stepId);
+  if (!step || (step.kind !== 'note' && !isDiagram(step.kind))) return [];
+  const page = shapes.filter((s) => pageOf(s) === pageOf(step));
+  const ids = new Map(page.map((s) => [s.id, s]));
+  const folded = foldedTopics(page);
+  const available = (s: Shape) =>
+    !folded.has(s.id) && ![s, ...ancestors(s, ids)].some((item) => item.locked || item.hidden);
+  if (!available(step)) return [];
+  const outgoing: StepConnection[] = [],
+    incoming: StepConnection[] = [];
+  for (const edge of page) {
+    if (edge.kind !== 'wire' || edge.hidden || edge.locked) continue;
+    const after = edge.from === stepId;
+    if (!after && edge.to !== stepId) continue;
+    const peer = ids.get((after ? edge.to : edge.from)!);
+    if (!peer || !available(peer)) continue;
+    const item = {
+      edgeId: edge.id,
+      peerId: peer.id,
+      peer: (peer.text.trim() || peer.name?.trim() || peer.kind).replace(/\s+/gu, ' '),
+      label: edge.text.trim().replace(/\s+/gu, ' '),
+      direction: after ? ('after' as const) : ('before' as const),
+    };
+    (after ? outgoing : incoming).push(item);
+  }
+  return [...outgoing, ...incoming];
+}
+
 /** Standalone cards can be moved without breaking an existing flow.
  * Comment pins are independent of navigation and stay on the original ID. */
 export function connectorStepCandidates(shapes: readonly Shape[], edge: Shape) {

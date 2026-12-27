@@ -140,7 +140,7 @@ export { layerOverlap, type DesignOverlap } from './design-overlap';
 
 export { FoldotTheme, useInterfaceTheme, type InterfaceTheme, type WorkspaceColor } from './theme';
 
-export { planConnectorStep, connectorStepCandidates, type ConnectorStep, type StepKind } from './insert-step';
+export { planConnectorStep, connectorStepCandidates, stepConnections, type StepConnection, type ConnectorStep, type StepKind } from './insert-step';
 export type { StepClearance } from './step-clearance';
 export type { StepLayout, StepFrameChange, StepOrder } from './step-layout';
 export {

@@ -978,6 +978,22 @@ export function previewExisting(
 
 Candidates are visible, unlocked, ungrouped cards on the same page with no attached wires or direct navigation. Hidden wires count. The planner excludes component sources, instances, generated layers and cards in unrelated auto layouts. A shared auto-layout frame may reorder a candidate already inside it. Check the same placement and expansion fields as for a new card. A stale board, rejected connection or missing object leaves the original graph untouched. The schema and storage format do not change.
 
+### Choose a connector from a step
+
+On this branch, [Editorial flow](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/choice-links.foldot) contains two routes to the same print screen. Use the connector ID for selection. `stepConnections(shapes, stepId)` lists outgoing connections first (`after`), then incoming ones (`before`). Each `StepConnection` includes `direction`, `edgeId`, `peerId`, `peer` and `label`. Hidden or locked links, endpoints and enclosing frames are excluded.
+
+~~~ts
+import { stepConnections, planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
+
+function previewStockCheck(board: Board, rule?: ConnectionRule) {
+  const routes = stepConnections(board.get().shapes, 'review')
+  const rush = routes.find(item => item.edgeId === 'rush')
+  if (rush) return planConnectorStep(board, rush.edgeId, { text: 'Check stock', rule })
+}
+~~~
+
+The list only identifies candidates. Check the plan before showing its preview, then call `apply()` on confirmation. If the board changes, refresh the list and require a new choice when the chosen ID disappears. For a linked prototype you can then pass the inserted card ID in the additional steps to `reviewPrototype` and review the screen change separately.
+
 ### Insert a step on a connector
 
 On main, use `planConnectorStep` to preview a new step on one diagram connector. Pass the same connection rule you use in the editor.

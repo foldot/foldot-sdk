@@ -18,12 +18,14 @@ export function StoryReview({
   board,
   frameId,
   renames: initialRenames,
+  newStep,
   close,
   applied,
 }: {
   board: Board;
   frameId: string;
   renames?: ChoiceRename[];
+  newStep?: string;
   close: () => void;
   applied: (frames: string[]) => void;
 }) {
@@ -31,7 +33,7 @@ export function StoryReview({
   const [revision, read] = useState(() => board.get());
   const [renames, setRenames] = useState(initialRenames);
   const [linkChoices, link] = useState(false);
-  const [extra, include] = useState<string[]>([]);
+  const [extra, include] = useState<string[]>(newStep ? [newStep] : []);
   const options = useMemo(
     () => designFrames(revision).filter((f) => !f.sourceNote && !f.storyRoot),
     [revision],

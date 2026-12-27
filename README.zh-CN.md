@@ -780,6 +780,22 @@ export function previewExisting(
 
 候选对象限同一页可见、未锁定、未编组的独立便签或流程图形。已连线、有直接导航、属于组件或原型生成图层的对象除外，隐藏连线也计入。共享自动布局里的同级对象可以在对话框里重排，其他自动布局内的卡片需先移出。复核扩容和避让提案后再提交。画板过期或规则拒绝时，原图保持不变。数据格式不变。
 
+## 从选中节点查找连线
+
+本开发分支的[印刷流程](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/choice-links.foldot)有两条路线指向同一个印刷页面。用连线 ID 区分它们。调用 `stepConnections(shapes, stepId)`，先列出出线（`after`），再列出入线（`before`）。每个 `StepConnection` 包含 `direction`、`edgeId`、`peerId`、`peer` 和 `label`。连线、端点或所属画框被隐藏或锁定时，该连线不参与选择。
+
+~~~ts
+import { stepConnections, planConnectorStep, type Board, type ConnectionRule } from '@foldot/react'
+
+function previewStockCheck(board: Board, rule?: ConnectionRule) {
+  const routes = stepConnections(board.get().shapes, 'review')
+  const rush = routes.find(item => item.edgeId === 'rush')
+  if (rush) return planConnectorStep(board, rush.edgeId, { text: 'Check stock', rule })
+}
+~~~
+
+列表只提供候选项。检查方案是否可用，展示预览并在确认时调用 `apply()`。协作者修改画板后，重新查询列表。原连线消失后请用户重新选择。若已关联原型，可将新节点 ID 作为新增步骤传入 `reviewPrototype`，单独核对屏幕和跳转变化。
+
 ## 沿连线插入步骤
 
 在 main 版可先调用 `planConnectorStep` 预览。把编辑器使用的连线规则一并传入。

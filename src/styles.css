@@ -10485,3 +10485,110 @@
 .pr-root [data-direction-picker='short'] .pr-layout-slot {
   padding-block: 0;
 }
+
+.pr-root .pr-insert-step .pr-step-connection {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.pr-root .pr-insert-step .pr-step-connection select {
+  border: 1px solid var(--fd-ui-control-edge);
+  border-radius: var(--fd-radius-control);
+  padding-inline-start: var(--fd-field-inset);
+  white-space: nowrap;
+}
+.pr-root .pr-insert-step .pr-step-connection select:focus-visible {
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: var(--fd-focus-gap);
+}
+.pr-root .pr-insert-step[data-between] .pr-step-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fd-space-2);
+}
+.pr-root .pr-insert-step .pr-step-review {
+  display: flex;
+  align-items: center;
+  gap: var(--fd-icon-gap);
+  cursor: pointer;
+  min-height: var(--fd-field-size);
+}
+.pr-root .pr-insert-step .pr-step-review input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--fd-ui-active);
+}
+.pr-root .pr-insert-step .pr-step-review:focus-within {
+  border-radius: var(--fd-radius-control);
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: var(--fd-focus-gap);
+}
+.pr-root .pr-insert-step .pr-step-review input:focus-visible {
+  outline: none;
+}
+@media (max-height: 640px) {
+  .pr-root dialog.pr-insert-step[data-between] { max-height: calc(100dvh - 24px); }
+  .pr-root .pr-insert-step[data-between] form { max-height: calc(100dvh - 24px); }
+  .pr-root .pr-insert-step[data-between] .pr-step-body { gap: var(--fd-space-1); }
+  .pr-root .pr-insert-step[data-between] .pr-step-name input { min-width: 0; }
+  .pr-root .pr-insert-step[data-between] .pr-step-name {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .pr-root .pr-insert-step[data-between] .pr-step-track {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .pr-root .pr-insert-step[data-between] .pr-step-track > span {
+    display: grid;
+    font: var(--fd-type-label);
+  }
+}
+@container (max-width: 360px) {
+  .pr-root .pr-insert-step[data-between] .pr-step-kinds {
+    grid-template-columns: repeat(5, minmax(44px, 1fr));
+  }
+  .pr-root .pr-insert-step[data-between] :is(header, footer) {
+    padding: var(--fd-space-1) var(--fd-space-3);
+  }
+  .pr-root .pr-insert-step[data-between] .pr-step-body {
+    padding-inline: var(--fd-space-3);
+  }
+}
+@media (max-height: 480px) {
+  @container (min-width: 540px) {
+    .pr-root dialog.pr-insert-step[data-between] {
+      width: min(736px, calc(100cqw - 24px));
+    }
+    .pr-root .pr-insert-step[data-between] :is(header, footer) {
+      padding-block: var(--fd-space-1);
+    }
+    .pr-root .pr-insert-step[data-between] .pr-step-body {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-areas: 'connection kinds' 'picture kinds' 'position name' 'hint hint';
+      gap: var(--fd-space-1) var(--fd-space-3);
+      padding: 0 var(--fd-space-3) var(--fd-space-2);
+    }
+    .pr-root .pr-insert-step[data-between][data-linked] .pr-step-body {
+      grid-template-areas: 'connection kinds' 'picture kinds' 'position name' 'hint review';
+    }
+    .pr-root .pr-insert-step[data-between] .pr-step-review { grid-area: review; }
+    .pr-root .pr-insert-step[data-between] .pr-step-connection { grid-area: connection; }
+    .pr-root .pr-insert-step[data-between] .pr-step-picture { grid-area: picture; height: 88px; min-height: 0; }
+    .pr-root .pr-insert-step[data-between] .pr-step-shape { grid-area: kinds; }
+    .pr-root .pr-insert-step[data-between] .pr-step-name { grid-area: name; }
+    .pr-root .pr-insert-step[data-between] :is(.pr-step-track, .pr-layout-step) { grid-area: position; }
+    .pr-root .pr-insert-step[data-between] .pr-step-body > p { grid-area: hint; }
+    .pr-root .pr-insert-step[data-between] .pr-step-kinds {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+}
+
+@media (max-height: 360px) {
+  @container (min-width: 540px) {
+    .pr-root .pr-insert-step[data-between] .pr-step-picture { height: 48px; }
+    .pr-root .pr-insert-step[data-between] .pr-step-shape > span { display: none; }
+    .pr-root .pr-insert-step[data-between] .pr-step-body { padding-bottom: var(--fd-space-1); }
+    .pr-root .pr-insert-step[data-between] .pr-step-kinds { align-self: center; }
+  }
+}
