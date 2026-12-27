@@ -10592,3 +10592,30 @@
     .pr-root .pr-insert-step[data-between] .pr-step-kinds { align-self: center; }
   }
 }
+
+.pr-root .pr-remove-step .pr-step-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fd-space-3);
+  overflow-wrap: anywhere;
+}
+.pr-remove-step .pr-removal-label {
+  font: var(--fd-type-control);
+}
+.pr-remove-step .pr-removal-label strong:first-of-type {
+  color: var(--fd-ui-error);
+}
+.pr-root .pr-remove-step header button {
+  flex: none;
+}
+@media (max-height: 460px) {
+  .pr-root .pr-remove-step :is(header, footer) {
+    padding-block: var(--fd-space-1);
+  }
+  .pr-root .pr-remove-step .pr-step-body {
+    gap: var(--fd-space-2);
+    padding-bottom: var(--fd-space-2);
+  }
+  .pr-root .pr-remove-step .pr-step-picture {
+    height: 72px;
+  }
+}

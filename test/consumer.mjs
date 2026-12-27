@@ -56,7 +56,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,incomingConnectorStyle,type FlowLineStyle,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,planFramedStep,type FramedStepOptions,type StepOrder,reviewFrameMove,type FramePlacement,measureSelectionPosition,planSelectionMove,type SelectionMoveOptions,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,stepConnections,type StepConnection,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,incomingConnectorStyle,type FlowLineStyle,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,planFramedStep,type FramedStepOptions,type StepOrder,reviewFrameMove,type FramePlacement,measureSelectionPosition,planSelectionMove,type SelectionMoveOptions,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,planStepRemoval,type StepRemoval,stepConnections,type StepConnection,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -367,6 +367,10 @@ try {
   joinBoard.undo()
   if(joinBoard.query({kind:'wire'}).length!==2)throw Error('Join history')
   joinBoard.destroy()
+  const removal: StepRemoval = planStepRemoval(tracks, 'b')
+  if (!removal.ok || removal.edge.id!=='west' || !removal.previewSVG().includes('<svg') || !removal.apply().ok ||
+      tracks.query({kind:'wire'}).length!==1 || tracks.query({kind:'wire'})[0].to!=='c') throw Error('Cannot remove step')
+  tracks.undo()
   const branches:StepConnection[]=stepConnections(tracks.query(),'b')
   if(branches.length!==2||branches[0].edgeId!=='east'||branches[0].direction!=='after'||branches[1].edgeId!=='west'||branches[1].direction!=='before')throw Error('Missing connected steps')
   const pending=planConnectorStep(tracks,branches[1].edgeId,{kind:'diamond',text:'Check',percent:mark.percent})

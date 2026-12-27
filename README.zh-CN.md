@@ -780,6 +780,24 @@ export function previewExisting(
 
 候选对象限同一页可见、未锁定、未编组的独立便签或流程图形。已连线、有直接导航、属于组件或原型生成图层的对象除外，隐藏连线也计入。共享自动布局里的同级对象可以在对话框里重排，其他自动布局内的卡片需先移出。复核扩容和避让提案后再提交。画板过期或规则拒绝时，原图保持不变。数据格式不变。
 
+## 移除步骤并重新连接
+
+在本开发分支打开[发货流程](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/shipping.foldot)，选中 Pack。按 **Shift + Delete** 或 **Shift + Backspace**，预览 Inspect → Ship。宿主可以显示同一张 SVG，把 `confirm` 绑定到确认按钮。
+
+~~~ts
+import { planStepRemoval, type Board, type ConnectionRule } from '@foldot/react'
+
+export function previewRemoval(board: Board, rule?: ConnectionRule) {
+  const plan = planStepRemoval(board, 'pack', { rule })
+  if (!plan.ok) return { message: plan.reason }
+  return { svg: plan.previewSVG(), confirm: plan.apply }
+}
+~~~
+
+预览只在本地生成。用户确认时，`apply()` 才调用连线规则。`previous` 是原入线，`wires` 排除原来的两条线。提交失败时显示 `reason`，画板变化后重新预览。保留入线的 ID、起点端口和样式，沿用出线的终点端口与结束标记。一次撤销恢复整个操作。
+
+只处理一条入线、一条出线的可见步骤。先解决标签冲突、重复路线、手动折点和锁定对象移位问题。如果关联原型的按钮仍与流程对应，按钮会跳过该屏，`detachedScreen` 标明保留在画布上的原画面。原型起点、多原型共用的步骤和自定义导航需单独核对。
+
 ## 从选中节点查找连线
 
 本开发分支的[印刷流程](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/choice-links.foldot)有两条路线指向同一个印刷页面。用连线 ID 区分它们。调用 `stepConnections(shapes, stepId)`，先列出出线（`after`），再列出入线（`before`）。每个 `StepConnection` 包含 `direction`、`edgeId`、`peerId`、`peer` 和 `label`。连线、端点或所属画框被隐藏或锁定时，该连线不参与选择。

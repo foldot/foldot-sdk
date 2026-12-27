@@ -978,6 +978,24 @@ export function previewExisting(
 
 Candidates are visible, unlocked, ungrouped cards on the same page with no attached wires or direct navigation. Hidden wires count. The planner excludes component sources, instances, generated layers and cards in unrelated auto layouts. A shared auto-layout frame may reorder a candidate already inside it. Check the same placement and expansion fields as for a new card. A stale board, rejected connection or missing object leaves the original graph untouched. The schema and storage format do not change.
 
+### Remove and reconnect
+
+On this branch, open [Shipping](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/shipping.foldot) and select Pack. **Shift + Delete** or **Shift + Backspace** previews Inspect → Ship. A host can display the same SVG and bind `confirm` to an explicit action.
+
+~~~ts
+import { planStepRemoval, type Board, type ConnectionRule } from '@foldot/react'
+
+export function previewRemoval(board: Board, rule?: ConnectionRule) {
+  const plan = planStepRemoval(board, 'pack', { rule })
+  if (!plan.ok) return { message: plan.reason }
+  return { svg: plan.previewSVG(), confirm: plan.apply }
+}
+~~~
+
+The preview is local. Only `apply()` checks the connection rule, with both old legs excluded from `wires` and the incoming wire as `previous`. Check its result and show `reason` on failure. Rebuild a stale plan. The surviving edge keeps its ID, source port and style, with the destination port and end marker from the outgoing edge. One undo restores the graph.
+
+Choose a single visible step with exactly one line in and one out. Resolve conflicting labels, duplicate routes, manual bends and locked layout changes first. For a matching generated prototype, `detachedScreen` identifies the artwork that stays on the canvas. The incoming button now skips that screen. Shared start screens and customized navigation require a separate review.
+
 ### Choose a connector from a step
 
 On this branch, [Editorial flow](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/choice-links.foldot) contains two routes to the same print screen. Use the connector ID for selection. `stepConnections(shapes, stepId)` lists outgoing connections first (`after`), then incoming ones (`before`). Each `StepConnection` includes `direction`, `edgeId`, `peerId`, `peer` and `label`. Hidden or locked links, endpoints and enclosing frames are excluded.

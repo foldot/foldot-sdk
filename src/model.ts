@@ -747,15 +747,20 @@ export class Board {
     const next = new Map(before);
     const gone = new Set(removed);
     if (gone.size) for (const s of before.values()) if (s.replyTo && gone.has(s.replyTo)) gone.add(s.id);
+    const edits = new Map(changes.map((s) => [s.id, s]));
+    // Retargeting a wire and removing its old endpoint can be one edit.
+    // Explicit removals still win, and changes that leave dangling ends fail.
     if (gone.size)
-      for (const s of before.values())
-        if (s.kind === 'wire' && (gone.has(s.from!) || gone.has(s.to!))) gone.add(s.id);
+      for (const old of before.values()) {
+        if (old.kind !== 'wire') continue;
+        const edge = edits.get(old.id) ?? old;
+        if (gone.has(edge.from!) || gone.has(edge.to!)) gone.add(old.id);
+      }
     for (const id of gone) next.delete(id);
     for (const item of changes) {
       if (gone.has(item.id)) throw Error('Conflicting operation');
       next.set(item.id, item);
     }
-    const edits = new Map(changes.map((s) => [s.id, s]));
     // Before changing membership, freeze the selected masters of that set.
     // Later renames or removals must not silently retarget other instances.
     const rebase = new Set<string>();

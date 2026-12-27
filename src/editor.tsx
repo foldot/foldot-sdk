@@ -45,7 +45,8 @@ import { connectorFlowCandidates, planConnectorFlow, type FlowInsertion } from '
 import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
 import { StepButton } from './step-button';
 import { stepConnections, type StepKind } from './insert-step';
-import { BetweenHorizontalStart } from 'lucide-react';
+import { RemoveStepDialog } from './remove-step-dialog';
+import { BetweenHorizontalStart, GitMerge } from 'lucide-react';
 import { validBranchLabel } from './connections';
 import {
   quickCard,
@@ -3185,6 +3186,15 @@ export function Foldot({
     () => connectedStep ? stepConnections(all.shapes, connectedStep) : [],
     [all, connectedStep],
   );
+  const [removingStep, setRemovingStep] = useState<string>();
+  const canReconnect =
+    adjacent.length === 2 && adjacent[0].direction === 'after' && adjacent[1].direction === 'before';
+  function openRemoval() {
+    if (!connectedStep || drag.current || board.get() !== all) return;
+    context(undefined);
+    panelTo('');
+    setRemovingStep(connectedStep);
+  }
   function insertBetween() {
     if (!connectedStep || !adjacent.length || drag.current || board.get() !== all) return;
     context(undefined);
@@ -5551,6 +5561,10 @@ export function Foldot({
       }
       if (key === 'backspace' || key === 'delete') {
         e.preventDefault();
+        if (e.shiftKey) {
+          if (!e.repeat && !play && !menu) openRemoval();
+          return;
+        }
         if (wireSelection.length) {
           removeWires();
           return;
@@ -7585,6 +7599,24 @@ export function Foldot({
           }}
         />
       )}
+      {removingStep && (
+        <RemoveStepDialog
+          board={board}
+          stepId={removingStep}
+          rule={connectionRule}
+          close={(targetId) => {
+            flushSync(() => setRemovingStep(undefined));
+            if (targetId) {
+              mode('select');
+              select([targetId]);
+              root.current?.focus({ preventScroll: true });
+            } else {
+              const trigger = root.current?.querySelector<HTMLButtonElement>('[data-reconnect]');
+              (trigger ?? root.current)?.focus({ preventScroll: true });
+            }
+          }}
+        />
+      )}
       {insertEdge && (
         <StepDialog
           board={board}
@@ -7898,6 +7930,9 @@ export function Foldot({
               label: 'Draw ' + route + ' connector',
               run: () => mode('connect', route),
             })),
+            ...(canReconnect
+              ? [{ label: 'Remove and reconnect', hint: 'Shift Delete', run: openRemoval }]
+              : []),
             ...(adjacent.length
               ? [{ label: 'Insert between steps', hint: 'Alt Shift Enter', run: insertBetween }]
               : []),
@@ -8934,6 +8969,18 @@ export function Foldot({
                 <BetweenHorizontalStart />
               </button>
             )}
+            {canReconnect && (
+              <button
+                type="button"
+                data-reconnect=""
+                aria-label="Remove and reconnect"
+                aria-keyshortcuts="Shift+Delete Shift+Backspace"
+                title={'Remove and reconnect · ' + shortcutLabel('Shift Delete')}
+                onClick={openRemoval}
+              >
+                <GitMerge />
+              </button>
+            )}
             {canMatch && (
               <Btn label="Select similar" run={openSimilar}>
                 <ListFilter />
@@ -9951,6 +9998,12 @@ export function Foldot({
                     {canRepeatCopies && (
                       <Action run={openRepeat} hint="Alt Shift M">
                         Repeat copies
+                      </Action>
+                    )}
+                    {canReconnect && (
+                      <Action run={openRemoval} hint="Shift Delete">
+                        <GitMerge />
+                        Remove and reconnect
                       </Action>
                     )}
                     <Action disabled={locked} run={remove} hint="Delete">
