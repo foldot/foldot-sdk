@@ -255,6 +255,12 @@ const plan = planFramedStep(
 
 提交前展示 `plan.previewSVG()` 并核对 `plan.overlaps`。若 `plan.current()` 为假，重新计算方案。确认后调用 `plan.apply('frame', rule, allowOverlap)` 并检查返回结果。可传入宿主的连线规则，用户明确同意后才能允许重叠。一次撤销恢复布局并移除新图形和连线。页面顶层方案使用 `plan.previewSVG(true)` 和 `plan.apply('page', rule)`。
 
+### 在末尾直接追加
+
+本分支可用[发货流程](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/shipping.foldot)试用。按 **Ctrl/⌘ + Enter** 重复上一步，按 **Ctrl/⌘ + Shift + Enter** 打开完整选项。宿主从最后一步请求 `order: 'after'`。若 `plan.ok && plan.canAppend && plan.current()`，调用 `plan.apply('frame', rule)` 并检查结果。宿主连线规则仍可拒绝本次操作。
+
+画框有空位或根据内容自动调整时，可直接追加。指定其他顺序、空位被占用、需要改固定尺寸或移动已有图层时，`canAppend` 为假。若方案有效，展示位置选项。连续创建两张独立便签时传入 `unconnected: true`。
+
 ## 在画框边缘继续画流程
 
 在本开发分支打开[结账流程](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/checkout-flow.foldot)，尝试在右边缘外添加一步。传入同页的新图形，使用**页面坐标**，省略父画框。连续创建独立便签时可设置 `unconnected: true` 并省略连线标签。

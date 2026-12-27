@@ -107,6 +107,7 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
   let slot = 0;
   let slots = 0;
   let reflow = 0;
+  let append = false;
   let placed = area(fresh);
   if (order) {
     const visible = new Map(
@@ -157,10 +158,19 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
             conflicts.add(s.id);
         }
       }
+      // A repeat at the end may grow Hug frames, but must not rewrite a
+      // stored size, reorder a layer or move an existing object. Check the
+      // new slot too, even when the enclosing frame already overlaps a peer.
+      append = order === 'after' && slot === slots && !edits.length;
+      const bounds = rotatedBounds(layout.projected.get(child.id)!);
+      const parents = new Set(chain.map((f) => f.id));
       for (const s of visible.values()) {
         const next = layout.projected.get(s.id)!;
+        if (append && !parents.has(s.id) && s.opacity !== 0 && crosses(bounds, rotatedBounds(next)))
+          append = false;
         if (s.x === next.x && s.y === next.y && s.width === next.width && s.height === next.height) continue;
         if (protectedLayer(s) || masters.has(s.id)) blocked = 'A linked layer would need new coordinates.';
+        if (!grown.has(s.id) || s.x !== next.x || s.y !== next.y) append = false;
         if (s.kind !== 'frame') reflow++;
       }
     }
@@ -282,6 +292,8 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
     viewport: viewport(false),
     background: chain[0].fill,
     canGrow: inside.ok,
+    /** An automatic repeat can append without changing existing layers or fixed sizes. */
+    canAppend: inside.ok && append && !conflicts.size,
     reason: inside.ok ? '' : inside.reason,
     frame: layerTitle(chain[0]),
     overlaps: [...conflicts].map((id) => ({ id, name: layerTitle(ids.get(id)!) })),

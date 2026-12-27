@@ -210,7 +210,10 @@ test('quick create auto layout projects a pinned neighbor once when the enclosin
   assert.ok(p.canGrow, p.reason);
   assert.deepEqual(
     p.frames.map((f) => [f.id, f.after.width]),
-    [['stage', 896], ['outer', 976]],
+    [
+      ['stage', 896],
+      ['outer', 976],
+    ],
   );
   assert.equal(p.layout?.reflow, 2);
   assert.ok(p.apply('frame').ok);
@@ -218,4 +221,74 @@ test('quick create auto layout projects a pinned neighbor once when the enclosin
   assert.equal(world(board).get(next.id)?.x, p.placed?.x);
   board.undo();
   assert.deepEqual(board.graph(), before);
+});
+
+test('direct append fits fixed space, stretches Hug rows and wraps grids without rewriting a layer', () => {
+  for (const frame of [
+    { ...stage, width: 1000 },
+    { ...stage, sizingX: 'hug' as const },
+    { ...stage, layout: 'grid' as const, sizingY: 'hug' as const, rowGap: 32 },
+    { ...stage, layout: 'vertical' as const, sizingY: 'hug' as const },
+  ]) {
+    const board = fresh(frame, a, b, c);
+    const before = board.graph();
+    const p = review(board, {}, c.id);
+    assert.ok(p.canAppend);
+    assert.ok(p.current());
+    assert.equal(p.layout?.slot, 4);
+    assert.equal(p.layout?.reflow, 0);
+    assert.ok(!p.apply('frame', () => 'Denied').ok);
+    assert.deepEqual(board.graph(), before);
+    assert.ok(p.apply('frame').ok);
+    assert.equal(p.current(), false);
+    assert.deepEqual(
+      board.query().filter((s) => [frame.id, a.id, b.id, c.id].includes(s.id)),
+      [frame, a, b, c],
+    );
+    assert.equal(world(board).get(next.id)?.x, p.placed?.x);
+    assert.equal(world(board).get(next.id)?.y, p.placed?.y);
+    assert.ok(!p.apply('frame').ok);
+    board.undo();
+    assert.deepEqual(board.graph(), before);
+  }
+});
+
+test('direct append requires an empty last slot without any fixed growth, reflow or covered content', () => {
+  const row = { ...stage, sizingX: 'hug' as const };
+  assert.equal(review(fresh(stage, a, b, c), {}, c.id).canAppend, false);
+  assert.equal(review(fresh(row, a, b, c), {}, a.id).canAppend, false);
+  assert.equal(review(fresh(row, a, b, c), { order: 'end' }, a.id).canAppend, false);
+  const fixed = { ...stage, width: 1120 };
+  const fill = { ...a, sizingX: 'fill' as const };
+  assert.equal(review(fresh(fixed, fill, b, c), {}, c.id).canAppend, false);
+  const other = shape('rect', 810, 190, { width: 64, height: 64 });
+  for (const frame of [fixed, row]) {
+    assert.equal(review(fresh(frame, a, b, c, other), {}, c.id).canAppend, false);
+    assert.ok(review(fresh(frame, a, b, c, { ...other, hidden: true }), {}, c.id).canAppend);
+  }
+  const edge = shape('rect', 920, 140, { width: 48, height: 16 });
+  assert.equal(review(fresh(row, a, b, c, edge), {}, c.id).canAppend, false);
+  const free = planFramedStep(fresh({ ...stage, layout: 'free' }, b), b.id, next);
+  assert.ok(free.ok && !free.canAppend);
+});
+
+test('direct append detects an empty sibling frame moving in a nested layout and a peer change', () => {
+  const parent = shape('frame', 0, 0, {
+    layout: 'horizontal',
+    id: 'outer',
+    sizingX: 'hug',
+    height: 400,
+    z: 0,
+  });
+  const row = { ...stage, parent: parent.id, sizingX: 'hug' as const };
+  const board = fresh(parent, row, a, b, c);
+  const p = review(board, {}, c.id);
+  assert.ok(p.canAppend);
+  const peer = new Board(board.snapshot());
+  peer.edit([shape('frame', 0, 0, { parent: parent.id, width: 100, height: 100, z: 8 })]);
+  board.merge(peer.snapshot());
+  assert.ok(!p.current() && !p.apply('frame').ok);
+  const updated = review(board, {}, c.id);
+  assert.equal(updated.layout?.reflow, 0);
+  assert.ok(updated.canGrow && !updated.canAppend);
 });

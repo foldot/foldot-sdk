@@ -309,6 +309,12 @@ Check `plan.ok` first. When `plan.canGrow` is true, `plan.layout` reports the on
 
 Show `plan.previewSVG()` and review `plan.overlaps` before committing. Recompute if `plan.current()` is false. On confirmation check the result of `plan.apply('frame', rule, allowOverlap)`. Pass the optional host connection rule and allow overlap only with explicit approval. One undo restores the layout and removes the added shape and wire. Use `plan.previewSVG(true)` and `plan.apply('page', rule)` for a separate page layer.
 
+### Repeat without opening placement
+
+Try [Shipping](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/shipping.foldot) on this branch. The editor uses **Ctrl/⌘ + Enter** for a repeat and **Ctrl/⌘ + Shift + Enter** for the full picker. In a host, request `order: 'after'` from the last step. When `plan.ok && plan.canAppend && plan.current()`, call `plan.apply('frame', rule)` and check the result. Connection rules can still reject the new line.
+
+`canAppend` allows a free slot or a frame that hugs its contents. It is false for an explicit order change, an occupied slot, a fixed size change or movement of another layer. In those cases show the placement options when the plan is valid. For two independent sticky notes, pass `unconnected: true`.
+
 ## Continue a flow at a frame edge
 
 On this development branch, load [Checkout flow](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/checkout-flow.foldot) and preview a new step beyond the right edge. Supply a fresh shape in **page coordinates**, with no parent, on the source page. For a plain sticky note following another note, set `unconnected: true` and omit the label.

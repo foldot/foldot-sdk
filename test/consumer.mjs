@@ -262,6 +262,12 @@ try {
   if(!insertOrder.apply('frame',({target})=>target.parent===orderedFrame.id?undefined:'Wrong frame').ok)throw Error('Auto layout commit')
   orderedBoard.undo()
   if(orderedBoard.query().length!==3)throw Error('Auto layout undo')
+  orderedBoard.update(orderedFrame.id,{sizingX:'hug'})
+  const append=planFramedStep(orderedBoard,orderedEnd.id,shape('rect',450,0,{width:100,height:80}),{order:'after'})
+  if(!append.ok||!append.canAppend||append.apply('frame',()=> 'Review required').ok||orderedBoard.query().length!==3)throw Error('Append rule')
+  if(!append.apply('frame').ok||orderedBoard.query().length!==5)throw Error('Append to Hug frame')
+  orderedBoard.undo()
+  if(orderedBoard.query().length!==3)throw Error('Append undo')
   orderedBoard.destroy()
   const moveIds=['a','b','c']
   const originalCenter=measureSelectionPosition(list,moveIds,'center')

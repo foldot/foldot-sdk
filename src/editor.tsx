@@ -2462,7 +2462,12 @@ export function Foldot({
   }
   // Continue an explicit direction only while its newest card is active.
   // Returning to an older card starts a fresh row.
-  const direction = lastBranch && lastBranch.child === only?.id ? lastBranch.side : undefined;
+  const direction =
+    lastBranch?.child === only?.id && lastBranch?.side
+      ? lastBranch.side
+      : only?.parent && ids.get(only.parent)?.layout === 'vertical'
+        ? 'bottom'
+        : undefined;
   useLayoutEffect(() => {
     if (lastBranch && lastBranch.child !== only?.id) branchFrom(undefined);
   }, [lastBranch, only?.id]);
@@ -2494,7 +2499,7 @@ export function Foldot({
   function startWriting(
     card: Shape,
     point: Point,
-    placement: 'auto' | 'drop',
+    placement: 'auto' | 'drop' | 'repeat',
     connection: PendingStep['connection'],
     label?: string,
     style = linkRoute,
@@ -2503,11 +2508,11 @@ export function Foldot({
     const proposed = { ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 };
     const origin = ids.get(connection.source.id);
     const separateNote =
-      !label && card.kind === 'note' && origin?.kind === 'note' && placement === 'auto' && !connection.autoPlace;
+      !label && card.kind === 'note' && origin?.kind === 'note' && placement !== 'drop' && !connection.autoPlace;
     const fromPort = origin && connection.side
       ? quickStartPort(origin, connection.side, point, style, wires, routes)
       : connection.source.port;
-    const frame = placement === 'auto' && origin?.parent ? ids.get(origin.parent) : undefined;
+    const frame = placement !== 'drop' && origin?.parent ? ids.get(origin.parent) : undefined;
     const framed = frame && origin && canRepeat(origin);
     const automatic = framed && frame.layout && frame.layout !== 'free';
     if (framed && (automatic || outsideFrame(frame, proposed))) {
@@ -2521,6 +2526,12 @@ export function Foldot({
           : undefined,
       });
       if (!plan.ok) return tell(plan.reason);
+      if (placement === 'repeat' && plan.canAppend) {
+        const result = plan.apply('frame', currentRule.current);
+        if (!result.ok) return tell(result.reason);
+        focusFramedStep(result.id, connection, plan.layout);
+        return;
+      }
       reviewStep({ plan, card, point, connection, label, style });
       return;
     }
@@ -2530,7 +2541,7 @@ export function Foldot({
     if (!separateNote) {
       if (!changeConnection(connection.source.id, target, undefined, { fromPort, label }, style)) return;
     } else commitInsert(board, [target]);
-    focusNewStep(target, point, placement, connection);
+    focusNewStep(target, point, placement === 'drop' ? 'drop' : 'auto', connection);
   }
   function orderFramedStep(order: StepOrder) {
     if (!pendingStep?.plan.current()) return;
@@ -2542,18 +2553,22 @@ export function Foldot({
     const { card, connection } = pendingStep;
     flushSync(() => reviewStep(undefined));
     root.current?.focus({ preventScroll: true });
-    if (added) {
-      const actual = projectScene(
-        board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id),
-      ).find((s) => s.id === card.id);
-      if (actual)
-        focusNewStep(
-          actual,
-          { x: actual.x + actual.width / 2, y: actual.y + actual.height / 2 },
-          'auto',
-          connection,
-        );
-    } else if (connection.sibling && ids.has(connection.sibling.child)) select([connection.sibling.child]);
+    if (added) focusFramedStep(card.id, connection, pendingStep.plan.layout);
+    else if (connection.sibling && ids.has(connection.sibling.child)) select([connection.sibling.child]);
+  }
+  function focusFramedStep(id: string, connection: PendingStep['connection'], layout: FramedPlan['layout']) {
+    const actual = projectScene(
+      board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id),
+    ).find((s) => s.id === id);
+    if (!actual) return;
+    const center = { x: actual.x + actual.width / 2, y: actual.y + actual.height / 2 };
+    // After an explicit position change the next repeat follows the accepted order.
+    if (actual.parent && layout) {
+      const before = layout.order === 'before';
+      const side = layout.mode === 'vertical' ? (before ? 'top' : 'bottom') : before ? 'left' : 'right';
+      connection = { ...connection, side };
+    }
+    focusNewStep(actual, center, 'auto', connection);
   }
   function retryFramedStep() {
     if (!pendingStep) return;
@@ -2598,7 +2613,7 @@ export function Foldot({
     setEd(target.id);
   }
   const stepArea = labelArea(size);
-  function repeatStep(origin: Shape, side = direction) {
+  function repeatStep(origin: Shape, side: ConnectionSide | undefined = direction) {
     if (!canRepeat(origin)) return;
     const { kind, width, height } = origin;
     const next = quickCard(origin);
@@ -2608,7 +2623,7 @@ export function Foldot({
     startWriting(
       next,
       point,
-      'auto',
+      'repeat',
       { source: { id: origin.id, port: side }, side },
       undefined,
       styleFrom(origin.id),
