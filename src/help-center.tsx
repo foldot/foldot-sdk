@@ -39,7 +39,7 @@ const guides = [
       'auto layout before after selected step expand frame continue flow grow frame place on page line style line pattern incoming line match incoming line start tip end tip swap tips convert sticky notes change shape switch format arrange labels overlap crossing collision tidy position sibling branches name connector line label yes no branch go to source connector linked buttons trace jump edit choices rename reorder branch buttons destination retarget bezier wire link path keep manual points move step relocate reorder drag onto connection remove and reconnect bypass delete step shift backspace insert between steps choose connection insert step here insert existing step join insert connected flow drag drop split route dotted dashed arrowhead straight curve elbow diagram quick create continue typing add next connected shape choose next shape add sibling branch use existing step loop return merge change shape swap replace convert fit text label wrap overflow',
     steps: [
       'Select a connected shape or sticky note and press Alt Shift Enter to insert between steps. Choose a connection by its label and the other step. The original label stays on the first line. Name the step and press Ctrl Enter to insert it. For a linked button, choose Review screens next to compare the new screen and navigation before applying.',
-      'Drag a middle step onto a different line to preview the new route. Hold Shift to move the shape only. Move step and Remove and reconnect keep manual points by default. Uncheck Keep manual points to preview a fresh route. Check the number of covered points before confirming. With a step selected, press Alt Shift E for Move step. Pick a destination, check the arrows and press Ctrl Enter to confirm.',
+      'Drag a middle step onto a different line to preview the new route. Hold Shift to move the shape only. Move step and Remove and reconnect keep manual points by default. Uncheck Keep manual points to preview a fresh route. Check the number of covered points before confirming. Focus Keep manual points and press Space to toggle it. With a step selected, press Alt Shift E for Move step. Pick a destination, check the arrows and press Ctrl Enter to confirm.',
       'Select a step with one line in and one out. Press Shift Delete or Shift Backspace to preview Remove and reconnect. Check the new path and choose Remove step. Delete alone removes both lines.',
       'Press Alt Shift Y to arrange labels. Compare before and after, then apply to the page or selected connectors. Auto moves overlapping labels. Turn on Include positioned labels to move labels already placed on a path.',
       'While typing, use the arrow on the formatting bar to add another connected shape. Choose next shape opens the picker. Add sibling branch starts another path from the previous step when there is one incoming connector. On a small screen look for these buttons at the bottom. You can also click an edge point to finish the label and choose the next step. Drag a point to place it elsewhere. On a sticky note, click for a separate note or drag to connect. Use Ctrl Shift Enter to choose a shape with the keyboard.',
@@ -102,7 +102,8 @@ const guides = [
     title: 'Update and play a prototype',
     icon: Play,
     summary: 'Review changes and follow a flow.',
-    keywords: 'prototype playback notes apply present restart changes start at upstream beginning end terminal merge entry',
+    keywords:
+      'prototype playback notes apply present restart changes start at upstream beginning end terminal merge entry',
     steps: [
       'Select a connected note or shape, including one inside a frame. Press Alt Shift P to follow the arrows, even while typing a label. From a final step, use Start at to choose an earlier point. Try the branches before creating screens. In long flows, search by title or number. Select a source or a generated screen and press Shift F to review changes.',
       'In the review, press Ctrl F to find a screen or value. Filter by screen and change type. Apply shown updates only the checked results and their listed dependencies. Press Esc to clear filters. Uncheck items to leave them for later. Linked changes apply together. Use Include more notes to add a screen. Choose Apply changes or press Ctrl Enter.',
@@ -160,7 +161,13 @@ export function HelpCenter({
             const content = normalizeHelp([headline, keywords, ...guide.steps, guide.tip].join(' '));
             if (!words.every((word) => content.includes(word))) return [];
             // Prefer the topic's own terms over mentions inside another tutorial.
-            const rank = headline.includes(phrase) ? 0 : keywords.includes(phrase) ? 1 : content.includes(phrase) ? 2 : 3;
+            const rank = headline.includes(phrase)
+              ? 0
+              : keywords.includes(phrase)
+                ? 1
+                : content.includes(phrase)
+                  ? 2
+                  : 3;
             return [{ guide, rank }];
           })
           .sort((a, b) => a.rank - b.rank)

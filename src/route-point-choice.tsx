@@ -14,6 +14,8 @@ export function RoutePointChoice({
       <label className="pr-step-review">
         <input
           type="checkbox"
+          aria-keyshortcuts="Space"
+          title="Toggle keeping manual route points · Space"
           checked={keep}
           onChange={(e) => change(e.currentTarget.checked ? 'keep' : 'reset')}
         />

@@ -119,6 +119,7 @@ const groups: Record<string, readonly Entry[]> = {
     ['Insert between steps', 'Alt Shift Enter'],
     ['Move step', 'Alt Shift E'],
     ['Remove and reconnect', 'Shift Delete'],
+    ['Keep or reset manual route points in a preview', 'Space'],
     ['Insert existing step', 'Alt Shift E'],
     ['Insert connected flow', 'Alt Shift J'],
     ['Move without joining a connector', 'Shift Drag'],
