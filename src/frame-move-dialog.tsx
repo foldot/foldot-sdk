@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, X, Search, Frame, Layers } from 'lucide-react';
 import { reviewFrameMove, type FramePlacement } from './move-to-frame';
-import { underlay } from './theme';
+import { PlacementPreview } from './placement-preview';
 import type { Board } from './model';
 
 const show = (n: number) => String(+n.toFixed(3) || 0);
@@ -200,29 +200,13 @@ export function FrameMoveDialog({
             <div className="pr-step-picture">
               {image ? (
                 plan?.ok && preview ? (
-                  <div
-                    className="pr-move-preview"
-                    data-underlay={underlay(plan.background ?? '#ffffff')}
-                    style={{
-                      aspectRatio: String(preview.width / preview.height),
-                      width: 'min(100%, ' + (100 * preview.width) / preview.height + 'cqh)',
-                    }}
-                  >
-                    <img src={image} alt="Proposed placement" />
-                    <svg
-                      aria-hidden="true"
-                      className="pr-selection-ring"
-                      style={{
-                        left: 'calc(' + (100 * (plan.bounds.x - preview.x)) / preview.width + '% - 4px)',
-                        top: 'calc(' + (100 * (plan.bounds.y - preview.y)) / preview.height + '% - 4px)',
-                        width: 'calc(' + (100 * plan.bounds.width) / preview.width + '% + 8px)',
-                        height: 'calc(' + (100 * plan.bounds.height) / preview.height + '% + 8px)',
-                      }}
-                    >
-                      <rect width="100%" height="100%" stroke="var(--fd-ui-halo)" strokeWidth="3.5" />
-                      <rect width="100%" height="100%" strokeWidth="1.5" />
-                    </svg>
-                  </div>
+                  <PlacementPreview
+                    image={image}
+                    alt="Proposed placement"
+                    preview={preview}
+                    bounds={plan.bounds}
+                    background={plan.background}
+                  />
                 ) : (
                   <img src={image} alt="Current destination" />
                 )

@@ -56,7 +56,7 @@ try {
   import {useRef,useState} from 'react'
   import type {EditorHandle} from '@foldot/react'
   import App from './extension'
-  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,incomingConnectorStyle,type FlowLineStyle,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,planFramedStep,type FramedStepOptions,reviewFrameMove,type FramePlacement,measureSelectionPosition,planSelectionMove,type SelectionMoveOptions,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
+  import {reviewPrototype,reviewQuickLinks,reviewTextReplacements,type TextOccurrence,reviewScreenStyles,type ScreenStyleChange,appearanceOverrides,editScreenAppearance,type AppearanceField,prototypeFromNotes,similarAttributes,similarLayers,type SimilarAttribute,type SimilarScope,planLayoutGrids,measureLayoutGrid,type LayoutGrid,editGuides,type RulerGuide,type GuideEdit,incomingConnectorStyle,type FlowLineStyle,planBulkCreate,type BulkCreateOptions,planLayerNames,type LayerNameOptions,measureMatchSize,planMatchSize,type MatchSizeOptions,resizeOrigins,type ResizeOrigin,planAlignment,type AlignmentReference,planFramedStep,type FramedStepOptions,type StepOrder,reviewFrameMove,type FramePlacement,measureSelectionPosition,planSelectionMove,type SelectionMoveOptions,planConnectorLabels,type ConnectorLabelOptions,connectShapes,planCopies,type RepeatOptions,planFlowChoices,planSequence,gridOrder,linearOrder,planFlowLayout,connectedSelection,planConnectorFlow,connectorFlowCandidates,connectorStepCandidates,nearestWirePoint,diagramPaths,importSVG,prototypeUpdates,type PrototypeUpdate,prototypeStarts,planFlowPrototype,shapeLabelLayout,changeShapes,planConnectorStep,FoldotTheme,Foldot,Board,shape,wire,connectorStyle,styleConnectors,defineWidget,Player,projectScene,useBoardSelector,selectionColors,recolorSelection} from '@foldot/react'
   const center = {x: 25, y: 25}
   const rect = '<rect width="50" height="50" fill="#007668"/>'
   for (const ns of ['', ' xmlns="http://www.w3.org/2000/svg"']) {
@@ -252,6 +252,17 @@ try {
   posterSet.undo()
   if(posterSet.query().some(s=>s.id===release.id||s.kind==='wire'))throw Error('Incomplete step undo')
   posterSet.destroy()
+  const orderedFrame=shape('frame',10,50,{layout:'horizontal',padding:16,gap:25,width:257,height:160})
+  const orderedStart=shape('rect',16,16,{width:100,height:80,z:1,parent:orderedFrame.id})
+  const orderedEnd=shape('rect',141,16,{width:100,height:80,z:2,parent:orderedFrame.id})
+  const orderedBoard=new Board({version:1,title:'Orders',shapes:[orderedFrame,orderedStart,orderedEnd]})
+  const orderChoice:StepOrder='after'
+  const insertOrder=planFramedStep(orderedBoard,orderedStart.id,shape('ellipse',450,0,{width:100,height:80}),{order:orderChoice,label:'Ask'})
+  if(!insertOrder.ok||!insertOrder.canGrow||insertOrder.placed?.x!==151||insertOrder.layout?.slot!==2||insertOrder.frames[0].after.width!==382||!insertOrder.previewSVG()?.includes('Ask'))throw Error('Auto layout proposal')
+  if(!insertOrder.apply('frame',({target})=>target.parent===orderedFrame.id?undefined:'Wrong frame').ok)throw Error('Auto layout commit')
+  orderedBoard.undo()
+  if(orderedBoard.query().length!==3)throw Error('Auto layout undo')
+  orderedBoard.destroy()
   const moveIds=['a','b','c']
   const originalCenter=measureSelectionPosition(list,moveIds,'center')
   const moveOptions:SelectionMoveOptions={mode:'offset',x:-24,y:36,origin:'center'}

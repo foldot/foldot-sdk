@@ -290,6 +290,25 @@ function matchLeftMargins(board: Board, ids: string[]) {
 
 In `each-frame` mode every selected root must have a parent frame. Each frame’s selection translates as one unit. Inspect `moves` for per-parent IDs, deltas, before and after positions and overflow. The top-level `dx` and `dy` describe the change to the combined reference point. Existing membership, paths and styles stay intact. Omit Y to preserve vertical positions. Use `offset` to move all layers by the same amount.
 
+## Continue a flow in auto layout
+
+On this branch, load [Order review](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/order-review.foldot) into `board`. Set `order` to `'before'`, `'after'` or `'end'` for a row, column or wrapping grid. Supply a new shape on the same page without a parent. Its page coordinates are the alternative placement if the user chooses **Place on page**.
+
+```ts
+import { planFramedStep, shape, type StepOrder } from '@foldot/react'
+
+const order: StepOrder = 'after'
+const plan = planFramedStep(
+  board, 'check',
+  shape('rect', 800, 172, { width: 160, height: 104, text: 'Inspect' }),
+  { order, label: 'Yes' }
+)
+```
+
+Check `plan.ok` first. When `plan.canGrow` is true, `plan.layout` reports the one-based position, total visible count and number of existing non-frame layers that move or resize. Here Inspect takes position 3 of 4 at page coordinates (560, 172). Dispatch moves right and the frame grows from 672 to 896 units. Read `plan.placed` for the projected bounds and `plan.frames` for changes from the inside out. A change marked `derived` follows layout without writing a new size for that frame. When placement is blocked, show `plan.reason` and offer another position or the page.
+
+Show `plan.previewSVG()` and review `plan.overlaps` before committing. Recompute if `plan.current()` is false. On confirmation check the result of `plan.apply('frame', rule, allowOverlap)`. Pass the optional host connection rule and allow overlap only with explicit approval. One undo restores the layout and removes the added shape and wire. Use `plan.previewSVG(true)` and `plan.apply('page', rule)` for a separate page layer.
+
 ## Continue a flow at a frame edge
 
 On this development branch, load [Checkout flow](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/checkout-flow.foldot) and preview a new step beyond the right edge. Supply a fresh shape in **page coordinates**, with no parent, on the source page. For a plain sticky note following another note, set `unconnected: true` and omit the label.
@@ -318,7 +337,7 @@ function reviewDispatch(board: Board, rule?: ConnectionRule) {
 
 Review `frames` from the innermost frame outward. The plan reserves 24 units on each crossed edge. Existing artwork keeps its page position, including constrained siblings. A new intersection with a visible sibling box requires explicit consent. Pass `true` to `addInside` only after showing the overlaps. A page placement leaves the original frame unchanged and excludes the new step from its presentation.
 
-A free, unlocked source frame is required. Linked, grouped, rotated or automatically arranged frames can prevent expansion. Use `plan.current()` before confirmation, check the result’s `ok` and recompute after a peer edit. The host rule runs on confirmation. A rejected wire leaves the frame untouched. Placement and the new wire share one undo. Typing a label afterwards is a separate edit.
+Without `order`, the source must be in an unlocked free frame. Linked, grouped, rotated or automatically arranged frames can prevent expansion. Use `plan.current()` before confirmation, check the result’s `ok` and recompute after a peer edit. The host rule runs on confirmation. A rejected wire leaves the frame untouched. Placement and the new wire share one undo. Typing a label afterwards is a separate edit.
 
 ## Move layers to a frame
 

@@ -236,6 +236,25 @@ function matchLeftMargins(board: Board, ids: string[]) {
 
 `each-frame` 模式要求选区的根图层都在画框中。同一画框内的选中图层一起平移。`moves` 提供每个父画框的 ID、位移量、移动前后的位置和是否越界。顶层 `dx`、`dy` 表示整体参考点的位移。省略 Y 保持各自的纵坐标。需要跨画框平移相同距离时，使用 `offset`。
 
+## 在自动布局中继续画流程
+
+在本开发分支将[订单审核](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/order-review.foldot)载入 `board`。横排、竖排和自动换行的网格都可使用 `order`。取值为 `'before'`（选中项之前）、`'after'`（选中项之后）或 `'end'`（末尾）。传入同页、没有父画框的新图形。用户选择放到页面顶层时，才会用传入的页面坐标。
+
+```ts
+import { planFramedStep, shape, type StepOrder } from '@foldot/react'
+
+const order: StepOrder = 'after'
+const plan = planFramedStep(
+  board, 'check',
+  shape('rect', 800, 172, { width: 160, height: 104, text: 'Inspect' }),
+  { order, label: 'Yes' }
+)
+```
+
+先检查 `plan.ok`。当 `plan.canGrow` 为真时，`plan.layout` 给出从 1 开始的位置、可见项总数，以及需要移动或改变大小的已有非画框图层数。示例中 Inspect 排在四项中的第三位，页面坐标为 (560, 172)。Dispatch 向右移动，画框宽度从 672 增至 896。用 `plan.placed` 读取实际布局边界，`plan.frames` 从内到外列出画框变化。标有 `derived` 的尺寸由布局算出，保留该画框原有的尺寸设置。无法放入时显示 `plan.reason`，可改选其他位置或页面顶层。
+
+提交前展示 `plan.previewSVG()` 并核对 `plan.overlaps`。若 `plan.current()` 为假，重新计算方案。确认后调用 `plan.apply('frame', rule, allowOverlap)` 并检查返回结果。可传入宿主的连线规则，用户明确同意后才能允许重叠。一次撤销恢复布局并移除新图形和连线。页面顶层方案使用 `plan.previewSVG(true)` 和 `plan.apply('page', rule)`。
+
 ## 在画框边缘继续画流程
 
 在本开发分支打开[结账流程](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/checkout-flow.foldot)，尝试在右边缘外添加一步。传入同页的新图形，使用**页面坐标**，省略父画框。连续创建独立便签时可设置 `unconnected: true` 并省略连线标签。
@@ -264,7 +283,7 @@ function reviewDispatch(board: Board, rule?: ConnectionRule) {
 
 `frames` 从内到外列出需要扩展的画框。越界方向会多留 24 个单位。原有内容保持画布位置，包含设置了约束的同级图层。若扩框会新增与可见同级图层外接矩形的重叠，先展示 `overlaps`，用户同意后才给 `addInside` 传入 `true`。选择放在页面上会保留画框原尺寸，新增步骤不会进入该画框的演示。
 
-起点需要在已解锁的自由布局画框里。布局联动、编组、旋转和自动布局等情况可能阻止扩框。确认前使用 `plan.current()`，确认后检查结果的 `ok`。协作者改动画板后重新计算方案。宿主只在确认时校验连线，拒绝后不会改变画框。一次撤销恢复画框并移除新增图形和连线，随后输入的文字单独撤销。
+省略 `order` 时，起点需要在已解锁的自由布局画框里。布局联动、编组、旋转和自动布局等情况可能阻止扩框。确认前使用 `plan.current()`，确认后检查结果的 `ok`。协作者改动画板后重新计算方案。宿主只在确认时校验连线，拒绝后不会改变画框。一次撤销恢复画框并移除新增图形和连线，随后输入的文字单独撤销。
 
 ## 把图层移入画框
 

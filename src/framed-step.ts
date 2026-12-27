@@ -1,4 +1,14 @@
-import { ancestors, checkRelations, firstSheet, validate, type ConnectionPort, type Shape } from './contract';
+import {
+  ancestors,
+  checkRelations,
+  compareShapes,
+  firstSheet,
+  validate,
+  type ConnectionPort,
+  type Shape,
+} from './contract';
+import { continueInLayout, type StepOrder } from './step-layout';
+import { constrainedEdits } from './constraints';
 import { canChangeShape, isStepKind } from './change-shape';
 import { prepareConnection, type ConnectionRule } from './connections';
 import { layerTitle } from './layer-names';
@@ -9,6 +19,8 @@ import { canvasOverviewBounds, rotatedBounds, type CanvasViewport } from './view
 import type { FlowLineStyle } from './wire-style';
 
 export type FramedStepOptions = FlowLineStyle & {
+  /** Place relative to the source in a horizontal, vertical or wrapping layout. */
+  order?: StepOrder;
   label?: string;
   fromPort?: ConnectionPort;
   /** Sticky notes can continue without a wire. */
@@ -62,10 +74,20 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
   )
     return reject('Choose a framed step and a new shape on the same page.');
   const chain = ancestors(source, ids);
-  if (!chain.length || !free(chain[0]) || [source, ...chain].some((s) => s.locked || s.hidden))
-    return reject('Choose a visible step inside an unlocked free frame.');
+  if (!chain.length || [source, ...chain].some((s) => s.locked || s.hidden))
+    return reject('Choose a visible step inside an unlocked frame.');
+  const order = options.order;
+  if (free(chain[0]) ? order !== undefined : !order || !['after', 'before', 'end'].includes(order))
+    return reject(
+      free(chain[0]) ? 'Omit order in a free frame.' : 'Choose before, after or end in auto layout.',
+    );
   if (options.unconnected && (source.kind !== 'note' || card.kind !== 'note' || options.label))
     return reject('Only unlabeled sticky notes can continue without a line.');
+  try {
+    validate({ version: 1, title: base.title, shapes: [card] });
+  } catch {
+    return reject('Choose a valid new step.');
+  }
   const fresh = structuredClone(card);
   const { routing = 'curve', dash, weight, stroke, startTip, endTip, label } = options;
   const fromPort = structuredClone(options.fromPort);
@@ -74,64 +96,122 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
   const scene = projectScene(items);
   const world = new Map(scene.map((s) => [s.id, s]));
   const grown = new Map<string, Area>();
-  const frames: { id: string; name: string; before: Area; after: Area }[] = [];
+  const frames: { id: string; name: string; before: Area; after: Area; derived?: boolean }[] = [];
   const conflicts = new Set<string>();
-  let bounds = rotatedBounds(fresh);
   let blocked = '';
   const masters = new Set(base.shapes.filter((s) => s.layoutLink).map((s) => s.instanceOf));
+  const instances = new Set(base.shapes.map((s) => s.instanceOf).filter(Boolean));
   const protectedLayer = (s: Shape) => managedFrameLayer(s) || s.instanceOf || s.library || s.component;
-  for (const frame of chain) {
-    const before = world.get(frame.id)!;
-    if (!outsideFrame(before, bounds)) break;
-    if (
-      !free(frame) ||
-      frame.angle ||
-      protectedLayer(frame) ||
-      frame.group ||
-      base.shapes.some((s) => s.instanceOf === frame.id)
-    ) {
-      blocked = 'Resize the linked, grouped or automatic layout separately.';
-      break;
+  let child = { ...fresh };
+  let edits: Shape[] = [];
+  let slot = 0;
+  let slots = 0;
+  let reflow = 0;
+  let placed = area(fresh);
+  if (order) {
+    const visible = new Map(
+      scene
+        .filter(
+          (s) =>
+            s.kind !== 'wire' &&
+            s.kind !== 'comment' &&
+            !s.hidden &&
+            !ancestors(s, ids).some((f) => f.hidden),
+        )
+        .map((s) => [s.id, s]),
+    );
+    const layout = continueInLayout(
+      { parent: chain[0], source, items, card: child, ids, world: visible },
+      order,
+    );
+    if (typeof layout === 'string') blocked = layout;
+    else if ('reason' in layout) blocked = layout.reason;
+    else {
+      slot = layout.layout.slot;
+      slots = layout.layout.slots;
+      placed = area(layout.projected.get(child.id)!);
+      edits = constrainedEdits(items, layout.edits);
+      if (edits.some((s) => protectedLayer(s) || masters.has(s.id)))
+        blocked = 'A linked layer would need new coordinates.';
+      for (const frame of chain) {
+        const before = world.get(frame.id)!;
+        const after = layout.projected.get(frame.id)!;
+        if (protectedLayer(frame) || frame.group || frame.angle || instances.has(frame.id))
+          blocked = 'Detach the linked layout or ungroup the frame before adding a step.';
+        const change = layout.layout.frameChanges?.find((f) => f.frameId === frame.id);
+        if (!change) continue;
+        grown.set(frame.id, area(after));
+        frames.push({
+          id: frame.id,
+          name: layerTitle(frame),
+          before: area(before),
+          after: area(after),
+          derived: !change.resize,
+        });
+        for (const s of visible.values()) {
+          if (s.id === frame.id || s.parent !== frame.parent || s.opacity === 0) continue;
+          if (
+            crosses(after, rotatedBounds(layout.projected.get(s.id)!)) &&
+            !crosses(before, rotatedBounds(s))
+          )
+            conflicts.add(s.id);
+        }
+      }
+      for (const s of visible.values()) {
+        const next = layout.projected.get(s.id)!;
+        if (s.x === next.x && s.y === next.y && s.width === next.width && s.height === next.height) continue;
+        if (protectedLayer(s) || masters.has(s.id)) blocked = 'A linked layer would need new coordinates.';
+        if (s.kind !== 'frame') reflow++;
+      }
     }
-    const after = extend(before, bounds);
-    grown.set(frame.id, after);
-    frames.push({ id: frame.id, name: layerTitle(frame), before: area(before), after: area(after) });
-    for (const s of scene) {
-      if (
-        s.id === frame.id ||
-        s.parent !== frame.parent ||
-        s.hidden ||
-        s.opacity === 0 ||
-        s.kind === 'wire' ||
-        s.kind === 'comment'
-      )
-        continue;
-      const box = rotatedBounds(s);
-      if (crosses(after, box) && !crosses(before, box)) conflicts.add(s.id);
+  } else {
+    let bounds = rotatedBounds(fresh);
+    for (const frame of chain) {
+      const before = world.get(frame.id)!;
+      if (!outsideFrame(before, bounds)) break;
+      if (!free(frame) || frame.angle || protectedLayer(frame) || frame.group || instances.has(frame.id)) {
+        blocked = 'Resize the linked, grouped or automatic layout separately.';
+        break;
+      }
+      const after = extend(before, bounds);
+      grown.set(frame.id, after);
+      frames.push({ id: frame.id, name: layerTitle(frame), before: area(before), after: area(after) });
+      for (const s of scene) {
+        if (
+          s.id === frame.id ||
+          s.parent !== frame.parent ||
+          s.hidden ||
+          s.opacity === 0 ||
+          s.kind === 'wire' ||
+          s.kind === 'comment'
+        )
+          continue;
+        const box = rotatedBounds(s);
+        if (crosses(after, box) && !crosses(before, box)) conflicts.add(s.id);
+      }
+      bounds = after;
     }
-    bounds = after;
+    if (grown.size && chain.some((f) => !free(f) || protectedLayer(f)))
+      blocked = 'Resize the linked or automatic layout separately.';
+    for (const s of items) {
+      const next = grown.get(s.id),
+        parent = s.parent ? grown.get(s.parent) : undefined;
+      if (!next && !parent) continue;
+      const old = s.parent ? world.get(s.parent) : undefined;
+      const dx = (next ? next.x - world.get(s.id)!.x : 0) + (parent ? old!.x - parent.x : 0);
+      const dy = (next ? next.y - world.get(s.id)!.y : 0) + (parent ? old!.y - parent.y : 0);
+      // Explicit edits keep end, center, stretch and scale constraints from
+      // reflowing existing artwork during this one frame expansion.
+      if (!next && !dx && !dy && !s.horizontal && !s.vertical) continue;
+      if ((dx || dy || next) && (s.locked || protectedLayer(s) || masters.has(s.id))) {
+        blocked = 'A locked or linked layer would need new coordinates.';
+        break;
+      }
+      edits.push({ ...s, x: s.x + dx, y: s.y + dy, ...(next && { width: next.width, height: next.height }) });
+    }
+    const parent = grown.get(source.parent) ?? world.get(source.parent)!;
+    child = { ...fresh, x: fresh.x - parent.x, y: fresh.y - parent.y, parent: source.parent };
   }
-  if (grown.size && chain.some((f) => !free(f) || protectedLayer(f)))
-    blocked = 'Resize the linked or automatic layout separately.';
-  const edits: Shape[] = [];
-  for (const s of items) {
-    const next = grown.get(s.id),
-      parent = s.parent ? grown.get(s.parent) : undefined;
-    if (!next && !parent) continue;
-    const old = s.parent ? world.get(s.parent) : undefined;
-    const dx = (next ? next.x - world.get(s.id)!.x : 0) + (parent ? old!.x - parent.x : 0);
-    const dy = (next ? next.y - world.get(s.id)!.y : 0) + (parent ? old!.y - parent.y : 0);
-    // Explicit edits keep end, center, stretch and scale constraints from
-    // reflowing existing artwork during this one frame expansion.
-    if (!next && !dx && !dy && !s.horizontal && !s.vertical) continue;
-    if ((dx || dy || next) && (s.locked || protectedLayer(s) || masters.has(s.id))) {
-      blocked = 'A locked or linked layer would need new coordinates.';
-      break;
-    }
-    edits.push({ ...s, x: s.x + dx, y: s.y + dy, ...(next && { width: next.width, height: next.height }) });
-  }
-  const parent = grown.get(source.parent) ?? world.get(source.parent)!;
-  const child = { ...fresh, x: fresh.x - parent.x, y: fresh.y - parent.y, parent: source.parent };
   const current = () => board.get() === base;
   function proposal(onPage: boolean, rule?: ConnectionRule) {
     const target = onPage ? fresh : child;
@@ -171,6 +251,21 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
     }
     return { ok: true as const, changes: [...changes, ...added], next };
   }
+  function viewport(onPage: boolean) {
+    const crop = canvasOverviewBounds([
+      world.get(from)!,
+      onPage ? fresh : placed,
+      ...chain.map((s) => world.get(s.id)!),
+      ...grown.values(),
+    ]);
+    const margin = Math.max(24, Math.max(crop.width, crop.height) * 0.06);
+    return {
+      x: crop.x - margin,
+      y: crop.y - margin,
+      width: crop.width + 2 * margin,
+      height: crop.height + 2 * margin,
+    };
+  }
   const pagePlan = proposal(true);
   if (!pagePlan.ok) return pagePlan;
   const inside = blocked ? reject(blocked) : proposal(false);
@@ -180,6 +275,12 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
     ok: true as const,
     current,
     frames,
+    layout: order
+      ? { order, mode: chain[0].layout, slot, slots, reflow, source: layerTitle(source) }
+      : undefined,
+    placed: inside.ok ? { ...placed } : undefined,
+    viewport: viewport(false),
+    background: chain[0].fill,
     canGrow: inside.ok,
     reason: inside.ok ? '' : inside.reason,
     frame: layerTitle(chain[0]),
@@ -188,26 +289,10 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
     previewSVG(onPage = false) {
       const plan = onPage ? pagePlan : inside;
       if (!plan.ok || !current()) return;
-      const result = projectScene(plan.next.shapes.filter((s) => page(s) === page(source)));
-      const crop = canvasOverviewBounds([
-        world.get(from)!,
-        fresh,
-        ...chain.map((s) => world.get(s.id)!),
-        ...grown.values(),
-      ]);
-      const margin = Math.max(24, Math.max(crop.width, crop.height) * 0.06);
-      return renderVector(
-        result,
-        undefined,
-        {
-          x: crop.x - margin,
-          y: crop.y - margin,
-          width: crop.width + 2 * margin,
-          height: crop.height + 2 * margin,
-        },
-        undefined,
-        base.paper,
-      ).svg;
+      const result = projectScene(
+        plan.next.shapes.filter((s) => page(s) === page(source)).sort(compareShapes),
+      );
+      return renderVector(result, undefined, viewport(onPage), undefined, base.paper).svg;
     },
     apply(placement: 'frame' | 'page', rule?: ConnectionRule, allowOverlap = false) {
       if (!current()) return stale();

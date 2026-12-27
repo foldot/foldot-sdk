@@ -10186,12 +10186,12 @@
   place-items: center;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
-.pr-root .pr-frame-move .pr-move-preview {
+.pr-root .pr-move-preview {
   position: relative;
   min-width: 0;
   min-height: 0;
 }
-.pr-root .pr-frame-move .pr-move-preview img {
+.pr-root .pr-move-preview img {
   position: absolute;
   inset: 0;
 }
@@ -10334,12 +10334,15 @@
   scroll-padding-block: var(--fd-space-2);
 }
 .pr-root .pr-frame-step .pr-step-picture {
+  container-type: size;
+  place-items: center;
   height: clamp(132px, 26dvh, 240px);
   padding: var(--fd-space-2);
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .pr-root .pr-frame-step .pr-growth-details {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--fd-space-2);
   min-width: 0;
@@ -10375,6 +10378,7 @@
   box-shadow: inset 0 0 0 1px currentColor;
 }
 .pr-root .pr-growth-list > div {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -10435,4 +10439,38 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.pr-root .pr-frame-step .pr-growth-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-root .pr-frame-step .pr-growth-order {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--fd-icon-gap);
+  font: var(--fd-type-label);
+  color: var(--fd-ui-muted);
+}
+.pr-root .pr-frame-step .pr-growth-order select {
+  appearance: auto;
+  min-width: 0;
+  min-height: var(--fd-field-size);
+  border: 1px solid var(--fd-ui-control-edge);
+  border-radius: var(--fd-radius-control);
+  padding-inline: var(--fd-space-2);
+  color: var(--fd-ui-ink);
+  box-shadow: none;
+}
+
+.pr-root .pr-frame-step .pr-growth-list .pr-growth-slot {
+  display: flex;
+  flex-wrap: wrap;
+}
+.pr-root .pr-frame-step .pr-growth-order select:focus-visible {
+  outline: var(--fd-focus-width) solid var(--fd-ui-keyboard);
+  outline-offset: var(--fd-focus-gap);
 }

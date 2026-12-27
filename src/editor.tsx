@@ -34,6 +34,7 @@ import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind, isStepKind } from './change-shape';
 import { isDiagramKind as diagramShape, canDisplayVariable } from './contract';
 import { FramedStepDialog, type FramedPlan } from './framed-step-dialog';
+import type { StepOrder } from './step-layout';
 import { outsideFrame, planFramedStep } from './framed-step';
 import { StepDialog } from './step-dialog';
 import { ConnectedDialog, connectionScopes } from './connected-dialog';
@@ -2497,6 +2498,7 @@ export function Foldot({
     connection: PendingStep['connection'],
     label?: string,
     style = linkRoute,
+    order?: StepOrder,
   ) {
     const proposed = { ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 };
     const origin = ids.get(connection.source.id);
@@ -2506,19 +2508,23 @@ export function Foldot({
       ? quickStartPort(origin, connection.side, point, style, wires, routes)
       : connection.source.port;
     const frame = placement === 'auto' && origin?.parent ? ids.get(origin.parent) : undefined;
-    const free = frame && (!frame.layout || frame.layout === 'free') && origin && canRepeat(origin);
-    if (free && outsideFrame(frame, proposed)) {
+    const framed = frame && origin && canRepeat(origin);
+    const automatic = framed && frame.layout && frame.layout !== 'free';
+    if (framed && (automatic || outsideFrame(frame, proposed))) {
       const plan = planFramedStep(board, connection.source.id, proposed, {
         ...style,
-        fromPort,
+        fromPort: automatic ? undefined : fromPort,
         label,
         unconnected: separateNote,
+        order: automatic
+          ? order ?? (connection.side === 'left' || connection.side === 'top' ? 'before' : 'after')
+          : undefined,
       });
       if (!plan.ok) return tell(plan.reason);
       reviewStep({ plan, card, point, connection, label, style });
       return;
     }
-    const target = free
+    const target = framed
       ? { ...proposed, parent: frame.id, x: proposed.x - frame.x, y: proposed.y - frame.y }
       : place(proposed);
     if (!separateNote) {
@@ -2526,13 +2532,28 @@ export function Foldot({
     } else commitInsert(board, [target]);
     focusNewStep(target, point, placement, connection);
   }
+  function orderFramedStep(order: StepOrder) {
+    if (!pendingStep?.plan.current()) return;
+    const { card, point, connection, label, style } = pendingStep;
+    startWriting(card, point, 'auto', connection, label, style, order);
+  }
   function finishFramedStep(added = false) {
     if (!pendingStep) return;
-    const { card, point, connection } = pendingStep;
+    const { card, connection } = pendingStep;
     flushSync(() => reviewStep(undefined));
     root.current?.focus({ preventScroll: true });
-    if (added) focusNewStep(card, point, 'auto', connection);
-    else if (connection.sibling && ids.has(connection.sibling.child)) select([connection.sibling.child]);
+    if (added) {
+      const actual = projectScene(
+        board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id),
+      ).find((s) => s.id === card.id);
+      if (actual)
+        focusNewStep(
+          actual,
+          { x: actual.x + actual.width / 2, y: actual.y + actual.height / 2 },
+          'auto',
+          connection,
+        );
+    } else if (connection.sibling && ids.has(connection.sibling.child)) select([connection.sibling.child]);
   }
   function retryFramedStep() {
     if (!pendingStep) return;
@@ -7272,6 +7293,7 @@ export function Foldot({
       {pendingStep && (
         <FramedStepDialog
           plan={pendingStep.plan}
+          reorder={orderFramedStep}
           rule={connectionRule}
           close={finishFramedStep}
           retry={retryFramedStep}
