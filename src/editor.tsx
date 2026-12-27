@@ -6893,6 +6893,9 @@ export function Foldot({
               const selectable = !port && !drawing && ['pan', 'select'].includes(tool);
               return (
                 <g key={w.id}>
+                  {route.detour === null && (
+                    <title>Connector route blocked. Move a shape or add a waypoint.</title>
+                  )}
                   {(moveLine === w.id ||
                     highlightedFlow === w.id ||
                     returns.has(w.id) ||
