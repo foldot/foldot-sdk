@@ -279,6 +279,11 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
   const pagePlan = proposal(true);
   if (!pagePlan.ok) return pagePlan;
   const inside = blocked ? reject(blocked) : proposal(false);
+  const projectedPage = (onPage: boolean) => {
+    const plan = onPage ? pagePlan : inside;
+    if (!plan.ok || !current()) return;
+    return projectScene(plan.next.shapes.filter((s) => page(s) === page(source)).sort(compareShapes));
+  };
   const stale = () => reject('The board changed. Start again from the current step.');
 
   return {
@@ -298,13 +303,14 @@ export function planFramedStep(board: Board, from: string, card: Shape, options:
     frame: layerTitle(chain[0]),
     overlaps: [...conflicts].map((id) => ({ id, name: layerTitle(ids.get(id)!) })),
     pageSize: items.length,
+    /** Projected page coordinates for custom previews. The draft is isolated from the board and the plan. */
+    previewScene(onPage = false) {
+      const result = projectedPage(onPage);
+      return result && structuredClone(result);
+    },
     previewSVG(onPage = false) {
-      const plan = onPage ? pagePlan : inside;
-      if (!plan.ok || !current()) return;
-      const result = projectScene(
-        plan.next.shapes.filter((s) => page(s) === page(source)).sort(compareShapes),
-      );
-      return renderVector(result, undefined, viewport(onPage), undefined, base.paper).svg;
+      const result = projectedPage(onPage);
+      if (result) return renderVector(result, undefined, viewport(onPage), undefined, base.paper).svg;
     },
     apply(placement: 'frame' | 'page', rule?: ConnectionRule, allowOverlap = false) {
       if (!current()) return stale();

@@ -259,6 +259,11 @@ try {
   const orderChoice:StepOrder='after'
   const insertOrder=planFramedStep(orderedBoard,orderedStart.id,shape('ellipse',450,0,{width:100,height:80}),{order:orderChoice,label:'Ask'})
   if(!insertOrder.ok||!insertOrder.canGrow||insertOrder.placed?.x!==151||insertOrder.layout?.slot!==2||insertOrder.frames[0].after.width!==382||!insertOrder.previewSVG()?.includes('Ask'))throw Error('Auto layout proposal')
+  const draft=insertOrder.previewScene()
+  const moved=draft?.find(item=>item.id===orderedEnd.id)
+  if(!moved||moved.x!==276||draft?.filter(item=>item.kind==='wire').length!==1)throw Error('Preview layout')
+  moved.x=0
+  if(insertOrder.previewScene()?.find(item=>item.id===orderedEnd.id)?.x!==276)throw Error('Preview leaked')
   if(!insertOrder.apply('frame',({target})=>target.parent===orderedFrame.id?undefined:'Wrong frame').ok)throw Error('Auto layout commit')
   orderedBoard.undo()
   if(orderedBoard.query().length!==3)throw Error('Auto layout undo')

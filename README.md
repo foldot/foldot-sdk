@@ -309,6 +309,12 @@ Check `plan.ok` first. When `plan.canGrow` is true, `plan.layout` reports the on
 
 Show `plan.previewSVG()` and review `plan.overlaps` before committing. Recompute if `plan.current()` is false. On confirmation check the result of `plan.apply('frame', rule, allowOverlap)`. Pass the optional host connection rule and allow overlap only with explicit approval. One undo restores the layout and removes the added shape and wire. Use `plan.previewSVG(true)` and `plan.apply('page', rule)` for a separate page layer.
 
+### Preview the projected page
+
+After checking `plan.ok`, call `plan.previewScene()` for the in-frame draft or `plan.previewScene(true)` for the page alternative. The result is an isolated array of shapes from the source page in page coordinates. It includes the new step, connections and pinned comments. It can also contain hidden layers. Apply the same visibility rules as your editor before painting it. Keep the draft local and discard it on cancellation.
+
+The method returns `undefined` if that placement is unavailable or the plan is stale. Recompute after a board change. Editing the returned array leaves the plan and board unchanged. Use `plan.apply` to commit after review. See [the picker workflow](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/docs/guide.md#preview-a-step-in-its-layout).
+
 ### Repeat without opening placement
 
 Try [Shipping](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/shipping.foldot) on this branch. The editor uses **Ctrl/⌘ + Enter** for a repeat and **Ctrl/⌘ + Shift + Enter** for the full picker. In a host, request `order: 'after'` from the last step. When `plan.ok && plan.canAppend && plan.current()`, call `plan.apply('frame', rule)` and check the result. Connection rules can still reject the new line.

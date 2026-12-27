@@ -292,3 +292,48 @@ test('direct append detects an empty sibling frame moving in a nested layout and
   assert.equal(updated.layout?.reflow, 0);
   assert.ok(updated.canGrow && !updated.canAppend);
 });
+
+test('placement scenes match the committed page and isolate every draft from edits', () => {
+  const connection = wire(b, c);
+  const pin = { ...comment(0, 0, 'Review'), anchor: c.id, pin: { u: 0.5, v: 0.5 } };
+  for (const mode of ['horizontal', 'vertical', 'grid'] as const) {
+    for (const order of ['before', 'after', 'end'] as const) {
+      const board = fresh({ ...stage, layout: mode }, a, b, c, pin, connection);
+      const before = board.graph();
+      const p = review(board, { order, label: 'Check' });
+      const preview = p.previewScene()!;
+      const expected = structuredClone(preview);
+      const placed = preview.find((s) => s.id === next.id)!;
+      assert.equal(placed.x, p.placed!.x);
+      assert.equal(placed.parent, stage.id);
+      const onPage = p.previewScene(true)!.find((s) => s.id === next.id)!;
+      assert.equal(onPage.parent, undefined);
+      assert.equal(onPage.x, next.x);
+      placed.x += 500;
+      preview.find((s) => s.id === pin.id)!.pin!.u = 0;
+      preview.pop();
+      assert.deepEqual(p.previewScene(), expected);
+      assert.deepEqual(board.graph(), before);
+      assert.equal(board.canUndo(), false);
+      assert.ok(p.apply('frame').ok);
+      assert.equal(p.previewScene(), undefined);
+      assert.equal(p.previewScene(true), undefined);
+      // The board omits undefined optional fields, such as the default page of a wire.
+      assert.deepEqual(projectScene(board.query()), JSON.parse(JSON.stringify(expected)));
+      board.undo();
+      assert.deepEqual(board.graph(), before);
+    }
+  }
+});
+test('blocked and stale plans never expose a false layout preview', () => {
+  const board = fresh(stage, a, b, { ...c, locked: true });
+  const p = review(board);
+  assert.ok(!p.canGrow);
+  assert.equal(p.previewScene(), undefined);
+  assert.equal(p.previewScene(true)?.find((s) => s.id === next.id)?.parent, undefined);
+  const end = review(board, { order: 'end' });
+  assert.equal(end.previewScene()?.find((s) => s.id === next.id)?.x, end.placed?.x);
+  board.update(b.id, { text: 'Changed' });
+  assert.equal(end.previewScene(), undefined);
+  assert.equal(p.previewScene(true), undefined);
+});

@@ -1453,6 +1453,55 @@ export function Foldot({
     const origin = step?.side && ids.get(step.source.id);
     return origin && step?.side ? quickPosition(origin, step.side, scene, shown, caption) : undefined;
   }, [step, ids, scene, folded, caption]);
+  const canRepeat = (s: Shape) =>
+    (s.kind === 'note' || diagramShape(s.kind)) &&
+    !s.component &&
+    !s.instanceOf &&
+    !s.library &&
+    canStartWire(s) &&
+    shown(s) &&
+    !lockedBy(s);
+  // Only paint the proposed reflow. Hit testing, export, history and other
+  // editors still use the committed scene until the placement is accepted.
+  const layoutPicker = useMemo(() => {
+    if (!step || existing || (!step.side && !step.autoPlace)) return;
+    const origin = ids.get(step.source.id);
+    const frame = origin?.parent && ids.get(origin.parent);
+    if (!origin || !frame || !frame.layout || frame.layout === 'free' || !canRepeat(origin)) return;
+    const point = sidePoint ?? step.point;
+    const kind = quickKind ?? (isStepKind(origin.kind) ? origin.kind : nextShapes[0][0]);
+    const card = step.side ? quickCard(origin, kind) : cardAtDrop(origin, kind, step);
+    const plan = framedProposal(origin, card, point, step, linkRoute, caption || undefined, stepOrder(step.side));
+    const review = { plan, card, point };
+    const draft = plan.ok && plan.previewScene();
+    if (!draft) return { review };
+    const edge = draft.find((s) => s.kind === 'wire' && s.to === card.id);
+    const items = paintOrder(draft.filter((s) => s.kind !== 'wire' && s.kind !== 'comment'));
+    const projected = new Map(items.map((s) => [s.id, s]));
+    const target = projected.get(card.id)!;
+    const source = projected.get(origin.id)!;
+    const previewRoutes = diagramPaths(edge ? [...wires, edge] : wires, projected, shown);
+    const path = edge && previewRoutes.get(edge.id);
+    const preview = {
+      items: items.filter((s) => s.id !== card.id),
+      source,
+      projected,
+      previewRoutes,
+      scene: items,
+      comments: draft.filter((s) => s.kind === 'comment'),
+      frames: items.filter((s) => s.kind === 'frame' && shown(s)),
+      topics: items.filter((s) => s.kind === 'topic'),
+      paths: prototypePaths(projected, shown),
+      ghost: {
+        card: target,
+        point: { x: target.x + target.width / 2, y: target.y + target.height / 2 },
+        ...(edge && path ? { edge, path } : {}),
+      },
+    };
+    return { review, preview };
+  }, [board, all, step, existing, ids, folded, sidePoint, quickKind, linkRoute, caption, colorNote, wires]);
+  const layoutDraft = layoutPicker?.preview;
+  const slot = layoutPicker?.review.plan.ok && layoutPicker.review.plan.layout;
   // Leave the actual view intact while picking. In tight spaces the menu
   // and the selection get separate regions, even at high zoom.
   const changeDock =
@@ -1486,6 +1535,18 @@ export function Foldot({
       );
       return shapePickerView(bounds, view, size, pickerSize, [], true);
     }
+    if (step && layoutPicker) {
+      const origin = ids.get(step.source.id)!;
+      if (!layoutDraft)
+        return shapePickerView(rotatedBounds(origin), view, size, pickerSize,
+          scene.filter((s) => s.kind !== 'frame' && s.id !== origin.id && shown(s)));
+      const { source, ghost, projected } = layoutDraft;
+      const frame = projected.get(source.parent!)!;
+      const fit = (items: Shape[]) => shapePickerView(canvasOverviewBounds(items), view, size, pickerSize);
+      const whole = fit([frame, source, ghost.card]);
+      if (whole && Math.min(ghost.card.width, ghost.card.height) * whole.camera.zoom.value >= 36) return whole;
+      return fit([source, ghost.card]);
+    }
     if (step?.autoPlace) {
       const origin = ids.get(step.source.id);
       if (!origin) return;
@@ -1509,6 +1570,8 @@ export function Foldot({
   }, [
     existing,
     linkPreview,
+    layoutPicker,
+    layoutDraft,
     changeDock,
     limits.x,
     limits.y,
@@ -1539,8 +1602,10 @@ export function Foldot({
   // A group can span different surfaces. Share one two-tone overlay rather than
   // scanning the whole scene for each selected item.
   const selectionTone = useMemo(
-    () => (pickedScene.length === 1 ? selectionSurface(pickedScene[0], scene, stageTone, z, shown) : 'image'),
-    [pickedScene, scene, stageTone, z, folded],
+    () => pickedScene.length === 1
+      ? selectionSurface(layoutDraft?.source ?? pickedScene[0], layoutDraft?.scene ?? scene, stageTone, z, shown)
+      : 'image',
+    [pickedScene, scene, layoutDraft, stageTone, z, folded],
   );
   // Reuse passive item elements during pans. Interactive handles and text editors
   // are rendered separately and never cached.
@@ -1563,14 +1628,6 @@ export function Foldot({
   function cardAt(p: Point) {
     return batch?.findLast((s) => s.x <= p.x && s.x + s.width >= p.x && s.y <= p.y && s.y + s.height >= p.y);
   }
-  const canRepeat = (s: Shape) =>
-    (s.kind === 'note' || diagramShape(s.kind)) &&
-    !s.component &&
-    !s.instanceOf &&
-    !s.library &&
-    canStartWire(s) &&
-    shown(s) &&
-    !lockedBy(s);
   const shelfVisible =
     shapeShelf && !play && interfaceVisible && !menu && !panel && !ed && !armed && !wireDrag;
   const shelfOverlay = size.width <= 680 || size.height <= 480;
@@ -1741,6 +1798,7 @@ export function Foldot({
   const docked = (phoneInspector && (paletteOpen || !!designFocus)) || (sizing && size.width <= 680);
   const [colorPreview, previewColors] = useState<ReadonlyMap<string, Shape>>();
   const painted = useMemo(() => {
+    if (layoutDraft) return layoutDraft.items;
     if (!colorPreview) return batchSelection;
     return batchSelection.map((s) => {
       const patch = colorPreview.get(s.id);
@@ -1755,7 +1813,7 @@ export function Foldot({
           }
         : s;
     });
-  }, [batchSelection, colorPreview]);
+  }, [batchSelection, colorPreview, layoutDraft]);
   const passive = useMemo(() => new WeakMap<Shape, ReactNode>(), [components]);
   function passiveItem(s: Shape) {
     const cached = passive.get(s);
@@ -2496,6 +2554,28 @@ export function Foldot({
     style: QuickLinkRoute;
   };
   const [pendingStep, reviewStep] = useState<PendingStep>();
+  function stepOrder(side?: ConnectionSide): StepOrder {
+    return side === 'left' || side === 'top' ? 'before' : 'after';
+  }
+  function framedProposal(
+    origin: Shape,
+    card: Shape,
+    point: Point,
+    connection: PendingStep['connection'],
+    style: QuickLinkRoute,
+    label: string | undefined,
+    order?: StepOrder,
+    fromPort?: Shape['fromPort'],
+  ) {
+    const proposed = { ...card, x: point.x - card.width / 2, y: point.y - card.height / 2 };
+    return planFramedStep(board, origin.id, proposed, {
+      ...style,
+      fromPort,
+      label,
+      order,
+      unconnected: !label && !connection.autoPlace && origin.kind === 'note' && card.kind === 'note',
+    });
+  }
   function startWriting(
     card: Shape,
     point: Point,
@@ -2516,15 +2596,16 @@ export function Foldot({
     const framed = frame && origin && canRepeat(origin);
     const automatic = framed && frame.layout && frame.layout !== 'free';
     if (framed && (automatic || outsideFrame(frame, proposed))) {
-      const plan = planFramedStep(board, connection.source.id, proposed, {
-        ...style,
-        fromPort: automatic ? undefined : fromPort,
+      const plan = framedProposal(
+        origin,
+        card,
+        point,
+        connection,
+        style,
         label,
-        unconnected: separateNote,
-        order: automatic
-          ? order ?? (connection.side === 'left' || connection.side === 'top' ? 'before' : 'after')
-          : undefined,
-      });
+        automatic ? order ?? stepOrder(connection.side) : undefined,
+        automatic ? undefined : fromPort,
+      );
       if (!plan.ok) return tell(plan.reason);
       if (placement === 'repeat' && plan.canAppend) {
         const result = plan.apply('frame', currentRule.current);
@@ -2755,6 +2836,13 @@ export function Foldot({
     root.current?.focus({ preventScroll: true });
     const origin = stepOrigin(menu.step);
     if (!origin) return;
+    if (layoutPicker?.review.card.kind === kind) {
+      const { plan, card, point } = layoutPicker.review;
+      if (!plan.ok) return tell(plan.reason);
+      if (!plan.current()) return tell('The board changed. Choose the step again.');
+      reviewStep({ plan, card, point, connection: menu.step, label: caption || undefined, style: linkRoute });
+      return;
+    }
     if (side) {
       const destination = quickPosition(origin, side, scene, shown, caption);
       const card = quickCard(origin, kind);
@@ -2835,6 +2923,13 @@ export function Foldot({
   const sidePreview = step?.side ?? (!menu ? quickHover : undefined);
   const quickPreview = useMemo(() => {
     if (existing || !quickOrigin || (!step && !sidePreview && !dragPoint)) return;
+    if (layoutPicker) return layoutDraft?.ghost;
+    // A directional port cannot promise a free drop in a managed layout.
+    // Wait for the picker before moving its siblings under the pointer.
+    if (!step && !dragPoint && quickOrigin.parent) {
+      const layout = ids.get(quickOrigin.parent)?.layout;
+      if (layout && layout !== 'free') return;
+    }
     const freeDrop = step && !step.side;
     const point = freeDrop
       ? step.point
@@ -2876,6 +2971,8 @@ export function Foldot({
   }, [
     existing,
     quickOrigin,
+    layoutPicker,
+    layoutDraft,
     caption,
     sidePreview,
     linkRoute,
@@ -6492,7 +6589,8 @@ export function Foldot({
             <div
               aria-hidden="true"
               className={'pr-item pr-quick-preview pr-' + quickPreview.card.kind}
-              style={{ ...box(quickPreview.card), outlineOffset: 3 / z, outlineWidth: 1.5 / z }}
+              data-underlay={layoutDraft && selectionSurface(quickPreview.card, layoutDraft.scene, stageTone, z, shown)}
+              style={{ ...box(quickPreview.card), outlineOffset: (layoutDraft ? 4 : 3) / z, outlineWidth: 1.5 / z }}
             >
               <Visual s={quickPreview.card} />
             </div>
@@ -6600,7 +6698,7 @@ export function Foldot({
                 strokeWidth={1 / z}
               />
             )}
-            {topics.map((s) =>
+            {(layoutDraft?.topics ?? topics).map((s) =>
               s.branchOf && shown(s) && ids.has(s.branchOf) ? (
                 <path
                   key={s.id}
@@ -6608,11 +6706,11 @@ export function Foldot({
                   fill="none"
                   stroke="#54988e"
                   strokeWidth={2}
-                  d={connector(ids.get(s.branchOf)!, s, ids)}
+                  d={connector((layoutDraft?.projected ?? ids).get(s.branchOf)!, s, layoutDraft?.projected ?? ids)}
                 />
               ) : null,
             )}
-            {paths.map((path) => {
+            {(layoutDraft?.paths ?? paths).map((path) => {
               const { source, alternate, d } = path;
               return (
                 <path
@@ -6630,7 +6728,7 @@ export function Foldot({
               );
             })}
             {wires.map((w) => {
-              let route = (linkPreview?.previewRoutes ?? routes).get(w.id);
+              let route = (linkPreview?.previewRoutes ?? layoutDraft?.previewRoutes ?? routes).get(w.id);
               if (!route) return null;
               const active = !addingWires && activeWire?.id === w.id;
               const multiPicked = (addingWires || wireSelection.length > 1) && wireSet.has(w.id) && !w.locked;
@@ -6842,7 +6940,7 @@ export function Foldot({
                 highlight={starting.port}
               />
             )}
-            {previewPath && (
+            {previewPath && previewStep.edge && (
               <DiagramLine
                 wire={previewStep.edge}
                 path={previewPath}
@@ -7007,7 +7105,7 @@ export function Foldot({
               />
             )}
           {gridOverlay &&
-            owners.map((s) =>
+            (layoutDraft?.frames ?? owners).map((s) =>
               s.layoutGrids?.some((g) => !g.hidden && g.opacity !== 0) && visible(s) ? (
                 <FrameOverlay key={s.id} frame={s} zoom={z} />
               ) : null,
@@ -7041,7 +7139,9 @@ export function Foldot({
                 const target = id ? ids.get(id) : cardAt(local);
                 board.update(item.id, commentLocation(local, target));
               }}
-              items={comments.filter((s) => !s.anchor || (ids.has(s.anchor) && shown(ids.get(s.anchor)!)))}
+              items={(layoutDraft?.comments ?? comments).filter(
+                (s) => !s.anchor || (ids.has(s.anchor) && shown(ids.get(s.anchor)!)),
+              )}
               zoom={z}
               active={panel === 'comments' ? activeDiscussion : undefined}
               open={(d) => {
@@ -9526,6 +9626,17 @@ export function Foldot({
                 back={() => toggleExisting(false)}
                 reload={() => toggleExisting(true)}
               />
+            )}
+            {layoutPicker && (
+              <div
+                className="pr-layout-slot"
+                role="status"
+                title={layoutPicker.review.plan.reason || undefined}
+              >
+                {slot && layoutDraft
+                  ? (slot.order === 'before' ? 'Before' : 'After') + ' · Step ' + slot.slot + ' of ' + slot.slots
+                  : 'Position unavailable · Review options'}
+              </div>
             )}
             {shapeMenu && !existing && (
               <div

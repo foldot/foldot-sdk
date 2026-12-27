@@ -255,6 +255,12 @@ const plan = planFramedStep(
 
 提交前展示 `plan.previewSVG()` 并核对 `plan.overlaps`。若 `plan.current()` 为假，重新计算方案。确认后调用 `plan.apply('frame', rule, allowOverlap)` 并检查返回结果。可传入宿主的连线规则，用户明确同意后才能允许重叠。一次撤销恢复布局并移除新图形和连线。页面顶层方案使用 `plan.previewSVG(true)` 和 `plan.apply('page', rule)`。
 
+### 读取预览坐标
+
+检查 `plan.ok` 后，用 `plan.previewScene()` 读取画框内方案，用 `plan.previewScene(true)` 读取页面顶层方案。返回的是来源页的图形数组副本，使用页面坐标，包含新增步骤、连线和锚定评论。数组也可能包含隐藏图层，绘制前请沿用编辑器的可见性规则。预览只在本地使用，取消时直接丢弃。
+
+位置不可用或方案过期时返回 `undefined`。画板变化后请重新计算。修改数组不会改变方案或画板，确认后再调用 `plan.apply`。参见[选择形状时预览布局](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/docs/guide.md#preview-a-step-in-its-layout)。
+
 ### 在末尾直接追加
 
 本分支可用[发货流程](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/shipping.foldot)试用。按 **Ctrl/⌘ + Enter** 重复上一步，按 **Ctrl/⌘ + Shift + Enter** 打开完整选项。宿主从最后一步请求 `order: 'after'`。若 `plan.ok && plan.canAppend && plan.current()`，调用 `plan.apply('frame', rule)` 并检查结果。宿主连线规则仍可拒绝本次操作。
