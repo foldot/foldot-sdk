@@ -46,7 +46,9 @@ import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
 import { StepButton } from './step-button';
 import { stepConnections, type StepKind } from './insert-step';
 import { RemoveStepDialog } from './remove-step-dialog';
-import { BetweenHorizontalStart, GitMerge } from 'lucide-react';
+import { MoveStepDialog } from './move-step-dialog';
+import { stepDestinations } from './move-step';
+import { BetweenHorizontalStart, GitMerge, Waypoints as MoveStepIcon } from 'lucide-react';
 import { validBranchLabel } from './connections';
 import {
   quickCard,
@@ -2087,6 +2089,7 @@ export function Foldot({
       armPort(undefined);
       previewBend(undefined);
       showWirePreview(undefined);
+      setMoveHover(undefined);
       showDrop(undefined);
       showFlowDrop(undefined);
       drag.current = null;
@@ -2134,6 +2137,7 @@ export function Foldot({
     armPort(undefined);
     previewBend(undefined);
     showWirePreview(undefined);
+    setMoveHover(undefined);
     showDrop(undefined);
     showFlowDrop(undefined);
     drag.current = null;
@@ -3186,9 +3190,19 @@ export function Foldot({
     () => connectedStep ? stepConnections(all.shapes, connectedStep) : [],
     [all, connectedStep],
   );
+  const [moveStep, setMoveStep] = useState<{ stepId: string; edgeId?: string; percent?: number }>();
+  const [moveHover, setMoveHover] = useState<{ id: string; base: DocumentData }>();
+  const moveLine = moveHover?.base === all ? moveHover.id : undefined;
+  function openStepMove() {
+    if (!connectedStep || drag.current || board.get() !== all) return;
+    context(undefined);
+    panelTo('');
+    setMoveStep({ stepId: connectedStep });
+  }
   const [removingStep, setRemovingStep] = useState<string>();
   const canReconnect =
     adjacent.length === 2 && adjacent[0].direction === 'after' && adjacent[1].direction === 'before';
+  const canMoveStep = canReconnect && wires.length >= 3;
   function openRemoval() {
     if (!connectedStep || drag.current || board.get() !== all) return;
     context(undefined);
@@ -3772,6 +3786,7 @@ export function Foldot({
         armPort(undefined);
         previewBend(undefined);
         showWirePreview(undefined);
+        setMoveHover(undefined);
         showDrop(undefined);
         showFlowDrop(undefined);
         drag.current = null;
@@ -4597,6 +4612,21 @@ export function Foldot({
       !item.library &&
       (!layoutFrame?.layout || layoutFrame.layout === 'free') &&
       !all.shapes.some((s) => s.from === item.id || s.to === item.id);
+    // Only inspect eligible routes once per drag. A drop opens a private
+    // review. Shift retains ordinary movement and frame reordering.
+    const moveLines =
+      moving.length === 1 &&
+      moving[0].id === item.id &&
+      !grip &&
+      !turn &&
+      !e.altKey &&
+      !e.shiftKey &&
+      !join &&
+      wires.length >= 3 &&
+      (item.kind === 'note' || diagramShape(item.kind))
+        ? new Set(stepDestinations(all.shapes, item.id).map((d) => d.edgeId))
+        : undefined;
+    let moveTarget: { id: string; percent: number } | undefined;
     const joinMany =
       wires.length &&
       moving.length > 1 &&
@@ -4621,9 +4651,19 @@ export function Foldot({
     track(
       (p, moveOnly) => {
         last = p;
-        if (Math.hypot(p.x - at.x, p.y - at.y) < 3 && !changes.length && !drop && !flowTarget && !staleDrop)
+        if (Math.hypot(p.x - at.x, p.y - at.y) < 3 && !changes.length && !drop && !flowTarget && !moveTarget && !staleDrop)
           return;
         const d = shift(p, at, z);
+        if (moveLines?.size) {
+          const hit = !moveOnly && stepDropTarget(wires, routes, world(p), (e.pointerType === 'touch' ? 14 : 9) / z);
+          moveTarget = hit && moveLines.has(hit.id) ? hit : undefined;
+          setMoveHover(moveTarget ? { id: moveTarget.id, base: all } : undefined);
+          if (moveTarget) {
+            guide({});
+            preview([]);
+            return;
+          }
+        }
         if (joinMany) {
           const target =
             !moveOnly && stepDropTarget(wires, routes, world(p), (e.pointerType === 'touch' ? 14 : 9) / z);
@@ -4660,6 +4700,7 @@ export function Foldot({
           if (target && board.get() !== all) {
             staleDrop = true;
             drop = undefined;
+            setMoveHover(undefined);
             showDrop(undefined);
             showFlowDrop(undefined);
             preview([]);
@@ -4763,6 +4804,12 @@ export function Foldot({
         } else preview(changes);
       },
       (moveOnly) => {
+        if (moveTarget && moveOnly && last) drag.current?.move(last, true);
+        if (moveTarget) {
+          if (board.get() !== all) tell('The board changed. Try moving the step again.');
+          else setMoveStep({ stepId: item.id, edgeId: moveTarget.id, percent: moveTarget.percent });
+          return;
+        }
         if (flowTarget && moveOnly && last) drag.current?.move(last, true);
         if (flowTarget && !moveOnly) {
           if (board.get() !== all) tell('The board changed. Try moving the flow again.');
@@ -4828,7 +4875,7 @@ export function Foldot({
       },
     );
     if (clones && drag.current) (drag.current as Drag).copying = true;
-    if ((join || joinMany) && drag.current)
+    if ((join || joinMany || moveLines?.size) && drag.current)
       (drag.current as Drag).shift = (held) => {
         if (last) drag.current?.move(last, held);
       };
@@ -4888,6 +4935,7 @@ export function Foldot({
     if (e.type === 'pointercancel') armPort(undefined);
     previewBend(undefined);
     showWirePreview(undefined);
+    setMoveHover(undefined);
     showDrop(undefined);
     showFlowDrop(undefined);
     drag.current = null;
@@ -5187,6 +5235,11 @@ export function Foldot({
         return;
       }
       if (key === 'shift' && !e.repeat) drag.current?.shift?.(true);
+      if (!play && !menu && !drag.current && !mod && e.altKey && e.shiftKey && e.code === 'KeyE' && canMoveStep) {
+        e.preventDefault();
+        if (!e.repeat) openStepMove();
+        return;
+      }
       if (
         !play &&
         !menu &&
@@ -6810,7 +6863,8 @@ export function Foldot({
               const selectable = !port && !drawing && ['pan', 'select'].includes(tool);
               return (
                 <g key={w.id}>
-                  {(highlightedFlow === w.id ||
+                  {(moveLine === w.id ||
+                    highlightedFlow === w.id ||
                     returns.has(w.id) ||
                     (stepDrop && (w.id === stepDrop.id || w.id === stepDrop.plan.outgoing.id))) && (
                     <path
@@ -7599,6 +7653,27 @@ export function Foldot({
           }}
         />
       )}
+      {moveStep && (
+        <MoveStepDialog
+          board={board}
+          stepId={moveStep.stepId}
+          edgeId={moveStep.edgeId}
+          initialPercent={moveStep.percent}
+          rule={connectionRule}
+          close={(item) => {
+            flushSync(() => setMoveStep(undefined));
+            if (item) {
+              mode('select');
+              select([item.id]);
+              if (!visible(item)) fit([item]);
+              root.current?.focus({ preventScroll: true });
+            } else {
+              const trigger = root.current?.querySelector<HTMLButtonElement>('[data-move-step]');
+              (trigger ?? root.current)?.focus({ preventScroll: true });
+            }
+          }}
+        />
+      )}
       {removingStep && (
         <RemoveStepDialog
           board={board}
@@ -7930,6 +8005,7 @@ export function Foldot({
               label: 'Draw ' + route + ' connector',
               run: () => mode('connect', route),
             })),
+            ...(canMoveStep ? [{ label: 'Move step', hint: 'Alt Shift E', run: openStepMove }] : []),
             ...(canReconnect
               ? [{ label: 'Remove and reconnect', hint: 'Shift Delete', run: openRemoval }]
               : []),
@@ -8969,6 +9045,18 @@ export function Foldot({
                 <BetweenHorizontalStart />
               </button>
             )}
+            {canMoveStep && (
+              <button
+                type="button"
+                data-move-step=""
+                aria-label="Move step"
+                aria-keyshortcuts="Alt+Shift+E"
+                title={'Move step · ' + shortcutLabel('Alt Shift E')}
+                onClick={openStepMove}
+              >
+                <MoveStepIcon />
+              </button>
+            )}
             {canReconnect && (
               <button
                 type="button"
@@ -10000,6 +10088,12 @@ export function Foldot({
                         Repeat copies
                       </Action>
                     )}
+                    {canMoveStep && (
+                      <Action run={openStepMove} hint="Alt Shift E">
+                        <MoveStepIcon />
+                        Move step
+                      </Action>
+                    )}
                     {canReconnect && (
                       <Action run={openRemoval} hint="Shift Delete">
                         <GitMerge />
@@ -10116,6 +10210,11 @@ export function Foldot({
               </>
             )}
           </ActionMenu.Provider>
+        </div>
+      )}
+      {moveLine && (
+        <div className="pr-toast pr-step-drop" role="status">
+          Release to review move{!touchTargets && ' · Shift to move only'}
         </div>
       )}
       {highlightedFlow && (

@@ -978,6 +978,27 @@ export function previewExisting(
 
 Candidates are visible, unlocked, ungrouped cards on the same page with no attached wires or direct navigation. Hidden wires count. The planner excludes component sources, instances, generated layers and cards in unrelated auto layouts. A shared auto-layout frame may reorder a candidate already inside it. Check the same placement and expansion fields as for a new card. A stale board, rejected connection or missing object leaves the original graph untouched. The schema and storage format do not change.
 
+### Move a connected step
+
+On this development branch, drag Inspect onto Pack → Dispatch in [Order review](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/order-prototype.foldot). A React host can choose a destination by ID and preview the same change. Connect the returned `confirm` to an explicit user action. Check its result and rebuild a stale plan.
+
+~~~ts
+import { planStepMove, stepDestinations, type Board, type ConnectionRule } from '@foldot/react'
+
+export function moveInspection(board: Board, rule?: ConnectionRule) {
+  const choices = stepDestinations(board.get().shapes, 'rect-5')
+  const route = choices.find(line => line.edgeId === 'wire-11')
+  if (!route) return { message: 'Choose another connection.' }
+  const plan = planStepMove(board, 'rect-5', route.edgeId, { rule })
+  if (!plan.ok) return { message: plan.reason }
+  return { svg: plan.previewSVG(), confirm: plan.apply }
+}
+~~~
+
+Each `StepDestination` has an edge ID, endpoint names and a label. The planner checks the selected candidate, including any generated actions. Use `percent` (5–95) for free placement or `slot` (one-based, from the source) in an automatic layout. The preview shows the old gap closed and both new legs. Each wire retains its ID, label and source styling. Destination ports and tips stay with their objects. On confirmation the host rule sees each changed wire against the other proposed connections. A rejection or a new revision prevents the whole move.
+
+A step needs one input and one output. Automatic layout children move within their current frame. Resolve manual bends, hidden branches, locked layout changes and customized navigation first. Generated screens keep their artwork, positions and numbering. An eligible move updates three buttons in the same undo entry.
+
 ### Remove and reconnect
 
 On this branch, open [Shipping](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/shipping.foldot) and select Pack. **Shift + Delete** or **Shift + Backspace** previews Inspect → Ship. A host can display the same SVG and bind `confirm` to an explicit action.

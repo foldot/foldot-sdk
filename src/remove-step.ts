@@ -24,7 +24,7 @@ export type StepRemoval =
 const caption = (s: Shape) => s.text.trim().replace(/\s+/gu, ' ');
 const linked = (s: Shape) =>
   s.group || s.component || s.instanceOf || s.library || s.variantSet || s.storySlot || s.layoutLink;
-const protectedButton = (s: Shape) =>
+export const protectedButton = (s: Shape) =>
   s.locked ||
   s.hidden ||
   s.group ||

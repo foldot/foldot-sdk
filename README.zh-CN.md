@@ -780,6 +780,27 @@ export function previewExisting(
 
 候选对象限同一页可见、未锁定、未编组的独立便签或流程图形。已连线、有直接导航、属于组件或原型生成图层的对象除外，隐藏连线也计入。共享自动布局里的同级对象可以在对话框里重排，其他自动布局内的卡片需先移出。复核扩容和避让提案后再提交。画板过期或规则拒绝时，原图保持不变。数据格式不变。
 
+## 移动已连接的步骤
+
+在本开发分支打开[订单示例](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/order-prototype.foldot)，把 Inspect 拖到 Pack → Dispatch 这条连线上。React 宿主可以按连线 ID 指定目标，先显示预览，再由用户确认调用 `confirm`。检查返回值，画板变化后重新生成方案。
+
+~~~ts
+import { planStepMove, stepDestinations, type Board, type ConnectionRule } from '@foldot/react'
+
+export function moveInspection(board: Board, rule?: ConnectionRule) {
+  const choices = stepDestinations(board.get().shapes, 'rect-5')
+  const route = choices.find(line => line.edgeId === 'wire-11')
+  if (!route) return { message: 'Choose another connection.' }
+  const plan = planStepMove(board, 'rect-5', route.edgeId, { rule })
+  if (!plan.ok) return { message: plan.reason }
+  return { svg: plan.previewSVG(), confirm: plan.apply }
+}
+~~~
+
+每个 `StepDestination` 包含连线 ID、两端名称和标签。规划时会检查目标连线及关联原型按钮。自由布局可指定 `percent`（5 至 95），自动布局用 `slot` 指定从起点算起的第几个间隙。原位置接回去，新位置接入两条线。每条线保留 ID、标签和起点样式，终点端口与箭头跟随目标。确认时，宿主规则逐条检查改动后的整组连线。任一规则拒绝或预览过期都不会提交此次移动。
+
+仅处理一条入线和一条出线的步骤。自动布局内限同一画框。需先处理手动弯折、隐藏分支、锁定对象移位或自定义导航。原型画面位置、内容和编号不变。符合条件的三个按钮随流程更新，一次撤销恢复。
+
 ## 移除步骤并重新连接
 
 在本开发分支打开[发货流程](https://github.com/foldot/foldot/blob/feat/prototype-from-flow/examples/shipping.foldot)，选中 Pack。按 **Shift + Delete** 或 **Shift + Backspace**，预览 Inspect → Ship。宿主可以显示同一张 SVG，把 `confirm` 绑定到确认按钮。
