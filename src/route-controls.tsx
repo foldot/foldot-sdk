@@ -5,8 +5,8 @@ import { selectedLinkColor, type wirePath } from './connector';
 
 export const routes = ['curve', 'straight', 'elbow'] as const;
 export function RouteIcon({ route }: { route: Shape['routing'] }) {
-  if (route === 'straight') return <Minus trigger="none" style={{ transform: 'rotate(-35deg)' }} />;
-  return route === 'elbow' ? <ChartStep trigger="none" /> : <Spline trigger="none" />;
+  if (route === 'straight') return <Minus trigger="auto" style={{ transform: 'rotate(-35deg)' }} />;
+  return route === 'elbow' ? <ChartStep trigger="auto" /> : <Spline trigger="auto" />;
 }
 
 export function WaypointTools({
@@ -27,7 +27,7 @@ export function WaypointTools({
   return (
     <div className="pr-point-tools">
       <Btn label="Add waypoint" disabled={count >= 32} run={add}>
-        <Plus />
+        <Plus trigger="auto" />
         {!count && <span>Waypoint</span>}
       </Btn>
       {!!count && (
@@ -44,10 +44,10 @@ export function WaypointTools({
             ))}
           </select>
           <Btn label="Remove waypoint" run={remove}>
-            <Minus />
+            <Minus trigger="auto" />
           </Btn>
           <Btn label="Reset connector path" run={reset}>
-            <RotateCcw />
+            <RotateCcw trigger="auto" />
           </Btn>
         </>
       )}

@@ -143,7 +143,7 @@ export function RepeatDialog({
         <header>
           <h2>Repeat copies</h2>
           <button type="button" aria-label="Close repeat copies" title="Close · Esc" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -189,7 +189,7 @@ export function RepeatDialog({
                   warn('');
                 }}
               >
-                <CopyPlus />
+                <CopyPlus trigger="auto" />
                 Offset
               </button>
               <button
@@ -200,7 +200,7 @@ export function RepeatDialog({
                   warn('');
                 }}
               >
-                <Grid2X2 />
+                <Grid2X2 trigger="auto" />
                 Grid
               </button>
             </div>

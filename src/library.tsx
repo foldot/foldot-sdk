@@ -129,7 +129,7 @@ export function ComponentLibrary({
       <header>
         <b>Components</b>
         <Btn label="Close library" run={close}>
-          <X />
+          <X trigger="auto" />
         </Btn>
       </header>
       <input
@@ -182,7 +182,7 @@ export function ComponentLibrary({
                   )}
                 </button>
                 <Btn label={'Go to ' + name} run={() => reveal(s.id)}>
-                  <LocateFixed />
+                  <LocateFixed trigger="auto" />
                 </Btn>
               </div>
             </Fragment>

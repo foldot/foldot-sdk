@@ -187,13 +187,13 @@ function Decisions({
                     </small>
                     {point ? (
                       <small className="pr-space-found" aria-live="polite">
-                        <Check />
+                        <Check trigger="parent" />
                         Local position · X {Math.round(point.x)}, Y {Math.round(point.y)}
                       </small>
                     ) : (
                       c.warning && (
                         <small className="pr-structure-warning">
-                          <CircleAlert />
+                          <CircleAlert trigger="auto" />
                           {c.warning}
                         </small>
                       )
@@ -202,12 +202,12 @@ function Decisions({
                       <button type="button" disabled={!!needsParent} onClick={() => position(c)}>
                         {point ? (
                           <>
-                            <Undo2 />
+                            <Undo2 trigger="auto" />
                             Use original position
                           </>
                         ) : (
                           <>
-                            <Move />
+                            <Move trigger="auto" />
                             Find space
                           </>
                         )}
@@ -251,7 +251,7 @@ function Decisions({
               ).length;
               return (
                 <button key={s.id} aria-pressed={active === s.id} onClick={() => focus(s.id)}>
-                  {s.text || 'Screen ' + (i + 1)} · {n} selected{alerts > 0 && <CircleAlert />}
+                  {s.text || 'Screen ' + (i + 1)} · {n} selected{alerts > 0 && <CircleAlert trigger="auto" />}
                 </button>
               );
             })}
@@ -328,14 +328,14 @@ export function DesignReview({
     >
       <header>
         <span className="pr-story-icon">
-          <Layers />
+          <Layers trigger="auto" />
         </span>
         <div>
           <h2>Review design layers</h2>
           <p>Find space for conflicts before applying. Removals are off by default.</p>
         </div>
         <button aria-label="Close layer review" onClick={() => done(0)}>
-          <X />
+          <X trigger="auto" />
         </button>
       </header>
       {stale || !review ? (

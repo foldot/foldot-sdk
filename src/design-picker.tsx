@@ -69,7 +69,7 @@ function ScreenPreview({
   const block = frames.slice(offset, offset + 8);
   const jump = long && (
     <button type="button" className="pr-screen-search" aria-label="Go to screen" onClick={() => find(true)}>
-      <Search aria-hidden="true" /> Go to screen{' '}
+      <Search trigger="auto" aria-hidden="true" /> Go to screen{' '}
       <b>
         {index + 1} / {frames.length}
       </b>
@@ -168,7 +168,7 @@ function ScreenPreview({
                     }}
                   >
                     <span>{action.text}</span>
-                    {dest === 0 ? <RotateCcw /> : <ArrowRight />}
+                    {dest === 0 ? <RotateCcw trigger="auto" /> : <ArrowRight trigger="auto" />}
                   </button>
                 );
               })}
@@ -363,7 +363,7 @@ export function NoteChooser({
   return (
     <details open={open} onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>
-        <Plus size={16} />
+        <Plus trigger="auto" size={16} />
         {diagram || paths.size > 0
           ? existing
             ? 'Include more steps'
@@ -542,7 +542,7 @@ export function DesignDialog({
       }}
     >
       <header>
-        <span className="pr-story-icon">{connected ? <Route size={20} /> : <PanelsTopLeft size={20} />}</span>
+        <span className="pr-story-icon">{connected ? <Route trigger="auto" size={20} /> : <PanelsTopLeft trigger="auto" size={20} />}</span>
         <div>
           <h2>{title}</h2>
           <p>
@@ -558,7 +558,7 @@ export function DesignDialog({
           </p>
         </div>
         <button aria-label="Close design" onClick={close}>
-          <X size={18} />
+          <X trigger="auto" size={18} />
         </button>
       </header>
       <div className="pr-story-body" tabIndex={0} role="region" aria-label="Screen design">

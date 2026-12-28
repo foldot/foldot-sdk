@@ -272,7 +272,7 @@ export function Inspector({
       <header>
         <b>{selection.length > 1 ? selection.length + ' selected' : s.instanceOf ? 'Instance' : s.kind}</b>
         <button aria-label="Close properties" onClick={close}>
-          <X />
+          <X trigger="auto" />
         </button>
       </header>
       {previewFlow && (
@@ -292,13 +292,13 @@ export function Inspector({
       {linked && design && (
         <div className="pr-linked-design">
           <strong>
-            <Link2 size={16} /> Linked appearance
+            <Link2 trigger="auto" size={16} /> Linked appearance
           </strong>
           <small>
             {design.text || 'Untitled frame'} · {layers.length} {layers.length === 1 ? 'layer' : 'layers'}
           </small>
           <button onClick={() => revealVariant(s.instanceOf!)} disabled={design.hidden || source?.hidden}>
-            Go to design <ArrowUpRight />
+            Go to design <ArrowUpRight trigger="auto" />
           </button>
           {s === frame && !locked && (
             <>
@@ -318,7 +318,7 @@ export function Inspector({
               </small>
               {frame.layoutLink && !!layoutChanges.length && (
                 <button disabled={protectedLayer} onClick={() => editScreenLayout(board, frame.id, 'reset')}>
-                  <RotateCcw /> Reset layout ({layoutChanges.length})
+                  <RotateCcw trigger="auto" /> Reset layout ({layoutChanges.length})
                 </button>
               )}
             </>
@@ -334,7 +334,7 @@ export function Inspector({
                     aria-label={'Reset ' + fieldLabel[field] + ' to design'}
                     onClick={() => editScreenLayout(board, frame.id, 'reset', { layer: s.id, field })}
                   >
-                    <RotateCcw />
+                    <RotateCcw trigger="auto" />
                     {fieldLabel[field]}
                   </button>
                 ))}
@@ -347,13 +347,13 @@ export function Inspector({
                 disabled={!localChanges || protectedLayer}
                 onClick={() => editScreenAppearance(board, frame.id, 'reset')}
               >
-                <RotateCcw /> Reset appearance{localChanges ? ' (' + localChanges + ')' : ''}
+                <RotateCcw trigger="auto" /> Reset appearance{localChanges ? ' (' + localChanges + ')' : ''}
               </button>
               <button
                 disabled={protectedLayer}
                 onClick={() => editScreenAppearance(board, frame.id, 'detach')}
               >
-                <Unlink /> Detach design
+                <Unlink trigger="auto" /> Detach design
               </button>
               <small>
                 {protectedLayer
@@ -367,7 +367,7 @@ export function Inspector({
       {!!screens.length && (
         <div className="pr-linked-design">
           <strong>
-            <Link2 size={16} />{' '}
+            <Link2 trigger="auto" size={16} />{' '}
             {screens.length === 1 ? '1 linked screen' : screens.length + ' linked screens'}
           </strong>
           <select
@@ -1171,11 +1171,11 @@ export function Inspector({
                   )}
                   {!linked && <button onClick={() => reveal(s.instanceOf!)}>Go to main component</button>}
                   <button onClick={() => update({ overrides: resetFields(s) })}>
-                    <RotateCcw />
+                    <RotateCcw trigger="auto" />
                     Reset overrides
                   </button>
                   <button onClick={() => update({ instanceOf: undefined, overrides: undefined })}>
-                    <Unlink />
+                    <Unlink trigger="auto" />
                     Detach instance
                   </button>
                 </>
@@ -1202,7 +1202,7 @@ export function Inspector({
                       ])
                     }
                   >
-                    <Copy />
+                    <Copy trigger="auto" />
                     Create instance
                   </button>
                 </>
@@ -1567,7 +1567,7 @@ function MatchedLayers({
               aria-label={'Show destination layer ' + from.name + ' ' + from.kind + ' ↗'}
               onClick={() => reveal(to.id)}
             >
-              <span>{from.name}</span> <small>{from.kind} <ArrowUpRight size={12} /></small>
+              <span>{from.name}</span> <small>{from.kind} <ArrowUpRight trigger="auto" size={12} /></small>
             </button>
           </li>
         ))}

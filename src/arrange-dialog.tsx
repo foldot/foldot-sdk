@@ -106,10 +106,10 @@ export function ArrangeDialog({
               resetApproval();
             }}
           >
-            <RotateCcw />
+            <RotateCcw trigger="auto" />
           </button>
           <button type="button" aria-label="Close layout" title="Close · Esc" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -154,7 +154,7 @@ export function ArrangeDialog({
                     resetApproval();
                   }}
                 >
-                  <Icon aria-hidden="true" />
+                  <Icon trigger="auto" aria-hidden="true" />
                 </button>
               ))}
             </div>

@@ -133,7 +133,7 @@ export function SequenceDialog({
         <header>
           <h2>Connect in order</h2>
           <button type="button" aria-label="Close sequence" title="Close · Esc" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -237,7 +237,7 @@ export function SequenceDialog({
                   warn('');
                 }}
               >
-                <ArrowUpDown />
+                <ArrowUpDown trigger="auto" />
               </button>
             </div>
             {pattern !== 'chain' && (
@@ -294,7 +294,7 @@ export function SequenceDialog({
                       disabled={stale || !i}
                       onClick={() => move(i, -1)}
                     >
-                      <ArrowUp />
+                      <ArrowUp trigger="auto" />
                     </button>
                     <button
                       type="button"
@@ -303,7 +303,7 @@ export function SequenceDialog({
                       disabled={stale || i === ids.length - 1}
                       onClick={() => move(i, 1)}
                     >
-                      <ArrowDown />
+                      <ArrowDown trigger="auto" />
                     </button>
                     {showLabel && (
                       <div className="pr-branch-field">

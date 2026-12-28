@@ -111,7 +111,7 @@ export function MatchSizeDialog({
         <header>
           <h2>Match size</h2>
           <button type="button" aria-label="Close match size" title="Close · Esc" onClick={() => close()}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -198,7 +198,7 @@ export function MatchSizeDialog({
                   )}
                   <option value="custom">Custom size</option>
                 </select>
-                <ChevronDown aria-hidden="true" />
+                <ChevronDown trigger="parent" aria-hidden="true" />
               </span>
             </label>
             <div className="pr-copy-modes pr-match-modes" role="group" aria-label="Match dimensions">

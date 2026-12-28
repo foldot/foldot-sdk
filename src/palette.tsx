@@ -67,7 +67,7 @@ export function Palette({
       }}
     >
       <label>
-        <Search size={18} />
+        <Search trigger="auto" size={18} />
         <input
           autoFocus
           placeholder={prompt + '…'}

@@ -228,7 +228,7 @@ export function BulkDialog({
         <header>
           <h2>Bulk create</h2>
           <button type="button" title="Close · Esc" aria-label="Close bulk create" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -275,7 +275,7 @@ export function BulkDialog({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown aria-hidden="true" />
+                  <ChevronDown trigger="parent" aria-hidden="true" />
                 </span>
               </label>
               {countable && (
@@ -354,13 +354,13 @@ export function BulkDialog({
                         expand(true);
                       }}
                     >
-                      <Expand />
+                      <Expand trigger="auto" />
                     </button>
                   )}
                 </>
               ) : (
                 <p>
-                  <ListPlus aria-hidden="true" />
+                  <ListPlus trigger="auto" aria-hidden="true" />
                   {stale
                     ? 'Preview paused'
                     : plan?.ok
@@ -389,7 +389,7 @@ export function BulkDialog({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown aria-hidden="true" />
+                  <ChevronDown trigger="parent" aria-hidden="true" />
                 </span>
               </label>
               <label>
@@ -406,7 +406,7 @@ export function BulkDialog({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown aria-hidden="true" />
+                  <ChevronDown trigger="parent" aria-hidden="true" />
                 </span>
               </label>
             </div>
@@ -430,7 +430,7 @@ export function BulkDialog({
                   }}
                 >
                   <span style={{ backgroundColor: c, color: underlay(c) === 'dark' ? '#fff' : '#102339' }}>
-                    {fill === c && <Check />}
+                    {fill === c && <Check trigger="parent" />}
                   </span>
                 </button>
               ))}

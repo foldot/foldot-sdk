@@ -161,7 +161,7 @@ export function SpacingGrip({
         commit(clamp(values[e.key], 0, 2000));
       }}
     >
-      <Icon aria-hidden="true" />
+      <Icon trigger="parent" aria-hidden="true" />
       {gap}
     </div>
   );

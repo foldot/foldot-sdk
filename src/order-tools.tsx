@@ -57,7 +57,7 @@ export function OrderTools({
             </>
           )}
         </span>
-        <ChevronDown aria-hidden="true" />
+        <ChevronDown trigger="parent" aria-hidden="true" />
         <select
           aria-label="Item to move"
           value={run.ids[index]}
@@ -85,7 +85,7 @@ export function OrderTools({
           const n = run.neighbor(index, side);
           return (
             <Btn key={side} label={label} disabled={n < 0} run={() => move(n)}>
-              <Icon />
+              <Icon trigger="auto" />
             </Btn>
           );
         })
@@ -100,7 +100,7 @@ export function OrderTools({
         </>
       )}
       <Btn label="Finish reordering" run={close}>
-        <Check />
+        <Check trigger="parent" />
       </Btn>
     </>
   );
