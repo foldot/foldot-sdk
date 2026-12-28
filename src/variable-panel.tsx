@@ -1,6 +1,6 @@
 import { ValueField } from './value-field';
 import { useState } from 'react';
-import { Pencil, Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
+import { Pencil, Plus, Trash as Trash2, ArrowUp, ArrowDown } from 'kubai-icons-react/line';
 import {
   assignmentSteps,
   conditionTests,

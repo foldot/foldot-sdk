@@ -1,7 +1,8 @@
+import { LineStyle } from 'kubai-icons-react/line';
 import type { connectorStyle, WireStyle, ConnectorMatch } from './wire-style';
 import { useEffect, useRef, useState } from 'react';
 import { hex } from './selection-colors';
-import { ChevronDown, Check, ArrowLeftRight, Copy, ClipboardPaste } from 'lucide-react';
+import { ChevronDown, Check, ArrowLeftRight, Copy, ClipboardPaste } from 'kubai-icons-react/line';
 import {
   connectionSides,
   wireTips,
@@ -152,17 +153,7 @@ export function LineSettings({
         onClick={() => toggle(!open)}
       >
         {mixed ? (
-          <svg
-            viewBox="0 0 46 16"
-            aria-hidden="true"
-            fill="none"
-            stroke={color ?? 'currentColor'}
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <path d="M3 4H43" />
-            <path d="M3 12H43" strokeDasharray="5 6" />
-          </svg>
+          <LineStyle size={16} trigger="none" />
         ) : (
           <Sample dash={dash} color={color} startTip={startTip} endTip={endTip} />
         )}

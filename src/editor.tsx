@@ -6,7 +6,7 @@ import { canStartWire, ConnectionHandles, nearestPort, type Snap, type WireDrag 
 import { connectionSides, samePort, wireTips, type ConnectionSide, type ConnectionPort } from './contract';
 import { autoRouting, obstacleIndex } from './obstacles';
 import { traceWire } from './waypoints';
-import { Route as RouteSymbol } from 'lucide-react';
+import { Route as RouteSymbol } from 'kubai-icons-react/line';
 import { wireOffset, wireLabelPercent } from './waypoints';
 import { routes as routeTypes, RouteIcon, WaypointTools, WaypointHandles } from './route-controls';
 import {
@@ -19,7 +19,7 @@ import {
   wireColors,
   matchChoices,
 } from './line-settings';
-import { ListPlus, SquareDashedMousePointer } from 'lucide-react';
+import { ListPlus, LassoSelect as SquareDashedMousePointer } from 'kubai-icons-react/line';
 import {
   connectorStyle,
   styleConnectors,
@@ -51,23 +51,23 @@ import { constrainedEdits } from './constraints';
 import { ActionMenu } from './controls';
 import { topic, layoutTopics } from './topics';
 import { foldedTopics, topicBranch } from './contract';
-import { Network, GitBranch, FoldVertical, UnfoldVertical } from 'lucide-react';
+import { Network, GitBranch, FoldVertical, UnfoldVertical } from 'kubai-icons-react/line';
 import { inkStroke, type InkPoint } from './brush';
-import { Highlighter, PenLine } from 'lucide-react';
+import { Highlighter, PencilLine as PenLine } from 'kubai-icons-react/line';
 import { VotePanel, type Voting } from './votes';
-import { Vote } from 'lucide-react';
+import { Vote } from 'kubai-icons-react/line';
 import { WorkshopTimer, TimerPanel } from './timer';
-import { Timer } from 'lucide-react';
+import { Timer } from 'kubai-icons-react/line';
 import { canCombine, combineSelection, type BooleanOperation } from './boolean';
-import { Combine } from 'lucide-react';
+import { SquaresUnite as Combine } from 'kubai-icons-react/line';
 import { FollowControls } from './presence';
 import { fitPeerViewport } from './viewport';
-import { Users } from 'lucide-react';
+import { Users } from 'kubai-icons-react/line';
 import { frameColorMode, ancestors, descendants } from './contract';
 import { paintOrder, unframe } from './scene';
 import { instantiateGroup } from './component-groups';
 import { ComponentLibrary, instantiate } from './library';
-import { Boxes } from 'lucide-react';
+import { Component as Boxes } from 'kubai-icons-react/line';
 import { FindPanel } from './search';
 import { applyAppearance, matchesAttribute, type MatchAttribute } from './paint';
 import { importImages } from './images';
@@ -81,37 +81,37 @@ import { PresentationExport } from './presentation-export';
 import { Player } from './player';
 import { linkedFrame } from './linked-frame';
 import { Visual, box } from './visual';
-import { Spline } from 'lucide-react';
+import { Spline } from 'kubai-icons-react/line';
 import { createPath, moveControl, toggleSmooth } from './vertices';
 import { pathData, controls, segmentMidpoint } from './curves';
 import { Layers as LayerPanel } from './layers';
-import { Star, Triangle, Hexagon, ChevronRight, MessageSquare } from 'lucide-react';
+import { Star, Triangle, Hexagon, ChevronRight, MessageSquare } from 'kubai-icons-react/line';
 import { isPolygon, nearPolygon, polygonPoints } from './geometry';
 import { DenseCards } from './dense';
 import { reorderFrame } from './frame-layout';
 import { duplicatePage, movePage, deletePage } from './pages';
-import { ChevronUp } from 'lucide-react';
+import { ChevronUp } from 'kubai-icons-react/line';
 import { transformSelection } from './interaction';
 import { connectShapes, type ConnectionRule } from './connections';
-import { Italic, Underline, Strikethrough } from 'lucide-react';
+import { Italic, Underline, Strikethrough } from 'kubai-icons-react/line';
 import { mergeDraft } from './runs';
 import { type Format, validRange } from './contract';
 import { TableFocus, resizeTable } from './table-view';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle } from 'kubai-icons-react/line';
 import { commentLocation, pinLocation } from './projection';
 import { Pins, DiscussionPanel, type Discussion } from './comments';
 import { LiveCursors, type Presence } from './presence';
 import { Palette, type QuickAction } from './palette';
-import { Rows3, Columns3 } from 'lucide-react';
+import { Rows as Rows3, Columns as Columns3 } from 'kubai-icons-react/line';
 import { CellEditor, type Cell } from './cell';
 import { prototypePaths } from './scene';
 import { reconnect } from './vertices';
-import { PenTool } from 'lucide-react';
+import { PenTool } from 'kubai-icons-react/line';
 import { moveVertex, vertices, removeVertex, splitSegment } from './vertices';
 import { CropDialog } from './crop';
-import { Crop } from 'lucide-react';
+import { Crop } from 'kubai-icons-react/line';
 import { Inspector, type Command, type EditorContext, type Extension } from './inspector';
-import { Settings2 } from 'lucide-react';
+import { Sliders as Settings2 } from 'kubai-icons-react/line';
 import { flushSync } from 'react-dom';
 import {
   Fragment,
@@ -129,7 +129,7 @@ import {
   type PointerEvent as Pointer,
 } from 'react';
 import {
-  MousePointer2,
+  CursorArrow as MousePointer2,
   Hand,
   StickyNote,
   Frame,
@@ -138,9 +138,9 @@ import {
   Circle,
   Pencil,
   ImagePlus,
-  Table2,
+  Table as Table2,
   RectangleHorizontal,
-  MoveUpRight,
+  Waypoints as MoveUpRight,
   Minus,
   Plus,
   RotateCcw,
@@ -148,12 +148,12 @@ import {
   Redo2,
   Play,
   Copy,
-  Trash2,
+  Trash as Trash2,
   ArrowRight,
   ArrowLeft,
   X,
   Download,
-  Grid2X2,
+  Grid as Grid2X2,
   GitFork,
   Unlink,
   LayoutPanelTop,
@@ -170,17 +170,17 @@ import {
   Ungroup,
   Expand,
   CircleHelp,
-  PanelTop,
+  LayoutPanelTop as PanelTop,
   Pointer as Laser,
-  SquareStack,
+  Layers as SquareStack,
   ArrowUpRight,
   Clipboard,
-  SlidersHorizontal,
+  Sliders as SlidersHorizontal,
   Scan,
   Layers,
   Link2,
   Search,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { Action, Btn, Swatches, SelectionBar, NavigationMenu, Overview, type Grid } from './controls';
 import { framePresets, inkColors, noteColors, noteSizes, paperGridSize, paperOrigin } from './paper';
 import {

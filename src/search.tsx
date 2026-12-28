@@ -1,7 +1,7 @@
 import { ancestors, foldedTopics } from './contract';
 import { useMemo, useState } from 'react';
 import { firstSheet, type Board, type Shape } from './model';
-import { X, Lock } from 'lucide-react';
+import { X, Lock } from 'kubai-icons-react/line';
 import { Btn } from './controls';
 export type SearchOptions = { page?: string; matchCase?: boolean };
 export function searchBoard(items: readonly Shape[], query: string, options: SearchOptions = {}) {

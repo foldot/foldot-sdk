@@ -3,7 +3,7 @@ import { variantCaption } from './variants';
 import { canGroupComponents } from './component-groups';
 import { ancestors } from './contract';
 import { useState } from 'react';
-import { X, LocateFixed } from 'lucide-react';
+import { X, LocateFixed } from 'kubai-icons-react/line';
 import { uid, type Shape, type Board, firstSheet } from './model';
 import { vector } from './scene';
 import { Btn } from './controls';

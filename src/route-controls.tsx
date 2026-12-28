@@ -1,24 +1,12 @@
-import { Plus, Minus, RotateCcw } from 'lucide-react';
+import { Plus, Minus, RotateCcw, Spline, ChartStep } from 'kubai-icons-react/line';
 import type { Shape } from './contract';
 import { Btn } from './controls';
 import { selectedLinkColor, type wirePath } from './connector';
 
 export const routes = ['curve', 'straight', 'elbow'] as const;
 export function RouteIcon({ route }: { route: Shape['routing'] }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path
-        d={route === 'straight' ? 'M3 19 21 5' : route === 'elbow' ? 'M3 19H12V5H21' : 'M3 19C15 19 9 5 21 5'}
-      />
-    </svg>
-  );
+  if (route === 'straight') return <Minus trigger="none" style={{ transform: 'rotate(-35deg)' }} />;
+  return route === 'elbow' ? <ChartStep trigger="none" /> : <Spline trigger="none" />;
 }
 
 export function WaypointTools({

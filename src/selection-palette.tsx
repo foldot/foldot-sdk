@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
-import { ChevronDown, RotateCcw, Scan, Plus, Eye, EyeOff } from 'lucide-react';
+import { ChevronDown, RotateCcw, Scan, Plus, Eye, EyeOff } from 'kubai-icons-react/line';
 import type { EditorContext } from './inspector';
 import type { Shape } from './contract';
 import { hex, paintChanges, paintScope } from './selection-colors';
