@@ -129,11 +129,11 @@ export function ScreenFinder({
       <header>
         <h2>Go to screen</h2>
         <button type="button" aria-label="Close screen finder" title="Close · Esc" onClick={close}>
-          <X />
+          <X trigger="auto" />
         </button>
       </header>
       <label>
-        <Search aria-hidden="true" />
+        <Search trigger="auto" aria-hidden="true" />
         <input
           ref={input}
           type="search"
@@ -157,7 +157,7 @@ export function ScreenFinder({
           >
             <b>{String(i + 1).padStart(2, '0')}</b>
             <span title={titles[i]}>{titles[i]}</span>
-            {index === i && <Check aria-hidden="true" />}
+            {index === i && <Check trigger="parent" aria-hidden="true" />}
           </button>
         ))}
         {!visible.length && <p>No matching screens. Try another number or title.</p>}
@@ -173,7 +173,7 @@ export function ScreenFinder({
               restart();
             }}
           >
-            <RotateCcw />
+            <RotateCcw trigger="auto" />
           </button>
         )}
         <span role="status">
@@ -188,7 +188,7 @@ export function ScreenFinder({
           disabled={current === 0}
           onClick={() => go(current - 1)}
         >
-          <ChevronLeft />
+          <ChevronLeft trigger="parent" />
         </button>
         <button
           type="button"
@@ -197,7 +197,7 @@ export function ScreenFinder({
           disabled={current + 1 >= pages}
           onClick={() => go(current + 1)}
         >
-          <ChevronRight />
+          <ChevronRight trigger="parent" />
         </button>
       </footer>
     </dialog>

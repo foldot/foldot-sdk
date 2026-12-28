@@ -263,7 +263,7 @@ export function GridDialog({
         <header>
           <h2>Layout grids</h2>
           <button type="button" title="Close · Esc" aria-label="Close layout grids" onClick={() => close()}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -283,7 +283,7 @@ export function GridDialog({
                         </option>
                       ))}
                     </select>
-                    <ChevronDown />
+                    <ChevronDown trigger="parent" />
                   </span>
                 ) : (
                   <strong>{frame.name || frame.text || 'Frame'}</strong>
@@ -347,7 +347,7 @@ export function GridDialog({
                     </option>
                   ))}
                 </select>
-                <ChevronDown />
+                <ChevronDown trigger="parent" />
               </span>
               <button
                 type="button"
@@ -363,7 +363,7 @@ export function GridDialog({
                   )
                 }
               >
-                <Plus />
+                <Plus trigger="auto" />
               </button>
               <button
                 type="button"
@@ -372,7 +372,7 @@ export function GridDialog({
                 disabled={!grid || grids.length >= maxFrameGrids}
                 onClick={() => grid && insert({ ...grid })}
               >
-                <Copy />
+                <Copy trigger="auto" />
               </button>
               <button
                 type="button"
@@ -388,7 +388,7 @@ export function GridDialog({
                   }
                 }}
               >
-                {grid?.hidden ? <EyeOff /> : <Eye />}
+                {grid?.hidden ? <EyeOff trigger="auto" /> : <Eye trigger="auto" />}
               </button>
               <button
                 type="button"
@@ -401,7 +401,7 @@ export function GridDialog({
                   select(Math.max(0, index - 1));
                 }}
               >
-                <Trash2 />
+                <Trash2 trigger="auto" />
               </button>
             </div>
             {grid && (
@@ -426,7 +426,7 @@ export function GridDialog({
                         <option value="rows">Rows</option>
                         <option value="square">Square</option>
                       </select>
-                      <ChevronDown />
+                      <ChevronDown trigger="parent" />
                     </span>
                   </label>
                   {grid.kind === 'square' ? (
@@ -458,7 +458,7 @@ export function GridDialog({
                             <option value="center">Center</option>
                             <option value="end">{grid.kind === 'columns' ? 'Right' : 'Bottom'}</option>
                           </select>
-                          <ChevronDown />
+                          <ChevronDown trigger="parent" />
                         </span>
                       </label>
                       <Numeric

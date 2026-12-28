@@ -628,7 +628,7 @@ function Playback({
               inspect(!inspecting);
             }}
           >
-            <SlidersHorizontal size={16} /> <span>Test variables</span>
+            <SlidersHorizontal trigger="auto" size={16} /> <span>Test variables</span>
           </button>
         )}
         {testing && (
@@ -647,7 +647,7 @@ function Playback({
                 Reset values
               </button>
               <button type="button" aria-label="Close test values" onClick={closePanel}>
-                <X size={15} />
+                <X trigger="auto" size={15} />
               </button>
             </div>
             <small>Only this run changes.</small>
@@ -711,15 +711,15 @@ function Playback({
           data-long-flow={frames.length > 8 || undefined}
         >
           <Btn label="Back" disabled={!depth && trail.length < 2} run={back}>
-            <Undo2 />
+            <Undo2 trigger="auto" />
           </Btn>
           {!compactSearch && (
             <Btn label="Restart prototype" run={restart}>
-              <RotateCcw />
+              <RotateCcw trigger="auto" />
             </Btn>
           )}
           <Btn label="Previous" run={() => step(-1)}>
-            <ArrowLeft />
+            <ArrowLeft trigger="auto" />
           </Btn>
           {frames.length > 8 ? (
             <button
@@ -729,7 +729,7 @@ function Playback({
               title="Go to screen · G"
               onClick={() => find(true)}
             >
-              <Search aria-hidden="true" />
+              <Search trigger="auto" aria-hidden="true" />
               <span aria-live="polite">
                 {index + 1} / {frames.length}
               </span>
@@ -741,13 +741,13 @@ function Playback({
             </span>
           )}
           <Btn label="Next" run={() => step(1)}>
-            <ArrowRight />
+            <ArrowRight trigger="auto" />
           </Btn>
           <Btn label="Show hotspots" active={hints} run={() => toggle(!hints)}>
-            <MousePointerClick />
+            <MousePointerClick trigger="auto" />
           </Btn>
           <Btn label="Exit presentation" run={() => onClose()}>
-            <X />
+            <X trigger="auto" />
           </Btn>
         </div>
       </div>

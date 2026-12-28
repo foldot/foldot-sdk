@@ -127,7 +127,7 @@ export function Pins({
           className="pr-pin"
           style={{ left: active.x, top: active.y, transform: 'scale(' + 1 / zoom + ')' }}
         >
-          <MessageCircle size={16} />
+          <MessageCircle trigger="auto" size={16} />
         </div>
       )}
     </div>
@@ -259,7 +259,7 @@ export function DiscussionPanel({
       <header>
         <strong>{active ? 'Thread' : 'Comments'}</strong>
         <button aria-label="Close comments" onClick={close}>
-          <X size={17} />
+          <X trigger="auto" size={17} />
         </button>
       </header>
       {!active ? (

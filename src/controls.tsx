@@ -117,7 +117,7 @@ export function Action({
     >
       {children}
       {hint && <kbd aria-hidden="true">{shortcutLabel(hint)}</kbd>}
-      {checked !== undefined && <span className="pr-check">{checked && <Check />}</span>}
+      {checked !== undefined && <span className="pr-check">{checked && <Check trigger="parent" />}</span>}
     </button>
   );
 }
@@ -147,7 +147,7 @@ export function Swatches({
       </div>
       {stack && (
         <button type="button" className="pr-stack-choice" onClick={stack}>
-          <Copy />
+          <Copy trigger="auto" />
           Stack
         </button>
       )}
@@ -257,7 +257,7 @@ export function WorkspacePicker({
       className="pr-workspace-color"
       title={workspace ? 'Only affects your view · Alt Shift W' : 'The board has a saved background color'}
     >
-      <Contrast className="pr-workspace-icon" aria-hidden="true" />
+      <Contrast trigger="auto" className="pr-workspace-icon" aria-hidden="true" />
       <span>Workspace color</span>
       <select
         aria-label="Workspace color"
@@ -327,46 +327,46 @@ export function NavigationMenu({
   return (
     <div className="pr-pop pr-navigation">
       <Action run={fullscreen}>
-        <Expand />
+        <Expand trigger="auto" />
         Toggle full screen
       </Action>
       <Action run={hideInterface} hint={'Ctrl \\'}>
-        <Scan /> Hide interface
+        <Scan trigger="auto" /> Hide interface
       </Action>
       <Action run={toggleMap} hint="M">
-        <MapIcon />
+        <MapIcon trigger="auto" />
         {overview ? 'Hide minimap' : 'Show minimap'}
       </Action>
       <WorkspacePicker workspace={workspace} changeWorkspace={changeWorkspace} />
       <details>
         <summary>
-          <Grid3X3 /> Grid <ChevronDown />
+          <Grid3X3 trigger="auto" /> Grid <ChevronDown trigger="parent" />
         </summary>
         {(['plain', 'grid', 'dots'] as const).map((g, i) => (
           <Action key={g} checked={grid === g} run={() => changeGrid(g)}>
-            <Grip />
+            <Grip trigger="auto" />
             {['None', 'Line grid', 'Dot grid'][i]}
           </Action>
         ))}
         <Action checked={snap === 'grid'} run={() => changeSnap(snap === 'grid' ? 'objects' : 'grid')}>
-          <Magnet />
+          <Magnet trigger="auto" />
           Snap to grid
         </Action>
       </details>
       <Action run={toggleLayout} checked={layoutVisible} hint={"Shift '"}>
-        <Grid3X3 />
+        <Grid3X3 trigger="auto" />
         Layout grids
       </Action>
       <Action run={toggleRulers} checked={rulers} hint="Shift R">
-        <Ruler />
+        <Ruler trigger="auto" />
         Rulers
       </Action>
       <Action run={openGuides} hint="Shift ;">
-        <BetweenVerticalEnd />
+        <BetweenVerticalEnd trigger="auto" />
         Manage guides
       </Action>
       <Action run={showSize} checked={dimensions}>
-        <MoveHorizontal />
+        <MoveHorizontal trigger="auto" />
         Object dimensions
       </Action>
       <hr />
@@ -398,15 +398,15 @@ export function NavigationMenu({
         <button type="submit">Apply</button>
       </form>
       <Action run={fit} hint="Shift 1">
-        <Scan />
+        <Scan trigger="auto" />
         Fit to screen
       </Action>
       <Action run={() => fitSelection?.()} disabled={!fitSelection} hint="Shift 2">
-        <Scan /> Zoom to selection
+        <Scan trigger="auto" /> Zoom to selection
       </Action>
       {[50, 70, 100, 400, 1200, 2000].map((n) => (
         <Action key={n} run={() => zoom(n / 100)} hint={n === 100 ? 'Ctrl 0' : n === 2000 ? 'Alt 3' : ''}>
-          <ZoomIn />
+          <ZoomIn trigger="auto" />
           {n}%
         </Action>
       ))}
@@ -439,7 +439,7 @@ export function Overview({
   return (
     <div className="pr-pop pr-map">
       <button aria-label="Close minimap" onClick={close}>
-        <X />
+        <X trigger="auto" />
       </button>
       <svg
         role="img"

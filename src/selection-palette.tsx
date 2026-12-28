@@ -131,7 +131,7 @@ export function SelectionPalette({
     >
       <summary>
         Selection colors <span>{colors.length}</span>
-        <ChevronDown aria-hidden="true" />
+        <ChevronDown trigger="parent" aria-hidden="true" />
       </summary>
       {open && (
         <div className="pr-palette-body">
@@ -235,7 +235,7 @@ export function SelectionPalette({
                             remember(signature);
                           }}
                         >
-                          <Plus />
+                          <Plus trigger="auto" />
                         </button>
                       ) : draft[color] !== undefined ? (
                         <span
@@ -254,7 +254,7 @@ export function SelectionPalette({
                           title={'Restore ' + code}
                           onClick={() => change(color)}
                         >
-                          <RotateCcw />
+                          <RotateCcw trigger="auto" />
                         </button>
                       ) : (
                         <button
@@ -264,7 +264,7 @@ export function SelectionPalette({
                           disabled={dirty}
                           onClick={() => ctx.select(layerIds)}
                         >
-                          <Scan />
+                          <Scan trigger="auto" />
                           {layerIds.length}
                         </button>
                       )}
@@ -303,7 +303,7 @@ export function SelectionPalette({
                       disabled={!edits.length}
                       onClick={() => compare((v) => !v)}
                     >
-                      {original ? <EyeOff /> : <Eye />}
+                      {original ? <EyeOff trigger="auto" /> : <Eye trigger="auto" />}
                     </button>
                     <button type="button" onClick={cancel}>
                       Cancel

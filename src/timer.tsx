@@ -85,7 +85,7 @@ export function TimerPanel({
     <>
       {clock && !open && (
         <button className="pr-countdown" aria-label="Open timer" onClick={toggle}>
-          <TimerIcon size={16} />
+          <TimerIcon trigger="auto" size={16} />
           {display}
         </button>
       )}
@@ -94,7 +94,7 @@ export function TimerPanel({
           <header>
             <b>{timer.shared ? 'Room timer' : 'Timer'}</b>
             <Btn label="Close timer" run={toggle}>
-              <X />
+              <X trigger="auto" />
             </Btn>
           </header>
           {!timer.connected ? (

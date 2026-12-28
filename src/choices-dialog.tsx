@@ -139,7 +139,7 @@ export function ChoicesDialog({
         <header>
           <h2>Edit choices</h2>
           <button type="button" aria-label="Close choices" title="Close · Esc" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -177,7 +177,7 @@ export function ChoicesDialog({
                 onClick={add}
                 disabled={stale || !targets.length}
               >
-                <Plus />
+                <Plus trigger="auto" />
                 Add
               </button>
             </div>
@@ -231,7 +231,7 @@ export function ChoicesDialog({
                         </option>
                       ))}
                     </select>
-                    <ChevronDown aria-hidden="true" />
+                    <ChevronDown trigger="parent" aria-hidden="true" />
                   </span>
                 </label>
                 <label className="pr-step-name">
@@ -263,7 +263,7 @@ export function ChoicesDialog({
                     disabled={stale || index === 0}
                     onClick={() => move(index, -1)}
                   >
-                    <ArrowUp />
+                    <ArrowUp trigger="auto" />
                   </button>
                   <button
                     type="button"
@@ -272,7 +272,7 @@ export function ChoicesDialog({
                     disabled={stale || index === rows.length - 1}
                     onClick={() => move(index, 1)}
                   >
-                    <ArrowDown />
+                    <ArrowDown trigger="auto" />
                   </button>
                   <button
                     type="button"
@@ -289,7 +289,7 @@ export function ChoicesDialog({
                       ref.current?.querySelector<HTMLButtonElement>('[aria-label="Add choice"]')?.focus();
                     }}
                   >
-                    <Trash2 />
+                    <Trash2 trigger="auto" />
                     Remove
                   </button>
                 </div>

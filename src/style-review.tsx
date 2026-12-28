@@ -119,7 +119,7 @@ export function StyleReview({
           )}
         </div>
         <button aria-label="Close style review" onClick={() => done(0)}>
-          <X />
+          <X trigger="auto" />
         </button>
       </header>
       <div className="pr-story-body">
@@ -220,7 +220,7 @@ export function StyleReview({
                           preview.scrollIntoView({ block: 'nearest' });
                       }}
                       >
-                        <Eye aria-hidden="true" />
+                        <Eye trigger="auto" aria-hidden="true" />
                         <span>{caption(screen)}</span>
                       </button>
                       {rows.map((row) => (

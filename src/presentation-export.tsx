@@ -141,7 +141,7 @@ export function PresentationExport({
         <details>
           <summary>
             {included.length} of {frames.length} {frames.length === 1 ? 'frame' : 'frames'} included
-            <ChevronDown aria-hidden="true" />
+            <ChevronDown trigger="parent" aria-hidden="true" />
           </summary>
           <ol>
             {included.map((f) => (
@@ -166,7 +166,7 @@ export function PresentationExport({
               key={update.frameId}
               onClick={(e) => review(update.frameId, e.currentTarget)}
             >
-              <RefreshCw aria-hidden="true" />
+              <RefreshCw trigger="auto" aria-hidden="true" />
               <span>
                 Review {update.name}
                 <small>{summary(update)}</small>
@@ -189,7 +189,7 @@ export function PresentationExport({
             preview(build());
           }}
         >
-          <Play />
+          <Play trigger="auto" />
         </button>
       </div>
       {previewed && previewed !== data && !disabled && (

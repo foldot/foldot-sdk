@@ -141,13 +141,13 @@ export function FrameMoveDialog({
         <header>
           <h2>Move to frame</h2>
           <button type="button" aria-label="Close move to frame" title="Close · Esc" onClick={() => close()}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
           <div className="pr-arrange-settings">
             <label className="pr-move-search">
-              <Search aria-hidden="true" />
+              <Search trigger="auto" aria-hidden="true" />
               <input
                 type="text"
                 ref={search}
@@ -180,7 +180,7 @@ export function FrameMoveDialog({
                   aria-pressed={selected === row}
                   onClick={() => pick(row.id)}
                 >
-                  {row.id === null ? <Layers /> : <Frame />}
+                  {row.id === null ? <Layers trigger="auto" /> : <Frame trigger="auto" />}
                   <span>{row.name}</span>
                   <small>{row.detail}</small>
                 </button>
@@ -245,7 +245,7 @@ export function FrameMoveDialog({
                     </option>
                     <option value="custom">Set X and Y</option>
                   </select>
-                  <ChevronDown aria-hidden="true" />
+                  <ChevronDown trigger="parent" aria-hidden="true" />
                 </span>
               </label>
             )}

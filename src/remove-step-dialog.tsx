@@ -77,7 +77,7 @@ export function RemoveStepDialog({
         <header>
           <h2>Remove and reconnect</h2>
           <button type="button" aria-label="Close preview" title="Close · Esc" onClick={() => close()}>
-            <X aria-hidden="true" />
+            <X trigger="auto" aria-hidden="true" />
           </button>
         </header>
         <div className="pr-step-body">

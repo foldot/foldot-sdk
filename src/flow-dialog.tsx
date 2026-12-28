@@ -32,7 +32,7 @@ function List({
             </option>
           ))}
         </select>
-        <ChevronDown aria-hidden="true" />
+        <ChevronDown trigger="parent" aria-hidden="true" />
       </span>
     </label>
   );
@@ -141,16 +141,16 @@ export function FlowDialog({
         <header>
           <h2>Insert flow</h2>
           <button type="button" aria-label="Close insert flow" title="Close · Esc" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
           {flows.length > 0 && from && to ? (
             <>
               <div className="pr-flow-target">
-                <GitBranch aria-hidden="true" />
+                <GitBranch trigger="auto" aria-hidden="true" />
                 <strong>{label(from)}</strong>
-                <ArrowRight aria-hidden="true" />
+                <ArrowRight trigger="auto" aria-hidden="true" />
                 <strong>{label(to)}</strong>
               </div>
               <div className="pr-step-picture">
@@ -281,7 +281,7 @@ export function FlowDialog({
           </button>
           <button type="submit" disabled={!stale && !plan?.ok}>
             {stale ? 'Refresh preview' : 'Insert flow'}
-            <ArrowRight />
+            <ArrowRight trigger="auto" />
           </button>
         </footer>
       </form>

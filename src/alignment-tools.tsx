@@ -86,12 +86,12 @@ export function AlignmentTools({
             type="button"
             onClick={() => run(options)}
           >
-            <Icon />
+            <Icon trigger="auto" />
           </button>
         ))}
       </div>
       <button type="button" title="Finish aligning · Esc" aria-label="Finish aligning" onClick={close}>
-        <Check />
+        <Check trigger="parent" />
       </button>
     </div>
   );

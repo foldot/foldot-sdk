@@ -281,11 +281,11 @@ export function ShortcutGuide({
     >
       <div>
         <header>
-          {guides ? <CircleHelp /> : <Keyboard />}
+          {guides ? <CircleHelp trigger="auto" /> : <Keyboard trigger="auto" />}
           <h2>{guides ? 'Help Center' : 'Keyboard shortcuts'}</h2>
           {guides ? (
             <button className="pr-guide-switch" aria-label="Keyboard shortcuts" onClick={() => keyboard()}>
-              <Keyboard />
+              <Keyboard trigger="auto" />
               <span>Shortcuts</span>
             </button>
           ) : (
@@ -298,12 +298,12 @@ export function ShortcutGuide({
                 showGuides(true);
               }}
             >
-              <CircleHelp />
+              <CircleHelp trigger="auto" />
               <span>Help Center</span>
             </button>
           )}
           <button aria-label="Close help" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         {guides ? (
@@ -317,7 +317,7 @@ export function ShortcutGuide({
         ) : (
           <>
             <label>
-              <Search />
+              <Search trigger="auto" />
               <input
                 aria-label="Search shortcuts"
                 placeholder="Search by action or key"
@@ -335,7 +335,7 @@ export function ShortcutGuide({
                     ref.current?.querySelector('input')?.focus();
                   }}
                 >
-                  <X />
+                  <X trigger="auto" />
                 </button>
               )}
             </label>
@@ -400,7 +400,7 @@ export function ShortcutGuide({
             Powered by <strong>Foldot</strong>
           </span>
           <a href="https://github.com/foldot/foldot" target="_blank" rel="noopener noreferrer">
-            GitHub <ExternalLink />
+            GitHub <ExternalLink trigger="auto" />
           </a>
         </footer>
       </div>

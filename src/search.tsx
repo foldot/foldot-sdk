@@ -182,20 +182,20 @@ export function FindPanel({
             >
               <span>{query}</span>
               {cursor + 1} / {plan.count}
-              <ChevronDown title="Show search results" />
+              <ChevronDown trigger="parent" title="Show search results" />
             </button>
             <Btn label="Previous match" disabled={!plan.count} run={() => jump(cursor - 1)}>
-              <ChevronUp />
+              <ChevronUp trigger="parent" />
             </Btn>
             <Btn label="Next match" disabled={!plan.count} run={() => jump(cursor + 1)}>
-              <ChevronDown />
+              <ChevronDown trigger="parent" />
             </Btn>
           </>
         ) : (
           <b>Find and replace</b>
         )}
         <Btn label="Close search" run={close}>
-          <X />
+          <X trigger="auto" />
         </Btn>
       </header>
       <div className="pr-find-query">
@@ -212,10 +212,10 @@ export function FindPanel({
           }}
         />
         <Btn label="Previous match" disabled={!plan.count} run={() => jump(cursor < 0 ? -1 : cursor - 1)}>
-          <ChevronUp />
+          <ChevronUp trigger="parent" />
         </Btn>
         <Btn label="Next match" disabled={!plan.count} run={() => jump(cursor + 1)}>
-          <ChevronDown />
+          <ChevronDown trigger="parent" />
         </Btn>
       </div>
       <div className="pr-find-flags">
@@ -325,7 +325,7 @@ export function FindPanel({
               <div key={id} className="pr-find-hit" data-chosen={chosen.has(id) || undefined}>
                 <label title={locked ? 'Protected' : 'Include this match'}>
                   {locked ? (
-                    <Lock title="Protected" />
+                    <Lock trigger="auto" title="Protected" />
                   ) : (
                     <input
                       type="checkbox"

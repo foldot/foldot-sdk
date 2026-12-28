@@ -43,7 +43,7 @@ export function QuickPattern({
   return (
     <span className="pr-quick-pattern" title={'Line pattern · ' + label + ' · Alt 4'}>
       <Sample dash={value} color="currentColor" width={36} />
-      <ChevronDown aria-hidden="true" />
+      <ChevronDown trigger="parent" aria-hidden="true" />
       <select
         aria-label="Line pattern"
         aria-keyshortcuts={restore ? 'Alt+4 Alt+0 Alt+8 Alt+9' : reset ? 'Alt+4 Alt+0 Alt+9' : 'Alt+4'}
@@ -209,7 +209,7 @@ export function QuickLinkPicker({
                 disabled={!start}
                 onClick={() => choose(results[start - batch].id)}
               >
-                <ChevronLeft />
+                <ChevronLeft trigger="parent" />
               </button>
             )}
             <div
@@ -252,7 +252,7 @@ export function QuickLinkPicker({
                 disabled={start + batch >= results.length}
                 onClick={() => choose(results[start + batch].id)}
               >
-                <ChevronRight />
+                <ChevronRight trigger="parent" />
               </button>
             )}
           </div>

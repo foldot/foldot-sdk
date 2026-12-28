@@ -324,7 +324,7 @@ export function Rulers({
                     if (e.detail === 0) open(line.id);
                   }}
                 >
-                  {line.locked ? <Lock /> : <i />}
+                  {line.locked ? <Lock trigger="auto" /> : <i />}
                 </button>
               );
             })}
@@ -382,7 +382,7 @@ export function Rulers({
         aria-label="Manage guides"
         onClick={() => open()}
       >
-        <Ruler />
+        <Ruler trigger="auto" />
       </button>
     </div>
   );
@@ -487,7 +487,7 @@ export function GuideDialog({
         <header>
           <h2>Manage guides</h2>
           <button type="button" title="Close · Esc" aria-label="Close guides" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -531,7 +531,7 @@ export function GuideDialog({
               />
             </label>
             <button disabled={!stale && (disabled || selected?.locked)} type="submit">
-              {selected ? <Check /> : <Plus />}
+              {selected ? <Check trigger="parent" /> : <Plus trigger="auto" />}
               {stale ? 'Refresh' : selected ? 'Move' : 'Add'}
             </button>
           </div>
@@ -589,7 +589,7 @@ export function GuideDialog({
                         title={name}
                         onClick={() => edit(line)}
                       >
-                        {line.axis === 'x' ? <MoveHorizontal /> : <MoveVertical />}
+                        {line.axis === 'x' ? <MoveHorizontal trigger="auto" /> : <MoveVertical trigger="auto" />}
                         <span>{axisName(line.axis)}</span>
                         <b>{line.position}</b>
                       </button>
@@ -599,7 +599,7 @@ export function GuideDialog({
                         aria-label={(line.locked ? 'Unlock ' : 'Lock ') + name}
                         onClick={() => run({ type: 'lock', id: line.id, locked: !line.locked })}
                       >
-                        {line.locked ? <Lock /> : <LockOpen />}
+                        {line.locked ? <Lock trigger="auto" /> : <LockOpen trigger="auto" />}
                       </button>
                       <button
                         type="button"
@@ -608,7 +608,7 @@ export function GuideDialog({
                         aria-label={'Remove ' + name}
                         onClick={() => run({ type: 'remove', id: line.id })}
                       >
-                        <Trash2 />
+                        <Trash2 trigger="auto" />
                       </button>
                     </div>
                   );

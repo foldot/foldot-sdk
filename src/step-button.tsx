@@ -89,7 +89,7 @@ export function StepButton({
       aria-keyshortcuts="Alt+Shift+Enter"
       onClick={open}
     >
-      <Plus aria-hidden="true" />
+      <Plus trigger="auto" aria-hidden="true" />
     </button>
   );
 }

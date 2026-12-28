@@ -318,7 +318,7 @@ export function StepDialog({
             </button>
           )}
           <button aria-label="Close insert step" type="button" title="Close · Esc" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -352,7 +352,7 @@ export function StepDialog({
                     </option>
                   ))}
                 </select>
-                <ChevronDown aria-hidden="true" />
+                <ChevronDown trigger="parent" aria-hidden="true" />
               </span>
             </label>
           )}
@@ -382,7 +382,7 @@ export function StepDialog({
                     onClick={() => useFlow(percent, id)}
                   >
                     Insert a connected flow
-                    <ArrowRight aria-hidden="true" />
+                    <ArrowRight trigger="auto" aria-hidden="true" />
                   </button>
                 )}
                 {candidates.length > 8 && (
@@ -430,7 +430,7 @@ export function StepDialog({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown aria-hidden="true" />
+                  <ChevronDown trigger="parent" aria-hidden="true" />
                 </span>
               </label>
             </>
@@ -475,7 +475,7 @@ export function StepDialog({
                         resetApproval();
                       }}
                     >
-                      <Icon aria-hidden="true" />
+                      <Icon trigger="auto" aria-hidden="true" />
                     </button>
                   ))}
                 </div>
@@ -658,7 +658,7 @@ export function StepDialog({
             aria-keyshortcuts={stepId ? 'Control+Enter Meta+Enter' : undefined}
           >
             {stale ? 'Refresh preview' : 'Insert step'}
-            <ArrowRight />
+            <ArrowRight trigger="auto" />
           </button>
         </footer>
       </form>

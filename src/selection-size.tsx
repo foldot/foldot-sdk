@@ -343,7 +343,7 @@ export function SelectionSize({
         title="Keep each object's proportions"
         onClick={() => link(!proportional)}
       >
-        {proportional ? <Link2 /> : <Unlink />}
+        {proportional ? <Link2 trigger="auto" /> : <Unlink trigger="auto" />}
       </button>
       {canAnchor && <OriginPicker value={origin} choose={setOrigin} />}
       <small className="pr-size-tip" id={hint}>

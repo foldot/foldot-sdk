@@ -169,7 +169,7 @@ export function StoryReview({
     >
       <header>
         <span className="pr-story-icon">
-          <RefreshCw size={19} />
+          <RefreshCw trigger="auto" size={19} />
         </span>
         <div>
           <h2>{label}</h2>
@@ -178,7 +178,7 @@ export function StoryReview({
           </p>
         </div>
         <button aria-label="Close review" onClick={close}>
-          <X size={18} />
+          <X trigger="auto" size={18} />
         </button>
       </header>
       <div className="pr-story-body" role="region" aria-label="Prototype changes" tabIndex={0}>
@@ -380,7 +380,7 @@ export function StoryReview({
                             ) : (
                               <div className="pr-story-diff">
                                 {before !== undefined && <Value value={before} />}
-                                {after !== undefined && before !== undefined && <ArrowRight size={15} />}
+                                {after !== undefined && before !== undefined && <ArrowRight trigger="auto" size={15} />}
                                 {after !== undefined && <Value value={after} />}
                                 {kept && <span>{kept}</span>}
                               </div>

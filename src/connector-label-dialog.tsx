@@ -106,7 +106,7 @@ export function ConnectorLabelDialog({
             title="Close · Esc"
             onClick={() => close()}
           >
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -132,7 +132,7 @@ export function ConnectorLabelDialog({
                     enlarge(!zoom);
                   }}
                 >
-                  {zoom ? <ZoomOut /> : <ZoomIn />}
+                  {zoom ? <ZoomOut trigger="auto" /> : <ZoomIn trigger="auto" />}
                 </button>
               )}
             </div>

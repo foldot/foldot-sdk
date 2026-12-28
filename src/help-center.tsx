@@ -187,7 +187,7 @@ export function HelpCenter({
     return (
       <div className="pr-guide-page" tabIndex={0} role="region" aria-label={guide.title}>
         <button ref={back} onClick={() => read(undefined)}>
-          <ArrowLeft /> Help Center
+          <ArrowLeft trigger="auto" /> Help Center
         </button>
         <article>
           <guide.icon />
@@ -200,7 +200,7 @@ export function HelpCenter({
           <p>{guide.tip}</p>
           {guide.icon === PanelsTopLeft && design && (
             <button className="pr-guide-action" onClick={design}>
-              Use frame design <ArrowRight />
+              Use frame design <ArrowRight trigger="auto" />
             </button>
           )}
         </article>
@@ -228,7 +228,7 @@ export function HelpCenter({
       <div className="pr-help-search">
         <h3>How can we help?</h3>
         <label>
-          <Search />
+          <Search trigger="auto" />
           <input
             ref={input}
             aria-label="Search Help Center"
@@ -244,7 +244,7 @@ export function HelpCenter({
                 input.current?.focus();
               }}
             >
-              <X />
+              <X trigger="auto" />
             </button>
           )}
         </label>
@@ -286,12 +286,12 @@ export function HelpCenter({
               </span>
             ))}
             <strong>
-              View matching shortcuts <ArrowRight />
+              View matching shortcuts <ArrowRight trigger="auto" />
             </strong>
           </button>
         ) : (
           <button data-guide="" className="pr-guide-keys" onClick={() => shortcuts('')}>
-            <Keyboard /> Keyboard shortcuts <kbd>F1</kbd>
+            <Keyboard trigger="auto" /> Keyboard shortcuts <kbd>F1</kbd>
           </button>
         )}
       </div>

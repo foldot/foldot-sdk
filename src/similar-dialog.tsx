@@ -102,7 +102,7 @@ export function SimilarDialog({
         <header>
           <h2>Select similar</h2>
           <button type="button" aria-label="Close selection preview" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -151,7 +151,7 @@ export function SimilarDialog({
                         more(40);
                       }}
                     >
-                      <Check aria-hidden="true" />
+                      <Check trigger="parent" aria-hidden="true" />
                       {labels[key]}
                     </button>
                   ))}

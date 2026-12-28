@@ -120,7 +120,7 @@ export function RenameDialog({
         <header>
           <h2>Rename layers</h2>
           <button type="button" aria-label="Close rename layers" title="Close · Esc" onClick={() => close()}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -202,7 +202,7 @@ export function RenameDialog({
                     <option value="selection">Selection order</option>
                     <option value="layers">Front to back</option>
                   </select>
-                  <ChevronDown aria-hidden="true" />
+                  <ChevronDown trigger="parent" aria-hidden="true" />
                 </span>
               </label>
               {!replace && (
@@ -254,7 +254,7 @@ export function RenameDialog({
                   <div key={row.id} className="pr-name-row" data-duplicate={row.duplicate || undefined}>
                     {row.parent && <small>{row.parent}</small>}
                     <span title={row.before}>{row.before}</span>
-                    <MoveRight aria-hidden="true" />
+                    <MoveRight trigger="auto" aria-hidden="true" />
                     <b title={row.after}>{row.after}</b>
                     {row.duplicate && <small>Duplicate in this {row.parent ? 'frame' : 'page'}</small>}
                   </div>

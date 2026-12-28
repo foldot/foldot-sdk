@@ -144,7 +144,7 @@ export function ConnectedDialog({
       <header>
         <h2>Select connected</h2>
         <button type="button" onClick={close} title="Close · Esc" aria-label="Close connected selection">
-          <X />
+          <X trigger="auto" />
         </button>
       </header>
       <div className="pr-step-body">
@@ -208,7 +208,7 @@ export function ConnectedDialog({
                     </option>
                   ))}
                 </select>
-                <ChevronDown aria-hidden="true" />
+                <ChevronDown trigger="parent" aria-hidden="true" />
               </span>
             </label>
           )}

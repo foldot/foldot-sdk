@@ -91,7 +91,7 @@ export function FramedStepDialog({
         <header>
           <h2>Continue the flow</h2>
           <button type="button" aria-label="Close placement" title="Close · Esc" onClick={() => close()}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">

@@ -5976,7 +5976,7 @@ export function Foldot({
   const narrow = size.width <= 576;
   const followButton = presence && (
     <Btn label="Follow a view" active={panel === 'follow' || !!following || sharing} run={toggle('follow')}>
-      <Users />
+      <Users trigger="auto" />
     </Btn>
   );
   const showUndo = size.width >= 328;
@@ -6690,7 +6690,7 @@ export function Foldot({
                   )}
                   {only?.id === s.id && locked && (
                     <span className="pr-locked">
-                      <Lock />
+                      <Lock trigger="auto" />
                     </span>
                   )}
                 </div>
@@ -7411,23 +7411,23 @@ export function Foldot({
         <em />
         {showUndo && (
           <Btn label="Undo" disabled={!board.canUndo()} run={() => historyStep(false)}>
-            <Undo2 />
+            <Undo2 trigger="auto" />
           </Btn>
         )}
         {showRedo && (
           <Btn label="Redo" disabled={!board.canRedo()} run={() => historyStep(true)}>
-            <Redo2 />
+            <Redo2 trigger="auto" />
           </Btn>
         )}
         <em />
         {!narrow && (
           <Btn label="Export" run={toggle('export')}>
-            <Download />
+            <Download trigger="auto" />
           </Btn>
         )}
         <Btn label="Pages" description={current.name} run={toggle('pages')}>
           <span className="pr-page-name">{current.name}</span>
-          <ChevronDown />
+          <ChevronDown trigger="parent" />
         </Btn>
       </div>
       {interfaceVisible && renderToolbar?.(ctx)}
@@ -7438,7 +7438,7 @@ export function Foldot({
           title="Show interface"
           aria-label="Show interface"
         >
-          <Expand size={17} />
+          <Expand trigger="auto" size={17} />
         </button>
       )}
       {votes && !play && (
@@ -7474,7 +7474,7 @@ export function Foldot({
             Close path
           </Btn>
           <Btn label="Cancel path" run={reset}>
-            <X />
+            <X trigger="auto" />
           </Btn>
         </div>
       )}
@@ -7769,7 +7769,7 @@ export function Foldot({
         >
           {jumpLabel && activeWire && (
             <Btn label={jumpLabel} run={jumpChoice}>
-              <Cable />
+              <Cable trigger="auto" />
             </Btn>
           )}
           <Btn
@@ -7777,7 +7777,7 @@ export function Foldot({
             active={addingWires}
             run={() => setAddingWires(!addingWires)}
           >
-            <ListPlus />
+            <ListPlus trigger="auto" />
           </Btn>
           {(addingWires || !activeWire) && (
             <>
@@ -7785,11 +7785,11 @@ export function Foldot({
                 {wireSelection.length} selected
               </span>
               <Btn label="Select all connectors" run={selectAllWires}>
-                <SquareDashedMousePointer />
+                <SquareDashedMousePointer trigger="auto" />
               </Btn>
               {!activeWire && (
                 <Btn label="Delete selected connectors" run={removeWires}>
-                  <Trash2 />
+                  <Trash2 trigger="auto" />
                 </Btn>
               )}
             </>
@@ -7826,7 +7826,7 @@ export function Foldot({
               includeStraight ? 'Choose a curve or elbow to route around objects' : 'Auto route · Shift Q'
             }
           >
-            <RouteSymbol />
+            <RouteSymbol trigger="auto" />
             <span>Auto</span>
           </button>
           {automatic && activePath?.detour === null && (
@@ -7836,7 +7836,7 @@ export function Foldot({
           )}
           {activeWire && canTrace && (
             <Btn label="Select connected" run={() => openTrace()}>
-              <ConnectedIcon />
+              <ConnectedIcon trigger="auto" />
             </Btn>
           )}
           {activeWire && !addingWires && (
@@ -7847,7 +7847,7 @@ export function Foldot({
               title="Insert step · Alt Shift N"
               onClick={() => openInsertStep()}
             >
-              <BetweenHorizontalStart />
+              <BetweenHorizontalStart trigger="auto" />
             </button>
           )}
           <LineSettings
@@ -7905,7 +7905,7 @@ export function Foldot({
                     disabled={automatic || activeWire.bend === undefined || activeWire.routing === 'straight'}
                     run={() => setBend(activeWire)}
                   >
-                    <RotateCcw />
+                    <RotateCcw trigger="auto" />
                   </Btn>
                 </>
               )}
@@ -7932,18 +7932,18 @@ export function Foldot({
                 label="Reverse connector"
                 run={() => changeConnection(activeWire.to!, activeWire.from!, activeWire.id)}
               >
-                <ArrowRight />
+                <ArrowRight trigger="auto" />
               </Btn>
             </>
           )}
           {canArrangeLabels && (
             <Btn label="Arrange labels" run={arrangeLabels}>
-              <Tags />
+              <Tags trigger="auto" />
             </Btn>
           )}
           {activeWire && (
             <Btn label="Delete connector" run={removeWires}>
-              <Trash2 />
+              <Trash2 trigger="auto" />
             </Btn>
           )}
         </div>
@@ -8400,7 +8400,7 @@ export function Foldot({
       <div className="pr-bar pr-actions" role="toolbar" aria-label="Collaboration">
         {!narrow && followButton}
         <Btn label="Full screen" run={full}>
-          <Expand />
+          <Expand trigger="auto" />
         </Btn>
         <Btn
           label="Comments"
@@ -8410,7 +8410,7 @@ export function Foldot({
             openPanel('comments');
           }}
         >
-          <MessageCircle />
+          <MessageCircle trigger="auto" />
         </Btn>
         <Btn
           label="Present"
@@ -8420,7 +8420,7 @@ export function Foldot({
             show({ start: selectedFrame });
           }}
         >
-          <Play />
+          <Play trigger="auto" />
           <b>Present</b>
         </Btn>
         {end}
@@ -8433,26 +8433,26 @@ export function Foldot({
         data-tool={held ? 'pan' : tool}
       >
         <Btn label="Select (V)" active={currentTool === 'select'} run={choice('select')}>
-          <MousePointer2 />
+          <MousePointer2 trigger="auto" />
         </Btn>
         {size.width > 680 && (
           <span className="pr-wide-tools">
             <Btn label="Pan (H)" active={currentTool === 'pan'} run={choice('pan')}>
-              <Hand />
+              <Hand trigger="auto" />
             </Btn>
             <Btn flyout="formats" label="Formats" active={currentTool === 'formats'} run={toggle('formats')}>
-              <LayoutPanelTop />
+              <LayoutPanelTop trigger="auto" />
             </Btn>
             <Btn flyout="frame" label="Frame (F)" run={activate('frame')} active={currentTool === 'frame'}>
-              <Frame />
+              <Frame trigger="auto" />
             </Btn>
           </span>
         )}
         <Btn flyout="note" label="Sticky note (N)" run={activate('note')} active={currentTool === 'note'}>
-          <StickyNote />
+          <StickyNote trigger="auto" />
         </Btn>
         <Btn label="Text (T)" run={choice('text')} active={currentTool === 'text'}>
-          <Type />
+          <Type trigger="auto" />
         </Btn>
         <Btn
           flyout="shapes"
@@ -8460,7 +8460,7 @@ export function Foldot({
           run={toggle('shapes')}
           active={currentTool === 'shapes'}
         >
-          <Glyph />
+          <Glyph trigger="auto" />
           <i />
         </Btn>
         <Btn
@@ -8476,21 +8476,21 @@ export function Foldot({
           }}
           active={currentTool === 'path'}
         >
-          <Pencil />
+          <Pencil trigger="auto" />
         </Btn>
         {size.width > 680 && (
           <span className="pr-wide-tools">
             <Btn label="Eraser (E)" run={choice('erase')} active={currentTool === 'erase'}>
-              <Eraser />
+              <Eraser trigger="auto" />
             </Btn>
             <Btn label="Image" run={() => file.current?.click()}>
-              <ImagePlus />
+              <ImagePlus trigger="auto" />
             </Btn>
             <Btn label="Laser pointer" run={choice('laser')} active={currentTool === 'laser'}>
-              <Laser />
+              <Laser trigger="auto" />
             </Btn>
             <Btn label="Comment (C)" run={choice('comment')} active={currentTool === 'comment'}>
-              <MessageCircle />
+              <MessageCircle trigger="auto" />
             </Btn>
             <em />
           </span>
@@ -8503,11 +8503,11 @@ export function Foldot({
         >
           {secondary ? (
             <>
-              <SecondaryIcon />
+              <SecondaryIcon trigger="auto" />
               <i />
             </>
           ) : (
-            <Plus />
+            <Plus trigger="auto" />
           )}
         </Btn>
       </div>
@@ -8536,7 +8536,7 @@ export function Foldot({
                 title="Bulk create · Alt Shift Z"
                 onClick={() => openBulk()}
               >
-                <ListPlus />
+                <ListPlus trigger="auto" />
                 Bulk create
               </button>
               <Swatches value={colorNote} choose={useSticky} stack={() => mode('stack')} />
@@ -8545,7 +8545,7 @@ export function Foldot({
           {panel === 'frame' && (
             <>
               <Action run={() => chooseFrame()}>
-                <Scan />
+                <Scan trigger="auto" />
                 Custom
               </Action>
               {Object.entries(framePresets).map(([label, [w, h]]) => (
@@ -8562,23 +8562,23 @@ export function Foldot({
           {panel === 'formats' && (
             <>
               <Action run={toggle('library')}>
-                <Boxes />
+                <Boxes trigger="auto" />
                 Components
               </Action>
               <Action run={choice('topic')}>
-                <Network />
+                <Network trigger="auto" />
                 Mind map
               </Action>
               <Action run={choice('table')}>
-                <Table2 />
+                <Table2 trigger="auto" />
                 Table
               </Action>
               <Action run={choice('button')} hint="B">
-                <RectangleHorizontal />
+                <RectangleHorizontal trigger="auto" />
                 Button
               </Action>
               <Action run={() => chooseFrame('16:9')}>
-                <PanelTop />
+                <PanelTop trigger="auto" />
                 Slide
               </Action>
             </>
@@ -8611,7 +8611,7 @@ export function Foldot({
               const [t, label, Icon, k] = tools.find((v) => v[0] === kind)!;
               return (
                 <Action key={t} run={choice(t)} hint={k}>
-                  <Icon />
+                  <Icon trigger="auto" />
                   {label}
                 </Action>
               );
@@ -8625,7 +8625,7 @@ export function Foldot({
                 root.current?.focus({ preventScroll: true });
               }}
             >
-              <LayoutPanelTop />
+              <LayoutPanelTop trigger="auto" />
               {shapeShelf ? 'Close shape library' : 'More shapes'}
             </Action>
           )}
@@ -8639,7 +8639,7 @@ export function Foldot({
                   penTo({ fill: '#1e1e1e', weight: 2 });
                 }}
               >
-                <Pencil />
+                <Pencil trigger="auto" />
               </Btn>
               <Btn
                 label="Pressure brush"
@@ -8649,7 +8649,7 @@ export function Foldot({
                   penTo({ fill: '#1e1e1e', weight: 8 });
                 }}
               >
-                <PenLine />
+                <PenLine trigger="auto" />
               </Btn>
               <Btn
                 label="Highlighter"
@@ -8659,10 +8659,10 @@ export function Foldot({
                   penTo({ fill: '#f3d129', weight: 8 });
                 }}
               >
-                <Highlighter />
+                <Highlighter trigger="auto" />
               </Btn>
               <Btn label="Vector pen" active={tool === 'vector'} run={choice('vector')}>
-                <Spline />
+                <Spline trigger="auto" />
               </Btn>
               {[2, 4, 8].map((n) => (
                 <Btn
@@ -8693,65 +8693,65 @@ export function Foldot({
                 <>
                   {presence && size.width < 376 && (
                     <Action run={toggle('follow')}>
-                      <Users />
+                      <Users trigger="auto" />
                       Follow a view
                     </Action>
                   )}
                   <Action run={toggle('formats')}>
-                    <LayoutPanelTop />
+                    <LayoutPanelTop trigger="auto" />
                     Formats
                   </Action>
                   <Action run={activate('frame')} hint="F">
-                    <Frame />
+                    <Frame trigger="auto" />
                     Frame
                   </Action>
                   <Action run={choice('erase')} hint="E">
-                    <Eraser />
+                    <Eraser trigger="auto" />
                     Eraser
                   </Action>
                   <Action run={choice('laser')} hint="K">
-                    <Laser />
+                    <Laser trigger="auto" />
                     Laser pointer
                   </Action>
                   <Action run={choice('comment')} hint="C">
-                    <MessageCircle />
+                    <MessageCircle trigger="auto" />
                     Add comment
                   </Action>
                   <Action run={toggle('frames')}>
-                    <Frame />
+                    <Frame trigger="auto" />
                     Frames
                   </Action>
                   <Action run={toggle('layers')}>
-                    <Layers />
+                    <Layers trigger="auto" />
                     Layers
                   </Action>
                 </>
               )}
               {!showUndo && (
                 <Action run={() => historyStep(false)} disabled={!board.canUndo()} hint="Ctrl Z">
-                  <Undo2 />
+                  <Undo2 trigger="auto" />
                   Undo
                 </Action>
               )}
               {!showRedo && (
                 <Action run={() => historyStep(true)} disabled={!board.canRedo()} hint="Ctrl Shift Z">
-                  <Redo2 />
+                  <Redo2 trigger="auto" />
                   Redo
                 </Action>
               )}
               <Action hint="Ctrl K" run={() => openPanel('palette')}>
-                <Search />
+                <Search trigger="auto" />
                 Quick actions
               </Action>
 
               {votes && (
                 <Action run={toggle('vote')}>
-                  <Vote />
+                  <Vote trigger="auto" />
                   Voting
                 </Action>
               )}
               <Action run={toggle('timer')}>
-                <Timer />
+                <Timer trigger="auto" />
                 Timer
               </Action>
               {pluginActions.map((a, i) => (
@@ -8764,27 +8764,27 @@ export function Foldot({
           {panel === 'more' && (
             <>
               <Action run={choice('pan')} hint="H">
-                <Hand />
+                <Hand trigger="auto" />
                 Hand
               </Action>
               <Action run={choice('connect')} hint="L">
-                <Link2 />
+                <Link2 trigger="auto" />
                 Connect
               </Action>
               <Action run={() => file.current?.click()}>
-                <ImagePlus />
+                <ImagePlus trigger="auto" />
                 Upload image
               </Action>
               <Action run={toggle('find')} hint="Ctrl F">
-                <Search />
+                <Search trigger="auto" />
                 Find on board
               </Action>
               <Action run={toggle('pages')}>
-                <SquareStack />
+                <SquareStack trigger="auto" />
                 Manage pages
               </Action>
               <Action run={toggle('help')}>
-                <CircleHelp />
+                <CircleHelp trigger="auto" />
                 Shortcuts
               </Action>
             </>
@@ -8838,31 +8838,31 @@ export function Foldot({
                     {p.name}
                   </Action>
                   <Btn label={'Rename ' + p.name} run={() => rename(p.id)}>
-                    <Pencil />
+                    <Pencil trigger="auto" />
                   </Btn>
                   <Btn
                     label={'Duplicate ' + p.name}
                     disabled={pages.length >= 1000}
                     run={() => pageTo(duplicatePage(board, p.id).id)}
                   >
-                    <Copy />
+                    <Copy trigger="auto" />
                   </Btn>
                   <Btn
                     label={'Move ' + p.name + ' up'}
                     disabled={!index}
                     run={() => movePage(board, p.id, index - 1)}
                   >
-                    <ChevronUp />
+                    <ChevronUp trigger="parent" />
                   </Btn>
                   <Btn
                     label={'Move ' + p.name + ' down'}
                     disabled={index === pages.length - 1}
                     run={() => movePage(board, p.id, index + 1)}
                   >
-                    <ChevronDown />
+                    <ChevronDown trigger="parent" />
                   </Btn>
                   <Btn label={'Delete ' + p.name} disabled={pages.length === 1} run={() => askDelete(p.id)}>
-                    <Trash2 />
+                    <Trash2 trigger="auto" />
                   </Btn>
                 </>
               )}
@@ -8870,7 +8870,7 @@ export function Foldot({
           ))}
           <hr />
           <Action run={addPage} disabled={pages.length >= 1000}>
-            <Plus />
+            <Plus trigger="auto" />
             Add page
           </Action>
         </div>
@@ -8889,14 +8889,14 @@ export function Foldot({
       <div className="pr-bar pr-zoom" role="toolbar" aria-label="View controls">
         {narrow && (
           <Btn label="Export" run={toggle('export')}>
-            <Download />
+            <Download trigger="auto" />
           </Btn>
         )}
         <Btn label="Find and replace" run={toggle('find')} active={panel === 'find'}>
-          <Search />
+          <Search trigger="auto" />
         </Btn>
         <Btn label="Frames" run={toggle('frames')} active={panel === 'frames'}>
-          <Frame />
+          <Frame trigger="auto" />
         </Btn>
         <label className="pr-color" title="Background color">
           <input
@@ -8911,24 +8911,24 @@ export function Foldot({
           followButton
         ) : (
           <Btn label="Layers" run={toggle('layers')} active={panel === 'layers'}>
-            <Layers />
+            <Layers trigger="auto" />
           </Btn>
         )}
         <em />
         <Btn label="Zoom out" disabled={z <= 0.01} run={() => zoomStep(-1)}>
-          <Minus />
+          <Minus trigger="auto" />
         </Btn>
         <Btn label="Actual size" description={Math.round(z * 100) + '%'} run={() => zoom(1 / z)}>
           {Math.round(z * 100)}%
         </Btn>
         <Btn label="Zoom in" disabled={z >= 30} run={() => zoomStep(1)}>
-          <Plus />
+          <Plus trigger="auto" />
         </Btn>
         <Btn label="Zoom and navigation" run={toggle('navigation')} active={panel === 'navigation'}>
-          <ChevronDown />
+          <ChevronDown trigger="parent" />
         </Btn>
         <Btn label="Help" run={toggle('guide')}>
-          <CircleHelp />
+          <CircleHelp trigger="auto" />
         </Btn>
       </div>
       {overview && (
@@ -9044,32 +9044,32 @@ export function Foldot({
                   hint="Ctrl Enter"
                   run={() => continueLabel('same')}
                 >
-                  <ArrowRight
+                  <ArrowRight trigger="auto"
                     style={{ transform: 'rotate(' + (connectionSides.indexOf(direction ?? 'right') - 1) * 90 + 'deg)' }}
                   />
                 </ContinueButton>
                 <ContinueButton label="Choose next shape" hint="Ctrl Shift Enter" run={() => continueLabel('choose')}>
-                  <Shapes />
+                  <Shapes trigger="auto" />
                 </ContinueButton>
                 {sibling && (
                   <ContinueButton label="Add sibling branch" hint="Ctrl Alt Enter" run={() => continueLabel('sibling')}>
-                    <GitFork />
+                    <GitFork trigger="auto" />
                   </ContinueButton>
                 )}
                 <em />
               </>
             )}
             <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
-              <Settings2 />
+              <Settings2 trigger="auto" />
             </Btn>
             {canAlign && panel !== 'properties' && (
               <Btn label="Alignment tools" run={openAlignment}>
-                <AlignHorizontalJustifyStart />
+                <AlignHorizontalJustifyStart trigger="auto" />
               </Btn>
             )}
             {canMatchSize && panel !== 'properties' && (
               <Btn label="Match size" run={openMatchSize}>
-                <Scaling />
+                <Scaling trigger="auto" />
               </Btn>
             )}
             {adjacent.length > 0 && (
@@ -9081,7 +9081,7 @@ export function Foldot({
                 title={'Insert between steps · ' + shortcutLabel('Alt Shift Enter')}
                 onClick={insertBetween}
               >
-                <BetweenHorizontalStart />
+                <BetweenHorizontalStart trigger="auto" />
               </button>
             )}
             {canMoveStep && (
@@ -9093,7 +9093,7 @@ export function Foldot({
                 title={'Move step · ' + shortcutLabel('Alt Shift E')}
                 onClick={openStepMove}
               >
-                <MoveStepIcon />
+                <MoveStepIcon trigger="auto" />
               </button>
             )}
             {canReconnect && (
@@ -9105,62 +9105,62 @@ export function Foldot({
                 title={'Remove and reconnect · ' + shortcutLabel('Shift Delete')}
                 onClick={openRemoval}
               >
-                <GitMerge />
+                <GitMerge trigger="auto" />
               </button>
             )}
             {canMatch && (
               <Btn label="Select similar" run={openSimilar}>
-                <ListFilter />
+                <ListFilter trigger="auto" />
               </Btn>
             )}
             {canName && picked.length > 1 && (
               <Btn label="Rename layers" run={() => openNames()}>
-                <TextCursorInput />
+                <TextCursorInput trigger="auto" />
               </Btn>
             )}
             {jumpLabel && wireSource && (
               <Btn label={jumpLabel} run={jumpChoice}>
-                <Cable />
+                <Cable trigger="auto" />
               </Btn>
             )}
             {canSequence && (
               <Btn label="Connect in order" run={openSequence}>
-                <ListOrdered />
+                <ListOrdered trigger="auto" />
               </Btn>
             )}
             {canReorder && (
               <Btn label="Reorder selection" run={openOrder}>
-                {run.direction === 'grid' ? <Grid3X3 /> : <ArrowRightLeft />}
+                {run.direction === 'grid' ? <Grid3X3 trigger="auto" /> : <ArrowRightLeft trigger="auto" />}
               </Btn>
             )}
             {canChange && (
               <Btn label="Change shape" run={openChange}>
-                <Shapes />
+                <Shapes trigger="auto" />
               </Btn>
             )}
             {flowStart && (
               <Btn label="Prototype from flow" run={previewFlow}>
-                <Route />
+                <Route trigger="auto" />
               </Btn>
             )}
             {flowStart && canEditChoices && (
               <Btn label="Edit choices" run={openChoices}>
-                <ListTree />
+                <ListTree trigger="auto" />
               </Btn>
             )}
             {canTrace && (
               <Btn label="Select connected" run={() => openTrace()}>
-                <ConnectedIcon />
+                <ConnectedIcon trigger="auto" />
               </Btn>
             )}
             {canFitText && (
               <Btn label="Fit text to shape" run={toggleFitText} active={fitting}>
-                <LetterText />
+                <LetterText trigger="auto" />
               </Btn>
             )}
             {stepSource && canRepeat(stepSource) && (
               <Btn label="Quick create" run={() => chooseNext(stepSource)}>
-                <Plus />
+                <Plus trigger="auto" />
               </Btn>
             )}
             {extendSource && (
@@ -9172,12 +9172,12 @@ export function Foldot({
                 aria-keyshortcuts="Alt+Shift+J"
                 onClick={extendFlow}
               >
-                <ListPlus />
+                <ListPlus trigger="auto" />
               </button>
             )}
             {sibling && !ed && (
               <Btn label="Add sibling branch" run={addSibling}>
-                <GitFork />
+                <GitFork trigger="auto" />
               </Btn>
             )}
             {!locked && (
@@ -9185,11 +9185,11 @@ export function Foldot({
                 {only?.kind === 'topic' && !ed && (
                   <>
                     <Btn label="Add child topic" run={() => topicAction('child')}>
-                      <GitBranch />
+                      <GitBranch trigger="auto" />
                     </Btn>
                     {only.branchOf && (
                       <Btn label="Add sibling topic" run={() => topicAction('sibling')}>
-                        <Plus />
+                        <Plus trigger="auto" />
                       </Btn>
                     )}
                     {topics.some((s) => s.branchOf === only.id) && (
@@ -9197,11 +9197,11 @@ export function Foldot({
                         label={only.collapsed ? 'Expand branch' : 'Collapse branch'}
                         run={() => topicAction('fold')}
                       >
-                        {only.collapsed ? <UnfoldVertical /> : <FoldVertical />}
+                        {only.collapsed ? <UnfoldVertical trigger="auto" /> : <FoldVertical trigger="auto" />}
                       </Btn>
                     )}
                     <Btn label="Arrange mind map" run={() => topicAction('layout')}>
-                      <Network />
+                      <Network trigger="auto" />
                     </Btn>
                   </>
                 )}
@@ -9214,12 +9214,12 @@ export function Foldot({
                       setTool('select');
                     }}
                   >
-                    <PenTool />
+                    <PenTool trigger="auto" />
                   </Btn>
                 )}
                 {only?.kind === 'image' && only.source && (
                   <Btn label="Crop image" run={() => crop(only)}>
-                    <Crop />
+                    <Crop trigger="auto" />
                   </Btn>
                 )}
                 {only && !ed && (
@@ -9231,7 +9231,7 @@ export function Foldot({
                       link(only.id);
                     }}
                   >
-                    <ArrowRight />
+                    <ArrowRight trigger="auto" />
                   </Btn>
                 )}
                 {only?.to && (
@@ -9239,7 +9239,7 @@ export function Foldot({
                     label="Remove link"
                     run={() => set(only, { to: undefined, interaction: undefined, condition: undefined })}
                   >
-                    <Unlink />
+                    <Unlink trigger="auto" />
                   </Btn>
                 )}
                 {canText && (
@@ -9276,13 +9276,13 @@ export function Foldot({
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => formatSelection(key)}
                           >
-                            <Icon />
+                            <Icon trigger="auto" />
                           </button>
                         ))}
                       </>
                     ) : (
                       <Btn label="Bold" active={!!only.bold} run={() => patch({ bold: !only.bold })}>
-                        <Bold />
+                        <Bold trigger="auto" />
                       </Btn>
                     )}
                     {only.textStyle && (
@@ -9296,7 +9296,7 @@ export function Foldot({
                       </button>
                     )}
                     <Btn label="Decrease font size" run={() => sizeText(-2)}>
-                      <Minus />
+                      <Minus trigger="auto" />
                     </Btn>
                     <input
                       key={only.size}
@@ -9320,7 +9320,7 @@ export function Foldot({
                       }}
                     />
                     <Btn label="Increase font size" run={() => sizeText(2)}>
-                      <Plus />
+                      <Plus trigger="auto" />
                     </Btn>
                     <Btn
                       label="Text alignment"
@@ -9331,11 +9331,11 @@ export function Foldot({
                       }
                     >
                       {only.align === 'left' ? (
-                        <AlignLeft />
+                        <AlignLeft trigger="auto" />
                       ) : only.align === 'right' ? (
-                        <AlignRight />
+                        <AlignRight trigger="auto" />
                       ) : (
-                        <AlignCenter />
+                        <AlignCenter trigger="auto" />
                       )}
                     </Btn>
                   </>
@@ -9359,7 +9359,7 @@ export function Foldot({
                 )}
                 {canGrid && (
                   <Btn label="Layout grids" run={openLayoutGrids}>
-                    <Grid3X3 />
+                    <Grid3X3 trigger="auto" />
                   </Btn>
                 )}
                 {only?.kind === 'frame' && (
@@ -9409,7 +9409,7 @@ export function Foldot({
                         active={!only.outline}
                         run={() => patch({ outline: !only.outline })}
                       >
-                        <SlidersHorizontal />
+                        <SlidersHorizontal trigger="auto" />
                       </Btn>
                     </>
                   )}
@@ -9417,7 +9417,7 @@ export function Foldot({
                   <>
                     {canCombine(picked) && (!container?.layout || container.layout === 'free') && (
                       <Btn label="Combine shapes" active={panel === 'combine'} run={toggle('combine')}>
-                        <Combine />
+                        <Combine trigger="auto" />
                       </Btn>
                     )}
                     <Btn
@@ -9428,37 +9428,37 @@ export function Foldot({
                         if (changes.length) board.edit(changes);
                       }}
                     >
-                      <Grid2X2 />
+                      <Grid2X2 trigger="auto" />
                     </Btn>
                     <Btn label="Arrange flow" disabled={!canLayout} run={openLayout}>
-                      <GitFork />
+                      <GitFork trigger="auto" />
                     </Btn>
                     <Btn
                       label={picked[0].group ? 'Ungroup' : 'Group'}
                       run={() => board.edit(makeGroup(picked, !!picked[0].group))}
                     >
-                      {picked[0].group ? <Ungroup /> : <Group />}
+                      {picked[0].group ? <Ungroup trigger="auto" /> : <Group trigger="auto" />}
                     </Btn>
                   </>
                 )}
                 {only?.table && (
                   <>
                     <Btn label="Focus table" run={() => focusTable(only.id)}>
-                      <Table2 />
+                      <Table2 trigger="auto" />
                     </Btn>
                     <Btn
                       label="Add row"
                       disabled={only.table.rowCount >= 1000}
                       run={() => set(only, resizeTable(only, growTable(only.table!, 'row')))}
                     >
-                      <Rows3 />
+                      <Rows3 trigger="auto" />
                     </Btn>
                     <Btn
                       label="Add column"
                       disabled={only.table.columns.length >= 100}
                       run={() => set(only, resizeTable(only, growTable(only.table!, 'column')))}
                     >
-                      <Columns3 />
+                      <Columns3 trigger="auto" />
                     </Btn>
                   </>
                 )}
@@ -9467,28 +9467,28 @@ export function Foldot({
                     label="Download CSV"
                     run={() => download(new Blob([tableCSV(only.table!)]), name + '.csv')}
                   >
-                    <Download />
+                    <Download trigger="auto" />
                   </Btn>
                 )}
                 <em />
                 <Btn label="Arrange" run={toggle('order')}>
-                  <Layers />
+                  <Layers trigger="auto" />
                 </Btn>
                 <Btn label="Duplicate" run={duplicate}>
-                  <Copy />
+                  <Copy trigger="auto" />
                 </Btn>
                 {canRepeatCopies && (
                   <Btn label="Repeat copies" run={openRepeat}>
-                    <CopyPlus />
+                    <CopyPlus trigger="auto" />
                   </Btn>
                 )}
                 <Btn label="Delete" run={remove}>
-                  <Trash2 />
+                  <Trash2 trigger="auto" />
                 </Btn>
               </>
             )}
             <Btn label={locked ? 'Unlock' : 'Lock'} run={lock}>
-              {locked ? <LockOpen /> : <Lock />}
+              {locked ? <LockOpen trigger="auto" /> : <Lock trigger="auto" />}
             </Btn>
           </SelectionBar>
         )}
@@ -9890,10 +9890,10 @@ export function Foldot({
                       onFocus={() => previewKind(kind)}
                       onClick={() => chooseKind(kind)}
                     >
-                      <Icon />
+                      <Icon trigger="auto" />
                       <span>{name}</span>
                       {changing?.original === kind && (
-                        <Check className="pr-current-shape" aria-hidden="true" />
+                        <Check trigger="parent" className="pr-current-shape" aria-hidden="true" />
                       )}
                     </button>
                   ))}
@@ -9914,7 +9914,7 @@ export function Foldot({
                           if (origin && canRepeat(origin)) chooseNext(origin, side);
                         }}
                       >
-                        <ArrowRight style={{ transform: 'rotate(' + (i - 1) * 90 + 'deg)' }} />
+                        <ArrowRight trigger="auto" style={{ transform: 'rotate(' + (i - 1) * 90 + 'deg)' }} />
                       </button>
                     ))}
                   </div>
@@ -9974,7 +9974,7 @@ export function Foldot({
                   }}
                   hint="Ctrl V"
                 >
-                  <Clipboard />
+                  <Clipboard trigger="auto" />
                   Paste
                 </Action>
                 <Action
@@ -9997,7 +9997,7 @@ export function Foldot({
                 </Action>
                 <hr />
                 <Action run={showGrid}>
-                  Grid <ChevronRight />
+                  Grid <ChevronRight trigger="parent" />
                 </Action>
                 <Action
                   checked={snap === 'objects'}
@@ -10061,25 +10061,25 @@ export function Foldot({
                     )}
                     {canChange && (
                       <Action run={openChange} hint="Alt Shift S">
-                        <Shapes />
+                        <Shapes trigger="auto" />
                         Change shape
                       </Action>
                     )}
                     {adjacent.length > 0 && (
                       <Action run={insertBetween} hint="Alt Shift Enter">
-                        <BetweenHorizontalStart />
+                        <BetweenHorizontalStart trigger="auto" />
                         Insert between steps
                       </Action>
                     )}
                     {stepSource && (
                       <Action run={nextStep} hint="Alt Shift N">
-                        <MoveUpRight />
+                        <MoveUpRight trigger="auto" />
                         Connect to new shape
                       </Action>
                     )}
                     {extendSource && (
                       <Action run={extendFlow} hint="Alt Shift J">
-                        <ListPlus />
+                        <ListPlus trigger="auto" />
                         Extend flow
                       </Action>
                     )}
@@ -10150,13 +10150,13 @@ export function Foldot({
                     )}
                     {canMoveStep && (
                       <Action run={openStepMove} hint="Alt Shift E">
-                        <MoveStepIcon />
+                        <MoveStepIcon trigger="auto" />
                         Move step
                       </Action>
                     )}
                     {canReconnect && (
                       <Action run={openRemoval} hint="Shift Delete">
-                        <GitMerge />
+                        <GitMerge trigger="auto" />
                         Remove and reconnect
                       </Action>
                     )}
@@ -10182,13 +10182,13 @@ export function Foldot({
                     )}
                     {canEditChoices && (
                       <Action hint="Alt Shift T" run={openChoices}>
-                        <ListTree />
+                        <ListTree trigger="auto" />
                         Edit choices
                       </Action>
                     )}
                     {flowStart && (
                       <Action run={previewFlow} hint="Alt Shift P">
-                        <Route />
+                        <Route trigger="auto" />
                         Prototype from flow
                       </Action>
                     )}

@@ -58,7 +58,7 @@ export function FlowLineControls({
             startTip={startTip}
             endTip={endTip}
           />
-          <ChevronDown aria-hidden="true" />
+          <ChevronDown trigger="parent" aria-hidden="true" />
         </button>
       </div>
       {open && (
@@ -78,7 +78,7 @@ export function FlowLineControls({
                     </option>
                   ))}
                 </select>
-                <ChevronDown aria-hidden="true" />
+                <ChevronDown trigger="parent" aria-hidden="true" />
               </span>
             </label>
           ))}
@@ -88,7 +88,7 @@ export function FlowLineControls({
             aria-label="Swap tips"
             onClick={() => change({ startTip: endTip, endTip: startTip })}
           >
-            <ArrowLeftRight />
+            <ArrowLeftRight trigger="auto" />
           </button>
           <label>
             Weight
@@ -106,7 +106,7 @@ export function FlowLineControls({
                     </option>
                   ))}
               </select>
-              <ChevronDown aria-hidden="true" />
+              <ChevronDown trigger="parent" aria-hidden="true" />
             </span>
           </label>
           <label>
@@ -128,7 +128,7 @@ export function FlowLineControls({
             title="Reset line style"
             onClick={() => reset(false)}
           >
-            <RotateCcw />
+            <RotateCcw trigger="auto" />
           </button>
           {line.incoming && (
             <button type="button" className="pr-flow-match" onClick={() => reset(true)}>

@@ -123,7 +123,7 @@ export function MoveStepDialog({
         <header>
           <h2>Move step</h2>
           <button type="button" aria-label="Close move step" title="Close · Esc" onClick={() => close()}>
-            <X aria-hidden="true" />
+            <X trigger="auto" aria-hidden="true" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -156,7 +156,7 @@ export function MoveStepDialog({
                   </option>
                 ))}
               </select>
-              <ChevronDown aria-hidden="true" />
+              <ChevronDown trigger="parent" aria-hidden="true" />
             </span>
           </label>
           {picture && (
@@ -229,7 +229,7 @@ export function MoveStepDialog({
             title="Confirm · Ctrl/⌘ Enter"
           >
             {stale ? 'Refresh preview' : 'Move step'}
-            <ArrowRight aria-hidden="true" />
+            <ArrowRight trigger="auto" aria-hidden="true" />
           </button>
         </footer>
       </form>

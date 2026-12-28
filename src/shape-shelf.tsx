@@ -80,11 +80,11 @@ export function ShapeShelf({
       <header>
         <strong>Shapes</strong>
         <Btn label="Close shape library" run={close}>
-          <X />
+          <X trigger="auto" />
         </Btn>
       </header>
       <div className="pr-shape-search">
-        <Search aria-hidden="true" />
+        <Search trigger="auto" aria-hidden="true" />
         <input
           ref={search}
           type="search"
@@ -96,7 +96,7 @@ export function ShapeShelf({
         />
         {query && (
           <Btn label="Clear shape search" run={clear}>
-            <X />
+            <X trigger="auto" />
           </Btn>
         )}
       </div>
@@ -108,7 +108,7 @@ export function ShapeShelf({
               const [id, label, Icon] = shapes.find(([id]) => id === kind)!;
               return (
                 <Btn key={kind} label={'Recent ' + label} active={tool === id} run={() => choose(id)}>
-                  <Icon />
+                  <Icon trigger="auto" />
                 </Btn>
               );
             })}
@@ -121,7 +121,7 @@ export function ShapeShelf({
           <div className="pr-library-grid" data-results={term ? '' : undefined}>
             {cards.map(([id, name, Icon, key]) => (
               <Btn key={id} label={name + ' (' + key + ')'} active={tool === id} run={() => choose(id)}>
-                <Icon />
+                <Icon trigger="auto" />
                 {term && (
                   <>
                     <span>{name}</span>
