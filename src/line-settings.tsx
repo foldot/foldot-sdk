@@ -173,11 +173,11 @@ export function LineSettings({
       >
         {color && <i className="pr-line-chip" style={{ backgroundColor: color }} aria-hidden="true" />}
         {mixed ? (
-          <LineStyle size={16} trigger="none" />
+          <LineStyle size={16} trigger="auto" />
         ) : (
           <Sample dash={dash} color="currentColor" startTip={startTip} endTip={endTip} />
         )}
-        <ChevronDown />
+        <ChevronDown trigger="parent" />
       </button>
       {open && (
         <div
@@ -219,7 +219,7 @@ export function LineSettings({
               title="Close line style · Esc"
               onClick={close}
             >
-              <X />
+              <X trigger="auto" />
             </button>
           </header>
           {wire && (
@@ -311,7 +311,7 @@ export function LineSettings({
               disabled={!canSwap}
               onClick={() => change('swapTips')}
             >
-              <ArrowLeftRight />
+              <ArrowLeftRight trigger="auto" />
             </button>
           </div>
           {tipFields.map(([key, label, shortcut]) => (
@@ -383,7 +383,7 @@ export function LineSettings({
                 style={{ background: c, color: 'var(--fd-ui-halo)' }}
                 onClick={() => change({ stroke: c })}
               >
-                {color === c && <Check />}
+                {color === c && <Check trigger="parent" />}
               </button>
             ))}
           </div>
@@ -413,11 +413,11 @@ export function LineSettings({
           )}
           <div className="pr-line-row pr-wire-clipboard">
             <button disabled={!copy} onClick={copy} title="Copy connector style">
-              <Copy />
+              <Copy trigger="auto" />
               Copy style
             </button>
             <button disabled={!paste} onClick={paste} title="Paste connector style">
-              <ClipboardPaste />
+              <ClipboardPaste trigger="auto" />
               Paste style
             </button>
           </div>

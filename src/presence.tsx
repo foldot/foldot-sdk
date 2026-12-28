@@ -194,7 +194,7 @@ export function FollowControls({
           <header>
             <b>Follow a view</b>
             <button aria-label="Close follow menu" onClick={close}>
-              <X size={16} />
+              <X trigger="auto" size={16} />
             </button>
           </header>
           <form

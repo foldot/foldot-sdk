@@ -87,7 +87,7 @@ export function VotePanel({
       <header>
         <b>{round?.ended ? 'Results' : 'Vote on notes'}</b>
         <Btn label="Close voting" run={toggle}>
-          <X />
+          <X trigger="auto" />
         </Btn>
       </header>
       {!online ? (
