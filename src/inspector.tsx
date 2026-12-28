@@ -359,7 +359,7 @@ export function Inspector({
                     <span>
                       {appearanceLabels[field]} <small>{values}</small>
                     </span>
-                    <RotateCcw aria-label="Reset to design" role="img" />
+                    <RotateCcw title="Reset to design" />
                   </button>
                 );
               })}

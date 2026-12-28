@@ -182,7 +182,7 @@ export function FindPanel({
             >
               <span>{query}</span>
               {cursor + 1} / {plan.count}
-              <ChevronDown role="img" aria-label="Show search results" />
+              <ChevronDown title="Show search results" />
             </button>
             <Btn label="Previous match" disabled={!plan.count} run={() => jump(cursor - 1)}>
               <ChevronUp />
@@ -325,7 +325,7 @@ export function FindPanel({
               <div key={id} className="pr-find-hit" data-chosen={chosen.has(id) || undefined}>
                 <label title={locked ? 'Protected' : 'Include this match'}>
                   {locked ? (
-                    <Lock aria-label="Protected" role="img" />
+                    <Lock title="Protected" />
                   ) : (
                     <input
                       type="checkbox"
