@@ -1,6 +1,6 @@
 import type { PinLocation } from './projection';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { MessageCircle, X } from 'lucide-react';
+import { MessageCircle, X } from 'kubai-icons-react/line';
 import { shape, firstSheet, type Shape, type Board } from './model';
 
 export function comment(x: number, y: number, text: string, page = firstSheet.id, thread?: Shape) {

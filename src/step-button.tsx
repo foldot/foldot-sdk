@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus } from 'kubai-icons-react/line';
 import { shortcutLabel } from './controls';
 
 // Keep the picked segment free for dragging, adding points and editing

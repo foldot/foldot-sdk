@@ -1,4 +1,4 @@
-import { CopyPlus, Grid2X2, X } from 'lucide-react';
+import { LayersPlus as CopyPlus, Grid as Grid2X2, X } from 'kubai-icons-react/line';
 import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Board } from './model';
 import type { ConnectionRule } from './connections';

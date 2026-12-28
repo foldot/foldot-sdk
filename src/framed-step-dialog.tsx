@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StepOrder } from './step-layout';
 import { PlacementPreview } from './placement-preview';
-import { X } from 'lucide-react';
+import { X } from 'kubai-icons-react/line';
 import type { ConnectionRule } from './connections';
 import type { planFramedStep } from './framed-step';
 

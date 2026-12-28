@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Layers, X, CircleAlert, Move, Undo2, Check } from 'lucide-react';
+import { Layers, X, CircleAlert, Move, Undo2, Check } from 'kubai-icons-react/line';
 import { firstSheet, type Board, type Shape } from './model';
 import { reviewDesignLayers, type DesignChange } from './design-changes';
 import { frameScene, projectScene, vector } from './scene';

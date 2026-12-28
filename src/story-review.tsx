@@ -2,7 +2,7 @@ import type { ChoiceRename } from './flow-choices';
 import { NoteChooser, DesignPicker, designFrames } from './design-picker';
 import { linkedScreenDesign, type ScreenDesign } from './screen-design';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, RefreshCw, X } from 'lucide-react';
+import { ArrowRight, Sync as RefreshCw, X } from 'kubai-icons-react/line';
 import { firstSheet, type Board } from './model';
 import { prototypeSource, prototypeSources, reviewPrototype, type PrototypeChange } from './storyboard';
 

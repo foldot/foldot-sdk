@@ -12,6 +12,9 @@ try {
   await p.goto(pathToFileURL(resolve(process.env.DEMO || 'demo/index.html')).href);
   const click = (name) => p.getByRole('button', { name, exact: true }).click();
   await p.getByText('1 of 5 tasks complete').waitFor();
+  await p.locator('.pr-tools svg.kubai-line').first().waitFor();
+  assert.equal(await p.locator('.pr-tools svg:not(.kubai-line)').count(), 0);
+  assert.equal(await p.locator('.pr-tools svg.kubai-line:not([aria-hidden="true"])').count(), 0);
   assert.equal(await p.title(), 'Foldot SDK · Release plan');
   const logo = p.locator('.host-bar strong img');
   assert.equal(await logo.getAttribute('src'), await p.locator('link[rel="icon"]').getAttribute('href'));

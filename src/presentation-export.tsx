@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Play, ChevronDown, RefreshCw } from 'lucide-react';
+import { Play, ChevronDown, Sync as RefreshCw } from 'kubai-icons-react/line';
 import type { Board } from './model';
 import { prototypeUpdates, type PrototypeUpdate } from './storyboard';
 import { ancestors, firstSheet, type DocumentData, type Shape } from './contract';

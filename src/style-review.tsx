@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { X, Eye } from 'lucide-react';
+import { X, Eye } from 'kubai-icons-react/line';
 import type { Board } from './model';
 import { firstSheet } from './contract';
 import { appearanceLabels } from './screen-design';

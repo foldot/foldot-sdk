@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useLayoutEffect, useState } from 'react';
-import { ChevronDown, Copy, Eye, EyeOff, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, Copy, Eye, EyeOff, Plus, Trash as Trash2, X } from 'kubai-icons-react/line';
 import { descendants, maxFrameGrids, validLayoutGrid, type LayoutGrid, type Shape } from './contract';
 import { measureLayoutGrid, planLayoutGrids, sameLayoutGrids, squareStep } from './layout-grids';
 import { projectScene, renderVector } from './scene';

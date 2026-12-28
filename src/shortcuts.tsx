@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCenter, normalizeHelp } from './help-center';
-import { CircleHelp, ExternalLink, Keyboard, Search, X } from 'lucide-react';
+import { CircleHelp, ExternalLink, Keyboard, Search, X } from 'kubai-icons-react/line';
 import { shortcutLabel } from './controls';
 
 type Entry = readonly [string, string];

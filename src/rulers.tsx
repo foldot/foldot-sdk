@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
-import { Lock, LockOpen, Trash2, Ruler, X, Plus, Check, MoveHorizontal, MoveVertical } from 'lucide-react';
+import { Lock, LockOpen, Trash as Trash2, Ruler, X, Plus, Check, MoveHorizontal, MoveVertical } from 'kubai-icons-react/line';
 import { editGuides, rulerTicks, type GuideEdit } from './guides';
 import type { Board, RulerGuide, Shape, Sheet } from './model';
 import { rotatedBounds } from './viewport';

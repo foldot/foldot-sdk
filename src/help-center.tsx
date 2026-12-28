@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  BoxSelect,
+  SquareDashed as BoxSelect,
   FileDown,
   Keyboard,
   PanelsTopLeft,
@@ -11,7 +11,7 @@ import {
   Spline,
   StickyNote,
   X,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { shortcutLabel } from './controls';
 
 const guides = [

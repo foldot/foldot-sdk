@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { connectionSides, type ConnectionSide, type ConnectionPort, type Shape } from './contract';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'kubai-icons-react/line';
 import { dashChoices, Sample } from './line-settings';
 import { routes } from './route-controls';
 import type { FlowLineStyle } from './wire-style';

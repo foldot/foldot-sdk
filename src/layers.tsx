@@ -11,11 +11,11 @@ import {
   LockOpen,
   Pencil,
   ListChecks,
-  Ellipsis,
+  MoreHorizontal as Ellipsis,
   Check,
   Search,
   X,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { Btn } from './controls';
 import type { Board, Shape } from './model';
 

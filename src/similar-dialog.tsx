@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, X } from 'kubai-icons-react/line';
 import { firstSheet } from './contract';
 import type { Board, Shape } from './model';
 import { similarLayers, similarAttributes, type SimilarAttribute, type SimilarScope } from './similar';

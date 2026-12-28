@@ -10,14 +10,14 @@ import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'r
 import { ValueField } from './value-field';
 import {
   Search,
-  SlidersHorizontal,
+  Sliders as SlidersHorizontal,
   ArrowLeft,
   ArrowRight,
   Undo2,
   RotateCcw,
   X,
   MousePointerClick,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { Btn } from './controls';
 import { Visual, box } from './visual';
 import type { Components } from './editor';

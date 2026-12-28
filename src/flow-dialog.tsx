@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, X, GitBranch } from 'lucide-react';
+import { ArrowRight, ChevronDown, X, GitBranch } from 'kubai-icons-react/line';
 import type { Board, Shape } from './model';
 import { connectorFlowCandidates, planConnectorFlow, type FlowInsertion } from './insert-flow';
 import type { ConnectionRule } from './connections';

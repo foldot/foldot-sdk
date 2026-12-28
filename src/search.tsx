@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useState, useRef } from 'react';
 import { firstSheet, type Board } from './model';
-import { X, Lock, ChevronUp, ChevronDown } from 'lucide-react';
+import { X, Lock, ChevronUp, ChevronDown } from 'kubai-icons-react/line';
 import { Btn } from './controls';
 import { reviewTextReplacements } from './text-replace';
 import type { ConnectionRule } from './connections';

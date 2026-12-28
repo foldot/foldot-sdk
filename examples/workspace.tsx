@@ -11,7 +11,7 @@ import {
   type Shape,
   type EditorHandle,
 } from '@foldot/react';
-import { Plus, Crosshair, Check, Code2, ArrowUpRight } from 'lucide-react';
+import { Plus, Crosshair, Check, Code as Code2, ArrowUpRight } from 'kubai-icons-react/line';
 import '@foldot/react/styles.css';
 import './workspace.css';
 

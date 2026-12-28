@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Boxes, Plus, X } from 'lucide-react';
+import { Component as Boxes, Plus, X } from 'kubai-icons-react/line';
 import { hasVariantConflict, canBeVariant, type Shape, type VariantSet, type Board } from './model';
 import {
   availableVariants,

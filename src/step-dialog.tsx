@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, X, ChevronDown, type LucideIcon } from 'lucide-react';
+import { ArrowRight, X, ChevronDown, type KubaiIconComponent } from 'kubai-icons-react/line';
 import type { StepClearance } from './step-clearance';
 import { connectorFlowCandidates } from './insert-flow';
 import type { Board } from './model';
@@ -99,7 +99,7 @@ export function StepDialog({
   board: Board;
   id: string;
   stepId?: string;
-  choices: readonly [StepKind, string, LucideIcon, string][];
+  choices: readonly [StepKind, string, KubaiIconComponent, string][];
   initialPercent?: number;
   initialCard?: string;
   useFlow: (percent: number, id: string) => void;

@@ -453,3 +453,8 @@
     font-size: 16px;
   }
 }
+
+/* Kubai draws strokes on paths. Preserve masks and the weight of small details. */
+:where(.pr-root, .pr-player, .pr-viewer, .pr-pop, .pr-dialog) svg.kubai-line path[stroke='currentColor'][stroke-width='2'] {
+  stroke-width: var(--fd-tool-stroke, 1.75);
+}

@@ -10,26 +10,26 @@ import { ShapeShelf } from './shape-shelf';
 import { canExtendFlow } from './bulk-create';
 import { BulkDialog } from './bulk-dialog';
 import { SimilarDialog } from './similar-dialog';
-import { ListFilter } from 'lucide-react';
+import { Filter as ListFilter } from 'kubai-icons-react/line';
 import { managedFrameLayer } from './move-to-frame';
 import { FrameMoveDialog } from './frame-move-dialog';
 import { RenameDialog } from './rename-dialog';
-import { TextCursorInput } from 'lucide-react';
-import { Scaling } from 'lucide-react';
+import { TextCursorInput } from 'kubai-icons-react/line';
+import { Scaling } from 'kubai-icons-react/line';
 import { MatchSizeDialog } from './match-size-dialog';
-import { AlignHorizontalJustifyStart } from 'lucide-react';
+import { AlignStartVertical as AlignHorizontalJustifyStart } from 'kubai-icons-react/line';
 import { positionUnits, planAlignment, type AlignmentReference, type AlignmentOptions } from './alignment';
 import { alignActions, AlignmentTools, alignmentViewport } from './alignment-tools';
-import { Tags } from 'lucide-react';
+import { Tags } from 'kubai-icons-react/line';
 import { ConnectorLabelDialog } from './connector-label-dialog';
-import { CopyPlus } from 'lucide-react';
+import { LayersPlus as CopyPlus } from 'kubai-icons-react/line';
 import { RepeatDialog } from './repeat-dialog';
 import { checkCopyRules, copyFamily, copyRoots, copyStep, type CopyStep } from './repeat-copies';
 import type { ChoiceRename } from './flow-choices';
 import { ChoicesDialog } from './choices-dialog';
-import { ListTree, Cable } from 'lucide-react';
+import { ListTree, Cable } from 'kubai-icons-react/line';
 import { SequenceDialog } from './sequence-dialog';
-import { Grid3X3, ListOrdered } from 'lucide-react';
+import { Grid3x3 as Grid3X3, ListOrdered } from 'kubai-icons-react/line';
 import { shapeLabelLayout } from './label-layout';
 import { changeShapes, canChangeShape, withKind, isStepKind } from './change-shape';
 import { isDiagramKind as diagramShape, canDisplayVariable } from './contract';
@@ -39,7 +39,7 @@ import { outsideFrame, planFramedStep } from './framed-step';
 import { StepDialog } from './step-dialog';
 import { ConnectedDialog, connectionScopes } from './connected-dialog';
 import { connectedSelection, type ConnectedSelection, type ConnectionScope } from './connected-selection';
-import { Network as ConnectedIcon } from 'lucide-react';
+import { Network as ConnectedIcon } from 'kubai-icons-react/line';
 import { FlowDialog } from './flow-dialog';
 import { connectorFlowCandidates, planConnectorFlow, type FlowInsertion } from './insert-flow';
 import { stepDropTarget, previewStepDrop, type StepDrop } from './step-drop';
@@ -48,7 +48,7 @@ import { stepConnections, type StepKind } from './insert-step';
 import { RemoveStepDialog } from './remove-step-dialog';
 import { MoveStepDialog } from './move-step-dialog';
 import { stepDestinations } from './move-step';
-import { BetweenHorizontalStart, GitMerge, Waypoints as MoveStepIcon } from 'lucide-react';
+import { DiagramFlowHorizontal as BetweenHorizontalStart, GitMerge, Waypoints as MoveStepIcon } from 'kubai-icons-react/line';
 import { validBranchLabel } from './connections';
 import {
   quickCard,
@@ -85,7 +85,7 @@ import { canStartWire, ConnectionHandles, nearestPort, type Snap, type WireDrag 
 import { connectionSides, samePort, wireTips, type ConnectionSide, type ConnectionPort } from './contract';
 import { autoRouting, obstacleIndex } from './obstacles';
 import { traceWire } from './waypoints';
-import { Route as RouteSymbol } from 'lucide-react';
+import { Route as RouteSymbol } from 'kubai-icons-react/line';
 import { wireOffset, wireLabelPercent, nearestWirePoint } from './waypoints';
 import { routes as routeTypes, RouteIcon, WaypointTools, WaypointHandles } from './route-controls';
 import {
@@ -98,7 +98,7 @@ import {
   wireColors,
   matchChoices,
 } from './line-settings';
-import { ListPlus, SquareDashedMousePointer } from 'lucide-react';
+import { ListPlus, LassoSelect as SquareDashedMousePointer } from 'kubai-icons-react/line';
 import {
   connectorStyle,
   commonLineStyle,
@@ -131,23 +131,23 @@ import { constrainedEdits } from './constraints';
 import { ActionMenu, shortcutLabel } from './controls';
 import { topic, layoutTopics } from './topics';
 import { foldedTopics, topicBranch } from './contract';
-import { Network, GitBranch, FoldVertical, UnfoldVertical } from 'lucide-react';
+import { Network, GitBranch, FoldVertical, UnfoldVertical } from 'kubai-icons-react/line';
 import { inkStroke, type InkPoint } from './brush';
-import { Highlighter, PenLine } from 'lucide-react';
+import { Highlighter, PencilLine as PenLine } from 'kubai-icons-react/line';
 import { VotePanel, type Voting } from './votes';
-import { Vote } from 'lucide-react';
+import { Vote } from 'kubai-icons-react/line';
 import { WorkshopTimer, TimerPanel } from './timer';
-import { Timer } from 'lucide-react';
+import { Timer } from 'kubai-icons-react/line';
 import { canCombine, combineSelection, type BooleanOperation } from './boolean';
-import { Combine } from 'lucide-react';
+import { SquaresUnite as Combine } from 'kubai-icons-react/line';
 import { FollowControls } from './presence';
 import { fitPeerViewport } from './viewport';
-import { Users } from 'lucide-react';
+import { Users } from 'kubai-icons-react/line';
 import { frameColorMode, ancestors, descendants } from './contract';
 import { paintOrder, unframe } from './scene';
 import { instantiateGroup } from './component-groups';
 import { ComponentLibrary, instantiate } from './library';
-import { Boxes } from 'lucide-react';
+import { Component as Boxes } from 'kubai-icons-react/line';
 import { FindPanel } from './search';
 import { applyAppearance, matchesAttribute, type MatchAttribute } from './paint';
 import { importImages } from './images';
@@ -161,37 +161,37 @@ import { PresentationExport } from './presentation-export';
 import { Player } from './player';
 import { linkedFrame } from './linked-frame';
 import { Visual, box, placement } from './visual';
-import { Spline } from 'lucide-react';
+import { Spline } from 'kubai-icons-react/line';
 import { createPath, moveControl, toggleSmooth } from './vertices';
 import { pathData, controls, segmentMidpoint } from './curves';
 import { Layers as LayerPanel } from './layers';
-import { Star, Triangle, Hexagon, ChevronRight, MessageSquare } from 'lucide-react';
+import { Star, Triangle, Hexagon, ChevronRight, MessageSquare } from 'kubai-icons-react/line';
 import { isPolygon, nearPolygon, polygonPoints } from './geometry';
 import { DenseCards } from './dense';
 import { reorderFrame } from './frame-layout';
 import { duplicatePage, movePage, deletePage } from './pages';
-import { ChevronUp } from 'lucide-react';
+import { ChevronUp } from 'kubai-icons-react/line';
 import { transformSelection } from './interaction';
 import { connectShapes, type ConnectionRule } from './connections';
-import { Italic, Underline, Strikethrough } from 'lucide-react';
+import { Italic, Underline, Strikethrough } from 'kubai-icons-react/line';
 import { mergeDraft } from './runs';
 import { type Format, validRange } from './contract';
 import { TableFocus, resizeTable } from './table-view';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle } from 'kubai-icons-react/line';
 import { commentLocation, pinLocation } from './projection';
 import { Pins, DiscussionPanel, type Discussion } from './comments';
 import { LiveCursors, type Presence } from './presence';
 import { Palette, type QuickAction } from './palette';
-import { Rows3, Columns3 } from 'lucide-react';
+import { Rows as Rows3, Columns as Columns3 } from 'kubai-icons-react/line';
 import { CellEditor, type Cell } from './cell';
 import { prototypePaths } from './scene';
 import { reconnect } from './vertices';
-import { PenTool } from 'lucide-react';
+import { PenTool } from 'kubai-icons-react/line';
 import { moveVertex, vertices, removeVertex, splitSegment } from './vertices';
 import { CropDialog } from './crop';
-import { Crop } from 'lucide-react';
+import { Crop } from 'kubai-icons-react/line';
 import { Inspector, type Command, type EditorContext, type Extension } from './inspector';
-import { Settings2 } from 'lucide-react';
+import { Sliders as Settings2 } from 'kubai-icons-react/line';
 import { flushSync } from 'react-dom';
 import {
   Fragment,
@@ -209,7 +209,7 @@ import {
   type PointerEvent as Pointer,
 } from 'react';
 import {
-  MousePointer2,
+  CursorArrow as MousePointer2,
   Hand,
   StickyNote,
   Frame,
@@ -218,9 +218,9 @@ import {
   Circle,
   Pencil,
   ImagePlus,
-  Table2,
+  Table as Table2,
   RectangleHorizontal,
-  MoveUpRight,
+  Waypoints as MoveUpRight,
   Minus,
   Plus,
   RotateCcw,
@@ -228,12 +228,12 @@ import {
   Redo2,
   Play,
   Copy,
-  Trash2,
+  Trash as Trash2,
   ArrowRight,
   ArrowLeft,
   X,
   Download,
-  Grid2X2,
+  Grid as Grid2X2,
   GitFork,
   Route,
   Unlink,
@@ -251,20 +251,20 @@ import {
   Ungroup,
   Expand,
   CircleHelp,
-  PanelTop,
+  LayoutPanelTop as PanelTop,
   Pointer as Laser,
-  SquareStack,
+  Layers as SquareStack,
   Shapes,
-  LetterText,
+  Letters as LetterText,
   Check,
   ArrowUpRight,
   Clipboard,
-  SlidersHorizontal,
+  Sliders as SlidersHorizontal,
   Scan,
   Layers,
   Link2,
   Search,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import {
   Action, Btn, Swatches, SelectionBar, NavigationMenu, Overview, ContinueButton, type Grid,
 } from './controls';
@@ -295,7 +295,7 @@ import { SpacingGrip } from './spacing-grip';
 import { linearOrder } from './linear-order';
 import { gridOrder } from './grid-order';
 import { OrderHandles, OrderTools } from './order-tools';
-import { ArrowRightLeft } from 'lucide-react';
+import { ArrowLeftRight as ArrowRightLeft } from 'kubai-icons-react/line';
 import { noteLines } from './arrange';
 import { projectScene, copyShapes, connector, download, savePicture } from './scene';
 import {

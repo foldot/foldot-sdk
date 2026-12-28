@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react';
-import { Search, X, type LucideIcon } from 'lucide-react';
+import { Search, X, type KubaiIconComponent } from 'kubai-icons-react/line';
 import { Btn, shortcutLabel } from './controls';
 import type { Kind, Shape } from './contract';
 import { RouteIcon, routes } from './route-controls';
@@ -30,7 +30,7 @@ export function ShapeShelf({
   close,
 }: {
   search: RefObject<HTMLInputElement | null>;
-  shapes: [Kind, string, LucideIcon, string][];
+  shapes: [Kind, string, KubaiIconComponent, string][];
   recent: Kind[];
   tool: string;
   routing: Shape['routing'];

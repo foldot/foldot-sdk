@@ -4802,10 +4802,11 @@
 .pr-root .pr-tools button[aria-pressed='true']:hover {
   background: var(--fd-ui-active-hover);
 }
+.pr-root .pr-tools button[aria-pressed='true'] > svg.kubai-line path[stroke='currentColor'][stroke-width='2'],
 .pr-root .pr-tools button[aria-pressed='true'] > svg {
   stroke-width: 2.25;
 }
-.pr-root .pr-tools button[aria-label='Select (V)'][aria-pressed='true'] > svg {
+.pr-root .pr-tools button[aria-label='Select (V)'][aria-pressed='true'] > svg.kubai-line path[stroke='currentColor'] {
   fill: currentColor;
 }
 .pr-root .pr-tools button:focus-visible {

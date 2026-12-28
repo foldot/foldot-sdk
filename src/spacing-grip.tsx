@@ -1,4 +1,4 @@
-import { MoveHorizontal, MoveVertical } from 'lucide-react';
+import { MoveHorizontal, MoveVertical } from 'kubai-icons-react/line';
 import { useLayoutEffect, useRef } from 'react';
 import { rotatedBounds, type CanvasViewport } from './viewport';
 import type { Shape } from './contract';

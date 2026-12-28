@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, X, Search, Frame, Layers } from 'lucide-react';
+import { ChevronDown, X, Search, Frame, Layers } from 'kubai-icons-react/line';
 import { reviewFrameMove, type FramePlacement } from './move-to-frame';
 import { PlacementPreview } from './placement-preview';
 import type { Board } from './model';

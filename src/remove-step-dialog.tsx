@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { X } from 'kubai-icons-react/line';
 import { RoutePointChoice } from './route-point-choice';
 import type { RoutePointMode } from './step-route';
 import type { Board } from './model';

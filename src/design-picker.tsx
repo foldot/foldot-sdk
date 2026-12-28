@@ -1,6 +1,6 @@
 import { ScreenFinder, screenTitles } from './screen-finder';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Search, Plus, PanelsTopLeft, X, Route, ArrowRight, RotateCcw } from 'lucide-react';
+import { Search, Plus, PanelsTopLeft, X, Route, ArrowRight, RotateCcw } from 'kubai-icons-react/line';
 import { firstSheet, type Board, type Shape, type DocumentData } from './model';
 import { screenDesign, type ScreenDesign } from './screen-design';
 import {

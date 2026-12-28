@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, ChevronDown, RotateCcw } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, RotateCcw } from 'kubai-icons-react/line';
 import { wireTips } from './contract';
 import { linkColor, wireEnds } from './connector';
 import { Sample, tipFields, tipLabels } from './line-settings';

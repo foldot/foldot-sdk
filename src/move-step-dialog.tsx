@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, X } from 'kubai-icons-react/line';
 import type { ConnectionRule } from './connections';
 import { RoutePointChoice } from './route-point-choice';
 import type { RoutePointMode } from './step-route';

@@ -1,6 +1,6 @@
 import { ancestors } from './contract';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Trash2, Undo2, Redo2, ArrowDown, ArrowUp, ArrowUpDown, X } from 'lucide-react';
+import { Trash as Trash2, Undo2, Redo2, ArrowDown, ArrowUp, ArrowUpDown, X } from 'kubai-icons-react/line';
 import {
   tableHeaderRows,
   deleteBoardTableRows,
