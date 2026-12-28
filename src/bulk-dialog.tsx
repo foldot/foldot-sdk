@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ListPlus, Expand, X } from 'lucide-react';
+import { Check, ChevronDown, ListPlus, Expand, X } from 'kubai-icons-react/line';
 import { useId, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import type { Board, Shape } from './model';
 import type { ConnectionRule } from './connections';

@@ -6,7 +6,7 @@ import {
   ChevronDown,
   Contrast,
   Copy,
-  Grid3X3,
+  Grid3x3 as Grid3X3,
   Grip,
   Map as MapIcon,
   Expand,
@@ -15,7 +15,7 @@ import {
   MoveHorizontal,
   ZoomIn,
   X,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import type { Shape } from './model';
 import type { WorkspaceColor } from './theme';
 import { canvasToolbarObstacles, canvasToolbarPosition, noteColors } from './paper';

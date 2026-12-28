@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowUpLeft, ChevronDown, Network, Route, Waypoints, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpLeft, ChevronDown, Network, Route, Waypoints, X } from 'kubai-icons-react/line';
 import type { Board, Shape } from './model';
 import { connectionIndex, type ConnectedSelection, type ConnectionScope } from './connected-selection';
 import { renderVector } from './scene';

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw, X } from 'kubai-icons-react/line';
 import type { Board } from './model';
 import { planFlowLayout, type FlowLayoutPlan, type FlowLayoutOptions } from './flow-layout';
 

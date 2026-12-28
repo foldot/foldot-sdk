@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, MoveRight, X } from 'lucide-react';
+import { ChevronDown, ArrowRight as MoveRight, X } from 'kubai-icons-react/line';
 import { layerTitle, planLayerNames, type LayerNameOptions } from './layer-names';
 import type { Board } from './model';
 

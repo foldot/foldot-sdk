@@ -1,12 +1,12 @@
 import {
-  AlignHorizontalJustifyStart,
+  AlignStartVertical as AlignHorizontalJustifyStart,
   AlignHorizontalJustifyCenter,
-  AlignHorizontalJustifyEnd,
-  AlignVerticalJustifyStart,
+  AlignEndVertical as AlignHorizontalJustifyEnd,
+  AlignStartHorizontal as AlignVerticalJustifyStart,
   AlignVerticalJustifyCenter,
-  AlignVerticalJustifyEnd,
+  AlignEndHorizontal as AlignVerticalJustifyEnd,
   Check,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { useLayoutEffect, useRef } from 'react';
 import type { CanvasViewport } from './viewport';
 import type { Shape } from './contract';

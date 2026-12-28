@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom';
-import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash as Trash2, X } from 'kubai-icons-react/line';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Board } from './model';
 import { planFlowChoices, type FlowChoice, type ChoiceRename } from './flow-choices';

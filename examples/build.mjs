@@ -36,7 +36,8 @@ const file = (suffix) => bundle.outputFiles.find((f) => f.path.endsWith(suffix))
 const notices = [
   'LICENSE',
   'NOTICE',
-  ...['react', 'react-dom', 'scheduler', 'lucide-react', 'loro-crdt', 'svgpath'].map(
+  'node_modules/kubai-icons-react/THIRD-PARTY-NOTICES.txt',
+  ...['react', 'react-dom', 'scheduler', 'kubai-icons-react', 'kubai-icons', 'loro-crdt', 'svgpath'].map(
     (p) => 'node_modules/' + p + '/LICENSE',
   ),
 ]

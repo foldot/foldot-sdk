@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Check, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { RotateCcw, Check, ChevronLeft, ChevronRight, Search, X } from 'kubai-icons-react/line';
 import type { Shape } from './contract';
 
 // Use the scoped frames supplied by the player. A lookup never broadens

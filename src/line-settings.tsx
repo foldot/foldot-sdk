@@ -2,7 +2,7 @@ import { underlay } from './theme';
 import type { connectorStyle, WireStyle, ConnectorMatch } from './wire-style';
 import { useEffect, useRef, useState } from 'react';
 import { hex } from './selection-colors';
-import { ChevronDown, X, Check, ArrowLeftRight, Copy, ClipboardPaste } from 'lucide-react';
+import { LineStyle, ChevronDown, X, Check, ArrowLeftRight, Copy, ClipboardPaste } from 'kubai-icons-react/line';
 import {
   connectionSides,
   wireTips,
@@ -173,17 +173,7 @@ export function LineSettings({
       >
         {color && <i className="pr-line-chip" style={{ backgroundColor: color }} aria-hidden="true" />}
         {mixed ? (
-          <svg
-            viewBox="0 0 46 16"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <path d="M3 4H43" />
-            <path d="M3 12H43" strokeDasharray="5 6" />
-          </svg>
+          <LineStyle size={16} trigger="none" />
         ) : (
           <Sample dash={dash} color="currentColor" startTip={startTip} endTip={endTip} />
         )}

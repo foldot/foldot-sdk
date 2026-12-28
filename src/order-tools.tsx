@@ -7,7 +7,7 @@ import {
   ChevronDown,
   GripHorizontal,
   GripVertical,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { Btn } from './controls';
 import { rotatedBounds } from './viewport';
 import type { Shape } from './contract';

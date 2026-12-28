@@ -1,3 +1,4 @@
+import { Minus, Plus } from 'kubai-icons-react/line';
 import { WorkspacePicker } from './controls';
 import { useInterfaceTheme, useWorkspaceColor, type WorkspaceColor, type InterfaceTheme } from './theme';
 import { Player } from './player';
@@ -146,11 +147,11 @@ export function BoardViewer({
         )}
         <div className="pr-review-zoom" role="group" aria-label="Review zoom">
           <button aria-label="Zoom out" disabled={scale <= 1} onClick={() => zoom(Math.max(1, scale / 1.5))}>
-            −
+            <Minus size={16} />
           </button>
           <button onClick={() => zoom(1)}>Fit</button>
           <button aria-label="Zoom in" disabled={scale >= 20} onClick={() => zoom(Math.min(20, scale * 1.5))}>
-            +
+            <Plus size={16} />
           </button>
         </div>
       </header>

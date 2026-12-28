@@ -1,4 +1,4 @@
-import { X, ZoomIn, ZoomOut } from 'lucide-react';
+import { X, ZoomIn, ZoomOut } from 'kubai-icons-react/line';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { planConnectorLabels } from './connector-labels';
 import type { Board } from './model';

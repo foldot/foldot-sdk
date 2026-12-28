@@ -1,4 +1,4 @@
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, X } from 'kubai-icons-react/line';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { alignmentUnits } from './alignment';
 import { planMatchSize, type MatchSizeOptions } from './match-size';

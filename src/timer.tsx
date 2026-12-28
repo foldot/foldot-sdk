@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Timer as TimerIcon, X } from 'lucide-react';
+import { Timer as TimerIcon, X } from 'kubai-icons-react/line';
 import { Btn } from './controls';
 export type ClockState = { remaining: number; running: boolean };
 export type TimerCommand = 'pause' | 'resume' | 'extend' | 'stop' | number;

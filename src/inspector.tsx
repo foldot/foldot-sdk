@@ -31,7 +31,7 @@ import { projectScene } from './projection';
 import { frameLayout, frameInsets } from './frame-layout';
 import { type Board, type Shape } from './model';
 import { useState, type ReactNode } from 'react';
-import { X, Copy, Unlink, RotateCcw, Link2, ArrowUpRight } from 'lucide-react';
+import { X, Copy, Unlink, RotateCcw, Link2, ArrowUpRight } from 'kubai-icons-react/line';
 import {
   designLayers,
   screenOverrides,
@@ -1567,7 +1567,7 @@ function MatchedLayers({
               aria-label={'Show destination layer ' + from.name + ' ' + from.kind + ' ↗'}
               onClick={() => reveal(to.id)}
             >
-              <span>{from.name}</span> <small>{from.kind} ↗</small>
+              <span>{from.name}</span> <small>{from.kind} <ArrowUpRight size={12} /></small>
             </button>
           </li>
         ))}

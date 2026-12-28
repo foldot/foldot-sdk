@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, X } from 'kubai-icons-react/line';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { planSequence, validBranchLabel, type SequencePattern, type SequenceOrder } from './sequence';
 import { workspaceTone } from './theme';
