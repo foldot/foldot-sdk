@@ -12,7 +12,7 @@ import {
   Pencil,
   Search,
   X,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { Btn } from './controls';
 import type { Board, Shape } from './model';
 

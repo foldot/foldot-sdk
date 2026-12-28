@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Play, ChevronDown } from 'lucide-react';
+import { Play, ChevronDown } from 'kubai-icons-react/line';
 import { firstSheet, type DocumentData, type Shape } from './contract';
 import { presentationDocument, prototypeFlow, type Presentation } from './presentation';
 

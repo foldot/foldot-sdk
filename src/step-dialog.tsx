@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Circle, Diamond, Square, StickyNote, X } from 'lucide-react';
+import { ArrowRight, Circle, Diamond, Square, StickyNote, X } from 'kubai-icons-react/line';
 import type { Board } from './model';
 import type { ConnectionRule } from './connections';
 import { planConnectorStep, type StepKind, type ConnectorStep } from './insert-step';

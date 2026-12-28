@@ -1,3 +1,4 @@
+import { Cursor as PeerCursor, X } from 'kubai-icons-react/line';
 import { useEffect, useState, useId } from 'react';
 export type SharedView = { x: number; y: number; width: number; height: number };
 export type Cursor = {
@@ -129,9 +130,7 @@ export function LiveCursors({
               key={p.id}
               style={{ left: p.x, top: p.y, transform: 'scale(' + 1 / zoom + ')', color }}
             >
-              <svg width="20" height="24" viewBox="0 0 20 24">
-                <path d="M1 1L18 15L10 16L6 22Z" fill="currentColor" stroke="white" strokeWidth="1.5" />
-              </svg>
+              <PeerCursor size={22} variant="fill" trigger="none" style={{ filter: 'drop-shadow(0 0 1px white)' }} />
               <span style={{ background: color }}>{peerLabel(p)}</span>
             </div>
           );
@@ -195,7 +194,7 @@ export function FollowControls({
           <header>
             <b>Follow a view</b>
             <button aria-label="Close follow menu" onClick={close}>
-              ×
+              <X size={16} />
             </button>
           </header>
           <form

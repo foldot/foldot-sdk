@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Plus, PanelsTopLeft, X } from 'lucide-react';
+import { Plus, PanelsTopLeft, X } from 'kubai-icons-react/line';
 import { firstSheet, type Board, type Shape, type DocumentData } from './model';
 import { screenDesign, type ScreenDesign } from './screen-design';
 import { prototypeNote, canPrototype, prototypeFromNotes } from './storyboard';

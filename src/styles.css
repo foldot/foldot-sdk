@@ -4976,10 +4976,11 @@
 .pr-root .pr-tools button[aria-pressed='true']:hover {
   background: var(--fd-ui-active-hover);
 }
+.pr-root .pr-tools button[aria-pressed='true'] > svg.kubai-line path[stroke='currentColor'][stroke-width='2'],
 .pr-root .pr-tools button[aria-pressed='true'] > svg {
   stroke-width: 2.25;
 }
-.pr-root .pr-tools button[aria-label='Select (V)'][aria-pressed='true'] > svg {
+.pr-root .pr-tools button[aria-label='Select (V)'][aria-pressed='true'] > svg.kubai-line path[stroke='currentColor'] {
   fill: currentColor;
 }
 .pr-root .pr-bar button:focus-visible,
@@ -5890,4 +5891,9 @@
 .pr-root .pr-frame-growth strong {
   font: var(--fd-type-label);
   white-space: nowrap;
+}
+
+/* Kubai draws strokes on paths. Preserve masks and the weight of small details. */
+:where(.pr-root, .pr-player, .pr-viewer, .pr-pop, .pr-dialog) svg.kubai-line path[stroke='currentColor'][stroke-width='2'] {
+  stroke-width: var(--fd-tool-stroke, 1.75);
 }
