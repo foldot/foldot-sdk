@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Plus, PanelsTopLeft, X } from 'lucide-react';
+import { Plus, PanelsTopLeft, X } from 'kubai-icons-react/line';
 import { firstSheet, type Board, type Shape, type DocumentData } from './model';
 import { screenDesign, type ScreenDesign } from './screen-design';
 import { prototypeNote, canPrototype, prototypeFromNotes } from './storyboard';
@@ -200,7 +200,7 @@ export function NoteChooser({
   return (
     <details open={open} onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>
-        <Plus size={16} />
+        <Plus trigger="auto" size={16} />
         {existing ? 'Include more notes' : 'Choose notes'}
         {selected.length ? ' (' + selected.length + ')' : ''}
       </summary>
@@ -288,7 +288,7 @@ export function DesignDialog({
     >
       <header>
         <span className="pr-story-icon">
-          <PanelsTopLeft size={19} />
+          <PanelsTopLeft trigger="auto" size={19} />
         </span>
         <div>
           <h2>Use frame design</h2>
@@ -299,7 +299,7 @@ export function DesignDialog({
           </p>
         </div>
         <button aria-label="Close design" onClick={close}>
-          <X size={18} />
+          <X trigger="auto" size={18} />
         </button>
       </header>
       <div className="pr-story-body" tabIndex={0} role="region" aria-label="Screen design">

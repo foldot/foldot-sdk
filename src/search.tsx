@@ -1,7 +1,7 @@
 import { ancestors, foldedTopics } from './contract';
 import { useMemo, useState } from 'react';
 import { firstSheet, type Board, type Shape } from './model';
-import { X, Lock } from 'lucide-react';
+import { X, Lock } from 'kubai-icons-react/line';
 import { Btn } from './controls';
 export type SearchOptions = { page?: string; matchCase?: boolean };
 export function searchBoard(items: readonly Shape[], query: string, options: SearchOptions = {}) {
@@ -86,7 +86,7 @@ export function FindPanel({
       <header>
         <b>Find and replace</b>
         <Btn label="Close search" run={close}>
-          <X />
+          <X trigger="auto" />
         </Btn>
       </header>
       <input
@@ -157,7 +157,7 @@ export function FindPanel({
         <button key={item.id + '/' + cell} className="pr-result" onClick={() => reveal(item.id)}>
           <small>
             {names.get(item.page ?? firstSheet.id)} · {item.kind}
-            {locked && <Lock size={12} />}
+            {locked && <Lock trigger="auto" size={12} />}
           </small>
           <span>{text}</span>
         </button>

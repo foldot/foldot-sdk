@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Play, ChevronDown } from 'lucide-react';
+import { Play, ChevronDown } from 'kubai-icons-react/line';
 import { firstSheet, type DocumentData, type Shape } from './contract';
 import { presentationDocument, prototypeFlow, type Presentation } from './presentation';
 
@@ -92,7 +92,7 @@ export function PresentationExport({
         <details>
           <summary>
             {included.length} of {frames.length} {frames.length === 1 ? 'frame' : 'frames'} included
-            <ChevronDown aria-hidden="true" />
+            <ChevronDown trigger="parent" aria-hidden="true" />
           </summary>
           <ol>
             {included.map((f) => (
@@ -114,7 +114,7 @@ export function PresentationExport({
             preview(build());
           }}
         >
-          <Play />
+          <Play trigger="auto" />
         </button>
       </div>
       {previewed && previewed !== data && !disabled && (

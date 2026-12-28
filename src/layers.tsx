@@ -12,7 +12,7 @@ import {
   Pencil,
   Search,
   X,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { Btn } from './controls';
 import type { Board, Shape } from './model';
 
@@ -171,11 +171,11 @@ export function Layers({
       <header>
         <b>{frames ? 'Frames' : 'Layers'}</b>
         <Btn label="Close panel" run={close}>
-          <X />
+          <X trigger="auto" />
         </Btn>
       </header>
       <label>
-        <Search />
+        <Search trigger="auto" />
         <input
           autoFocus
           placeholder="Search layers"
@@ -220,7 +220,7 @@ export function Layers({
                   fold(next);
                 }}
               >
-                {collapsed.has(s.id) ? <ChevronRight /> : <ChevronDown />}
+                {collapsed.has(s.id) ? <ChevronRight trigger="parent" /> : <ChevronDown trigger="parent" />}
               </Btn>
             )}
             {renaming === s.id ? (
@@ -266,7 +266,7 @@ export function Layers({
               </button>
             )}
             <Btn label={'Rename layer ' + title} disabled={disabled} run={() => rename(s.id)}>
-              <Pencil />
+              <Pencil trigger="auto" />
             </Btn>
             {!frames && (
               <>
@@ -275,14 +275,14 @@ export function Layers({
                   disabled={disabled || !neighbors.get(s.id)?.up || !!neighbors.get(s.id)?.up?.locked}
                   run={() => move(s, true)}
                 >
-                  <ArrowUp />
+                  <ArrowUp trigger="auto" />
                 </Btn>
                 <Btn
                   label={'Lower ' + title}
                   disabled={disabled || !neighbors.get(s.id)?.down || !!neighbors.get(s.id)?.down?.locked}
                   run={() => move(s, false)}
                 >
-                  <ArrowDown />
+                  <ArrowDown trigger="auto" />
                 </Btn>
               </>
             )}
@@ -294,7 +294,7 @@ export function Layers({
                 clear();
               }}
             >
-              {disabled ? <Lock /> : <LockOpen />}
+              {disabled ? <Lock trigger="auto" /> : <LockOpen trigger="auto" />}
             </Btn>
             <Btn
               label={(s.hidden ? 'Show ' : 'Hide ') + title}
@@ -303,7 +303,7 @@ export function Layers({
                 clear();
               }}
             >
-              {s.hidden ? <EyeOff /> : <Eye />}
+              {s.hidden ? <EyeOff trigger="auto" /> : <Eye trigger="auto" />}
             </Btn>
           </div>
         );

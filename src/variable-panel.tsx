@@ -1,6 +1,6 @@
 import { ValueField } from './value-field';
 import { useState } from 'react';
-import { Pencil, Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
+import { Pencil, Plus, Trash as Trash2, ArrowUp, ArrowDown } from 'kubai-icons-react/line';
 import {
   assignmentSteps,
   conditionTests,
@@ -205,7 +205,7 @@ function ActionRow({
             aria-label={`Move action ${index + 1} up`}
             onClick={() => move(-1)}
           >
-            <ArrowUp />
+            <ArrowUp trigger="auto" />
           </button>
           <button
             type="button"
@@ -213,10 +213,10 @@ function ActionRow({
             aria-label={`Move action ${index + 1} down`}
             onClick={() => move(1)}
           >
-            <ArrowDown />
+            <ArrowDown trigger="auto" />
           </button>
           <button type="button" aria-label={`Remove action ${index + 1}`} onClick={() => update()}>
-            <Trash2 />
+            <Trash2 trigger="auto" />
           </button>
         </div>
       )}
@@ -300,7 +300,7 @@ function TestRow({
         <div className="pr-rule-tools">
           <strong>Condition {index + 1}</strong>
           <button type="button" aria-label={`Remove condition ${index + 1}`} onClick={() => update()}>
-            <Trash2 />
+            <Trash2 trigger="auto" />
           </button>
         </div>
       )}
@@ -549,7 +549,7 @@ export function VariablePanel({ board, item, frames = [] }: { board: Board; item
                     edit(v);
                   }}
                 >
-                  <Pencil />
+                  <Pencil trigger="auto" />
                   <span>{v.name}</span>
                 </button>
                 <small title={String(v.initial)}>{String(v.initial) || 'Empty text'}</small>
@@ -560,7 +560,7 @@ export function VariablePanel({ board, item, frames = [] }: { board: Board; item
                     remove(v.id);
                   }}
                 >
-                  <Trash2 />
+                  <Trash2 trigger="auto" />
                 </button>
               </>
             )}
@@ -581,7 +581,7 @@ export function VariablePanel({ board, item, frames = [] }: { board: Board; item
               edit('new');
             }}
           >
-            <Plus />
+            <Plus trigger="auto" />
             New variable
           </button>
         )}

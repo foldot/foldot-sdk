@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Circle, Diamond, Square, StickyNote, X } from 'lucide-react';
+import { ArrowRight, Circle, Diamond, Square, StickyNote, X } from 'kubai-icons-react/line';
 import type { Board } from './model';
 import type { ConnectionRule } from './connections';
 import { planConnectorStep, type StepKind, type ConnectorStep } from './insert-step';
@@ -101,7 +101,7 @@ export function StepDialog({
         <header>
           <h2>Insert step</h2>
           <button aria-label="Close insert step" type="button" title="Close · Esc" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         <div className="pr-step-body">
@@ -125,7 +125,7 @@ export function StepDialog({
                   warn('');
                 }}
               >
-                <Icon />
+                <Icon trigger="auto" />
                 {title}
               </button>
             ))}
@@ -269,7 +269,7 @@ export function StepDialog({
           </button>
           <button type="submit" disabled={!stale && (!plan?.ok || needsConsent)}>
             {stale ? 'Refresh preview' : 'Insert step'}
-            <ArrowRight />
+            <ArrowRight trigger="auto" />
           </button>
         </footer>
       </form>

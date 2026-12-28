@@ -8,14 +8,14 @@ import { ScrollOffset, Screen, playbackSize, type Visit, type Positions } from '
 import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ValueField } from './value-field';
 import {
-  SlidersHorizontal,
+  Sliders as SlidersHorizontal,
   ArrowLeft,
   ArrowRight,
   Undo2,
   RotateCcw,
   X,
   MousePointerClick,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { Btn } from './controls';
 import { Visual, box } from './visual';
 import type { Components } from './editor';
@@ -606,7 +606,7 @@ function Playback({
               inspect(!inspecting);
             }}
           >
-            <SlidersHorizontal size={16} /> <span>Test variables</span>
+            <SlidersHorizontal trigger="auto" size={16} /> <span>Test variables</span>
           </button>
         )}
         {testing && (
@@ -625,7 +625,7 @@ function Playback({
                 Reset values
               </button>
               <button type="button" aria-label="Close test values" onClick={closePanel}>
-                <X size={15} />
+                <X trigger="auto" size={15} />
               </button>
             </div>
             <small>Only this run changes.</small>
@@ -674,7 +674,7 @@ function Playback({
         </div>
         <div className="pr-bar" role="toolbar" aria-label="Playback">
           <Btn label="Back" disabled={!depth && trail.length < 2} run={back}>
-            <Undo2 />
+            <Undo2 trigger="auto" />
           </Btn>
           <Btn
             label="Restart prototype"
@@ -684,23 +684,23 @@ function Playback({
               set([{ id: initial && byId.has(initial) ? initial : frames[0].id }]);
             }}
           >
-            <RotateCcw />
+            <RotateCcw trigger="auto" />
           </Btn>
           <Btn label="Previous" run={() => step(-1)}>
-            <ArrowLeft />
+            <ArrowLeft trigger="auto" />
           </Btn>
           <span aria-live="polite">
             {depth ? byId.get(active[depth - 1].id)?.text || 'Overlay' : page.text} · {index + 1} /{' '}
             {frames.length}
           </span>
           <Btn label="Next" run={() => step(1)}>
-            <ArrowRight />
+            <ArrowRight trigger="auto" />
           </Btn>
           <Btn label="Show hotspots" active={hints} run={() => toggle(!hints)}>
-            <MousePointerClick />
+            <MousePointerClick trigger="auto" />
           </Btn>
           <Btn label="Exit presentation" run={() => onClose()}>
-            <X />
+            <X trigger="auto" />
           </Btn>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Boxes, Plus, X } from 'lucide-react';
+import { Component as Boxes, Plus, X } from 'kubai-icons-react/line';
 import { hasVariantConflict, canBeVariant, type Shape, type VariantSet, type Board } from './model';
 import {
   availableVariants,
@@ -101,7 +101,7 @@ function SetEditor({
                     values(rows.map((row) => row.filter((_, k) => k !== i)));
                   }}
                 >
-                  <X size={14} />
+                  <X trigger="auto" size={14} />
                 </button>
               )}
             </div>
@@ -114,7 +114,7 @@ function SetEditor({
                 values(rows.map((row) => [...row, 'Default']));
               }}
             >
-              <Plus size={14} />
+              <Plus trigger="auto" size={14} />
               Add property
             </button>
           )}
@@ -292,7 +292,7 @@ export function VariantPanel({ board, selection, index, reveal }: Props) {
     return (
       <div className="pr-variants">
         <b>
-          <Boxes size={16} />
+          <Boxes trigger="auto" size={16} />
           {set.name}
         </b>
         {instances ? (
@@ -322,7 +322,7 @@ export function VariantPanel({ board, selection, index, reveal }: Props) {
             {selection.length === 1 && <span>{variantCaption(first)}</span>}
             {selection.length === 1 && !first.group && (
               <button onClick={() => action(() => reveal(duplicateVariant(board, first.id)))}>
-                <Plus size={14} />
+                <Plus trigger="auto" size={14} />
                 Add variant
               </button>
             )}
@@ -351,7 +351,7 @@ export function VariantPanel({ board, selection, index, reveal }: Props) {
         <>
           {selection.length > 1 && (
             <button onClick={() => choose('new')}>
-              <Boxes size={16} />
+              <Boxes trigger="auto" size={16} />
               Combine as variants
             </button>
           )}

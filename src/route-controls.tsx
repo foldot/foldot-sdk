@@ -1,24 +1,12 @@
-import { Plus, Minus, RotateCcw } from 'lucide-react';
+import { Plus, Minus, RotateCcw, Spline, ChartStep } from 'kubai-icons-react/line';
 import type { Shape } from './contract';
 import { Btn } from './controls';
 import { selectedLinkColor, type wirePath } from './connector';
 
 export const routes = ['curve', 'straight', 'elbow'] as const;
 export function RouteIcon({ route }: { route: Shape['routing'] }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path
-        d={route === 'straight' ? 'M3 19 21 5' : route === 'elbow' ? 'M3 19H12V5H21' : 'M3 19C15 19 9 5 21 5'}
-      />
-    </svg>
-  );
+  if (route === 'straight') return <Minus trigger="auto" style={{ transform: 'rotate(-35deg)' }} />;
+  return route === 'elbow' ? <ChartStep trigger="auto" /> : <Spline trigger="auto" />;
 }
 
 export function WaypointTools({
@@ -39,7 +27,7 @@ export function WaypointTools({
   return (
     <div className="pr-point-tools">
       <Btn label="Add waypoint" disabled={count >= 32} run={add}>
-        <Plus />
+        <Plus trigger="auto" />
         {!count && <span>Waypoint</span>}
       </Btn>
       {!!count && (
@@ -56,10 +44,10 @@ export function WaypointTools({
             ))}
           </select>
           <Btn label="Remove waypoint" run={remove}>
-            <Minus />
+            <Minus trigger="auto" />
           </Btn>
           <Btn label="Reset connector path" run={reset}>
-            <RotateCcw />
+            <RotateCcw trigger="auto" />
           </Btn>
         </>
       )}

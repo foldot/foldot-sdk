@@ -1,7 +1,7 @@
 import { NoteChooser, DesignPicker, designFrames } from './design-picker';
 import { linkedScreenDesign, type ScreenDesign } from './screen-design';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, RefreshCw, X } from 'lucide-react';
+import { ArrowRight, Sync as RefreshCw, X } from 'kubai-icons-react/line';
 import { firstSheet, type Board } from './model';
 import { prototypeNote, prototypeSources, reviewPrototype } from './storyboard';
 
@@ -81,7 +81,7 @@ export function StoryReview({
     >
       <header>
         <span className="pr-story-icon">
-          <RefreshCw size={19} />
+          <RefreshCw trigger="auto" size={19} />
         </span>
         <div>
           <h2>Update from notes</h2>
@@ -90,7 +90,7 @@ export function StoryReview({
           </p>
         </div>
         <button aria-label="Close review" onClick={close}>
-          <X size={18} />
+          <X trigger="auto" size={18} />
         </button>
       </header>
       <div className="pr-story-body" role="region" aria-label="Prototype changes" tabIndex={0}>
@@ -152,7 +152,7 @@ export function StoryReview({
                           </div>
                           <div className="pr-story-diff">
                             {before !== undefined && <Value value={before} />}
-                            {after !== undefined && before !== undefined && <ArrowRight size={15} />}
+                            {after !== undefined && before !== undefined && <ArrowRight trigger="auto" size={15} />}
                             {after !== undefined && <Value value={after} />}
                             {kept && <span>{kept}</span>}
                           </div>

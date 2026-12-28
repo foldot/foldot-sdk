@@ -12,6 +12,15 @@ try {
   await p.goto(pathToFileURL(resolve(process.env.DEMO || 'demo/index.html')).href);
   const click = (name) => p.getByRole('button', { name, exact: true }).click();
   await p.getByText('1 of 5 tasks complete').waitFor();
+  await p.locator('.pr-tools svg.kubai-line').first().waitFor();
+  assert.equal(await p.locator('.pr-tools svg:not(.kubai-line)').count(), 0);
+  assert.equal(await p.locator('.pr-tools svg.kubai-line:not([aria-hidden="true"])').count(), 0);
+  // Move onto the padding, outside the SVG. Motion belongs to the entire button.
+  const panIcon = p.locator('.pr-tools svg.kubai-icon-hand').first();
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  await panIcon.locator('xpath=ancestor::button[1]').hover({ position: { x: 5, y: 5 } });
+  await p.waitForFunction(() => document.querySelector('.pr-tools .kubai-icon-hand g[transform]'));
+  await p.mouse.move(0, 0);
   assert.equal(await p.title(), 'Foldot SDK · Release plan');
   const logo = p.locator('.host-bar strong img');
   assert.equal(await logo.getAttribute('src'), await p.locator('link[rel="icon"]').getAttribute('href'));

@@ -1,6 +1,6 @@
 import type { PinLocation } from './projection';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { MessageCircle, X } from 'lucide-react';
+import { MessageCircle, X } from 'kubai-icons-react/line';
 import { shape, firstSheet, type Shape, type Board } from './model';
 
 export function comment(x: number, y: number, text: string, page = firstSheet.id, thread?: Shape) {
@@ -127,7 +127,7 @@ export function Pins({
           className="pr-pin"
           style={{ left: active.x, top: active.y, transform: 'scale(' + 1 / zoom + ')' }}
         >
-          <MessageCircle size={16} />
+          <MessageCircle trigger="auto" size={16} />
         </div>
       )}
     </div>
@@ -259,7 +259,7 @@ export function DiscussionPanel({
       <header>
         <strong>{active ? 'Thread' : 'Comments'}</strong>
         <button aria-label="Close comments" onClick={close}>
-          <X size={17} />
+          <X trigger="auto" size={17} />
         </button>
       </header>
       {!active ? (

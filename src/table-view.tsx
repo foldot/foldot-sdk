@@ -1,6 +1,6 @@
 import { ancestors } from './contract';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Trash2, Undo2, Redo2, ArrowDown, ArrowUp, ArrowUpDown, X } from 'lucide-react';
+import { Trash as Trash2, Undo2, Redo2, ArrowDown, ArrowUp, ArrowUpDown, X } from 'kubai-icons-react/line';
 import {
   tableHeaderRows,
   deleteBoardTableRows,
@@ -110,13 +110,13 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
           {matches.length} of {t.rowCount} rows
         </span>
         <button aria-label="Undo board edit" disabled={!board.canUndo()} onClick={() => board.undo()}>
-          <Undo2 size={16} />
+          <Undo2 trigger="auto" size={16} />
         </button>
         <button aria-label="Redo board edit" disabled={!board.canRedo()} onClick={() => board.redo()}>
-          <Redo2 size={16} />
+          <Redo2 trigger="auto" size={16} />
         </button>
         <button aria-label="Close table view" onClick={close}>
-          <X size={18} />
+          <X trigger="auto" size={18} />
         </button>
       </header>
       <div className="pr-table-actions">
@@ -213,7 +213,7 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
                         );
                       }}
                     >
-                      <Icon size={14} />
+                      <Icon trigger="auto" size={14} />
                     </button>
                     <button
                       disabled={t.columns.length === 1}
@@ -228,7 +228,7 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
                         order(undefined);
                       }}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 trigger="auto" size={14} />
                     </button>
                   </th>
                 );
@@ -251,7 +251,7 @@ export function TableFocus({ shape, board, close }: { shape: Shape; board: Board
                       );
                     }}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 trigger="auto" size={14} />
                   </button>
                 </th>
                 {t.columns.map((c, j) => {
