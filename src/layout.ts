@@ -1,40 +1,14 @@
 import type { Shape } from './model';
+import { layoutPositions } from './flow-layout';
+
+// Keep the original origin for callers of this low-level helper. Interactive
+// arrangement uses planFlowLayout to preserve the selection center.
 export function arrangeFlow(nodes: Shape[], connections: { from: string; to: string }[]) {
-  const visible = nodes;
-  const ids = new Set(visible.map((node) => node.id));
-  const incoming = new Map(visible.map((node) => [node.id, 0]));
-  const outgoing = new Map<string, string[]>();
-  for (const edge of connections)
-    if (ids.has(edge.from) && ids.has(edge.to)) {
-      incoming.set(edge.to, incoming.get(edge.to)! + 1);
-      outgoing.set(edge.from, [...(outgoing.get(edge.from) || []), edge.to]);
-    }
-  const levels = new Map<string, number>();
-  const pending = visible.filter((node) => !incoming.get(node.id)).map((node) => node.id);
-  while (pending.length) {
-    const id = pending.shift()!;
-    for (const target of outgoing.get(id) || []) {
-      levels.set(target, Math.max(levels.get(target) || 0, (levels.get(id) || 0) + 1));
-      incoming.set(target, incoming.get(target)! - 1);
-      if (!incoming.get(target)) pending.push(target);
-    }
-  }
-  const positions = new Map<string, { x: number; y: number }>();
-  const columns = new Map<number, Shape[]>();
-  visible.forEach((node) => {
-    const level = levels.get(node.id) || 0;
-    columns.set(level, [...(columns.get(level) || []), node]);
-  });
-  let x = 80;
-  for (const [, column] of [...columns].sort(([a], [b]) => a - b)) {
-    let y = 80;
-    for (const node of column) {
-      positions.set(node.id, { x, y });
-      y += node.height + 96;
-    }
-    x += Math.max(...column.map((node) => node.width)) + 100;
-  }
-  return nodes.map((node) => (positions.has(node.id) ? { ...node, ...positions.get(node.id)! } : node));
+  return layoutPositions(nodes, connections, 'right', 100, 96).nodes.map((node) => ({
+    ...node,
+    x: node.x + 80,
+    y: node.y + 80,
+  }));
 }
 
 export type Viewport = {

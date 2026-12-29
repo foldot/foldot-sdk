@@ -1,21 +1,26 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 export const ActionMenu = createContext(false);
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
+  MoreHorizontal,
   Check,
   ChevronDown,
+  Contrast,
   Copy,
-  Grid3X3,
+  Grid3x3 as Grid3X3,
   Grip,
   Map as MapIcon,
   Expand,
   Scan,
   Magnet,
   MoveHorizontal,
+  Ruler,
+  AlignHorizontalSpaceBetween as BetweenVerticalEnd,
   ZoomIn,
   X,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import type { Shape } from './model';
+import type { WorkspaceColor } from './theme';
 import { canvasToolbarObstacles, canvasToolbarPosition, noteColors } from './paper';
 import { canvasOverviewBounds } from './viewport';
 export function Btn({
@@ -60,6 +65,33 @@ export function shortcutLabel(
     .map((key) => (({ Ctrl: '⌘', Shift: '⇧', Alt: '⌥', Delete: '⌫' }) as Record<string, string>)[key] ?? key)
     .join('');
 }
+// Keep the textarea focused until click. A touch scroll or canceled press
+// must leave its text and composition in progress.
+export function ContinueButton({
+  label,
+  hint,
+  run,
+  children,
+}: {
+  label: string;
+  hint: 'Ctrl Enter' | 'Ctrl Shift Enter' | 'Ctrl Alt Enter';
+  run: () => void;
+  children: ReactNode;
+}) {
+  const chord = hint.split(' ').slice(1).join('+');
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label + ' · ' + shortcutLabel(hint)}
+      aria-keyshortcuts={'Control+' + chord + ' Meta+' + chord}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={run}
+    >
+      {children}
+    </button>
+  );
+}
 export function Action({
   children,
   run,
@@ -86,7 +118,7 @@ export function Action({
     >
       {children}
       {hint && <kbd aria-hidden="true">{shortcutLabel(hint)}</kbd>}
-      {checked !== undefined && <span className="pr-check">{checked && <Check />}</span>}
+      {checked !== undefined && <span className="pr-check">{checked && <Check trigger="parent" />}</span>}
     </button>
   );
 }
@@ -116,7 +148,7 @@ export function Swatches({
       </div>
       {stack && (
         <button type="button" className="pr-stack-choice" onClick={stack}>
-          <Copy />
+          <Copy trigger="auto" />
           Stack
         </button>
       )}
@@ -126,29 +158,88 @@ export function Swatches({
 type Camera = { scrollX: number; scrollY: number; zoom: { value: number } };
 export function SelectionBar({
   items,
+  primary,
   cam,
   size,
   children,
+  column,
+  keepRow,
 }: {
   items: Shape[];
+  primary?: ReactNode;
   cam: Camera;
   size: { width: number; height: number };
   children: ReactNode;
+  column?: boolean;
+  keepRow?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [expanded, expand] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  const dock = !!primary && size.width <= 680;
   useLayoutEffect(() => {
     const bar = ref.current!,
       root = bar.parentElement!;
     const position = () => {
       const item = items.length === 1 ? items[0] : { ...canvasOverviewBounds(items), angle: 0 };
       bar.style.removeProperty('max-width');
+      bar.removeAttribute('data-column');
+      bar.removeAttribute('aria-orientation');
+      if (root.closest('.pr-root')?.hasAttribute('data-writing')) {
+        bar.style.removeProperty('left');
+        bar.style.removeProperty('top');
+        return;
+      }
+      const obstacles = canvasToolbarObstacles(root);
+      // A floating toolbar can intercept the second tap of a double-tap on a small board.
+      if (dock) {
+        bar.style.removeProperty('top');
+        bar.style.removeProperty('left');
+        return;
+      }
       const pos = canvasToolbarPosition(
         item,
-        { ...cam, ...size },
+        { ...cam, width: root.clientWidth || size.width, height: root.clientHeight || size.height },
         { width: bar.offsetWidth, height: bar.offsetHeight },
-        canvasToolbarObstacles(root),
+        obstacles,
         root.ownerDocument.defaultView?.matchMedia('(any-pointer:coarse), (pointer:coarse)').matches,
+        keepRow,
       );
+      // A column can fill the phone vertically. Keep its middle card accessible.
+      if (column && size.width <= 680 && items.length > 1) {
+        const z = cam.zoom.value;
+        const x = (item.x + cam.scrollX) * z;
+        const y = (item.y + cam.scrollY) * z;
+        const end = y + item.height * z;
+        const covers =
+          !pos ||
+          (pos.top < end &&
+            pos.top + bar.offsetHeight > y &&
+            pos.left < x + item.width * z &&
+            pos.left + (pos.maxWidth ?? bar.offsetWidth) > x);
+        if (covers && x >= 84) {
+          const inset = 12;
+          const rail = obstacles.filter((b) => b.left < 72);
+          const center = (y + end) / 2;
+          const start = Math.max(
+            inset,
+            ...rail.filter((b) => b.top + b.height <= center).map((b) => b.top + b.height + 8),
+          );
+          const bottom = Math.min(
+            size.height - inset,
+            ...rail.filter((b) => b.top >= center).map((b) => b.top - 8),
+          );
+          if (bottom - start >= 152 && !rail.some((b) => b.top < center && b.top + b.height > center)) {
+            bar.dataset.column = 'true';
+            bar.setAttribute('aria-orientation', 'vertical');
+            bar.style.setProperty('--pr-column-height', Math.min(292, bottom - start) + 'px');
+            bar.style.left = inset + 'px';
+            bar.style.top =
+              Math.max(start, Math.min(bottom - bar.offsetHeight, center - bar.offsetHeight / 2)) + 'px';
+            return;
+          }
+        }
+      }
       if (pos?.maxWidth) bar.style.maxWidth = pos.maxWidth + 'px';
       const { left, top } = pos ?? { left: Math.max(8, (size.width - bar.offsetWidth) / 2), top: 64 };
       bar.style.left = left + 'px';
@@ -160,13 +251,82 @@ export function SelectionBar({
     return () => observer.disconnect();
   });
   return (
-    <div ref={ref} className="pr-bar pr-options" role="toolbar" aria-label="Selection">
-      {children}
+    <div
+      ref={ref}
+      className="pr-bar pr-options"
+      role="toolbar"
+      aria-label="Selection"
+      data-note-dock={dock ? '' : undefined}
+      data-expanded-tools={primary && expanded ? '' : undefined}
+      onKeyDown={(e) => {
+        if (primary && expanded && e.key === 'Escape' && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          e.stopPropagation();
+          expand(false);
+          more.current?.focus({ preventScroll: true });
+        }
+      }}
+    >
+      {primary && !expanded ? primary : children}
+      {primary && (
+        <button
+          ref={more}
+          type="button"
+          title={expanded ? 'Fewer tools' : 'More selection tools'}
+          aria-label={expanded ? 'Fewer tools' : 'More selection tools'}
+          aria-expanded={expanded}
+          onClick={() => expand(!expanded)}
+        >
+          {expanded ? <X trigger="auto" /> : <MoreHorizontal trigger="auto" />}
+        </button>
+      )}
     </div>
   );
 }
 export type Grid = 'plain' | 'grid' | 'dots';
+export function WorkspacePicker({
+  workspace,
+  changeWorkspace,
+}: {
+  workspace?: WorkspaceColor;
+  changeWorkspace?: (mode: WorkspaceColor) => void;
+}) {
+  return (
+    <label
+      className="pr-workspace-color"
+      title={workspace ? 'Only affects your view · Alt Shift W' : 'The board has a saved background color'}
+    >
+      <Contrast trigger="auto" className="pr-workspace-icon" aria-hidden="true" />
+      <span>Workspace color</span>
+      <select
+        aria-label="Workspace color"
+        disabled={!changeWorkspace}
+        value={workspace ?? 'paper'}
+        onChange={(e) => changeWorkspace?.(e.target.value as WorkspaceColor)}
+      >
+        {workspace ? (
+          <>
+            <option value="auto">Auto</option>
+            <option value="theme">Match UI</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </>
+        ) : (
+          <option value="paper">Board</option>
+        )}
+      </select>
+    </label>
+  );
+}
 export function NavigationMenu({
+  close,
+  rulers,
+  toggleRulers,
+  layoutVisible,
+  toggleLayout,
+  openGuides,
+  workspace,
+  changeWorkspace,
   grid,
   changeGrid,
   snap,
@@ -182,6 +342,13 @@ export function NavigationMenu({
   fullscreen,
   hideInterface,
 }: {
+  rulers: boolean;
+  layoutVisible: boolean;
+  toggleLayout: () => void;
+  toggleRulers: () => void;
+  openGuides: () => void;
+  workspace?: WorkspaceColor;
+  changeWorkspace?: (mode: WorkspaceColor) => void;
   grid: Grid;
   changeGrid: (g: Grid) => void;
   snap: 'off' | 'objects' | 'grid';
@@ -196,37 +363,55 @@ export function NavigationMenu({
   fit: () => void;
   fullscreen: () => void;
   hideInterface: () => void;
+  close: () => void;
 }) {
   return (
     <div className="pr-pop pr-navigation">
+      <header>
+        <b>View</b>
+        <Btn label="Close view settings" run={close}><X trigger="auto" /></Btn>
+      </header>
       <Action run={fullscreen}>
-        <Expand />
+        <Expand trigger="auto" />
         Toggle full screen
       </Action>
       <Action run={hideInterface} hint={'Ctrl \\'}>
-        <Scan /> Hide interface
+        <Scan trigger="auto" /> Hide interface
       </Action>
       <Action run={toggleMap} hint="M">
-        <MapIcon />
+        <MapIcon trigger="auto" />
         {overview ? 'Hide minimap' : 'Show minimap'}
       </Action>
+      <WorkspacePicker workspace={workspace} changeWorkspace={changeWorkspace} />
       <details>
         <summary>
-          <Grid3X3 /> Grid <ChevronDown />
+          <Grid3X3 trigger="auto" /> Grid <ChevronDown trigger="parent" />
         </summary>
         {(['plain', 'grid', 'dots'] as const).map((g, i) => (
           <Action key={g} checked={grid === g} run={() => changeGrid(g)}>
-            <Grip />
+            <Grip trigger="auto" />
             {['None', 'Line grid', 'Dot grid'][i]}
           </Action>
         ))}
         <Action checked={snap === 'grid'} run={() => changeSnap(snap === 'grid' ? 'objects' : 'grid')}>
-          <Magnet />
+          <Magnet trigger="auto" />
           Snap to grid
         </Action>
       </details>
+      <Action run={toggleLayout} checked={layoutVisible} hint={"Shift '"}>
+        <Grid3X3 trigger="auto" />
+        Layout grids
+      </Action>
+      <Action run={toggleRulers} checked={rulers} hint="Shift R">
+        <Ruler trigger="auto" />
+        Rulers
+      </Action>
+      <Action run={openGuides} hint="Shift ;">
+        <BetweenVerticalEnd trigger="auto" />
+        Manage guides
+      </Action>
       <Action run={showSize} checked={dimensions}>
-        <MoveHorizontal />
+        <MoveHorizontal trigger="auto" />
         Object dimensions
       </Action>
       <hr />
@@ -258,15 +443,15 @@ export function NavigationMenu({
         <button type="submit">Apply</button>
       </form>
       <Action run={fit} hint="Shift 1">
-        <Scan />
+        <Scan trigger="auto" />
         Fit to screen
       </Action>
       <Action run={() => fitSelection?.()} disabled={!fitSelection} hint="Shift 2">
-        <Scan /> Zoom to selection
+        <Scan trigger="auto" /> Zoom to selection
       </Action>
       {[50, 70, 100, 400, 1200, 2000].map((n) => (
         <Action key={n} run={() => zoom(n / 100)} hint={n === 100 ? 'Ctrl 0' : n === 2000 ? 'Alt 3' : ''}>
-          <ZoomIn />
+          <ZoomIn trigger="auto" />
           {n}%
         </Action>
       ))}
@@ -299,7 +484,7 @@ export function Overview({
   return (
     <div className="pr-pop pr-map">
       <button aria-label="Close minimap" onClick={close}>
-        <X />
+        <X trigger="auto" />
       </button>
       <svg
         role="img"

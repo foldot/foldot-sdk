@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCenter, normalizeHelp } from './help-center';
-import { CircleHelp, ExternalLink, Keyboard, Search, X } from 'lucide-react';
+import { CircleHelp, ExternalLink, Keyboard, Search, X } from 'kubai-icons-react/line';
 import { shortcutLabel } from './controls';
 
 type Entry = readonly [string, string];
@@ -23,9 +23,19 @@ const groups: Record<string, readonly Entry[]> = {
     ['Zoom out', '−'],
     ['Zoom to 2000%', 'Alt 3'],
     ['Minimap', 'M'],
+    ['Rulers (without a connector selected)', 'Shift R'],
+    ['Manage guides', 'Shift ;'],
+    ['Edit layout grids', 'Alt G'],
+    ['Show or hide layout grids', "Shift '"],
     ['Cycle grid', 'G'],
+    ['Workspace color', 'Alt Shift W'],
     ['Layers', 'Alt O'],
+    ['Search shape library', 'Alt B'],
+    ['Rename layers', 'Alt Shift X'],
     ['Find and replace', 'Ctrl F'],
+    ['Next match in Find', 'Enter'],
+    ['Previous match in Find', 'Shift Enter'],
+    ['Replace checked matches', 'Ctrl Enter'],
     ['Hide or show interface', 'Ctrl \\'],
     ['Pan temporarily', 'Space Drag'],
     ['Measure distance', 'Alt Hover'],
@@ -34,27 +44,55 @@ const groups: Record<string, readonly Entry[]> = {
     ['Undo', 'Ctrl Z'],
     ['Redo', 'Ctrl Shift Z'],
     ['Select all', 'Ctrl A'],
+    ['Select similar', 'Ctrl Alt A'],
     ['Extend selection', 'Shift Click'],
     ['Copy', 'Ctrl C'],
     ['Paste', 'Ctrl V'],
     ['Cut', 'Ctrl X'],
     ['Duplicate', 'Ctrl D'],
+    ['Repeat copies', 'Alt Shift M'],
     ['Duplicate while moving', 'Alt Drag'],
     ['Copy style', 'Ctrl Alt C'],
     ['Paste style', 'Ctrl Alt V'],
     ['Copy as image', 'Ctrl Shift C'],
     ['Edit selected text', 'Enter'],
+    ['Bulk create', 'Alt Shift Z'],
+    ['Extend flow from a note or shape', 'Alt Shift J'],
     ['Add next sticky note', 'Ctrl Enter'],
     ['Add next connected shape', 'Ctrl Enter'],
+    ['Confirm frame expansion', 'Ctrl Enter'],
+    ['Choose next shape', 'Ctrl Shift Enter'],
+    ['Add sibling branch', 'Ctrl Alt Enter'],
+    ['Label the line in Quick create', 'L'],
     ['Delete', 'Delete'],
     ['Nudge one unit', '←↑↓→'],
     ['Nudge ten units', 'Shift ←↑↓→'],
   ],
   Arrange: [
+    ['Alignment tools', 'Alt Shift V'],
+    ['Edit selected dimensions', 'Alt Q'],
+    ['Move selection', 'Alt X'],
+    ['Move to frame', 'Alt M'],
+    ['Adjust each size in a mixed field', '↑ ↓'],
+    ['Match size', 'Alt Shift Q'],
+    ['Align left', 'Alt A'],
+    ['Align horizontal centers', 'Alt H'],
+    ['Align right', 'Alt D'],
+    ['Align top', 'Alt W'],
+    ['Align vertical centers', 'Alt V'],
+    ['Align bottom', 'Alt S'],
     ['Group', 'Ctrl G'],
     ['Ungroup', 'Ctrl Shift G'],
     ['Lock or unlock', 'Ctrl Shift L'],
     ['Add auto layout', 'Shift A'],
+    ['Go to source connector or linked buttons', 'Alt Shift K'],
+    ['Edit choices', 'Alt Shift T'],
+    ['Connect in order', 'Alt Shift I'],
+    ['Arrange flow', 'Alt Shift A'],
+    ['Adjust spacing', 'Alt Shift G'],
+    ['Reorder selection', 'Alt Shift O'],
+    ['Move item while reordering', 'Shift ← → ↑ ↓'],
+    ['Swap grid cells while reordering', 'Shift ← → ↑ ↓'],
     ['Bring forward', 'Ctrl ]'],
     ['Send backward', 'Ctrl ['],
     ['Bring to front', 'PageUp'],
@@ -64,6 +102,12 @@ const groups: Record<string, readonly Entry[]> = {
     ['Draw a connection', 'L'],
     ['Add or remove a connector', 'Shift Click'],
     ['Select all connectors', 'Shift K'],
+    ['Select connected', 'Alt Shift R'],
+    ['Select entire flow', 'Alt Shift C'],
+    ['Select upstream', 'Alt Shift U'],
+    ['Select downstream', 'Alt Shift D'],
+    ['Select one hop', 'Alt Shift H'],
+    ['Select shortest paths', 'Alt Shift B'],
     ['Select same line style', 'Shift J'],
     ['Copy connector style', 'Ctrl Alt C'],
     ['Paste connector style', 'Ctrl Alt V'],
@@ -71,6 +115,29 @@ const groups: Record<string, readonly Entry[]> = {
     ['Change shape', 'Alt Shift S'],
     ['Connect to new shape', 'Alt Shift N'],
     ['Insert step on selected connector', 'Alt Shift N'],
+    ['Insert step here on connector', 'Alt Shift Enter'],
+    ['Insert between steps', 'Alt Shift Enter'],
+    ['Move step', 'Alt Shift E'],
+    ['Remove and reconnect', 'Shift Delete'],
+    ['Keep or reset manual route points in a preview', 'Space'],
+    ['Insert existing step', 'Alt Shift E'],
+    ['Insert connected flow', 'Alt Shift J'],
+    ['Move without joining a connector', 'Shift Drag'],
+    ['Use an existing step in Quick create', 'E'],
+    ['Preview straight path in Quick create', 'Alt 1'],
+    ['Preview Bézier path in Quick create', 'Alt 2'],
+    ['Preview elbow path in Quick create', 'Alt 3'],
+    ['Cycle line pattern in Quick create', 'Alt 4'],
+    ['Match incoming line in Quick create', 'Alt 8'],
+    ['Swap tips in Quick create', 'Alt 9'],
+    ['Reset line style in Quick create', 'Alt 0'],
+    ['Straight line in flow dialogs', 'Alt 1'],
+    ['Bézier curve in flow dialogs', 'Alt 2'],
+    ['Elbow in flow dialogs', 'Alt 3'],
+    ['Cycle line pattern in flow dialogs', 'Alt 4'],
+    ['Set start point in Use existing', 'Alt 5'],
+    ['Set end point in Use existing', 'Alt 6'],
+    ['Connect to the previewed step', 'Ctrl Enter'],
     ['Quick create to the right', 'Alt Shift →'],
     ['Quick create to the left', 'Alt Shift ←'],
     ['Quick create above', 'Alt Shift ↑'],
@@ -94,15 +161,23 @@ const groups: Record<string, readonly Entry[]> = {
     ['Next waypoint', 'W'],
     ['Move selected point', '←↑↓→'],
     ['Remove waypoint', 'Shift X'],
+    ['Arrange labels', 'Alt Shift Y'],
     ['Move label toward start', 'Shift ,'],
     ['Move label toward end', 'Shift .'],
     ['Reset connector path', 'Shift 0'],
   ],
   Playback: [
+    ['Prototype from flow', 'Alt Shift P'],
     ['Use frame design', 'Shift H'],
+    ['Compare screen styles', 'Ctrl Alt L'],
     ['Review design layers', 'Alt Shift L'],
     ['Update from notes', 'Shift F'],
+    ['Update from flow', 'Shift F'],
+    ['Find prototype changes during review', 'Ctrl F'],
+    ['Clear prototype review filters', 'Esc'],
+    ['Apply selected prototype changes', 'Ctrl Enter'],
     ['Present', 'Shift Enter'],
+    ['Go to screen during playback', 'G'],
     ['Previous or next frame', '← →'],
     ['First frame', 'Home'],
     ['Last frame', 'End'],
@@ -206,11 +281,11 @@ export function ShortcutGuide({
     >
       <div>
         <header>
-          {guides ? <CircleHelp /> : <Keyboard />}
+          {guides ? <CircleHelp trigger="auto" /> : <Keyboard trigger="auto" />}
           <h2>{guides ? 'Help Center' : 'Keyboard shortcuts'}</h2>
           {guides ? (
             <button className="pr-guide-switch" aria-label="Keyboard shortcuts" onClick={() => keyboard()}>
-              <Keyboard />
+              <Keyboard trigger="auto" />
               <span>Shortcuts</span>
             </button>
           ) : (
@@ -223,12 +298,12 @@ export function ShortcutGuide({
                 showGuides(true);
               }}
             >
-              <CircleHelp />
+              <CircleHelp trigger="auto" />
               <span>Help Center</span>
             </button>
           )}
           <button aria-label="Close help" onClick={close}>
-            <X />
+            <X trigger="auto" />
           </button>
         </header>
         {guides ? (
@@ -242,7 +317,7 @@ export function ShortcutGuide({
         ) : (
           <>
             <label>
-              <Search />
+              <Search trigger="auto" />
               <input
                 aria-label="Search shortcuts"
                 placeholder="Search by action or key"
@@ -260,7 +335,7 @@ export function ShortcutGuide({
                     ref.current?.querySelector('input')?.focus();
                   }}
                 >
-                  <X />
+                  <X trigger="auto" />
                 </button>
               )}
             </label>
@@ -325,7 +400,7 @@ export function ShortcutGuide({
             Powered by <strong>Foldot</strong>
           </span>
           <a href="https://github.com/foldot/foldot" target="_blank" rel="noopener noreferrer">
-            GitHub <ExternalLink />
+            GitHub <ExternalLink trigger="auto" />
           </a>
         </footer>
       </div>

@@ -3,7 +3,7 @@ import { Board } from '../src/model';
 import { connectShapes } from '../src/connections';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shape, wire } from '../src/contract';
+import { shape, wire, type Shape } from '../src/contract';
 import {
   connector,
   edgePoint,
@@ -267,4 +267,47 @@ test('connector-only settings reject invalid values and never change other kinds
   assert.throws(() => board.update(edge.id, { arrowheads: 'bad' as never }));
   assert.deepEqual(board.graph(), before);
   board.destroy();
+});
+
+test('a stacked return leaves the button sideways, clears both screens and stays in an uncropped SVG', () => {
+  const top = shape('frame', 112, 408, { width: 320, height: 432 });
+  const bottom = shape('frame', 112, 940, { width: 320, height: 432 });
+  const restart = shape('button', 24, 358, {
+    width: 272,
+    height: 48,
+    parent: bottom.id,
+    to: top.id,
+    text: 'Restart',
+  });
+  const left = shape('frame', -233, 900, { width: 328, height: 62 });
+  const right = shape('frame', 448, 900, { width: 320, height: 62 });
+  const routes = (items: Shape[]) => {
+    const scene = projectScene(items);
+    const [path] = prototypePaths(new Map(scene.map((s) => [s.id, s])), (s) => !s.hidden);
+    const svg = vector(scene).svg;
+    assert.ok(svg.includes('d="' + path.d + '"'));
+    return path;
+  };
+  const items = [top, bottom, restart];
+  const path = routes(items);
+  assert.equal(path.x, 136);
+  assert.equal(path.tx, 112);
+  assert.equal(path.ty, 624);
+  assert.equal(path.y, 1322);
+  assert.match(path.d, / L 88 /);
+  assert.ok(
+    numbers(path.d)
+      .filter((_, i) => i % 2 === 0)
+      .every((x) => x >= 80 && x <= 136),
+  );
+  const between = shape('frame', 112, 868, { width: 320, height: 48 });
+  assert.equal(routes([...items, between]).d, path.d);
+  const flipped = routes([...items, left]);
+  assert.equal(flipped.x, 408);
+  assert.equal(flipped.tx, 432);
+  assert.match(flipped.d, / L 456 /);
+  assert.equal(routes([...items, { ...left, hidden: true }]).d, path.d);
+  assert.equal(routes([...items, left, right]).ty, 840);
+  assert.equal(routes([top, bottom, { ...restart, routing: 'straight' }]).ty, 840);
+  assert.equal(routes([top, bottom, { ...restart, y: 16 }]).ty, 840);
 });

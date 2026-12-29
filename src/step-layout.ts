@@ -51,6 +51,11 @@ type Placement = {
 // Prefer writing only the new layer. Equal timestamps and exhausted fractional
 // gaps need a local rebase. Keep unrelated layer order and hidden children.
 function between(layers: Shape[], at: number, card: Shape) {
+  if (at === 0 || at === layers.length) {
+    const edge = at ? layers[at - 1].z : layers[0].z;
+    card.z = edge + (at ? 1 : -1);
+    return Number.isFinite(card.z) && card.z !== edge ? [] : undefined;
+  }
   const low = layers[at - 1].z,
     high = layers[at].z;
   const mid = low / 2 + high / 2;
@@ -140,7 +145,7 @@ function requiredSize(
 export function placeInLayout(
   input: Input,
 ): Placement | string | { reason: string; slot: number; slots: number } {
-  const { parent, source, target, items, card, ids, world } = input;
+  const { parent, source, target, items, ids } = input;
   const mode = parent.layout;
   if (!mode || mode === 'free') return 'Choose an auto-layout frame.';
   const layers = items.filter((s) => s.parent === parent.id).sort(compareShapes);
@@ -155,14 +160,38 @@ export function placeInLayout(
   const slot = input.slot ?? Math.max(1, Math.ceil((slots * input.percent) / 100));
   if (!Number.isInteger(slot) || slot < 1 || slot > slots)
     return 'Choose a position between the two connected items.';
-  // The dialog must keep the position control usable even when the chosen
-  // gap cannot move a locked layer, so a different gap can be tried.
-  const blocked = (reason: string) => ({ reason, slot, slots });
   const index = start < end ? start + slot : start - slot + 1;
-  const order = between(layers, layers.indexOf(children[index]), card);
+  return placeOrderedStep(input, layers, layers.indexOf(children[index]), slot, slots);
+}
+
+export type StepOrder = 'before' | 'after' | 'end';
+type LayoutInput = Omit<Input, 'target' | 'percent' | 'slot'>;
+
+export function continueInLayout(input: LayoutInput, order: StepOrder) {
+  const layers = input.items.filter((s) => s.parent === input.parent.id).sort(compareShapes);
+  const at = layers.findIndex((s) => s.id === input.source.id);
+  if (at < 0) return 'Choose a step inside this frame.';
+  const index = order === 'end' ? layers.length : order === 'before' ? at : at + 1;
+  const slot = layers.slice(0, index).filter((s) => !s.hidden).length + 1;
+  return placeOrderedStep(input, layers, index, slot, layers.filter((s) => !s.hidden).length + 1);
+}
+
+function placeOrderedStep(
+  input: LayoutInput & { target?: Shape },
+  layers: Shape[],
+  index: number,
+  slot: number,
+  slots: number,
+): Placement | string | { reason: string; slot: number; slots: number } {
+  const { parent, source, target, items, card, ids, world } = input;
+  const mode = parent.layout;
+  if (!mode || mode === 'free') return 'Choose an auto-layout frame.';
+  // Keep the position control usable if a different slot avoids moving a locked layer.
+  const blocked = (reason: string) => ({ reason, slot, slots });
+  const order = between(layers, index, card);
   if (!order) return blocked('Cannot reorder these layers. Check locked items in this frame.');
   card.parent = parent.id;
-  if (source.parent === parent.id) {
+  if (!ids.has(card.id) && source.parent === parent.id) {
     if (source.sizingX === 'fill') card.sizingX = 'fill';
     if (source.sizingY === 'fill') card.sizingY = 'fill';
   }
@@ -277,7 +306,11 @@ export function placeInLayout(
   const neighbors = members
     .filter(
       (s) =>
-        s.id !== card.id && s.id !== source.id && s.id !== target.id && s.kind !== 'frame' && world.has(s.id),
+        s.id !== card.id &&
+        s.id !== source.id &&
+        s.id !== target?.id &&
+        s.kind !== 'frame' &&
+        world.has(s.id),
     )
     .sort((a, b) => Math.abs(a.z - card.z) - Math.abs(b.z - card.z))
     .slice(0, 12)

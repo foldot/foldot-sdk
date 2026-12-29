@@ -1,3 +1,4 @@
+import { ScreenFinder } from './screen-finder';
 import { useInterfaceTheme, type InterfaceTheme } from './theme';
 import { autoRouting, obstacleIndex, type Obstacles } from './obstacles';
 import { ArrowMarker, DiagramLine } from './visual';
@@ -7,15 +8,17 @@ import { paintOrder, frameScene } from './scene';
 import { ScrollOffset, Screen, playbackSize, type Visit, type Positions } from './scroll-screen';
 import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ValueField } from './value-field';
+import { useHoverLabels } from './hover-labels';
 import {
-  SlidersHorizontal,
+  Search,
+  Sliders as SlidersHorizontal,
   ArrowLeft,
   ArrowRight,
   Undo2,
   RotateCcw,
   X,
   MousePointerClick,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { Btn } from './controls';
 import { Visual, box } from './visual';
 import type { Components } from './editor';
@@ -122,6 +125,7 @@ function Playback({
   const positions = useRef<Positions>(new WeakMap());
   const [trail, set] = useState<Visit[]>([{ id: initial ?? frames[0]?.id }]);
   const [hints, toggle] = useState(false);
+  const [finding, find] = useState(false);
   const [inspecting, inspect] = useState(false);
   const controls = !!inspectVariables && !!variables?.length;
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -142,6 +146,7 @@ function Playback({
     report.current?.(new Map(values));
   }, [values]);
   const screen = useRef<HTMLDivElement>(null);
+  useHoverLabels(screen);
   const [size, resize] = useState({ width: 0, height: 0 });
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
   const page = frames.find((s) => s.id === trail.at(-1)?.id) ?? frames[0];
@@ -179,6 +184,12 @@ function Playback({
   function jump(id: string) {
     if (depth) layer([]);
     if (id !== page?.id) set((history) => [...history.slice(-199), { id }]);
+  }
+  const compactSearch = frames.length > 8 && size.width < 376;
+  function restart() {
+    layer([]);
+    write(new Map());
+    set([{ id: initial && byId.has(initial) ? initial : frames[0].id }]);
   }
   function step(delta: number) {
     jump(frames[(index + delta + frames.length) % frames.length].id);
@@ -264,8 +275,9 @@ function Playback({
     const { effect, duration, easing } = motion.transition;
     const timing = { duration, easing: easing === 'ease-out' ? 'cubic-bezier(0.25, 1, 0.5, 1)' : easing };
     const animations: Animation[] = [];
+    const outgoing = screen.current?.querySelector<HTMLElement>('[data-leaving]');
     if (effect === 'smart' && motion.smart) {
-      animations.push(...animateLayers(element, motion.smart, motion.scale, timing));
+      animations.push(...animateLayers(element, motion.smart, motion.scale, timing, outgoing));
     } else {
       const [enter, exit] = {
         smart: ['none', 'none'],
@@ -283,7 +295,6 @@ function Playback({
         ],
         timing,
       );
-      const outgoing = screen.current?.querySelector<HTMLElement>('[data-leaving]');
       const previous =
         outgoing && exit !== 'none'
           ? outgoing.animate([{ transform: 'none' }, { transform: exit }], { ...timing, fill: 'forwards' })
@@ -535,6 +546,19 @@ function Playback({
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (
+          !e.nativeEvent.isComposing &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey &&
+          e.key.toLowerCase() === 'g' &&
+          !(e.target as HTMLElement).matches('input,textarea,select,[contenteditable]') &&
+          frames.length > 1
+        ) {
+          e.preventDefault();
+          find(true);
+          return;
+        }
         if (e.key === 'Escape') {
           e.preventDefault();
           if (testing) closePanel();
@@ -606,7 +630,7 @@ function Playback({
               inspect(!inspecting);
             }}
           >
-            <SlidersHorizontal size={16} /> <span>Test variables</span>
+            <SlidersHorizontal trigger="auto" size={16} /> <span>Test variables</span>
           </button>
         )}
         {testing && (
@@ -625,7 +649,7 @@ function Playback({
                 Reset values
               </button>
               <button type="button" aria-label="Close test values" onClick={closePanel}>
-                <X size={15} />
+                <X trigger="auto" size={15} />
               </button>
             </div>
             <small>Only this run changes.</small>
@@ -672,35 +696,60 @@ function Playback({
             );
           })}
         </div>
-        <div className="pr-bar" role="toolbar" aria-label="Playback">
+        {finding && (
+          <ScreenFinder
+            frames={frames}
+            scene={scene}
+            index={index}
+            choose={(i) => jump(frames[i].id)}
+            restart={compactSearch ? restart : undefined}
+            close={() => find(false)}
+          />
+        )}
+        <div
+          className="pr-bar"
+          role="toolbar"
+          aria-label="Playback"
+          data-long-flow={frames.length > 8 || undefined}
+        >
           <Btn label="Back" disabled={!depth && trail.length < 2} run={back}>
-            <Undo2 />
+            <Undo2 trigger="auto" />
           </Btn>
-          <Btn
-            label="Restart prototype"
-            run={() => {
-              layer([]);
-              write(new Map());
-              set([{ id: initial && byId.has(initial) ? initial : frames[0].id }]);
-            }}
-          >
-            <RotateCcw />
-          </Btn>
+          {!compactSearch && (
+            <Btn label="Restart prototype" run={restart}>
+              <RotateCcw trigger="auto" />
+            </Btn>
+          )}
           <Btn label="Previous" run={() => step(-1)}>
-            <ArrowLeft />
+            <ArrowLeft trigger="auto" />
           </Btn>
-          <span aria-live="polite">
-            {depth ? byId.get(active[depth - 1].id)?.text || 'Overlay' : page.text} · {index + 1} /{' '}
-            {frames.length}
-          </span>
+          {frames.length > 8 ? (
+            <button
+              type="button"
+              className="pr-screen-search"
+              aria-label="Go to screen"
+              title="Go to screen · G"
+              onClick={() => find(true)}
+            >
+              <Search trigger="auto" aria-hidden="true" />
+              <span aria-live="polite">
+                {index + 1} / {frames.length}
+              </span>
+            </button>
+          ) : (
+            <span aria-live="polite">
+              {depth ? byId.get(active[depth - 1].id)?.text || 'Overlay' : page.text} · {index + 1} /{' '}
+              {frames.length}
+            </span>
+          )}
           <Btn label="Next" run={() => step(1)}>
-            <ArrowRight />
+            <ArrowRight trigger="auto" />
           </Btn>
           <Btn label="Show hotspots" active={hints} run={() => toggle(!hints)}>
-            <MousePointerClick />
+            <MousePointerClick trigger="auto" />
           </Btn>
           <Btn label="Exit presentation" run={() => onClose()}>
-            <X />
+            <X trigger="auto" />
           </Btn>
         </div>
       </div>

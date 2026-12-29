@@ -1,4 +1,4 @@
-import { arrowTip, tipPaint, wireMarkers, linkColor, wirePaint, type wirePath } from './connector';
+import { arrowTip, tipPaint, wireMarkers, linkColor, wirePaint, type WirePaint, type wirePath } from './connector';
 import { compoundPath } from './boolean';
 import { paintCSS, gradientGeometry } from './paint';
 import { useId } from 'react';
@@ -71,11 +71,13 @@ export const Visual = memo(function Visual({
   s,
   components,
   playing = false,
+  hideLabel = false,
   editorBoard,
 }: {
   s: Shape;
   components?: Components;
   playing?: boolean;
+  hideLabel?: boolean;
   editorBoard?: Board;
 }) {
   const gradientId = 'paint' + useId().replaceAll(':', '');
@@ -170,7 +172,7 @@ export const Visual = memo(function Visual({
             />
           )}{' '}
         </svg>
-        {diagramLabel(s)}
+        {!hideLabel && diagramLabel(s)}
       </>
     );
   if (s.kind === 'image') return <Photo image={s} />;
@@ -225,12 +227,20 @@ export const Visual = memo(function Visual({
   }
   return diagramLabel(s);
 });
-export function box(s: Shape) {
+// Selection overlays only need placement. Repainting the shape would cover its label.
+export function placement(s: Shape) {
   return {
     left: s.x,
     top: s.y,
     width: s.width,
     height: s.height,
+    transform: 'rotate(' + s.angle + 'rad)',
+  };
+}
+
+export function box(s: Shape) {
+  return {
+    ...placement(s),
     fontSize: s.size,
     lineHeight: s.lineHeight,
     letterSpacing: s.letterSpacing === undefined ? undefined : s.letterSpacing + 'em',
@@ -257,7 +267,6 @@ export function box(s: Shape) {
             ['text', 'line', 'arrow', 'path', 'image', 'diamond'].includes(s.kind)
           ? 'transparent'
           : paintCSS(s),
-    transform: 'rotate(' + s.angle + 'rad)',
   };
 }
 
@@ -283,12 +292,14 @@ export function DiagramLine({
   wire,
   path,
   marker,
+  preview,
   selected = false,
   zoom = 1,
 }: {
-  wire: Shape;
+  wire: WirePaint;
   path: ReturnType<typeof wirePath>;
   marker: string;
+  preview?: 'quick' | 'drop' | 'drag';
   selected?: boolean;
   zoom?: number;
 }) {
@@ -306,6 +317,9 @@ export function DiagramLine({
       )}
       <path
         d={path.d}
+        data-quick-path={preview === 'quick' || preview === 'drop' ? '' : undefined}
+        data-connection-preview={preview === 'drag' || preview === 'drop' ? '' : undefined}
+        pointerEvents={preview ? 'none' : undefined}
         fill="none"
         strokeLinecap="round"
         strokeLinejoin="round"

@@ -1,4 +1,4 @@
-import { ancestors, foldedTopics, type Shape } from './contract';
+import { ancestors, firstSheet, foldedTopics, type Shape } from './contract';
 import { linkColor, wireEnds } from './connector';
 import type { Board } from './model';
 
@@ -25,6 +25,31 @@ function displayed(w: Shape) {
     dash: w.dash ?? 'solid',
     ...wireEnds(w),
   };
+}
+
+export type FlowLineStyle = Pick<WireStyle, 'routing' | 'stroke' | 'weight' | 'dash' | 'startTip' | 'endTip'>;
+
+/** Continue only an unambiguous visual style. Never copy a caption, geometry or binding. */
+export function incomingConnectorStyle(shapes: readonly Shape[], id: string): FlowLineStyle | undefined {
+  const items = new Map(shapes.map((s) => [s.id, s]));
+  const target = items.get(id);
+  if (!target) return;
+  const folded = foldedTopics(shapes);
+  const visible = (s: Shape) => !s.hidden && !folded.has(s.id) && !ancestors(s, items).some((a) => a.hidden);
+  if (!visible(target)) return;
+  const incoming = shapes.filter((w) => {
+    if (w.kind !== 'wire' || w.to !== id || w.hidden) return false;
+    const source = items.get(w.from!);
+    return source && (source.page ?? firstSheet.id) === (target.page ?? firstSheet.id) && visible(source);
+  });
+  return commonLineStyle(incoming);
+}
+
+export function commonLineStyle(incoming: readonly Shape[]) {
+  if (!incoming.length) return;
+  const style = connectorStyle(incoming);
+  if (Object.values(style).some((value) => value === undefined)) return;
+  return style;
 }
 
 export type ConnectorMatch = 'appearance' | 'stroke' | 'weight' | 'dash' | 'tips' | 'routing';

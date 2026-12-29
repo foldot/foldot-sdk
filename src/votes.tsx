@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
-import { X } from 'lucide-react';
+import { X } from 'kubai-icons-react/line';
 import { Btn } from './controls';
 import { shape } from './model';
 import type { EditorContext } from './inspector';
@@ -87,7 +87,7 @@ export function VotePanel({
       <header>
         <b>{round?.ended ? 'Results' : 'Vote on notes'}</b>
         <Btn label="Close voting" run={toggle}>
-          <X />
+          <X trigger="auto" />
         </Btn>
       </header>
       {!online ? (

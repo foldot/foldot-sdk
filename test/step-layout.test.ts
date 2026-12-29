@@ -235,3 +235,45 @@ test('insert step lets an editor recover from a blocked gap without moving a loc
   assert.ok(next.ok && next.apply().ok);
   assert.deepEqual(order(board), ['a', 'proof', next.card.id, 'b']);
 });
+
+test('existing step insertion in a fixed grid requires consent and does not count the moved card twice', () => {
+  const old = shape('rect', 580, 300, { id: 'review', text: 'Proof', width: 120, height: 80, z: 70 });
+  const b = fixture({ layout: 'grid', width: 348, height: 140, gap: 40 }, false, [old]);
+  const before = b.graph();
+  const need = planConnectorStep(b, 'flow', { existingId: 'review' });
+  assert.ok(!need.ok && need.layout?.requiresExpansion);
+  assert.deepEqual(b.graph(), before);
+  const plan = planConnectorStep(b, 'flow', { existingId: 'review', expandFrame: true });
+  assert.ok(plan.ok && plan.layout?.requiresExpansion);
+  assert.equal(plan.layout.clearance, undefined);
+  assert.ok(plan.apply().ok);
+  assert.deepEqual(order(b), ['a', 'review', 'b']);
+  expectPreview(b, 'review', plan.preview);
+  assert.equal(b.query().length, 6);
+  b.undo();
+  assert.deepEqual(b.graph(), before);
+});
+
+test('reuse a sibling in either layout direction, keeping its sizing through reordering', () => {
+  for (const reverse of [true, false]) {
+    const old = shape('note', 500, 240, {
+      id: 'review',
+      text: 'Proof',
+      parent: 'work',
+      width: 100,
+      height: 80,
+      z: 80,
+      sizingX: 'fixed',
+    });
+    const b = fixture({ width: 600 }, reverse, [old]);
+    const before = b.graph();
+    const plan = planConnectorStep(b, 'flow', { existingId: 'review' });
+    assert.ok(plan.ok);
+    assert.ok(plan.apply().ok);
+    assert.deepEqual(order(b), ['a', 'review', 'b']);
+    assert.equal(b.query().find((s) => s.id === 'review')?.sizingX, 'fixed');
+    expectPreview(b, 'review', plan.preview);
+    b.undo();
+    assert.deepEqual(b.graph(), before);
+  }
+});

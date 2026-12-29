@@ -11,6 +11,7 @@ import {
   edgePoint,
   diagramPaths,
   bendBounds,
+  captionBounds,
   type Ports,
   dashLength,
 } from './connector';
@@ -62,6 +63,7 @@ export function copyShapes(items: Shape[], dx: number, dy: number) {
       sourceNote: linked.has(s.id) ? ids.get(s.sourceNote!) : undefined,
       storyRoot: linked.has(s.id) && s.storyRoot ? ids.get(s.storyRoot) : undefined,
       storySlot: s.parent && linked.has(s.parent) ? s.storySlot : undefined,
+      sourceWire: s.sourceWire && s.parent && linked.has(s.parent) ? ids.get(s.sourceWire) : undefined,
       branchOf: s.branchOf ? ids.get(s.branchOf) : undefined,
       anchor: s.anchor ? (ids.get(s.anchor) ?? s.anchor) : undefined,
       replyTo: s.replyTo ? (ids.get(s.replyTo) ?? s.replyTo) : undefined,
@@ -111,6 +113,50 @@ export function frameScene(scene: Shape[], frame: Shape) {
   );
 }
 
+// A return from a bottom button to a screen above it would run over the
+// source content. Use an open side of the column within the export margin.
+function columnReturn(a: Shape, origin: Shape, b: Shape, frames: Shape[], offset = 0) {
+  if (
+    a.kind !== 'button' ||
+    (a.routing && a.routing !== 'curve') ||
+    a.angle ||
+    origin.parent ||
+    origin.angle ||
+    b.kind !== 'frame' ||
+    b.parent ||
+    b.angle ||
+    b.y + b.height > origin.y ||
+    a.y < origin.y + origin.height / 2 ||
+    a.x < origin.x ||
+    a.x + a.width > origin.x + origin.width ||
+    a.y + a.height > origin.y + origin.height
+  )
+    return;
+  for (const side of [-1, 1]) {
+    const edge = side < 0 ? origin.x : origin.x + origin.width;
+    const end = edgePoint(b, false, side, offset);
+    if (Math.abs(edge - end.x) > 8) continue;
+    const { x, y } = edgePoint(a, false, side);
+    const tx = end.x,
+      ty = end.y;
+    const lane = (side < 0 ? Math.min(edge, tx) : Math.max(edge, tx)) + side * 24;
+    const r = Math.min(24, (y - ty) / 2);
+    if (
+      frames.some((f) => {
+        if (f === origin || f === b || f.y >= y + 8 || f.y + f.height <= ty - 8) return false;
+        // Between the turns only the gutter has to be clear. A screen in
+        // the same column can sit between the two endpoints.
+        const inner = f.y < ty + r + 8 ? tx : f.y + f.height > y - r - 8 ? edge : lane;
+        return f.x < Math.max(lane, inner) + 8 && f.x + f.width > Math.min(lane, inner) - 8;
+      })
+    )
+      continue;
+    const turn = side * r;
+    const d = `M ${x} ${y} L ${lane - turn} ${y} C ${lane - turn * 0.45} ${y} ${lane} ${y - r * 0.45} ${lane} ${y - r} L ${lane} ${ty + r} C ${lane} ${ty + r * 0.45} ${lane - turn * 0.45} ${ty} ${tx} ${ty}`;
+    return { x, y, tx, ty, d, below: undefined };
+  }
+}
+
 // The board, thumbnails and static exports must agree on both branch paths.
 // Keep a single list of top-level frames so we never scan individual layers for obstacles.
 export function prototypePaths(ids: Map<string, Shape>, shown: (s: Shape) => boolean = () => true) {
@@ -132,6 +178,10 @@ export function prototypePaths(ids: Map<string, Shape>, shown: (s: Shape) => boo
     const ends = connectionEnds(a, b, ids, offset);
     const name = { source: a.id, alternate };
     const origin = a.parent && ids.get(a.parent);
+    if (origin) {
+      const back = columnReturn(a, origin, b, frames, offset?.end);
+      if (back) return { ...name, ...back };
+    }
     // A forward link can skip a whole screen. Bend around that row rather
     // than drawing over intervening artwork or the return link below it.
     if (
@@ -206,8 +256,20 @@ export function renderVector(
   scene = scene.filter((s) => s.kind !== 'wire');
   const ids = new Map(scene.map((s) => [s.id, s]));
   const routes = plannedRoutes ?? diagramPaths(connections, ids);
-  const b = viewport ?? canvasOverviewBounds([...scene, ...bendBounds(routes)]),
-    w = viewport ? b.width : Math.ceil(b.width + 64),
+  // Respect an explicit crop and keep existing margins when the entire
+  // caption already fits. Expand only exports that would cut off text.
+  let b = viewport ?? canvasOverviewBounds([...scene, ...bendBounds(routes)]);
+  if (!viewport) {
+    const clipped = captionBounds(routes, connections).filter(
+      (r) =>
+        r.x < b.x - 32 ||
+        r.y < b.y - 32 ||
+        r.x + r.width > b.x + b.width + 32 ||
+        r.y + r.height > b.y + b.height + 68,
+    );
+    if (clipped.length) b = canvasOverviewBounds([b, ...clipped]);
+  }
+  const w = viewport ? b.width : Math.ceil(b.width + 64),
     h = viewport ? b.height : Math.ceil(b.height + 100);
   const esc = (text: string) =>
     text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');

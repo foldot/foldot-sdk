@@ -8,7 +8,8 @@ function pageIndex(board: Board, id: string) {
 }
 export function duplicatePage(board: Board, id: string) {
   const { pages, index } = pageIndex(board, id);
-  const page = { id: uid(), name: pages[index].name + ' copy' };
+  const guides = pages[index].guides?.map((g) => ({ ...g, id: uid() }));
+  const page = { id: uid(), name: pages[index].name + ' copy', ...(guides?.length ? { guides } : {}) };
   const next = [...pages];
   next.splice(index + 1, 0, page);
   const originals = board.query({ page: id });

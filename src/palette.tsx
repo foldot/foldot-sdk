@@ -1,6 +1,6 @@
 import { useRef, useState, useLayoutEffect } from 'react';
 import { shortcutLabel } from './controls';
-import { Search } from 'lucide-react';
+import { Search } from 'kubai-icons-react/line';
 export type QuickAction = {
   label: string;
   hint?: string;
@@ -67,7 +67,7 @@ export function Palette({
       }}
     >
       <label>
-        <Search size={18} />
+        <Search trigger="auto" size={18} />
         <input
           autoFocus
           placeholder={prompt + '…'}

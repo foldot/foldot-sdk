@@ -11,7 +11,7 @@ import {
   type Shape,
   type EditorHandle,
 } from '@foldot/react';
-import { Plus, Crosshair, Check, Code2, ArrowUpRight } from 'lucide-react';
+import { Plus, Crosshair, Check, Code as Code2, ArrowUpRight } from 'kubai-icons-react/line';
 import '@foldot/react/styles.css';
 import './workspace.css';
 
@@ -82,10 +82,10 @@ const task = defineWidget<Task>({
             aria-label={'Complete ' + v.title}
             onClick={() => set({ percent: 100 })}
           >
-            <Check size={16} /> Done
+            <Check trigger="parent" size={16} /> Done
           </button>
         ) : (
-          v.percent === 100 && <Check size={16} color={v.tint} />
+          v.percent === 100 && <Check trigger="parent" size={16} color={v.tint} />
         )}
       </div>
       <strong>{v.title}</strong>
@@ -211,15 +211,15 @@ function Workspace() {
           Foldot <span>React SDK</span>
         </strong>
         <button onClick={() => editor.current?.fit()}>
-          <Crosshair size={16} />
+          <Crosshair trigger="auto" size={16} />
           Fit board
         </button>
         <button onClick={() => toggle(!inspect)} aria-pressed={inspect}>
-          <Code2 size={16} />
+          <Code2 trigger="auto" size={16} />
           Data
         </button>
         <button className="primary" onClick={add}>
-          <Plus size={16} />
+          <Plus trigger="auto" size={16} />
           New task
         </button>
       </header>
@@ -278,7 +278,7 @@ function Workspace() {
                 <i style={{ background: v.tint }} />
                 {v.title}
                 <small>{v.percent}%</small>
-                <ArrowUpRight size={13} />
+                <ArrowUpRight trigger="auto" size={13} />
               </button>
             );
           })}

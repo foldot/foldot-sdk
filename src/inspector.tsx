@@ -1,3 +1,6 @@
+import { SelectionPosition } from './selection-position-controls';
+import { SelectionSize } from './selection-size';
+import { flushSync } from 'react-dom';
 import { SelectionPalette, type PreviewColors } from './selection-palette';
 import { VariablePanel } from './variable-panel';
 import { matchPrototypeLayers } from './smart-animate';
@@ -23,20 +26,27 @@ import {
 import { instantiate, componentLibrary, swapInstance } from './library';
 import { canPaint, paintCSS } from './paint';
 import { WidgetBoundary } from './widgets';
-import { alignSelection, clusterNotes, gridSelection, selectionSpacing, type Alignment } from './align';
+import { gridOrder } from './grid-order';
+import type { AlignmentOptions } from './alignment';
+import { alignSelection, clusterNotes, gridSelection, selectionSpacing } from './align';
 import { isPolygon } from './geometry';
 import { projectScene } from './projection';
 import { frameLayout, frameInsets } from './frame-layout';
 import { type Board, type Shape } from './model';
 import { useState, type ReactNode } from 'react';
-import { X, Copy, Unlink, RotateCcw, Link2, ArrowUpRight } from 'lucide-react';
+import { X, Copy, Unlink, RotateCcw, Link2, ArrowUpRight } from 'kubai-icons-react/line';
 import {
+  appearanceLabels,
+  appearanceOverrides,
+  appearanceResetLabel,
   designLayers,
   screenOverrides,
   editScreenAppearance,
   editScreenLayout,
   layoutOverrides,
 } from './screen-design';
+import { appearanceValue, designValue } from './screen-styles';
+
 export type Extension = {
   picture?: (item: Shape) => Shape[];
   label: string;
@@ -80,6 +90,12 @@ function CustomPanel({
   return <>{render(item, update)}</>;
 }
 export function Inspector({
+  layoutGrids,
+  matchSize,
+  canPosition,
+  moveToFrame,
+  align,
+  openAlignment,
   ctx,
   previewColors,
   onPaletteOpen,
@@ -87,7 +103,11 @@ export function Inspector({
   showCluster,
   createPrototype,
   openDesign,
+  previewFlow,
+  reviewLabel,
+  sourceLabel,
   reviewLayers,
+  compareStyles,
   reviewStory,
   selectSources,
   linkCopy,
@@ -97,12 +117,22 @@ export function Inspector({
   extensions,
 }: {
   ctx: EditorContext;
+  align?: (options: AlignmentOptions) => void;
+  openAlignment?: () => void;
+  matchSize?: () => void;
+  canPosition?: boolean;
+  moveToFrame?: () => void;
+  layoutGrids?: () => void;
   previewColors: PreviewColors;
   onPaletteOpen: (open: boolean) => void;
   showCluster: () => void;
   createPrototype?: () => void;
   openDesign?: () => void;
+  previewFlow?: () => void;
+  reviewLabel: string;
+  sourceLabel: string;
   reviewLayers?: () => void;
+  compareStyles?: () => void;
   reviewStory?: () => void;
   selectSources: () => void;
   linkCopy: (id: string) => void;
@@ -113,6 +143,7 @@ export function Inspector({
   extensions?: Record<string, Extension>;
 }) {
   const { board, selection, insert } = ctx;
+  const selectionKey = JSON.stringify(selection.map((item) => item.id));
   const s = selection[0];
   if (!s) return null;
   const update = (patch: Partial<Shape>) => board.update(s.id, patch);
@@ -121,8 +152,6 @@ export function Inspector({
     key:
       | 'x'
       | 'y'
-      | 'width'
-      | 'height'
       | 'size'
       | 'lineHeight'
       | 'letterSpacing'
@@ -140,28 +169,26 @@ export function Inspector({
     max = 999999,
   ) => {
     const v =
-      key === 'width' || key === 'height'
-        ? (displayed ?? s)[key]
-        : key === 'rowGap'
-          ? (s.rowGap ?? s.gap ?? 12)
-          : key === 'lineHeight'
-            ? (s.lineHeight ?? (s.kind === 'note' ? 1.4 : 1.25)) * 100
-            : key === 'letterSpacing'
-              ? (s.letterSpacing ?? (s.kind === 'text' ? -0.025 : -0.02)) * 100
-              : key === 'angle'
-                ? (s.angle * 180) / Math.PI
-                : key === 'opacity'
-                  ? (s.opacity ?? 1) * 100
-                  : (s[key] ??
-                    (key === 'weight'
-                      ? s.kind === 'path'
-                        ? 3
-                        : 2
-                      : key === 'gap'
-                        ? 12
-                        : key === 'padding'
-                          ? 16
-                          : 0));
+      key === 'rowGap'
+        ? (s.rowGap ?? s.gap ?? 12)
+        : key === 'lineHeight'
+          ? (s.lineHeight ?? (s.kind === 'note' ? 1.4 : 1.25)) * 100
+          : key === 'letterSpacing'
+            ? (s.letterSpacing ?? (s.kind === 'text' ? -0.025 : -0.02)) * 100
+            : key === 'angle'
+              ? (s.angle * 180) / Math.PI
+              : key === 'opacity'
+                ? (s.opacity ?? 1) * 100
+                : (s[key] ??
+                  (key === 'weight'
+                    ? s.kind === 'path'
+                      ? 3
+                      : 2
+                    : key === 'gap'
+                      ? 12
+                      : key === 'padding'
+                        ? 16
+                        : 0));
     const val = Math.round(v * 100) / 100;
     return (
       <label>
@@ -186,8 +213,6 @@ export function Inspector({
             }
             if (n !== val)
               update({
-                ...(key === 'width' && (s.sizingX || inLayout) ? { sizingX: 'fixed' as const } : {}),
-                ...(key === 'height' && (s.sizingY || inLayout) ? { sizingY: 'fixed' as const } : {}),
                 ...(key === 'weight' && ['rect', 'ellipse', 'compound'].includes(s.kind)
                   ? { stroke: s.stroke ?? s.ink }
                   : {}),
@@ -203,15 +228,17 @@ export function Inspector({
       </label>
     );
   };
-  const index = new Map(board.get().shapes.map((v) => [v.id, v]));
+  const data = board.get();
+  const index = new Map(data.shapes.map((v) => [v.id, v]));
   const locked = selection.some((v) => v.locked || ancestors(v, index).some((f) => f.locked));
-  const parent = s.parent ? board.get().shapes.find((v) => v.id === s.parent) : undefined;
+  const parent = s.parent ? index.get(s.parent) : undefined;
   const inLayout =
     !!parent?.layout &&
     parent.layout !== 'free' &&
     !['line', 'arrow', 'path', 'wire', 'comment'].includes(s.kind);
   const canHug = s.kind === 'frame' && !!s.layout && s.layout !== 'free';
   const free = (!parent?.layout || parent.layout === 'free') && selection.every((v) => v.parent === s.parent);
+  const grid = free && !locked ? gridOrder(selection) : undefined;
   const frame = ancestors(s, index).at(-1) ?? s;
   const design = frame.instanceOf && frame.kind === 'frame' ? index.get(frame.instanceOf) : undefined;
   const layers = design && selection.length === 1 ? designLayers(board.get().shapes, frame) : [];
@@ -242,6 +269,8 @@ export function Inspector({
       : [];
   };
   const source = s.instanceOf ? index.get(s.instanceOf) : undefined;
+  const appearance =
+    linked && !s.hidden && !ancestors(s, index).some((a) => a.hidden) ? appearanceOverrides(s) : [];
   const alternatives = s.instanceOf
     ? componentLibrary(board).filter(
         (item) =>
@@ -257,9 +286,36 @@ export function Inspector({
       <header>
         <b>{selection.length > 1 ? selection.length + ' selected' : s.instanceOf ? 'Instance' : s.kind}</b>
         <button aria-label="Close properties" onClick={close}>
-          <X />
+          <X trigger="auto" />
         </button>
       </header>
+      {(matchSize || selection.length === 1) && !locked && (
+        <SelectionSize
+          key={'size-' + selectionKey}
+          board={board}
+          selection={selection}
+          inLayout={!!parent?.layout && parent.layout !== 'free'}
+        />
+      )}
+      {canPosition && !locked && (
+        <SelectionPosition
+          key={'position-' + selectionKey}
+          board={board}
+          selection={selection}
+        />
+      )}
+      {moveToFrame && (
+        <button data-frame-move="" type="button" title="Move to frame · Alt M" onClick={moveToFrame}>
+          Move to frame
+        </button>
+      )}
+      {previewFlow && (
+        <div className="pr-story-actions">
+          <button title="Prototype from flow · Alt Shift P" onClick={previewFlow}>
+            Prototype from flow
+          </button>
+        </div>
+      )}
       {selection.length === 1 && openDesign && (
         <div className="pr-story-actions">
           <button onClick={openDesign} title="Use frame design · Shift H">
@@ -270,14 +326,45 @@ export function Inspector({
       {linked && design && (
         <div className="pr-linked-design">
           <strong>
-            <Link2 size={16} /> Linked appearance
+            <Link2 trigger="auto" size={16} /> Linked appearance
           </strong>
           <small>
             {design.text || 'Untitled frame'} · {layers.length} {layers.length === 1 ? 'layer' : 'layers'}
           </small>
           <button onClick={() => revealVariant(s.instanceOf!)} disabled={design.hidden || source?.hidden}>
-            Go to design <ArrowUpRight />
+            Go to design <ArrowUpRight trigger="auto" />
           </button>
+          {appearance.length > 0 && source && !locked && (
+            <div className="pr-appearance-fields" role="group" aria-label="Local appearance changes">
+              <small>Local styles → Design</small>
+              {appearance.map((field, i) => {
+                const values =
+                  appearanceValue(field, s[field]) +
+                  ' → ' +
+                  appearanceValue(field, designValue(data, index, s, source, field));
+                return (
+                  <button
+                    key={field}
+                    title={appearanceResetLabel(field) + ' · ' + values}
+                    onClick={(event) => {
+                      if (board.get() !== data) return;
+                      const panel = event.currentTarget.closest('.pr-linked-design');
+                      flushSync(() => editScreenAppearance(board, frame.id, 'reset', { layer: s.id, field }));
+                      const buttons = panel?.querySelectorAll<HTMLButtonElement>(
+                        '.pr-appearance-fields button',
+                      );
+                      (buttons?.[i] ?? buttons?.[i - 1] ?? panel?.querySelector('button'))?.focus();
+                    }}
+                  >
+                    <span>
+                      {appearanceLabels[field]} <small>{values}</small>
+                    </span>
+                    <RotateCcw trigger="auto" title="Reset to design" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {s === frame && !locked && (
             <>
               <label className="pr-follow-layout">
@@ -296,14 +383,14 @@ export function Inspector({
               </small>
               {frame.layoutLink && !!layoutChanges.length && (
                 <button disabled={protectedLayer} onClick={() => editScreenLayout(board, frame.id, 'reset')}>
-                  <RotateCcw /> Reset layout ({layoutChanges.length})
+                  <RotateCcw trigger="auto" /> Reset layout ({layoutChanges.length})
                 </button>
               )}
             </>
           )}
           {s.layoutLink && fields.length > 0 && !locked && (
             <div className="pr-layout-overrides" role="group" aria-label="Local layout changes">
-              <small>Reset a field to follow the design</small>
+              <small>Reset local layout</small>
               <div>
                 {fields.map((field) => (
                   <button
@@ -312,7 +399,7 @@ export function Inspector({
                     aria-label={'Reset ' + fieldLabel[field] + ' to design'}
                     onClick={() => editScreenLayout(board, frame.id, 'reset', { layer: s.id, field })}
                   >
-                    <RotateCcw />
+                    <RotateCcw trigger="auto" />
                     {fieldLabel[field]}
                   </button>
                 ))}
@@ -325,13 +412,13 @@ export function Inspector({
                 disabled={!localChanges || protectedLayer}
                 onClick={() => editScreenAppearance(board, frame.id, 'reset')}
               >
-                <RotateCcw /> Reset appearance{localChanges ? ' (' + localChanges + ')' : ''}
+                <RotateCcw trigger="auto" /> Reset appearance{localChanges ? ' (' + localChanges + ')' : ''}
               </button>
               <button
                 disabled={protectedLayer}
                 onClick={() => editScreenAppearance(board, frame.id, 'detach')}
               >
-                <Unlink /> Detach design
+                <Unlink trigger="auto" /> Detach design
               </button>
               <small>
                 {protectedLayer
@@ -345,7 +432,7 @@ export function Inspector({
       {!!screens.length && (
         <div className="pr-linked-design">
           <strong>
-            <Link2 size={16} />{' '}
+            <Link2 trigger="auto" size={16} />{' '}
             {screens.length === 1 ? '1 linked screen' : screens.length + ' linked screens'}
           </strong>
           <select
@@ -365,6 +452,13 @@ export function Inspector({
           </select>
         </div>
       )}
+      {compareStyles && (
+        <div className="pr-story-actions">
+          <button title="Compare screen styles · Ctrl Alt L" onClick={compareStyles}>
+            Compare screen styles
+          </button>
+        </div>
+      )}
       {reviewLayers && (
         <div className="pr-story-actions">
           <button title="Review design layers · Alt Shift L" onClick={reviewLayers}>
@@ -374,10 +468,17 @@ export function Inspector({
       )}
       {reviewStory && (
         <div className="pr-story-actions">
-          <button onClick={reviewStory} title="Update from notes · Shift F">
-            Update from notes
+          <button onClick={reviewStory} title={reviewLabel + ' · Shift F'}>
+            {reviewLabel}
           </button>
-          <button onClick={selectSources}>Select source notes</button>
+          <button onClick={selectSources}>{sourceLabel}</button>
+        </div>
+      )}
+      {layoutGrids && (
+        <div className="pr-story-actions">
+          <button title="Layout grids · Alt G" onClick={layoutGrids}>
+            Layout grids
+          </button>
         </div>
       )}
       {!locked && selection.every((v) => v.kind === 'frame') && (
@@ -389,7 +490,7 @@ export function Inspector({
       )}
       {!locked && (selection.length > 1 || s.kind === 'frame') && (
         <SelectionPalette
-          key={JSON.stringify(selection.map((v) => v.id))}
+          key={'palette-' + selectionKey}
           ctx={ctx}
           preview={previewColors}
           onOpen={onPaletteOpen}
@@ -452,20 +553,21 @@ export function Inspector({
               </button>
             </>
           )}
+          {createPrototype && (
+            <>
+              <b>Prototype</b>
+              <small>
+                Make a screen per step, including steps in different frames. Follow connections or use reading
+                order.
+              </small>
+              <button onClick={createPrototype}>Create prototype</button>
+              <button onClick={openDesign} title="Use frame design · Shift H">
+                Use frame design
+              </button>
+            </>
+          )}
           {free && !locked && selection.every((v) => v.kind === 'note' && !v.group) && (
             <>
-              {createPrototype && (
-                <>
-                  <b>Prototype</b>
-                  <small>
-                    Make a screen per note. Follow connectors or use reading order. Keep the notes.
-                  </small>
-                  <button onClick={createPrototype}>Create prototype</button>
-                  <button onClick={openDesign} title="Use frame design · Shift H">
-                    Use frame design
-                  </button>
-                </>
-              )}
               <b>Cluster notes</b>
               <div className="pr-inspect-grid">
                 {(['color', 'tag'] as const).map((by) => {
@@ -488,45 +590,64 @@ export function Inspector({
               <hr />
             </>
           )}
-          <b>Align</b>
-          {!free && <p>Select siblings in a free layout.</p>}
-          <div className="pr-inspect-grid">
-            {(['Left', 'Right', 'Center', 'Middle', 'Top', 'Bottom'] as const).map((title) => (
-              <button
-                key={title}
-                disabled={!free}
-                onClick={() => board.edit(alignSelection(selection, title.toLowerCase() as Alignment))}
-              >
-                {title}
-              </button>
-            ))}
-          </div>
-          <b>Distribute spacing</b>
-          <div className="pr-inspect-grid">
-            {(['horizontal', 'vertical'] as const).map((axis) => {
-              const changes = free ? alignSelection(selection, axis) : [];
-              return (
-                <button
-                  key={axis}
-                  disabled={!changes.length}
-                  title={
-                    changes.length
-                      ? 'Keep the outer edges fixed'
-                      : 'Choose three or more objects with room between them'
-                  }
-                  onClick={() => board.edit(changes)}
-                >
-                  {axis === 'horizontal' ? 'Horizontal' : 'Vertical'}
+          {(!canPosition || free) && (
+            <>
+              <b>Align</b>
+              {openAlignment && (
+                <button onClick={openAlignment} title="Alignment tools · Alt Shift V">
+                  Alignment tools
                 </button>
-              );
-            })}
-          </div>
+              )}
+              {!align && <p>Select unlocked objects in a free layout.</p>}
+              <div className="pr-inspect-grid">
+                {(
+                  [
+                    ['Left', { horizontal: 'left' }],
+                    ['Right', { horizontal: 'right' }],
+                    ['Center', { horizontal: 'center' }],
+                    ['Middle', { vertical: 'middle' }],
+                    ['Top', { vertical: 'top' }],
+                    ['Bottom', { vertical: 'bottom' }],
+                  ] as const
+                ).map(([title, options]) => (
+                  <button key={title} disabled={!align} onClick={() => align?.(options)}>
+                    {title}
+                  </button>
+                ))}
+              </div>
+              {matchSize && (
+                <button onClick={matchSize} title="Match size · Alt Shift Q">
+                  Match size
+                </button>
+              )}
+              <b>Distribute spacing</b>
+              <div className="pr-inspect-grid">
+                {(['horizontal', 'vertical'] as const).map((axis) => {
+                  const changes = free ? alignSelection(selection, axis) : [];
+                  return (
+                    <button
+                      key={axis}
+                      disabled={!changes.length}
+                      title={
+                        changes.length
+                          ? 'Keep the outer edges fixed'
+                          : 'Choose three or more objects with room between them'
+                      }
+                      onClick={() => board.edit(changes)}
+                    >
+                      {axis === 'horizontal' ? 'Horizontal' : 'Vertical'}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
           {free && (
             <>
-              <b>Exact spacing</b>
+              <b>{grid ? 'Grid gaps' : 'Exact spacing'}</b>
               <div className="pr-inspect-grid">
                 {(['horizontal', 'vertical'] as const).map((direction) => {
-                  const spacing = selectionSpacing(selection, direction);
+                  const spacing = grid?.[direction] ?? selectionSpacing(selection, direction);
                   if (!spacing) return null;
                   const label = direction === 'horizontal' ? 'Horizontal gap' : 'Vertical gap';
                   const initial = spacing.gap === undefined || spacing.gap < 0 ? '' : String(spacing.gap);
@@ -542,6 +663,7 @@ export function Inspector({
                         placeholder={spacing.gap === undefined ? 'Mixed' : 'Overlap'}
                         defaultValue={initial}
                         onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing) return;
                           if (e.key === 'Escape') e.currentTarget.value = initial;
                           if (e.key === 'Escape' || e.key === 'Enter') e.currentTarget.blur();
                         }}
@@ -557,7 +679,11 @@ export function Inspector({
                   );
                 })}
               </div>
-              <small>Keep the leftmost or topmost object in place.</small>
+              <small>
+                {grid
+                  ? 'Keep each row’s left edge and the top row fixed.'
+                  : 'Keep the leftmost or topmost object in place.'}
+              </small>
               <hr />
               <b>Grid</b>
               <form
@@ -608,12 +734,10 @@ export function Inspector({
         <>
           <hr />
           {s.parent && <NameField key={s.id} board={board} frame={s} field="name" />}
-          <b>Position and size</b>
+          <b>Position and appearance</b>
           <div className="pr-inspect-grid">
             {numeric('x', 'X')}
             {numeric('y', 'Y')}
-            {numeric('width', 'Width', 1)}
-            {numeric('height', 'Height', 1)}
             {s.kind !== 'frame' && numeric('angle', 'Angle')}
             {numeric('opacity', 'Opacity %', 0, 100)}
             {['button', 'rect', 'frame', 'image'].includes(s.kind) && numeric('radius', 'Radius', 0, 10000)}
@@ -1128,11 +1252,11 @@ export function Inspector({
                   )}
                   {!linked && <button onClick={() => reveal(s.instanceOf!)}>Go to main component</button>}
                   <button onClick={() => update({ overrides: resetFields(s) })}>
-                    <RotateCcw />
+                    <RotateCcw trigger="auto" />
                     Reset overrides
                   </button>
                   <button onClick={() => update({ instanceOf: undefined, overrides: undefined })}>
-                    <Unlink />
+                    <Unlink trigger="auto" />
                     Detach instance
                   </button>
                 </>
@@ -1159,7 +1283,7 @@ export function Inspector({
                       ])
                     }
                   >
-                    <Copy />
+                    <Copy trigger="auto" />
                     Create instance
                   </button>
                 </>
@@ -1524,7 +1648,7 @@ function MatchedLayers({
               aria-label={'Show destination layer ' + from.name + ' ' + from.kind + ' ↗'}
               onClick={() => reveal(to.id)}
             >
-              <span>{from.name}</span> <small>{from.kind} ↗</small>
+              <span>{from.name}</span> <small>{from.kind} <ArrowUpRight trigger="auto" size={12} /></small>
             </button>
           </li>
         ))}

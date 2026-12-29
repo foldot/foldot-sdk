@@ -8,7 +8,8 @@
   "repository": "github:foldot/foldot-sdk",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./player.css": "./src/player.css"
   },
   "files": [
     "src",
@@ -28,7 +29,7 @@
   "dependencies": {
     "@rgrove/parse-xml": "5.2.0",
     "loro-crdt": "1.21.2",
-    "lucide-react": "1.94.0",
+    "kubai-icons-react": "0.35.2",
     "polygon-clipping": "0.15.7",
     "svgpath": "2.7.3"
   },

@@ -176,3 +176,28 @@ test('obstacle lookup stays local and bounds work in dense corridors', () => {
   const dense = Array.from({ length: 85 }, (_, i) => make('wall' + i, 120 + i * 8, 170, 5, 110));
   assert.equal(route(w, [a, b, ...dense]).detour, null);
 });
+
+test('aligned return paths share a single clear span across a row or column at every stroke weight', () => {
+  for (const vertical of [true, false]) {
+    const { a, b, w, make } = demo(vertical);
+    const middle = make('center', 400, 200, 100, 100);
+    const nodes = [a, middle, b];
+    const side = vertical ? 'right' : 'bottom';
+    for (const routing of ['curve', 'elbow'] as const)
+      for (const weight of [1, 2, 4, 8]) {
+        const link: Shape = { ...w, fromPort: side, toPort: side, routing, weight };
+        const p = clear(link, nodes, [middle]);
+        assert.equal(p.detour!.length, 2, p.d);
+        const axis = vertical ? 'x' : 'y';
+        assert.deepEqual(
+          p.detour!.map((pt) => pt[axis]),
+          [320 + weight / 2, 320 + weight / 2],
+        );
+        const back = route({ ...link, from: b.id, to: a.id }, nodes);
+        assert.deepEqual(back.detour, p.detour!.slice().reverse());
+        assert.ok(vector([...nodes, link]).svg.includes('d="' + p.d + '"'));
+        const taller = make('taller', 400, 200, 100, 200);
+        clear(link, [a, taller, b], [taller]);
+      }
+  }
+});

@@ -1,6 +1,9 @@
-import { useInterfaceTheme, type InterfaceTheme } from './theme';
+import { Minus, Plus } from 'kubai-icons-react/line';
+import { WorkspacePicker } from './controls';
+import { useInterfaceTheme, useWorkspaceColor, type WorkspaceColor, type InterfaceTheme } from './theme';
 import { Player } from './player';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useHoverLabels } from './hover-labels';
 import { firstSheet, fromGraph, type DocumentData } from './contract';
 import { projectScene, vector } from './scene';
 import type { SyncStatus } from './sync';
@@ -46,12 +49,16 @@ export function watchBoard(
 
 export function BoardViewer({
   theme: preference,
+  workspaceColor,
+  onWorkspaceColorChange,
   data,
   status,
   initialFlow,
 }: {
   data: DocumentData;
   theme?: InterfaceTheme;
+  workspaceColor?: WorkspaceColor;
+  onWorkspaceColorChange?: (mode: WorkspaceColor) => void;
   status?: SyncStatus;
   initialFlow?: string;
 }) {
@@ -69,6 +76,8 @@ export function BoardViewer({
   const [playing, play] = useState<string | undefined>(entry ? entry.id : undefined);
   const [scale, zoom] = useState(1);
   const scroller = useRef<HTMLDivElement>(null);
+  const viewer = useRef<HTMLElement>(null);
+  useHoverLabels(viewer);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [size, resize] = useState({ width: 1, height: 1 });
   useLayoutEffect(() => {
@@ -82,11 +91,39 @@ export function BoardViewer({
     () => projectScene(data.shapes.filter((s) => (s.page ?? firstSheet.id) === page.id)),
     [data, page.id],
   );
+  const { workspace, tone, changeWorkspace } = useWorkspaceColor(
+    scene,
+    theme,
+    data.paper,
+    workspaceColor,
+    onWorkspaceColorChange,
+  );
   const { svg, w, h } = useMemo(() => vector(scene), [scene]);
   const url = useMemo(() => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), [svg]);
   const factor = Math.min(size.width / w, size.height / h) * scale;
   return (
-    <section className="pr-viewer" data-foldot-theme={theme}>
+    <section
+      className="pr-viewer"
+      ref={viewer}
+      data-foldot-theme={theme}
+      tabIndex={0}
+      aria-label="Board review"
+      onKeyDown={(e) => {
+        if (
+          !changeWorkspace ||
+          playing !== undefined ||
+          e.nativeEvent.isComposing ||
+          e.ctrlKey ||
+          e.metaKey ||
+          !e.altKey ||
+          !e.shiftKey ||
+          e.code !== 'KeyW'
+        )
+          return;
+        e.preventDefault();
+        e.currentTarget.querySelector<HTMLSelectElement>('.pr-workspace-color select')?.focus();
+      }}
+    >
       <header>
         <strong>{data.title}</strong>
         <span>View only</span>
@@ -95,30 +132,37 @@ export function BoardViewer({
         {scene.some((s) => s.kind === 'frame' && !s.parent && !s.hidden) && (
           <button onClick={() => play('')}>Present</button>
         )}
-        <select
-          value={page.id}
-          aria-label="View page"
-          onChange={(e) => {
-            choose(e.target.value);
-            zoom(1);
-          }}
-        >
-          {pages.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <button aria-label="Zoom out" disabled={scale <= 1} onClick={() => zoom(Math.max(1, scale / 1.5))}>
-          −
-        </button>
-        <button onClick={() => zoom(1)}>Fit</button>
-        <button aria-label="Zoom in" disabled={scale >= 20} onClick={() => zoom(Math.min(20, scale * 1.5))}>
-          +
-        </button>
+        {changeWorkspace && <WorkspacePicker workspace={workspace} changeWorkspace={changeWorkspace} />}
+        {pages.length > 1 && (
+          <select
+            value={page.id}
+            aria-label="View page"
+            onChange={(e) => {
+              choose(e.target.value);
+              zoom(1);
+            }}
+          >
+            {pages.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <div className="pr-review-zoom" role="group" aria-label="Review zoom">
+          <button aria-label="Zoom out" disabled={scale <= 1} onClick={() => zoom(Math.max(1, scale / 1.5))}>
+            <Minus trigger="auto" size={16} />
+          </button>
+          <button onClick={() => zoom(1)}>Fit</button>
+          <button aria-label="Zoom in" disabled={scale >= 20} onClick={() => zoom(Math.min(20, scale * 1.5))}>
+            <Plus trigger="auto" size={16} />
+          </button>
+        </div>
       </header>
       <div
         ref={scroller}
+        data-workspace={data.paper ? undefined : tone}
+        style={{ backgroundColor: data.paper ?? 'var(--fd-ui-stage)' }}
         onPointerDown={(e) => {
           if (e.pointerType === 'touch') return;
           const el = e.currentTarget;

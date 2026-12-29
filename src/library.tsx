@@ -3,7 +3,7 @@ import { variantCaption } from './variants';
 import { canGroupComponents } from './component-groups';
 import { ancestors } from './contract';
 import { useState } from 'react';
-import { X, LocateFixed } from 'lucide-react';
+import { X, LocateFixed } from 'kubai-icons-react/line';
 import { uid, type Shape, type Board, firstSheet } from './model';
 import { vector } from './scene';
 import { Btn } from './controls';
@@ -14,6 +14,7 @@ export function instantiate(master: Shape, x: number, y: number, page = firstShe
   return {
     ...master,
     storySlot: undefined,
+    sourceWire: undefined,
     designChange: undefined,
     id: uid(),
     x: x - master.width / 2,
@@ -128,7 +129,7 @@ export function ComponentLibrary({
       <header>
         <b>Components</b>
         <Btn label="Close library" run={close}>
-          <X />
+          <X trigger="auto" />
         </Btn>
       </header>
       <input
@@ -181,7 +182,7 @@ export function ComponentLibrary({
                   )}
                 </button>
                 <Btn label={'Go to ' + name} run={() => reveal(s.id)}>
-                  <LocateFixed />
+                  <LocateFixed trigger="auto" />
                 </Btn>
               </div>
             </Fragment>
