@@ -437,14 +437,16 @@
 .pr-root[data-foldot-theme='dark']
   :is(.pr-sequence, .pr-choices, .pr-repeat, .pr-label-plan)
   [data-workspace='light'],
-:is(.pr-root, .pr-viewer)[data-foldot-theme='dark'] > [data-workspace='light'] {
+.pr-root[data-foldot-theme='dark'] > .pr-canvas-pane > [data-workspace='light'],
+.pr-viewer[data-foldot-theme='dark'] > [data-workspace='light'] {
   --fd-ui-stage: var(--fd-ui-light-stage, #f5f7f6);
   --fd-ui-grid: var(--fd-ui-light-grid, #ccd6d7);
 }
 .pr-root[data-foldot-theme='light']
   :is(.pr-sequence, .pr-choices, .pr-repeat, .pr-label-plan)
   [data-workspace='dark'],
-:is(.pr-root, .pr-viewer)[data-foldot-theme='light'] > [data-workspace='dark'] {
+.pr-root[data-foldot-theme='light'] > .pr-canvas-pane > [data-workspace='dark'],
+.pr-viewer[data-foldot-theme='light'] > [data-workspace='dark'] {
   --fd-ui-stage: var(--fd-ui-dark-stage, #0e1b29);
   --fd-ui-grid: var(--fd-ui-dark-grid, #334859);
 }
@@ -10900,4 +10902,20 @@
 .pr-root .pr-sidebar .pr-discussion > .pr-anchor button {
   background: var(--fd-ui-hover);
   color: var(--fd-ui-ink);
+}
+
+/* Compact search keeps the matching object in view while the result bar owns navigation. */
+.pr-root[data-single-pane]:has(.pr-find[data-collapsed]) > .pr-canvas-pane {
+  visibility: visible;
+}
+.pr-root[data-single-pane]:has(.pr-find[data-collapsed]) .pr-canvas-pane > .pr-bar {
+  visibility: hidden;
+}
+.pr-root[data-single-pane] > .pr-sidebar:has(.pr-find[data-collapsed]) {
+  bottom: auto;
+  height: auto;
+}
+.pr-root[data-single-pane] > .pr-sidebar > .pr-find[data-collapsed] {
+  height: auto;
+  padding: var(--fd-space-1);
 }

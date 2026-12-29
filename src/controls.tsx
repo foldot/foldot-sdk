@@ -185,7 +185,7 @@ export function SelectionBar({
       bar.style.removeProperty('max-width');
       bar.removeAttribute('data-column');
       bar.removeAttribute('aria-orientation');
-      if (root.hasAttribute('data-writing')) {
+      if (root.closest('.pr-root')?.hasAttribute('data-writing')) {
         bar.style.removeProperty('left');
         bar.style.removeProperty('top');
         return;

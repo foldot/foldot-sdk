@@ -1069,15 +1069,21 @@ export function Foldot({
   useLayoutEffect(() => {
     reportSidebar.current?.(side || null);
   }, [side]);
+  const restoreSidebarFocus = useRef(false);
   const closeSide = () => {
+    restoreSidebarFocus.current = true;
     panelTo('');
-    requestAnimationFrame(() => {
-      const target = returnFocus.current;
-      (target?.isConnected && target.offsetWidth ? target : root.current)?.focus({ preventScroll: true });
-    });
   };
   useLayoutEffect(() => {
-    if (!side) return;
+    if (!side) {
+      if (restoreSidebarFocus.current) {
+        restoreSidebarFocus.current = false;
+        const target = returnFocus.current;
+        returnFocus.current = null;
+        (target?.isConnected && target.offsetWidth ? target : root.current)?.focus({ preventScroll: true });
+      }
+      return;
+    }
     const area = sideRef.current;
     if (!area) return;
     area.scrollTop = 0;
@@ -10599,8 +10605,7 @@ export function Foldot({
                 diagramBounds(new Map([[id, path]]), [edge]),
               );
             }
-            if (singlePane) closeSide();
-            else panelTo('find');
+            panelTo('find');
             return true;
           }}
         />
