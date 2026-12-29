@@ -1,7 +1,8 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 export const ActionMenu = createContext(false);
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
+  MoreHorizontal,
   Check,
   ChevronDown,
   Contrast,
@@ -128,18 +129,23 @@ export function Swatches({
 type Camera = { scrollX: number; scrollY: number; zoom: { value: number } };
 export function SelectionBar({
   items,
+  primary,
   cam,
   size,
   children,
   column,
 }: {
   items: Shape[];
+  primary?: ReactNode;
   cam: Camera;
   size: { width: number; height: number };
   children: ReactNode;
   column?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [expanded, expand] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  const dock = !!primary && size.width <= 680;
   useLayoutEffect(() => {
     const bar = ref.current!,
       root = bar.parentElement!;
@@ -149,9 +155,15 @@ export function SelectionBar({
       bar.removeAttribute('data-column');
       bar.removeAttribute('aria-orientation');
       const obstacles = canvasToolbarObstacles(root);
+      // A floating toolbar can intercept the second tap of a double-tap on a small board.
+      if (dock) {
+        bar.style.removeProperty('top');
+        bar.style.removeProperty('left');
+        return;
+      }
       const pos = canvasToolbarPosition(
         item,
-        { ...cam, ...size },
+        { ...cam, width: root.clientWidth || size.width, height: root.clientHeight || size.height },
         { width: bar.offsetWidth, height: bar.offsetHeight },
         obstacles,
         root.ownerDocument.defaultView?.matchMedia('(any-pointer:coarse), (pointer:coarse)').matches,
@@ -202,8 +214,35 @@ export function SelectionBar({
     return () => observer.disconnect();
   });
   return (
-    <div ref={ref} className="pr-bar pr-options" role="toolbar" aria-label="Selection">
-      {children}
+    <div
+      ref={ref}
+      className="pr-bar pr-options"
+      role="toolbar"
+      aria-label="Selection"
+      data-note-dock={dock ? '' : undefined}
+      data-expanded-tools={primary && expanded ? '' : undefined}
+      onKeyDown={(e) => {
+        if (primary && expanded && e.key === 'Escape' && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          e.stopPropagation();
+          expand(false);
+          more.current?.focus({ preventScroll: true });
+        }
+      }}
+    >
+      {primary && !expanded ? primary : children}
+      {primary && (
+        <button
+          ref={more}
+          type="button"
+          title={expanded ? 'Fewer tools' : 'More selection tools'}
+          aria-label={expanded ? 'Fewer tools' : 'More selection tools'}
+          aria-expanded={expanded}
+          onClick={() => expand(!expanded)}
+        >
+          {expanded ? <X trigger="auto" /> : <MoreHorizontal trigger="auto" />}
+        </button>
+      )}
     </div>
   );
 }
@@ -243,6 +282,7 @@ export function WorkspacePicker({
   );
 }
 export function NavigationMenu({
+  close,
   workspace,
   changeWorkspace,
   grid,
@@ -276,9 +316,14 @@ export function NavigationMenu({
   fit: () => void;
   fullscreen: () => void;
   hideInterface: () => void;
+  close: () => void;
 }) {
   return (
     <div className="pr-pop pr-navigation">
+      <header>
+        <b>View</b>
+        <Btn label="Close view settings" run={close}><X trigger="auto" /></Btn>
+      </header>
       <Action run={fullscreen}>
         <Expand trigger="auto" />
         Toggle full screen

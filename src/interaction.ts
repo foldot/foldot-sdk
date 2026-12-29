@@ -5,6 +5,16 @@ import { rotatedBounds, canvasOverviewBounds } from './viewport';
 export type Point = { x: number; y: number };
 export type Grip = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'se' | 'sw';
 export const directions: Grip[] = ['nw', 'ne', 'se', 'sw'];
+export const gripLabels: Record<Grip, string> = {
+  n: 'top edge',
+  ne: 'top-right corner',
+  e: 'right edge',
+  se: 'bottom-right corner',
+  s: 'bottom edge',
+  sw: 'bottom-left corner',
+  w: 'left edge',
+  nw: 'top-left corner',
+};
 const rotate = ({ x, y }: Point, a: number) => ({
   x: x * Math.cos(a) - y * Math.sin(a),
   y: x * Math.sin(a) + y * Math.cos(a),

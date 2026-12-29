@@ -1,5 +1,7 @@
 # Foldot React SDK
 
+For Foldot design, UI implementation or review, use `$foldot-design` when available. Read the relevant section of its design philosophy before editing and check the real route afterward. Keep the artwork and selection in view. Use one full-height column beside the canvas for sustained tasks such as Comments, Layers and Properties. Give icon actions accessible names and hover labels. Use the existing 4 px grid, concentric corners and Kubai Line icons. Keep sharing scope explicit. Preserve the website slogan and demonstrate one editable project across views.
+
 Apply these rules throughout this repository. Start with `src/styles.css` and the owning React component. Keep editor defaults scoped to the instance so two embeds with different themes can coexist. Keep the existing CSS entry point, public API and document contract compatible. Verify changes in a consuming app as well as the SDK demo.
 
 ## Foldot design language 1.1

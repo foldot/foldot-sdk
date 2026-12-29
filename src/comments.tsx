@@ -1,6 +1,6 @@
 import type { PinLocation } from './projection';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { MessageCircle, X } from 'kubai-icons-react/line';
+import { ArrowLeft, MessageCircle, Plus, X } from 'kubai-icons-react/line';
 import { shape, firstSheet, type Shape, type Board } from './model';
 
 export function comment(x: number, y: number, text: string, page = firstSheet.id, thread?: Shape) {
@@ -230,6 +230,8 @@ function ThreadMessage({ item, board, close }: { item: Shape; board: Board; clos
 export function DiscussionPanel({
   items,
   active,
+  back,
+  drafts,
   board,
   close,
   open,
@@ -241,6 +243,8 @@ export function DiscussionPanel({
 }: {
   items: Shape[];
   active?: Discussion;
+  back: () => void;
+  drafts: Map<string, string>;
   board: Board;
   close: () => void;
   open: (s: Shape) => void;
@@ -250,13 +254,23 @@ export function DiscussionPanel({
   detach: () => void;
   target?: Shape;
 }) {
-  const [text, write] = useState('');
+  const [text, write] = useState(() => active?.id ? drafts.get(active.id) ?? '' : '');
+  const messages = useRef<HTMLDivElement>(null);
+  const [posted, setPosted] = useState(0);
+  useLayoutEffect(() => {
+    if (posted && messages.current) messages.current.scrollTop = messages.current.scrollHeight;
+  }, [posted]);
   const [done, filter] = useState(false);
   const root = items.find((s) => s.id === active?.id);
   const threads = items.filter((s) => !s.replyTo && !!s.resolved === done);
   return (
     <aside className="pr-discussion" aria-label="Comments">
       <header>
+        {active && (
+          <button aria-label="Back to comments" onClick={back} disabled={!root && !!text.trim()}>
+            <ArrowLeft trigger="auto" />
+          </button>
+        )}
         <strong>{active ? 'Thread' : 'Comments'}</strong>
         <button aria-label="Close comments" onClick={close}>
           <X trigger="auto" size={17} />
@@ -264,16 +278,26 @@ export function DiscussionPanel({
       </header>
       {!active ? (
         <>
-          <div>
-            <button onClick={() => filter(!done)}>{done ? 'Show open' : 'Show resolved'}</button>
-            <button onClick={add}>Add comment</button>
-          </div>
-          {!threads.length && <p>{done ? 'No resolved comments' : 'No open comments'}</p>}
-          {threads.map((s) => (
-            <button className="pr-thread" key={s.id} onClick={() => open(s)}>
-              {s.text}
+          <div className="pr-comment-filter">
+            <button aria-label={done ? 'Show open' : 'Show resolved'} onClick={() => filter(!done)}>
+              {done ? 'Show open' : 'Show resolved'}
             </button>
-          ))}
+            <button onClick={add}><Plus trigger="auto" />Add comment</button>
+          </div>
+          <div className="pr-comment-list">
+            {!threads.length && (
+              <div className="pr-comment-empty" role="status">
+                <MessageCircle trigger="auto" aria-hidden="true" />
+                <strong>{done ? 'No resolved comments' : 'No open comments'}</strong>
+                <span>{done ? 'Resolved threads will appear here.' : 'Pin a comment to an object or anywhere on the canvas.'}</span>
+              </div>
+            )}
+            {threads.map((s) => (
+              <button className="pr-thread" key={s.id} onClick={() => open(s)}>
+                {s.text}
+              </button>
+            ))}
+          </div>
         </>
       ) : (
         <>
@@ -295,9 +319,11 @@ export function DiscussionPanel({
                   {root.resolved ? 'Reopen' : 'Resolve'}
                 </button>
               </div>
-              {[root, ...items.filter((s) => s.replyTo === root.id)].map((s) => (
-                <ThreadMessage key={s.id} item={s} board={board} close={close} />
-              ))}
+              <div className="pr-comment-list" ref={messages}>
+                {[root, ...items.filter((s) => s.replyTo === root.id)].map((s) => (
+                  <ThreadMessage key={s.id} item={s} board={board} close={close} />
+                ))}
+              </div>
             </>
           )}
           {active.id && !root ? (
@@ -318,7 +344,10 @@ export function DiscussionPanel({
                     Object.assign(message, { anchor: active.anchor, pin: active.pin });
                   board.edit([message]);
                   write('');
-                  if (!root) open(message);
+                  if (root) {
+                    drafts.delete(root.id);
+                    setPosted((n) => n + 1);
+                  } else open(message);
                 }}
               >
                 <textarea
@@ -327,7 +356,14 @@ export function DiscussionPanel({
                   placeholder={root ? 'Write a reply…' : 'Leave a comment…'}
                   maxLength={4000}
                   value={text}
-                  onChange={(e) => write(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (active.id) {
+                      if (value) drafts.set(active.id, value);
+                      else drafts.delete(active.id);
+                    }
+                    write(value);
+                  }}
                   onKeyDown={(e) => {
                     e.stopPropagation();
                     if (e.nativeEvent.isComposing) return;

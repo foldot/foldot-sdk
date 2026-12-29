@@ -8,6 +8,7 @@ import { paintOrder, frameScene } from './scene';
 import { ScrollOffset, Screen, playbackSize, type Visit, type Positions } from './scroll-screen';
 import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ValueField } from './value-field';
+import { useHoverLabels } from './hover-labels';
 import {
   Search,
   Sliders as SlidersHorizontal,
@@ -145,6 +146,7 @@ function Playback({
     report.current?.(new Map(values));
   }, [values]);
   const screen = useRef<HTMLDivElement>(null);
+  useHoverLabels(screen);
   const [size, resize] = useState({ width: 0, height: 0 });
   const ids = useMemo(() => new Map(scene.map((s) => [s.id, s])), [scene]);
   const page = frames.find((s) => s.id === trail.at(-1)?.id) ?? frames[0];
