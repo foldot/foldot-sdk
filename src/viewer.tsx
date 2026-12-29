@@ -3,6 +3,7 @@ import { WorkspacePicker } from './controls';
 import { useInterfaceTheme, useWorkspaceColor, type WorkspaceColor, type InterfaceTheme } from './theme';
 import { Player } from './player';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useHoverLabels } from './hover-labels';
 import { firstSheet, fromGraph, type DocumentData } from './contract';
 import { projectScene, vector } from './scene';
 import type { SyncStatus } from './sync';
@@ -75,6 +76,8 @@ export function BoardViewer({
   const [playing, play] = useState<string | undefined>(entry ? entry.id : undefined);
   const [scale, zoom] = useState(1);
   const scroller = useRef<HTMLDivElement>(null);
+  const viewer = useRef<HTMLElement>(null);
+  useHoverLabels(viewer);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [size, resize] = useState({ width: 1, height: 1 });
   useLayoutEffect(() => {
@@ -101,6 +104,7 @@ export function BoardViewer({
   return (
     <section
       className="pr-viewer"
+      ref={viewer}
       data-foldot-theme={theme}
       tabIndex={0}
       aria-label="Board review"

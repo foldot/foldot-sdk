@@ -99,6 +99,7 @@ import {
   matchChoices,
 } from './line-settings';
 import { ListPlus, LassoSelect as SquareDashedMousePointer } from 'kubai-icons-react/line';
+import { useHoverLabels } from './hover-labels';
 import {
   connectorStyle,
   commonLineStyle,
@@ -278,6 +279,7 @@ import {
   makeGroup,
   snapStep,
   directions,
+  gripLabels,
   type Grip,
 } from './interaction';
 import { Board, shape, validate, uid, firstSheet, type Shape, type Kind, type DocumentData } from './model';
@@ -341,6 +343,7 @@ export interface EditorHandle extends EditorContext {
   runCommand: (id: string) => boolean;
   startDrawing: (extension: string) => boolean;
   cancel: () => void;
+  closeSidebar?: () => void;
 }
 function SelectionRing({ zoom, reference = false }: { zoom: number; reference?: boolean }) {
   const gap = (reference ? 8 : 4) / zoom;
@@ -372,6 +375,8 @@ export interface FoldotProps {
   maxImportSnapshotBytes?: number;
   editorRef?: Ref<EditorHandle | null>;
   onViewportChange?: (view: CanvasViewport) => void;
+  /** Lets the host release its own task column before the editor shows one. */
+  onSidebarChange?: (panel: string | null) => void;
 
   board?: Board;
   presence?: Presence;
@@ -539,6 +544,7 @@ export function Foldot({
   maxImportSnapshotBytes,
   editorRef,
   onViewportChange,
+  onSidebarChange,
   presence,
   workshop,
   votes,
@@ -563,6 +569,8 @@ export function Foldot({
   const [usePaper, includePaper] = useState(false);
   const [exporting, exportBusy] = useState(false);
   const [discussion, discuss] = useState<Discussion>();
+  // Reply drafts belong to this editor instance only. Never put them in shared history.
+  const commentDrafts = useRef(new Map<string, string>());
   const [movingPin, movePin] = useState<string>();
   const [tableView, focusTable] = useState<string>();
   const [drawing, drawWith] = useState<string>();
@@ -790,14 +798,20 @@ export function Foldot({
     file = useRef<HTMLInputElement>(null),
     drag = useRef<Drag | null>(null),
     space = useRef(false);
+  const canvasPane = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 }),
     [view, camera] = useState(center),
     [tool, setTool] = useState<Tool>('pan');
+  useHoverLabels(root);
   const [selected, select] = useState<string[]>([]),
     [ed, setEd] = useState<string>();
   const [port, link] = useState<string>(),
     [play, show] = useState<{ start?: string; preview?: Presentation }>(),
     [panel, panelTo] = useState('');
+  const [workspaceWidth, setWorkspaceWidth] = useState(0);
+  const singlePane = workspaceWidth > 0 && workspaceWidth < 1000;
+  const sideRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const [marquee, mark] = useState<ReturnType<typeof bounds>>(),
     [message, tell] = useState('');
   const arrow = useId().replaceAll(':', '');
@@ -1043,6 +1057,33 @@ export function Foldot({
     () => doc.shapes.filter((s) => (ed ? s.id === ed : selection.has(s.id))),
     [selection, doc, ed],
   );
+  const inSidebar = ['comments', 'layers', 'frames', 'properties', 'find', 'library',
+    'follow', 'vote', 'timer', 'export', 'pages', 'navigation'].includes(panel);
+  const side = inSidebar && interfaceVisible && !play && (panel !== 'properties' || picked.length > 0)
+    ? panel : '';
+  useLayoutEffect(() => {
+    if (panel === 'properties' && !picked.length) panelTo('');
+  }, [panel, picked.length]);
+  const reportSidebar = useRef(onSidebarChange);
+  reportSidebar.current = onSidebarChange;
+  useLayoutEffect(() => {
+    reportSidebar.current?.(side || null);
+  }, [side]);
+  const closeSide = () => {
+    panelTo('');
+    requestAnimationFrame(() => {
+      const target = returnFocus.current;
+      (target?.isConnected && target.offsetWidth ? target : root.current)?.focus({ preventScroll: true });
+    });
+  };
+  useLayoutEffect(() => {
+    if (!side) return;
+    const area = sideRef.current;
+    if (!area) return;
+    area.scrollTop = 0;
+    if (!area.contains(document.activeElement)) area.focus({ preventScroll: true });
+  }, [side]);
+
   const only = picked.length === 1 ? picked[0] : undefined;
   const canArrange = picked.length > 1 && picked.every((s) => s.parent === picked[0].parent);
   const locked = picked.some((s) => !!lockedBy(s));
@@ -1809,7 +1850,7 @@ export function Foldot({
   );
   // Paint drafts only in the canvas. Selection, exports and collaboration keep the committed scene.
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const phoneInspector = panel === 'properties' && size.width < 680 && size.height >= 560 && !following;
+  const phoneInspector = panel === 'properties' && singlePane && !following;
   const designFocus = useMemo(() => {
     if (!phoneInspector || !only || paletteOpen) return;
     const frame = ancestors(only, ids).at(-1) ?? only;
@@ -1880,7 +1921,7 @@ export function Foldot({
   // A fit command can arrive between a host resize and the observer's next
   // render. Consume the new dimensions now so it won't recenter twice.
   function viewportSize() {
-    const box = root.current;
+    const box = canvasPane.current;
     const before = measured.current;
     if (!box) return before;
     const width = box.clientWidth,
@@ -1962,15 +2003,16 @@ export function Foldot({
   }
   // Repeated edits should restore the original camera when the inspector closes.
   const inspectorCamera = useRef<{ original: typeof view; fit: typeof view } | undefined>(undefined);
-  // Fit the artwork above a phone sheet or beside the desktop palette.
+  // The side column has already been deducted from the canvas viewport.
   // Keep visible neighboring frames for comparison when they fit at a similar zoom.
   useLayoutEffect(() => {
+    if (singlePane || canvasPane.current?.clientWidth !== size.width) return;
     if ((!paletteOpen && !designFocus && !sizing) || panel !== 'properties' || following || !pickedScene.length)
       return;
     const previous = inspectorCamera.current;
     const original = previous?.fit === view ? previous.original : view;
-    const width = docked ? size.width : size.width - 288;
-    const height = docked ? size.height * 0.52 : size.height - 76;
+    const width = size.width;
+    const height = size.height - 76;
     if (width < 220 || height < 150) return;
     const left = docked ? 27 : 80,
       right = docked ? 27 : 36;
@@ -2036,8 +2078,8 @@ export function Foldot({
   // Reserve room for the inspector on activation and reflow. Manual pans
   // and zooms stay independent while the inspector remains open.
   useLayoutEffect(() => {
-    if (!layoutTarget || drag.current || size.width <= 680 || following) return;
-    const width = size.width - 288;
+    if (!layoutTarget || drag.current || singlePane || size.width <= 680 || following) return;
+    const width = canvasPane.current?.clientWidth ?? size.width;
     const left = (layoutTarget.x + cam.scrollX) * z,
       top = (layoutTarget.y + cam.scrollY) * z;
     if (
@@ -3639,6 +3681,8 @@ export function Foldot({
     return f ? { ...s, parent: f.id, x: s.x - f.x, y: s.y - f.y } : { ...s, parent: undefined };
   }
   function openPanel(id: string) {
+    const trigger = document.activeElement;
+    if (trigger instanceof HTMLElement && canvasPane.current?.contains(trigger)) returnFocus.current = trigger;
     if (armed) {
       armPort(undefined);
       dragWire(undefined);
@@ -3720,7 +3764,7 @@ export function Foldot({
   function layerIdsAtPoint(client: Point) {
     const host = root.current;
     if (!host || play || !Number.isFinite(client.x) || !Number.isFinite(client.y)) return [];
-    const box = host.getBoundingClientRect();
+    const box = (canvasPane.current ?? host).getBoundingClientRect();
     if (client.x < box.left || client.y < box.top || client.x >= box.right || client.y >= box.bottom)
       return [];
     const hits = new Set<string>();
@@ -3956,7 +4000,7 @@ export function Foldot({
     }
     const hit = item;
     const currentTool: Tool = panel === 'note' ? 'note' : panel === 'frame' ? 'frame' : tool;
-    panelTo('');
+    if (!['comments', 'layers', 'frames', 'properties', 'find'].includes(side)) panelTo('');
     context(undefined);
     tell('');
     point(undefined);
@@ -4985,9 +5029,11 @@ export function Foldot({
     wasEmpty.current = !scene.length;
   }, [doc]);
   useLayoutEffect(() => {
-    const box = root.current;
-    if (!box) return;
+    const box = canvasPane.current;
+    const workspace = root.current;
+    if (!box || !workspace) return;
     const resize = () => {
+      setWorkspaceWidth(workspace.clientWidth);
       const before = measured.current;
       const area = viewportSize();
       if (!area.width || !area.height || (area === before && initialized.current)) return;
@@ -5016,6 +5062,7 @@ export function Foldot({
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(box);
+    ro.observe(workspace);
     const discrete = mouseWheelDetector();
     const wheel = (e: WheelEvent) => {
       if (!(e.target as Element).closest('.pr-stage')) return;
@@ -5780,7 +5827,7 @@ export function Foldot({
     command.run(ctx);
     return true;
   };
-  const compactFind = size.width < 920 || size.height < 540;
+  const compactFind = singlePane;
   const reveal = (id: string, area?: typeof size & { top?: number }) => {
     // A host can insert and reveal an object in a single event before React renders again.
     const all = board.get();
@@ -5839,6 +5886,7 @@ export function Foldot({
           reveal,
           focusSelection,
           cancel: reset,
+          closeSidebar: () => { if (side) panelTo(''); },
           runCommand,
           startDrawing,
         }
@@ -6159,13 +6207,12 @@ export function Foldot({
   return (
     <div
       className="pr-root"
+      data-sidebar={side || undefined}
+      data-single-pane={side && singlePane ? '' : undefined}
       data-density={density}
       data-rulers={visibleRulers || undefined}
       data-foldot-theme={theme}
       data-underlay={stageTone}
-      data-palette-dock={(docked && paletteOpen) || undefined}
-      data-design-dock={designFocus ? true : undefined}
-      data-size-dock={(docked && sizing) || undefined}
       data-focus-mode={!interfaceVisible || undefined}
       data-writing={
         writing && size.width <= 800 && size.height <= 680
@@ -6265,6 +6312,7 @@ export function Foldot({
         } else insert([shape('text', x - 130, y - 40, { text, width: 260, height: 100 })]);
       }}
     >
+      <div className="pr-canvas-pane" ref={canvasPane} inert={!!side && singlePane}>
       <div
         className={
           'pr-stage pr-tool-' + (held ? 'pan' : drawing ? 'draw' : tool) + (movingView ? ' pr-panning' : '')
@@ -6655,6 +6703,7 @@ export function Foldot({
                             <i
                               key={dir}
                               data-resize={dir}
+                              title={'Resize ' + gripLabels[dir]}
                               style={{
                                 scale: 1 / z,
                                 left: dir.endsWith('w') ? -4 / z : 'auto',
@@ -6674,6 +6723,7 @@ export function Foldot({
                               key={dir}
                               data-resize={dir}
                               data-side=""
+                              title={'Resize ' + gripLabels[dir]}
                               style={{
                                 scale: 1 / z,
                                 cursor: horizontal ? 'ew-resize' : 'ns-resize',
@@ -6684,7 +6734,11 @@ export function Foldot({
                           );
                         })}
                       {s.kind !== 'frame' && (
-                        <i data-turn="" style={{ scale: 1 / z, top: (touchTargets ? -48 : -28) / z }} />
+                        <i
+                          data-turn=""
+                          title="Rotate selection"
+                          style={{ scale: 1 / z, top: (touchTargets ? -48 : -28) / z }}
+                        />
                       )}
                     </>
                   )}
@@ -7012,7 +7066,9 @@ export function Foldot({
                   strokeOpacity={side === 'start' ? 1 : 0.6}
                   strokeWidth={(side === 'start' ? 2 : 1.5) / z}
                   style={{ pointerEvents: 'all', cursor: 'crosshair' }}
-                />
+                >
+                  <title>{side === 'start' ? 'Change source' : 'Change destination'}</title>
+                </circle>
               ))}
             {branch && showBranch && (
               <g
@@ -7440,30 +7496,6 @@ export function Foldot({
         >
           <Expand trigger="auto" size={17} />
         </button>
-      )}
-      {votes && !play && (
-        <VotePanel votes={votes} ctx={ctx} open={panel === 'vote'} toggle={toggle('vote')} />
-      )}
-      {!play && (
-        <TimerPanel timer={workshop ?? deviceTimer} open={panel === 'timer'} toggle={toggle('timer')} />
-      )}
-      {panel === 'library' && (
-        <ComponentLibrary
-          board={board}
-          reveal={reveal}
-          close={() => panelTo('')}
-          insertGroup={(id) => {
-            try {
-              insert(instantiateGroup(board, id, ctx.center.x, ctx.center.y, ctx.page));
-            } catch {
-              tell('Cannot insert the group. Check the source and available board space.');
-            }
-          }}
-          insert={(master) => {
-            const s = instantiate(master, ctx.center.x, ctx.center.y, ctx.page);
-            insert([place(s)]);
-          }}
-        />
       )}
       {tool === 'vector' && (
         <div className="pr-bar pr-routing">
@@ -7964,32 +7996,6 @@ export function Foldot({
       {tableView && only?.id === tableView && only.table && !locked && (
         <TableFocus board={board} shape={only} close={() => focusTable(undefined)} />
       )}
-      {panel === 'comments' && (
-        <DiscussionPanel
-          key={discussion?.id ?? (discussion ? 'draft' : 'list')}
-          page={current.id}
-          items={comments}
-          active={activeDiscussion}
-          target={anchorId ? ids.get(anchorId) : undefined}
-          move={(root) => {
-            mode('comment');
-            movePin(root.id);
-          }}
-          detach={() => {
-            if (!activeDiscussion) return;
-            const location = commentLocation(openThread ?? activeDiscussion);
-            if (openThread) board.update(openThread.id, location);
-            else discuss(location);
-          }}
-          board={board}
-          close={() => panelTo('')}
-          add={() => mode('comment')}
-          open={(s) => {
-            discuss({ id: s.id, x: s.x, y: s.y });
-            if (!discussion) focusAt(s.x, s.y);
-          }}
-        />
-      )}
       {tool === 'comment' && (
         <div className="pr-toast" role="status">
           {movingPin ? 'Click to move the pin' : 'Click an object or the canvas to comment'} · Esc to cancel
@@ -8309,92 +8315,6 @@ export function Foldot({
             root.current?.focus({ preventScroll: true });
             tell('Prototype updated. Choose Present to try it.');
           }}
-        />
-      )}
-      {panel === 'properties' && picked.length > 0 && (
-        <Inspector
-          layoutGrids={canGrid ? openLayoutGrids : undefined}
-          canPosition={canPosition}
-          moveToFrame={canMoveFrame ? openFrameMove : undefined}
-          matchSize={canMatchSize ? openMatchSize : undefined}
-          align={canAlign ? applyAlignment : undefined}
-          openAlignment={canAlign ? openAlignment : undefined}
-          previewColors={previewColors}
-          onPaletteOpen={setPaletteOpen}
-          displayed={pickedScene[0]}
-          createPrototype={canPrototype(picked, ids) ? createPrototype : undefined}
-          openDesign={canDesign ? openDesign : undefined}
-          previewFlow={flowStart ? previewFlow : undefined}
-          reviewLabel={reviewLabel}
-          sourceLabel={sourceLabel}
-          compareStyles={designRoot ? compareStyles : undefined}
-          reviewLayers={designRoot ? reviewLayers : undefined}
-          reviewStory={storyFrame ? reviewFromNotes : undefined}
-          selectSources={selectSourceNotes}
-          linkCopy={(id) => {
-            try {
-              const next = linkedFrame(board.get(), id);
-              if (!importItems(next.edits)) return;
-              const pair = projectScene(board.get().shapes).filter(
-                (s) => s.id === next.source || s.id === next.target,
-              );
-              fit(pair);
-              select([next.target]);
-              tell('Linked both screens. Edit the new frame and choose Present.');
-            } catch {
-              tell('Could not link a copy. Check the selection and available board space.');
-            }
-          }}
-          showCluster={() => {
-            panelTo('');
-            fit(
-              projectScene(board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id)).filter(
-                (s) => selection.has(s.id),
-              ),
-            );
-          }}
-          reveal={reveal}
-          revealVariant={(id) => {
-            const found = reveal(id);
-            if (found) panelTo('properties');
-            return found;
-          }}
-          ctx={ctx}
-          extensions={extensions}
-          close={() => panelTo('')}
-        />
-      )}
-      {presence && !play && (
-        <FollowControls
-          showPointers={showPointers}
-          setPointers={setPointers}
-          presence={presence}
-          view={{
-            page: current.id,
-            x: -cam.scrollX,
-            y: -cam.scrollY,
-            width: size.width / z,
-            height: size.height / z,
-          }}
-          sharing={sharing}
-          share={shareView}
-          following={following}
-          follow={(id) => {
-            if (id) mode('pan');
-            follow(id);
-          }}
-          onView={(view, page) => {
-            const next = fitPeerViewport(view, size);
-            if (!next || !pages.some((v) => v.id === page)) return;
-            if (current.id !== page) {
-              pageTo(page, true);
-              setTool('pan');
-              initialized.current = true;
-            }
-            camera(next);
-          }}
-          open={panel === 'follow'}
-          close={() => panelTo('')}
         />
       )}
       <div className="pr-bar pr-actions" role="toolbar" aria-label="Collaboration">
@@ -8791,90 +8711,6 @@ export function Foldot({
           )}
         </div>
       )}
-      {panel === 'pages' && (
-        <div className="pr-pop pr-pages">
-          {pages.map((p, index) => (
-            <div key={p.id} className="pr-row">
-              {confirmPage === p.id ? (
-                <>
-                  <span>Delete {p.name}?</span>
-                  <Action run={() => askDelete(undefined)}>Cancel</Action>
-                  <Action
-                    run={() => {
-                      const next = deletePage(board, p.id);
-                      if (current.id === p.id) pageTo(next.id);
-                      askDelete(undefined);
-                    }}
-                  >
-                    Delete page
-                  </Action>
-                </>
-              ) : sheetName === p.id ? (
-                <input
-                  aria-label="Page name"
-                  autoFocus
-                  defaultValue={p.name}
-                  onBlur={(e) => {
-                    const name = e.target.value.trim();
-                    if (name && name !== p.name && e.target.dataset.cancel !== 'yes')
-                      board.edit(
-                        [],
-                        [],
-                        undefined,
-                        pages.map((v) => (v.id === p.id ? { ...v, name } : v)),
-                      );
-                    rename(undefined);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      e.currentTarget.dataset.cancel = 'yes';
-                      rename(undefined);
-                    } else if (e.key === 'Enter') e.currentTarget.blur();
-                  }}
-                />
-              ) : (
-                <>
-                  <Action run={() => pageTo(p.id)} checked={p.id === current.id}>
-                    {p.name}
-                  </Action>
-                  <Btn label={'Rename ' + p.name} run={() => rename(p.id)}>
-                    <Pencil trigger="auto" />
-                  </Btn>
-                  <Btn
-                    label={'Duplicate ' + p.name}
-                    disabled={pages.length >= 1000}
-                    run={() => pageTo(duplicatePage(board, p.id).id)}
-                  >
-                    <Copy trigger="auto" />
-                  </Btn>
-                  <Btn
-                    label={'Move ' + p.name + ' up'}
-                    disabled={!index}
-                    run={() => movePage(board, p.id, index - 1)}
-                  >
-                    <ChevronUp trigger="parent" />
-                  </Btn>
-                  <Btn
-                    label={'Move ' + p.name + ' down'}
-                    disabled={index === pages.length - 1}
-                    run={() => movePage(board, p.id, index + 1)}
-                  >
-                    <ChevronDown trigger="parent" />
-                  </Btn>
-                  <Btn label={'Delete ' + p.name} disabled={pages.length === 1} run={() => askDelete(p.id)}>
-                    <Trash2 trigger="auto" />
-                  </Btn>
-                </>
-              )}
-            </div>
-          ))}
-          <hr />
-          <Action run={addPage} disabled={pages.length >= 1000}>
-            <Plus trigger="auto" />
-            Add page
-          </Action>
-        </div>
-      )}
       <input
         hidden
         ref={file}
@@ -8933,40 +8769,6 @@ export function Foldot({
       </div>
       {overview && (
         <Overview items={scene} cam={cam} size={size} focus={focusAt} close={() => toggleMap(false)} />
-      )}
-      {panel === 'navigation' && (
-        <NavigationMenu
-          rulers={rulers}
-          layoutVisible={layoutVisible}
-          toggleLayout={toggleLayout}
-          toggleRulers={toggleRulers}
-          openGuides={() => openGuides()}
-          {...{ grid, changeGrid, snap, changeSnap, dimensions, overview }}
-          workspace={all.paper ? undefined : workspace}
-          changeWorkspace={changeWorkspace}
-          showSize={() => showSize(!dimensions)}
-          toggleMap={() => {
-            toggleMap(!overview);
-            panelTo('');
-          }}
-          zoom={(v) => {
-            zoom(v / z);
-            panelTo('');
-          }}
-          currentZoom={z}
-          fitSelection={
-            pickedScene.length || wireSelection.length
-              ? () => {
-                  follow(undefined);
-                  focusSelection();
-                  panelTo('');
-                }
-              : undefined
-          }
-          fit={fitAll}
-          fullscreen={full}
-          hideInterface={() => setInterfaceVisible(false)}
-        />
       )}
       <KeyTips root={root} />
       {(panel === 'help' || panel === 'guide') && (
@@ -9031,7 +8833,53 @@ export function Foldot({
         !marquee &&
         !['note', 'frame', 'shapes', 'formats', 'more', 'find'].includes(panel) && (
           <SelectionBar
+            key={ed ? 'editing' : picked.map((item) => item.id).join(',')}
             items={selectionBarItems}
+            primary={!ed && !locked && picked.length > 0 && picked.every((item) => item.kind === 'note') && (
+              <>
+                <Btn label="Color" run={toggle('color')} active={panel === 'color'}>
+                  <span className="pr-dot" style={{ background: paint }} />
+                </Btn>
+                {only && (
+                  <input
+                    key={only.size}
+                    aria-label="Font size"
+                    title="Font size"
+                    inputMode="numeric"
+                    defaultValue={only.size}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur();
+                    }}
+                    onBlur={(e) => {
+                      const n = Number(e.target.value);
+                      if (Number.isFinite(n) && n >= 6 && n <= 300 && n !== only.size) patch({ size: n });
+                      else e.target.value = String(only.size);
+                    }}
+                  />
+                )}
+                {only && stepSource && canRepeat(stepSource) && (
+                  <Btn label="Quick create" run={() => chooseNext(stepSource)}>
+                    <Plus trigger="auto" />
+                  </Btn>
+                )}
+                {canAlign && panel !== 'properties' && (
+                  <Btn label="Alignment tools" run={openAlignment}>
+                    <AlignHorizontalJustifyStart trigger="auto" />
+                  </Btn>
+                )}
+                {canArrange && (
+                  <Btn
+                    label={picked[0].group ? 'Ungroup' : 'Group'}
+                    run={() => board.edit(makeGroup(picked, !!picked[0].group))}
+                  >
+                    {picked[0].group ? <Ungroup trigger="auto" /> : <Group trigger="auto" />}
+                  </Btn>
+                )}
+                <Btn label="Properties" run={toggle('properties')} active={panel === 'properties'}>
+                  <Settings2 trigger="auto" />
+                </Btn>
+              </>
+            )}
             cam={cam}
             size={size}
             column={canReorder && run.direction === 'vertical'}
@@ -10336,8 +10184,260 @@ export function Foldot({
           }}
         />
       )}
+      {play && (
+        <Player
+          theme={theme}
+          scene={play.preview ? projectScene(play.preview.data.shapes) : [...scene, ...wires]}
+          variables={play.preview ? play.preview.data.variables : all.variables}
+          inspectVariables={!play.preview}
+          initial={play.preview?.initial ?? play.start}
+          flowOnly={play.preview?.flowOnly}
+          layerKeys={play.preview?.layerKeys}
+          components={play.preview ? undefined : components}
+          onClose={(target) => {
+            show(undefined);
+            if (target) fit([target]);
+          }}
+        />
+      )}
+      </div>
+      <div
+        ref={sideRef}
+        className="pr-sidebar"
+        role={side ? 'complementary' : undefined}
+        aria-label={side ? 'Board tools' : undefined}
+        tabIndex={side ? -1 : undefined}
+        onKeyDown={(e) => {
+          if (!side || e.nativeEvent.isComposing || e.defaultPrevented) return;
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            closeSide();
+          }
+        }}
+      >
+      {panel === 'comments' && (
+        <DiscussionPanel
+          key={discussion?.id ?? (discussion ? 'draft' : 'list')}
+          page={current.id}
+          items={comments}
+          active={activeDiscussion}
+          drafts={commentDrafts.current}
+          back={() => discuss(undefined)}
+          target={anchorId ? ids.get(anchorId) : undefined}
+          move={(root) => {
+            mode('comment');
+            movePin(root.id);
+          }}
+          detach={() => {
+            if (!activeDiscussion) return;
+            const location = commentLocation(openThread ?? activeDiscussion);
+            if (openThread) board.update(openThread.id, location);
+            else discuss(location);
+          }}
+          board={board}
+          close={closeSide}
+          add={() => mode('comment')}
+          open={(s) => {
+            discuss({ id: s.id, x: s.x, y: s.y });
+            if (!discussion) focusAt(s.x, s.y);
+          }}
+        />
+      )}
+      {panel === 'properties' && picked.length > 0 && (
+        <Inspector
+          layoutGrids={canGrid ? openLayoutGrids : undefined}
+          canPosition={canPosition}
+          moveToFrame={canMoveFrame ? openFrameMove : undefined}
+          matchSize={canMatchSize ? openMatchSize : undefined}
+          align={canAlign ? applyAlignment : undefined}
+          openAlignment={canAlign ? openAlignment : undefined}
+          previewColors={previewColors}
+          onPaletteOpen={setPaletteOpen}
+          displayed={pickedScene[0]}
+          createPrototype={canPrototype(picked, ids) ? createPrototype : undefined}
+          openDesign={canDesign ? openDesign : undefined}
+          previewFlow={flowStart ? previewFlow : undefined}
+          reviewLabel={reviewLabel}
+          sourceLabel={sourceLabel}
+          compareStyles={designRoot ? compareStyles : undefined}
+          reviewLayers={designRoot ? reviewLayers : undefined}
+          reviewStory={storyFrame ? reviewFromNotes : undefined}
+          selectSources={selectSourceNotes}
+          linkCopy={(id) => {
+            try {
+              const next = linkedFrame(board.get(), id);
+              if (!importItems(next.edits)) return;
+              const pair = projectScene(board.get().shapes).filter(
+                (s) => s.id === next.source || s.id === next.target,
+              );
+              fit(pair);
+              select([next.target]);
+              tell('Linked both screens. Edit the new frame and choose Present.');
+            } catch {
+              tell('Could not link a copy. Check the selection and available board space.');
+            }
+          }}
+          showCluster={() => {
+            panelTo('');
+            fit(
+              projectScene(board.get().shapes.filter((s) => (s.page ?? firstSheet.id) === current.id)).filter(
+                (s) => selection.has(s.id),
+              ),
+            );
+          }}
+          reveal={reveal}
+          revealVariant={(id) => {
+            const found = reveal(id);
+            if (found) panelTo('properties');
+            return found;
+          }}
+          ctx={ctx}
+          extensions={extensions}
+          close={closeSide}
+        />
+      )}
+      {panel === 'library' && (
+        <ComponentLibrary
+          board={board}
+          reveal={reveal}
+          close={closeSide}
+          insertGroup={(id) => {
+            try {
+              insert(instantiateGroup(board, id, ctx.center.x, ctx.center.y, ctx.page));
+            } catch {
+              tell('Cannot insert the group. Check the source and available board space.');
+            }
+          }}
+          insert={(master) => {
+            const s = instantiate(master, ctx.center.x, ctx.center.y, ctx.page);
+            insert([place(s)]);
+          }}
+        />
+      )}
+      {panel === 'pages' && (
+        <div className="pr-pop pr-pages">
+          <header><b>Pages</b><Btn label="Close pages" run={closeSide}><X trigger="auto" /></Btn></header>
+          {pages.map((p, index) => (
+            <div key={p.id} className="pr-row">
+              {confirmPage === p.id ? (
+                <>
+                  <span>Delete {p.name}?</span>
+                  <Action run={() => askDelete(undefined)}>Cancel</Action>
+                  <Action
+                    run={() => {
+                      const next = deletePage(board, p.id);
+                      if (current.id === p.id) pageTo(next.id);
+                      askDelete(undefined);
+                    }}
+                  >
+                    Delete page
+                  </Action>
+                </>
+              ) : sheetName === p.id ? (
+                <input
+                  aria-label="Page name"
+                  autoFocus
+                  defaultValue={p.name}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (name && name !== p.name && e.target.dataset.cancel !== 'yes')
+                      board.edit(
+                        [],
+                        [],
+                        undefined,
+                        pages.map((v) => (v.id === p.id ? { ...v, name } : v)),
+                      );
+                    rename(undefined);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.currentTarget.dataset.cancel = 'yes';
+                      rename(undefined);
+                    } else if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                />
+              ) : (
+                <>
+                  <Action run={() => pageTo(p.id)} checked={p.id === current.id}>
+                    {p.name}
+                  </Action>
+                  <Btn label={'Rename ' + p.name} run={() => rename(p.id)}>
+                    <Pencil trigger="auto" />
+                  </Btn>
+                  <Btn
+                    label={'Duplicate ' + p.name}
+                    disabled={pages.length >= 1000}
+                    run={() => pageTo(duplicatePage(board, p.id).id)}
+                  >
+                    <Copy trigger="auto" />
+                  </Btn>
+                  <Btn
+                    label={'Move ' + p.name + ' up'}
+                    disabled={!index}
+                    run={() => movePage(board, p.id, index - 1)}
+                  >
+                    <ChevronUp trigger="parent" />
+                  </Btn>
+                  <Btn
+                    label={'Move ' + p.name + ' down'}
+                    disabled={index === pages.length - 1}
+                    run={() => movePage(board, p.id, index + 1)}
+                  >
+                    <ChevronDown trigger="parent" />
+                  </Btn>
+                  <Btn label={'Delete ' + p.name} disabled={pages.length === 1} run={() => askDelete(p.id)}>
+                    <Trash2 trigger="auto" />
+                  </Btn>
+                </>
+              )}
+            </div>
+          ))}
+          <hr />
+          <Action run={addPage} disabled={pages.length >= 1000}>
+            <Plus trigger="auto" />
+            Add page
+          </Action>
+        </div>
+      )}
+      {panel === 'navigation' && (
+        <NavigationMenu
+          close={closeSide}
+          rulers={rulers}
+          layoutVisible={layoutVisible}
+          toggleLayout={toggleLayout}
+          toggleRulers={toggleRulers}
+          openGuides={() => openGuides()}
+          {...{ grid, changeGrid, snap, changeSnap, dimensions, overview }}
+          workspace={all.paper ? undefined : workspace}
+          changeWorkspace={changeWorkspace}
+          showSize={() => showSize(!dimensions)}
+          toggleMap={() => {
+            toggleMap(!overview);
+            panelTo('');
+          }}
+          zoom={(v) => {
+            zoom(v / z);
+            panelTo('');
+          }}
+          currentZoom={z}
+          fitSelection={
+            pickedScene.length || wireSelection.length
+              ? () => {
+                  follow(undefined);
+                  focusSelection();
+                  panelTo('');
+                }
+              : undefined
+          }
+          fit={fitAll}
+          fullscreen={full}
+          hideInterface={() => setInterfaceVisible(false)}
+        />
+      )}
       {panel === 'export' && (
         <div className="pr-pop pr-export">
+          <header><b>Export</b><Btn label="Close export" run={closeSide}><X trigger="auto" /></Btn></header>
           <button onClick={saveNative}>Save .foldot</button>
           {all.shapes.some((s) => s.sourceWire) && (
             <button
@@ -10465,18 +10565,14 @@ export function Foldot({
           selection={wireSelection.length ? wireIds : selected}
           compact={compactFind}
           rule={connectionRule}
-          close={() => {
-            panelTo('');
-            root.current?.focus({ preventScroll: true });
-          }}
+          close={closeSide}
           reveal={(id) => {
             const viewport = viewportSize();
-            const panel = root.current?.querySelector<HTMLElement>('.pr-find');
-            // Compact Find becomes a 52 px touch bar below the document controls.
+            // A compact search result can return to the canvas.
             const top = Math.min(64, Math.max(0, viewport.height - 260));
             const area = compactFind
               ? { ...viewport, top, height: viewport.height - top }
-              : { ...viewport, width: panel?.offsetLeft ?? viewport.width };
+              : viewport;
             const edge = all.shapes.find((s) => s.id === id && s.kind === 'wire');
             if (!edge) {
               if (!reveal(id, area)) return false;
@@ -10503,7 +10599,8 @@ export function Foldot({
                 diagramBounds(new Map([[id, path]]), [edge]),
               );
             }
-            panelTo('find');
+            if (singlePane) closeSide();
+            else panelTo('find');
             return true;
           }}
         />
@@ -10519,35 +10616,58 @@ export function Foldot({
           frames={panel === 'frames'}
           items={panel === 'frames' ? frames : scene}
           board={board}
-          close={() => {
-            panelTo('');
-            root.current?.focus({ preventScroll: true });
-          }}
+          close={closeSide}
           clear={() => select([])}
-          focus={(s) => {
+          focus={(s, fromKeyboard) => {
             fit([s]);
             select([s.id]);
-            panelTo('');
-            root.current?.focus({ preventScroll: true });
+            if (singlePane || fromKeyboard) {
+              panelTo('');
+              root.current?.focus({ preventScroll: true });
+            }
           }}
         />
       )}
-      {play && (
-        <Player
-          theme={theme}
-          scene={play.preview ? projectScene(play.preview.data.shapes) : [...scene, ...wires]}
-          variables={play.preview ? play.preview.data.variables : all.variables}
-          inspectVariables={!play.preview}
-          initial={play.preview?.initial ?? play.start}
-          flowOnly={play.preview?.flowOnly}
-          layerKeys={play.preview?.layerKeys}
-          components={play.preview ? undefined : components}
-          onClose={(target) => {
-            show(undefined);
-            if (target) fit([target]);
+      {votes && !play && (
+        <VotePanel votes={votes} ctx={ctx} open={panel === 'vote'} toggle={toggle('vote')} />
+      )}
+      {!play && (
+        <TimerPanel timer={workshop ?? deviceTimer} open={panel === 'timer'} toggle={toggle('timer')} />
+      )}
+      {presence && !play && (
+        <FollowControls
+          showPointers={showPointers}
+          setPointers={setPointers}
+          presence={presence}
+          view={{
+            page: current.id,
+            x: -cam.scrollX,
+            y: -cam.scrollY,
+            width: size.width / z,
+            height: size.height / z,
           }}
+          sharing={sharing}
+          share={shareView}
+          following={following}
+          follow={(id) => {
+            if (id) mode('pan');
+            follow(id);
+          }}
+          onView={(view, page) => {
+            const next = fitPeerViewport(view, size);
+            if (!next || !pages.some((v) => v.id === page)) return;
+            if (current.id !== page) {
+              pageTo(page, true);
+              setTool('pan');
+              initialized.current = true;
+            }
+            camera(next);
+          }}
+          open={panel === 'follow'}
+          close={closeSide}
         />
       )}
+      </div>
     </div>
   );
 }

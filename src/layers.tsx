@@ -35,7 +35,7 @@ export function Layers({
   items: Shape[];
   board: Board;
   close: () => void;
-  focus: (s: Shape) => void;
+  focus: (s: Shape, fromKeyboard?: boolean) => void;
   clear: () => void;
   select: (ids: string[]) => void;
   renameLayers: (ids: string[]) => void;
@@ -198,14 +198,14 @@ export function Layers({
           if (match) {
             if (e.key === 'Enter') {
               if (selecting) toggle(match, false);
-              else focus(match);
+              else focus(match, true);
             } else jump(match);
           }
           return;
         }
         if (e.key === 'Enter') {
           if (selecting || e.shiftKey) toggle(current, e.shiftKey);
-          else focus(current);
+          else focus(current, true);
           return;
         }
         const i = list.indexOf(current);
