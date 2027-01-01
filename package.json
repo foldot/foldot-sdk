@@ -26,17 +26,17 @@
     "react-dom": ">=18.3.1 <20"
   },
   "dependencies": {
-    "@rgrove/parse-xml": "5.2.0",
-    "loro-crdt": "1.21.2",
-    "lucide-react": "1.94.0",
+    "@rgrove/parse-xml": "5.2.1",
+    "loro-crdt": "1.21.3",
+    "lucide-react": "1.96.0",
     "polygon-clipping": "0.15.7",
-    "svgpath": "2.7.3"
+    "svgpath": "2.8.0"
   },
   "devDependencies": {
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
-    "playwright": "1.61.1",
+    "playwright": "1.66.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tsx": "4.23.16",
